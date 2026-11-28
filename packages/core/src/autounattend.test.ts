@@ -55,7 +55,7 @@ describe("generateAutounattend", () => {
     expect(xml).not.toContain("<SkipUserOOBE>true</SkipUserOOBE>");
   });
 
-  it("defaults UI language to en-GB to match the English International ISO (suppresses the language/keyboard prompt)", () => {
+  it("defaults UI language to en-GB to match the English (United Kingdom) ISO (suppresses the language/keyboard prompt)", () => {
     const xml = generateAutounattend(base);
     expect(xml).toContain("<SetupUILanguage><UILanguage>en-GB</UILanguage></SetupUILanguage>");
     // Region/keyboard stay NZ; only the display language matches the image.

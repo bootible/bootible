@@ -34,7 +34,7 @@ export interface AutounattendConfig {
   /**
    * Windows display language — MUST match the UI language of the ISO being
    * installed, or Setup can't apply it and falls back to prompting for
-   * language/keyboard. bootible downloads the "English International" image
+   * language/keyboard. bootible downloads the "English (United Kingdom)" image
    * (prepare-usb.ps1 $IsoLang), whose UI language is en-GB. Default "en-GB".
    */
   uiLanguage?: string;

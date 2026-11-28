@@ -267,7 +267,7 @@ export function writeUsb(sender: WebContents, req: UsbWriteRequest): { started: 
   // Build the writer call with values BAKED IN (PowerShell-quoted). Passing args
   // through `Start-Process -Verb RunAs -ArgumentList @(...)` flattens the array
   // with spaces and drops quoting — so a path or value with a space (e.g.
-  // "English International") silently breaks parameter binding. A generated
+  // "English (United Kingdom)") silently breaks parameter binding. A generated
   // runner script sidesteps that entirely: the only arg to the elevated shell is
   // a -File path (no spaces), and a try/catch writes any failure to the progress
   // file so a write never hangs silently.

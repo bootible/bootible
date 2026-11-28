@@ -22,15 +22,73 @@ describe("display language catalog", () => {
     expect(new Set(DISPLAY_LANGUAGES.map((l) => l.id)).size).toBe(DISPLAY_LANGUAGES.length);
   });
 
-  it("keeps Microsoft's English labelling exact (English=en-US, English International=en-GB)", () => {
+  it("keeps Microsoft's English labelling exact (English=en-US, English (United Kingdom)=en-GB)", () => {
     expect(displayLanguageById("en-us")).toMatchObject({
       fidoLang: "English",
       uiLanguage: "en-US",
     });
     expect(displayLanguageById("en-intl")).toMatchObject({
-      fidoLang: "English International",
+      fidoLang: "English (United Kingdom)",
       uiLanguage: "en-GB",
     });
+  });
+
+  // `Fido.ps1 -Win 11 -Rel Latest -Ed "Home/Pro" -Lang List` for 26H2, verbatim.
+  // Refresh this when Microsoft ships a new release and renames a language.
+  const FIDO_26H2 = [
+    "Arabic",
+    "Brazilian Portuguese",
+    "Bulgarian",
+    "Chinese (Simplified)",
+    "Chinese (Traditional)",
+    "Croatian",
+    "Czech",
+    "Danish",
+    "Dutch",
+    "English",
+    "English (United Kingdom)",
+    "Estonian",
+    "Finnish",
+    "French",
+    "French Canadian",
+    "German",
+    "Greek",
+    "Hebrew",
+    "Hungarian",
+    "Italian",
+    "Japanese",
+    "Korean",
+    "Latvian",
+    "Lithuanian",
+    "Norwegian",
+    "Polish",
+    "Portuguese",
+    "Romanian",
+    "Russian",
+    "Serbian Latin",
+    "Slovak",
+    "Slovenian",
+    "Spanish",
+    "Spanish (Mexico)",
+    "Swedish",
+    "Thai",
+    "Turkish",
+    "Ukrainian",
+  ];
+
+  it("names each download language exactly as Microsoft lists it", () => {
+    for (const lang of DISPLAY_LANGUAGES) expect(FIDO_26H2, lang.id).toContain(lang.fidoLang);
+  });
+
+  it("picks the same language Fido will, matching the whole name (Portuguese is not Brazilian)", () => {
+    // prepare-usb.ps1 passes -Lang "^<name>$"; Fido escapes ( ) and takes the first match.
+    for (const lang of DISPLAY_LANGUAGES) {
+      const re = new RegExp(`^${lang.fidoLang.replace(/\(/g, "\\(").replace(/\)/g, "\\)")}$`);
+      expect(
+        FIDO_26H2.find((n) => re.test(n)),
+        lang.id,
+      ).toBe(lang.fidoLang);
+    }
   });
 
   it("resolves a present default", () => {

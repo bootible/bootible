@@ -10,6 +10,7 @@ import {
   updateEditionState,
 } from "./account";
 import { hydrateCustomise } from "./customise";
+import { baseAfterProfileLoad } from "./profile-base";
 
 // ── config profiles: capture / apply the whole UI state ─────────────────────
 // A pure typed round-trip: capture/apply read + write rog.* only (the account
@@ -53,12 +54,18 @@ function captureProfile(name: string): Profile {
   };
 }
 
-/** Restore a loaded Profile into the UI (Sets, inputs, checkboxes, derived UI). */
-function applyProfile(p: Profile): void {
+/** Restore a loaded Profile into the UI (Sets, inputs, checkboxes, derived UI).
+ *  Returns a note when the profile's base differs from the one already picked. */
+function applyProfile(p: Profile): string | undefined {
   rog.loadedProfileName = p.name ?? "";
   const ui = (p.ui ?? {}) as Record<string, unknown>;
   const list = (k: string) => (Array.isArray(ui[k]) ? (ui[k] as string[]) : []);
-  rog.selectedBaseId = p.baseId ?? "";
+  const base = baseAfterProfileLoad(
+    rog.selectedBaseId,
+    p.baseId,
+    (id) => rog.baseOptions.find((b) => b.id === id)?.label ?? id,
+  );
+  rog.selectedBaseId = base.baseId;
   const restore = (set: Set<string>, k: string) => {
     set.clear();
     for (const v of list(k)) set.add(v);
@@ -135,6 +142,7 @@ function applyProfile(p: Profile): void {
   else mountRogSsh();
   rog.customiseHydrated = false; // re-resolve the plan for the restored base
   rog.keepRestoredCustomise = true; // ...but keep the restored extras/disabled modules
+  return base.note;
 }
 
 /** Render the shared ProfileBar on the ROG configure (customise) screen — same
@@ -171,9 +179,10 @@ export async function mountRogProfileBar(mode: "load" | "save"): Promise<void> {
       onLoad: async (name) => {
         const p = await window.bootible?.loadProfile?.(name);
         if (p) {
-          applyProfile(p); // restores account UI (ssh/network/hostname) + marks customise stale
+          // Restores account UI (ssh/network/hostname) + marks customise stale.
+          const note = applyProfile(p);
           rog.loadedProfileName = name;
-          rog.profileStatus = `Loaded "${name}"`;
+          rog.profileStatus = note ? `Loaded "${name}" (${note})` : `Loaded "${name}"`;
           void hydrateCustomise(); // re-render customise + the load bar with restored config
         }
       },

@@ -14,8 +14,8 @@
  * Fido/Microsoft use for the download; `uiLanguage` is the BCP-47 tag that label
  * resolves to — the value the answer file's <UILanguage> MUST use to match.
  *
- * Note Microsoft's labelling quirk: "English" is en-US, "English International"
- * is en-GB. Each pair below is exact; do not guess new ones — an inexact label
+ * Note Microsoft's labelling quirk: "English" is en-US, "English (United Kingdom)"
+ * (called "English International" before 26H2) is en-GB. Each pair below is exact; do not guess new ones — an inexact label
  * fails the Fido download and an inexact tag re-introduces the prompt.
  */
 export interface DisplayLanguage {
@@ -35,11 +35,13 @@ export interface KeyboardRegion {
 }
 
 /** The default display language — a named const so it's statically known to be
- *  present (no index-access undefined). English International image = en-GB UI. */
+ *  present (no index-access undefined). English (United Kingdom) image = en-GB UI. */
 const EN_INTERNATIONAL: DisplayLanguage = {
+  // The id stays "en-intl" so saved setups keep their pick; Microsoft renamed the
+  // image "English (United Kingdom)" with Windows 11 26H2.
   id: "en-intl",
-  label: "English (International)",
-  fidoLang: "English International",
+  label: "English (United Kingdom)",
+  fidoLang: "English (United Kingdom)",
   uiLanguage: "en-GB",
 };
 
@@ -115,7 +117,7 @@ export const KEYBOARD_REGIONS: KeyboardRegion[] = [
   { id: "zh-CN", label: "China", locale: "zh-CN" },
 ];
 
-/** Defaults — English International image with a New Zealand keyboard/region,
+/** Defaults — English (United Kingdom) image with a New Zealand keyboard/region,
  *  bootible's home configuration (and a valid, matched pair). */
 export const DEFAULT_DISPLAY_LANGUAGE_ID = "en-intl";
 export const DEFAULT_KEYBOARD_REGION_ID = "en-NZ";

@@ -51,7 +51,7 @@ param(
     [string]$ProgressFile,
     [string]$IsoRel = "Latest",
     [string]$IsoEd = "Home/Pro",
-    [string]$IsoLang = "English International",
+    [string]$IsoLang = "English (United Kingdom)",
     [string]$IsoArch = "x64",
     [switch]$Force
 )
@@ -90,11 +90,21 @@ function Resolve-WindowsIso {
     # Fido prints a genuine microsoft.com download URL for the chosen edition.
     # Capture ALL streams (*>&1) -- Fido reports errors via Write-Host, which 2>&1
     # misses, so the failure reason would otherwise come back empty.
-    $fidoOut = & $fido -Win "11" -Rel $IsoRel -Ed $IsoEd -Lang $IsoLang -Arch $IsoArch -GetUrl *>&1
+    # Fido matches -Lang as a regex against each name and takes the first hit, so
+    # "Portuguese" would pick "Brazilian Portuguese". Anchor it to the whole name
+    # (Fido escapes the parentheses itself).
+    $fidoOut = & $fido -Win "11" -Rel $IsoRel -Ed $IsoEd -Lang "^$IsoLang$" -Arch $IsoArch -GetUrl *>&1
     $url = $fidoOut | Where-Object { "$_" -match "^https" } | Select-Object -First 1
     if (-not $url) {
-        $reason = ($fidoOut | Out-String).Trim()
-        throw "Couldn't get a download link from Microsoft. Reason: $reason. This is Microsoft's anti-bot ('Sentinel') rejecting automated downloads -- it can lock an IP for a while. Wait and retry, or download a Windows 11 ISO yourself and use 'Browse for a local ISO'."
+        $reason = (($fidoOut | Out-String).Trim() -replace '\s*\r?\n\s*', ' ').TrimEnd('.')
+        # Only blame Microsoft's anti-bot for its own errors: Sentinel, or the
+        # 715-123130 "unable to complete your request" ban page.
+        $hint = if ($reason -match 'Sentinel|715-123130|unable to complete your request') {
+            "Microsoft's anti-bot is rejecting automated downloads, and it can block an IP for a while. Wait and retry, or download a Windows 11 ISO yourself and use 'Use a local ISO instead'."
+        } else {
+            "Pick a different Windows language and retry, or download a Windows 11 ISO yourself and use 'Use a local ISO instead'."
+        }
+        throw "Couldn't get a download link from Microsoft: $reason. $hint"
     }
     $url = "$url"
     $iso = Join-Path $env:TEMP "Win11.iso"
