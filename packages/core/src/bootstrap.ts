@@ -1,9 +1,10 @@
 import { getSelectedAppCommands, getSelectedGithubReleases } from "./apps";
 import { type WindowsBuildManifest, writeWindowsManifestPs } from "./build-manifest";
-import { type BootibleConfig, redactSecrets, secretValues } from "./config";
+import { type BootibleConfig, secretValues } from "./config";
 import { generateGithubReleaseInstall } from "./github-install";
 import { onboard } from "./onboard";
 import type { Executor } from "./orchestrator";
+import { psStep } from "./ps-command";
 import type { DeviceEntry } from "./registry";
 import type { Exec } from "./secrets";
 import {
@@ -20,23 +21,6 @@ export interface BootstrapOptions {
   /** How this build was made; saved as C:\bootible\build.json so the app can
    *  verify the device against it later. */
   manifest?: Omit<WindowsBuildManifest, "schema" | "os" | "config">;
-}
-
-/** Single-quote a value for PowerShell (literal; doubles embedded quotes). */
-function psQuote(value: string): string {
-  return `'${value.replace(/'/g, "''")}'`;
-}
-
-/** Render one command array as a PowerShell statement. */
-function toPowerShellLine(cmd: string[]): string {
-  // A `powershell -Command "<stmt>"` array is already a PowerShell statement
-  // (e.g. Checkpoint-Computer) — emit it inline rather than nesting powershell.
-  if (cmd[0] === "powershell" && cmd[1] === "-Command" && cmd[2]) {
-    return cmd[2];
-  }
-  const [exe, ...args] = cmd;
-  const quoted = args.map(psQuote).join(" ");
-  return `& ${psQuote(exe ?? "")}${quoted ? ` ${quoted}` : ""}`;
 }
 
 /**
@@ -69,12 +53,16 @@ export function generateBootstrapScript(opts: BootstrapOptions): string {
   });
 
   const secrets = secretValues(opts.config);
-  const steps = commands
-    .map((cmd) => {
-      const line = toPowerShellLine(cmd);
-      return `Write-Bootible ${psQuote(redactSecrets(line, secrets))}\ntry { ${line} } catch { Write-Bootible "  failed: $_" }`;
-    })
-    .join("\n");
+  const steps = commands.map((cmd) => psStep(cmd, "Write-Bootible", secrets)).join("\n");
+  // Windows rewrites HKCU\System\GameConfigStore with its defaults a few minutes
+  // into the first sign-in (seen on an Ally: written 07:51, reset 07:55), so
+  // those settings are written again once the app installs are done.
+  const gameConfig = commands.filter(
+    (c) => c[0] === "reg" && c[1] === "add" && /^HKCU\\System\\GameConfigStore/i.test(c[2] ?? ""),
+  );
+  const reapply = gameConfig.length
+    ? `Write-Bootible 'writing the game settings again (Windows resets them during the first sign-in)'\n${gameConfig.map((c) => psStep(c, "Write-Bootible", secrets)).join("\n")}`
+    : "";
   // This script holds the secrets it used (the Sunshine password), so it removes
   // itself once it has run; config.yml and build.json are saved without them.
   const removeSelf = secrets.length
@@ -145,6 +133,8 @@ Write-Bootible 'bootible onboard starting'
 ${steps}
 
 ${appBlock}
+
+${reapply}
 
 Write-Bootible 'bootible onboard complete'
 'done' | Set-Content "$BootibleRoot\\status.txt"

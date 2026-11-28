@@ -155,6 +155,28 @@ describe("windowsVerifyChecks", () => {
     expect(bare("usb")).toContain("steam:winget:Valve.Steam");
   });
 
+  it("looks a Store app up under msstore, where winget lists it", () => {
+    const store = checkForCommand("apps", [
+      "winget",
+      "install",
+      "--id",
+      "XP9CDQW6ML4NQN",
+      "--source",
+      "msstore",
+      "--silent",
+    ]);
+    expect(store?.body).toBe("WingetHas 'XP9CDQW6ML4NQN' 'msstore'");
+    const plain = checkForCommand("apps", ["winget", "install", "--id", "VideoLAN.VLC"]);
+    expect(plain?.body).toBe("WingetHas 'VideoLAN.VLC'");
+  });
+
+  it("runs the real winget binary before the WindowsApps alias, which SSH can't run", () => {
+    const script = generateWindowsVerify(FULL);
+    const real = script.indexOf("Microsoft.DesktopAppInstaller_*_x64__8wekyb3d8bbwe\\winget.exe");
+    expect(real).toBeGreaterThan(-1);
+    expect(real).toBeLessThan(script.indexOf("Microsoft\\WindowsApps\\winget.exe"));
+  });
+
   it("keeps hostile values as data", () => {
     const evil = manifest({ modules: [], sshPublicKeys: ["x'; Remove-Item C:\\ -Recurse; '"] });
     const body = windowsVerifyChecks(evil).find((c) => c.id === "ssh-key:keys")?.body ?? "";

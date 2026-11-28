@@ -56,30 +56,36 @@ function SvcStart($name, $want) {
   if ("$($s.StartType)" -eq $want) { return $true }
   return "$name starts $($s.StartType)"
 }
-$script:WingetIds = $null
-function WingetHas($id) {
-  if ($null -eq $script:WingetIds) {
-    $f = Join-Path $env:TEMP 'bootible-verify-winget.json'
-    $wg = Get-Command winget -ErrorAction SilentlyContinue
-    if (-not $wg) { $wg = "$env:LOCALAPPDATA\\Microsoft\\WindowsApps\\winget.exe" } else { $wg = $wg.Source }
-    # Only the winget source (msstore can prompt), and bounded: winget's first
-    # run on an account can sit initialising its sources for minutes.
-    $p = Start-Process -FilePath $wg -ArgumentList 'export','-o',('"' + $f + '"'),'--source','winget','--accept-source-agreements','--disable-interactivity' -WindowStyle Hidden -PassThru
+$script:WingetIds = @{}
+function WingetHas($id, $source = 'winget') {
+  if (-not $script:WingetIds.ContainsKey($source)) {
+    $f = Join-Path $env:TEMP "bootible-verify-$source.json"
+    # The real binary first: over SSH winget isn't on PATH and its WindowsApps
+    # alias fails with "Access is denied" (an alias only runs in a desktop
+    # session). Newest App Installer wins; old versions linger after an update.
+    $wg = Get-ChildItem "$env:ProgramFiles\\WindowsApps\\Microsoft.DesktopAppInstaller_*_x64__8wekyb3d8bbwe\\winget.exe" -ErrorAction SilentlyContinue |
+      Sort-Object { [version](($_.Directory.Name -split '_')[1]) } -Descending |
+      Select-Object -First 1 -ExpandProperty FullName
+    if (-not $wg) { $wg = (Get-Command winget -ErrorAction SilentlyContinue).Source }
+    if (-not $wg) { $wg = "$env:LOCALAPPDATA\\Microsoft\\WindowsApps\\winget.exe" }
+    # One source per export (Store apps only list under msstore, and only Store
+    # checks pay for that lookup), bounded: winget's first run on an account can
+    # sit initialising its sources for minutes.
+    $p = Start-Process -FilePath $wg -ArgumentList 'export','-o',('"' + $f + '"'),'--source',$source,'--accept-source-agreements','--disable-interactivity' -WindowStyle Hidden -PassThru
     if (-not $p.WaitForExit(90000)) {
       try { $p.Kill() } catch {}
-      $script:WingetIds = 'timeout'
+      $script:WingetIds[$source] = 'timeout'
+    } else {
+      $script:WingetIds[$source] = @()
+      if (Test-Path $f) {
+        $j = Get-Content $f -Raw | ConvertFrom-Json
+        $script:WingetIds[$source] = @($j.Sources | ForEach-Object { $_.Packages } | ForEach-Object { $_.PackageIdentifier })
+        Remove-Item $f -ErrorAction SilentlyContinue
+      }
     }
   }
-  if ($script:WingetIds -eq 'timeout') { return "couldn't list installed apps (winget didn't answer in 90s)" }
-  if ($null -eq $script:WingetIds) {
-    $script:WingetIds = @()
-    if (Test-Path $f) {
-      $j = Get-Content $f -Raw | ConvertFrom-Json
-      $script:WingetIds = @($j.Sources | ForEach-Object { $_.Packages } | ForEach-Object { $_.PackageIdentifier })
-      Remove-Item $f -ErrorAction SilentlyContinue
-    }
-  }
-  if ($script:WingetIds -contains $id) { return $true }
+  if ($script:WingetIds[$source] -eq 'timeout') { return "couldn't list installed apps (winget didn't answer in 90s)" }
+  if ($script:WingetIds[$source] -contains $id) { return $true }
   $pending = Get-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce' -Name BootibleUserInstall -ErrorAction SilentlyContinue
   if ($pending) { return "SKIP: queued to install at the next sign-in" }
   return "$id isn't installed"
@@ -166,7 +172,12 @@ export function checkForCommand(module: string, cmd: string[]): CheckSpec | null
   if (exe === "winget" && a[0] === "install") {
     const id = a[a.indexOf("--id") + 1] ?? "";
     if (!id) return null;
-    return { id: `${module}:winget:${id}`, label: id, body: `WingetHas ${psq(id)}` };
+    const source = a.includes("--source") ? (a[a.indexOf("--source") + 1] ?? "winget") : "winget";
+    return {
+      id: `${module}:winget:${id}`,
+      label: id,
+      body: source === "winget" ? `WingetHas ${psq(id)}` : `WingetHas ${psq(id)} ${psq(source)}`,
+    };
   }
   if (exe === "powercfg") {
     if (a[0] === "/hibernate") {

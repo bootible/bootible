@@ -14,9 +14,10 @@ import { UNIVERSAL_FLOOR } from "./bases";
 import { BEACON_PORT } from "./beacon";
 import { writeWindowsManifestPs } from "./build-manifest";
 import { catalogApp } from "./catalog";
-import { type BootibleConfig, redactSecrets, secretValues } from "./config";
+import { type BootibleConfig, secretValues } from "./config";
 import { generateGithubReleaseInstall } from "./github-install";
 import type { ApplyContext } from "./orchestrator";
+import { psQuote, psStep } from "./ps-command";
 import type { Exec } from "./secrets";
 import {
   generateAppInstallerUpdate,
@@ -177,17 +178,6 @@ export const KEEP_GUARD = [
   "Realtek",
 ];
 
-function psQuote(value: string): string {
-  return `'${value.replace(/'/g, "''")}'`;
-}
-
-function toPowerShellLine(cmd: string[]): string {
-  if (cmd[0] === "powershell" && cmd[1] === "-Command" && cmd[2]) return cmd[2];
-  const [exe, ...args] = cmd;
-  const quoted = args.map(psQuote).join(" ");
-  return `& ${psQuote(exe ?? "")}${quoted ? ` ${quoted}` : ""}`;
-}
-
 function psArray(items: string[]): string {
   return `@(${items.map(psQuote).join(", ")})`;
 }
@@ -222,12 +212,7 @@ function moduleLines(config: BootibleConfig): string {
     if (ids.has(mod.id) && !handledSeparately.has(mod.id)) mod.apply({ device, config }, rec);
   }
   const secrets = secretValues(config);
-  return commands
-    .map((cmd) => {
-      const line = toPowerShellLine(cmd);
-      return `Write-Strip ${psQuote(redactSecrets(line, secrets))}\ntry { ${line} } catch { Write-Strip "  failed: $_" }`;
-    })
-    .join("\n");
+  return commands.map((cmd) => psStep(cmd, "Write-Strip", secrets)).join("\n");
 }
 
 /** A double-tappable launcher for the strip script. `.bat` RUNS on double-click

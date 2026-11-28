@@ -48,6 +48,37 @@ describe("generateBootstrapScript", () => {
     expect(powercfg).toBeLessThan(post);
   });
 
+  it("writes the game settings again after the app installs, since Windows resets them", () => {
+    const withApps = generateBootstrapScript({
+      device,
+      config: {
+        schema: 2,
+        device: "rog-ally",
+        modules: ["windows-defaults", "apps"],
+        settings: { selected_apps: ["vlc"] },
+      },
+      executorFactory: allyExecutor,
+    });
+    const set = "'GameDVR_FSEBehaviorMode' '/t' 'REG_DWORD' '/d' '2'";
+    const first = withApps.indexOf(set);
+    const last = withApps.lastIndexOf(set);
+    expect(first).toBeGreaterThan(-1);
+    expect(last).toBeGreaterThan(withApps.indexOf("VideoLAN.VLC"));
+    expect(last).toBeLessThan(withApps.indexOf("bootible onboard complete"));
+  });
+
+  it("writes the Steam Big Picture Run entry without Windows PowerShell mangling its quotes", () => {
+    const bp = generateBootstrapScript({
+      device,
+      config: { schema: 2, device: "rog-ally", modules: ["steam-bigpicture"], settings: {} },
+      executorFactory: allyExecutor,
+    });
+    expect(bp).toContain("Start-Process -FilePath 'reg' -ArgumentList ");
+    expect(bp).not.toContain(
+      "& 'reg' 'add' 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run'",
+    );
+  });
+
   it("wraps each step so one failure does not abort the rest", () => {
     expect(script).toContain("try {");
     expect(script).toContain("catch {");
