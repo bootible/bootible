@@ -34,16 +34,22 @@ ${arrays}
 )
 $bootOk = @(0, -1978335189) # success + "already installed" (0x8a15002b)
 $bootRetry = @()
+# A first-logon script starts in System32, and an installer inherits that
+# working folder; NVIDIA's GeForce NOW installer crashes there (0xC0000005).
+Push-Location $env:TEMP
 foreach ($a in $bootInstalls) {
   ${logFn} "install $($a -join ' ')"
   & winget install @a
   if ($bootOk -notcontains $LASTEXITCODE) { ${logFn} "  elevated exit $LASTEXITCODE -- deferring to next sign-in"; $bootRetry += ,$a }
 }
+Pop-Location
 if ($bootRetry.Count -gt 0) {
   $rRoot = ${rootExpr}
   $rScript = Join-Path $rRoot 'user-installs.ps1'
   $rLog = Join-Path $rRoot 'user-installs.log'
   $rLines = @()
+  # RunOnce starts this in System32 too.
+  $rLines += 'Set-Location $env:TEMP'
   # The bare 'winget' App Execution Alias doesn't resolve in every context, so
   # resolve its real path; log each result for diagnosis.
   $rLines += '$wg = "$env:LOCALAPPDATA\\Microsoft\\WindowsApps\\winget.exe"'

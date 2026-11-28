@@ -37,6 +37,17 @@ describe("generateTwoPassInstall", () => {
     expect(block).toContain("RunOnce"); // deferred to next interactive logon
     expect(block).toContain("user-installs.ps1");
   });
+  it("runs both passes out of System32, where the GeForce NOW installer crashes", () => {
+    const block = generateTwoPassInstall(getWingetInstallCommands(["NVIDIA.GeForceNow"]), "$Root");
+    const elevated = block.indexOf("Push-Location $env:TEMP");
+    expect(elevated).toBeGreaterThan(-1);
+    expect(elevated).toBeLessThan(block.indexOf("& winget install @a"));
+    expect(block.indexOf("Pop-Location")).toBeGreaterThan(block.indexOf("& winget install @a"));
+    // The deferred script starts in System32 too (RunOnce), so it moves first.
+    const deferred = block.indexOf("$rLines += 'Set-Location $env:TEMP'");
+    expect(deferred).toBeGreaterThan(-1);
+    expect(deferred).toBeLessThan(block.indexOf("$rLines += ('& $wg install '"));
+  });
   it("is empty when there's nothing to install", () => {
     expect(generateTwoPassInstall([], "$Root")).toBe("");
   });
