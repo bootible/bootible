@@ -17,7 +17,7 @@ import { catalogApp } from "./catalog";
 import { type BootibleConfig, secretValues } from "./config";
 import { generateGithubReleaseInstall } from "./github-install";
 import type { ApplyContext } from "./orchestrator";
-import { psQuote, psStep } from "./ps-command";
+import { generateNoQuickEdit, psQuote, psStep } from "./ps-command";
 import { generateCheckpoint } from "./restore-points";
 import type { Exec } from "./secrets";
 import {
@@ -342,6 +342,7 @@ $Root = "$env:SystemDrive\\bootible"
 $Log = "$Root\\strip.log"
 New-Item -ItemType Directory -Force -Path $Root | Out-Null
 function Write-Strip($m) { "[$(Get-Date -Format o)] $m" | Tee-Object -FilePath $Log -Append }
+${generateNoQuickEdit()}
 try { ${writeWindowsManifestPs({ schema: 1, os: "windows", path: "strip", buildId: config.settings?.build_id as string | undefined, config }, "$Root")} } catch { Write-Strip "build.json failed: $_" }
 
 # Remember the desktop shortcuts that exist BEFORE installs, so we only sweep the

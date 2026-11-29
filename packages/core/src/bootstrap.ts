@@ -4,9 +4,9 @@ import { type BootibleConfig, secretValues } from "./config";
 import { generateGithubReleaseInstall } from "./github-install";
 import { onboard, POST_CONFIG_RESTORE_POINT } from "./onboard";
 import type { Executor } from "./orchestrator";
-import { psStep } from "./ps-command";
-import { generateCheckpointOrDefer } from "./restore-points";
+import { generateNoQuickEdit, psStep } from "./ps-command";
 import type { DeviceEntry } from "./registry";
+import { generateCheckpointOrDefer } from "./restore-points";
 import type { Exec } from "./secrets";
 import {
   generateAppInstallerUpdate,
@@ -111,6 +111,7 @@ $BootibleRoot = "$env:SystemDrive\\bootible"
 $BootibleLog = "$BootibleRoot\\bootstrap.log"
 New-Item -ItemType Directory -Force -Path $BootibleRoot | Out-Null
 function Write-Bootible($m) { "[$(Get-Date -Format o)] $m" | Tee-Object -FilePath $BootibleLog -Append }
+${generateNoQuickEdit()}
 ${manifestLine}
 # winget's WindowsApps PATH alias isn't ready at first logon and the App
 # Installer package can take a minute to register, so add its folder to PATH and

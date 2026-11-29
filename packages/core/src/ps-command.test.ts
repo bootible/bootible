@@ -1,5 +1,16 @@
+import { execFileSync, spawnSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
-import { psStep, toPowerShellLine, windowsCommandLine } from "./ps-command";
+import { generateNoQuickEdit, psStep, toPowerShellLine, windowsCommandLine } from "./ps-command";
+
+function powershell(): string | null {
+  try {
+    execFileSync("powershell", ["-NoProfile", "-Command", "exit 0"], { stdio: "ignore" });
+    return "powershell";
+  } catch {
+    return null;
+  }
+}
+const PS = powershell();
 
 /** CommandLineToArgvW, the way reg.exe and most Windows programs split their
  *  command line, so a test can check what the program will actually receive. */
@@ -93,5 +104,24 @@ describe("psStep", () => {
     ]);
     expect(step).toContain("Write-Bootible '& ''sunshine.exe'' ''--creds'' ''me'' ''***'''");
     expect(step).toContain("& 'sunshine.exe' '--creds' 'me' 'hunter2'");
+  });
+});
+
+describe("generateNoQuickEdit", () => {
+  const block = generateNoQuickEdit();
+
+  it("clears QuickEdit on the console's input handle", () => {
+    // A tap on the window starts a selection and setup waits until Esc.
+    expect(block).toContain("GetStdHandle(-10)");
+    expect(block).toContain("-band 0xFFFFFFBF");
+    expect(block).toContain("-bor 0x80");
+  });
+
+  it.skipIf(!PS)("runs cleanly where there is no console window", () => {
+    const r = spawnSync(PS as string, ["-NoProfile", "-Command", `${block}\n'done'`], {
+      encoding: "utf8",
+    });
+    expect(r.stderr.trim()).toBe("");
+    expect(r.stdout.trim()).toBe("done");
   });
 });

@@ -1,8 +1,6 @@
-/**
- * Build silent `winget install` command arrays for a set of package ids —
- * ported from the v1 Install-WingetPackage helper (config/rog-ally/lib). The
- * executor's injected runner decides whether they actually run.
- */
+/** How long one app install may run before setup stops it and moves on. */
+const INSTALL_LIMIT_SECONDS = 1200;
+
 /**
  * Emit a PowerShell two-pass installer for a set of `winget install` command
  * arrays. Pass 1 runs each elevated (machine-scope apps land). Any that exit
@@ -20,9 +18,21 @@ export function generateTwoPassInstall(
   // straight after the elevated strip (no reboot). "runonce": the bootstrap runs
   // at first logon with no such sibling, so defer to RunOnce at next sign-in.
   deferVia: "launcher" | "runonce" = "runonce",
+  limitSeconds = INSTALL_LIMIT_SECONDS,
 ): string {
   if (commands.length === 0) return "";
   const q = (s: string) => `'${s.replace(/'/g, "''")}'`;
+  // Run beside each install; if it is still going at the limit, stop winget and
+  // the installer it started. BOOTIBLE_PARENT becomes the script's own $PID.
+  const watchdog = [
+    `Start-Sleep -Seconds ${limitSeconds}`,
+    "foreach ($w in @(Get-CimInstance Win32_Process -Filter 'ParentProcessId=BOOTIBLE_PARENT' | Where-Object { $_.Name -eq 'winget.exe' })) {",
+    "  Get-CimInstance Win32_Process -Filter ('ParentProcessId=' + $w.ProcessId) | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }",
+    "  Stop-Process -Id $w.ProcessId -Force -ErrorAction SilentlyContinue",
+    "}",
+  ].join("\n");
+  const limitText =
+    limitSeconds % 60 === 0 ? `${limitSeconds / 60} minutes` : `${limitSeconds} seconds`;
   // Drop the leading 'winget','install' — keep the args for splatting.
   const arrays = commands.map((c) => `  ,@(${c.slice(2).map(q).join(", ")})`).join("\n");
   return `# App installs: elevated first (machine-scope land). Anything that rejects an
@@ -37,10 +47,18 @@ $bootRetry = @()
 # A first-logon script starts in System32, and an installer inherits that
 # working folder; NVIDIA's GeForce NOW installer crashes there (0xC0000005).
 Push-Location $env:TEMP
+# One install must not hold up the rest: an Ally's winget sat 14 minutes after
+# VS Code had installed. A hidden watchdog stops it at the limit.
+$bootWatch = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes(${q(watchdog)}.Replace('BOOTIBLE_PARENT', [string]$PID)))
 foreach ($a in $bootInstalls) {
   ${logFn} "install $($a -join ' ')"
+  $bootStart = Get-Date
+  $bootDog = Start-Process -FilePath 'powershell.exe' -ArgumentList '-NoProfile', '-NonInteractive', '-EncodedCommand', $bootWatch -WindowStyle Hidden -PassThru
   & winget install @a
-  if ($bootOk -notcontains $LASTEXITCODE) { ${logFn} "  elevated exit $LASTEXITCODE -- deferring to next sign-in"; $bootRetry += ,$a }
+  $bootExit = $LASTEXITCODE
+  Stop-Process -Id $bootDog.Id -Force -ErrorAction SilentlyContinue
+  if (((Get-Date) - $bootStart).TotalSeconds -ge ${limitSeconds}) { ${logFn} "  still going after ${limitText} -- stopped it; trying again at the next sign-in"; $bootRetry += ,$a }
+  elseif ($bootOk -notcontains $bootExit) { ${logFn} "  elevated exit $bootExit -- deferring to next sign-in"; $bootRetry += ,$a }
 }
 Pop-Location
 if ($bootRetry.Count -gt 0) {
@@ -113,6 +131,11 @@ try {
 } catch { ${logFn} "  App Installer update failed (Store apps may not install): $_" }`;
 }
 
+/**
+ * Build silent `winget install` command arrays for a set of package ids —
+ * ported from the v1 Install-WingetPackage helper (config/rog-ally/lib). The
+ * executor's injected runner decides whether they actually run.
+ */
 export function getWingetInstallCommands(packageIds: string[]): string[][] {
   return packageIds.map((id) => [
     "winget",
