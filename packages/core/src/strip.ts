@@ -230,6 +230,7 @@ export function generateStripLauncher(): string {
     "REM from an already-elevated prompt, or the user-scope step would be admin too.",
     'del "%SystemDrive%\\bootible\\user-installs.ps1" 2>nul',
     'del "%SystemDrive%\\bootible\\strip.done" 2>nul',
+    'del "%SystemDrive%\\bootible\\restart-needed.txt" 2>nul',
     'set "PS=%~dp0bootible.ps1"',
     `if not exist "%PS%" for /f "delims=" %%f in ('dir /b /a-d "%~dp0bootible*.ps1" 2^>nul ^| findstr /v /b /c:"._"') do set "PS=%~dp0%%f"`,
     "echo Running the strip in an elevated window -- watch that window. Leave THIS window open.",
@@ -252,6 +253,12 @@ export function generateStripLauncher(): string {
     "  echo.",
     "  echo Finishing user-scope app installs in this session ^(no reboot needed^)...",
     '  powershell -NoProfile -ExecutionPolicy Bypass -File "%SystemDrive%\\bootible\\user-installs.ps1"',
+    ")",
+    'if exist "%SystemDrive%\\bootible\\restart-needed.txt" (',
+    "  echo.",
+    "  echo bootible prep complete. RESTART the device to finish -- it gets its new name then.",
+    "  pause",
+    "  goto :eof",
     ")",
     "echo.",
     "echo bootible prep complete -- closing...",
@@ -311,6 +318,22 @@ export function generateStripScript(config: BootibleConfig): string {
     dbId && selectedAppSlugs.includes(dbId)
       ? catalogApp(dbId)?.name?.replace(/'/g, "''")
       : undefined;
+  // The device name from the profile. A clean install sets it through
+  // autounattend; on this path Windows (or a cloud restore) has already named the
+  // PC, so rename it here. It takes effect at the next restart.
+  const computerName = (config.settings?.computer_name as string | undefined) || undefined;
+  const renameBlock = computerName
+    ? `# Device name from the profile (takes effect at the next restart).
+$bootName = ${psQuote(computerName)}
+$bootRenamed = $false
+if ($env:COMPUTERNAME -ne $bootName) {
+  try {
+    Rename-Computer -NewName $bootName -Force -ErrorAction Stop
+    $bootRenamed = $true
+    Write-Strip "device name: $env:COMPUTERNAME -> $bootName (after the next restart)"
+  } catch { Write-Strip "  couldn't rename the device to $($bootName): $_" }
+} else { Write-Strip "device name already $bootName" }`
+    : "$bootRenamed = $false";
   const needsStoreUpdate = appInstalls.some((c) => c.includes("msstore"));
   const appBlock = [
     needsStoreUpdate ? generateAppInstallerUpdate("Write-Strip") : "",
@@ -343,7 +366,8 @@ $Log = "$Root\\strip.log"
 New-Item -ItemType Directory -Force -Path $Root | Out-Null
 function Write-Strip($m) { "[$(Get-Date -Format o)] $m" | Tee-Object -FilePath $Log -Append }
 ${generateNoQuickEdit()}
-try { ${writeWindowsManifestPs({ schema: 1, os: "windows", path: "strip", buildId: config.settings?.build_id as string | undefined, config }, "$Root")} } catch { Write-Strip "build.json failed: $_" }
+try { ${writeWindowsManifestPs({ schema: 1, os: "windows", path: "strip", buildId: config.settings?.build_id as string | undefined, hostname: computerName, config }, "$Root")} } catch { Write-Strip "build.json failed: $_" }
+${renameBlock}
 
 # Remember the desktop shortcuts that exist BEFORE installs, so we only sweep the
 # icons the app installers dump (keeps any you already had).
@@ -491,6 +515,11 @@ if ($ghUser) {
 }
 
 Write-Strip 'bootible strip complete'
+if ($bootRenamed) {
+  Write-Strip "Restart the device to finish: its new name, $bootName, takes effect then."
+  # bootible.bat shows this in its own window, which stays open after this one closes.
+  $bootName | Set-Content "$Root\\restart-needed.txt"
+}
 "bootible stripped $(Get-Date -Format o)" | Set-Content "$Root\\receipt.txt"
 'done' | Set-Content "$Root\\status.txt"
 

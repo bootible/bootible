@@ -273,3 +273,30 @@ describe.skipIf(!PS)("generateWindowsVerify (PowerShell)", () => {
     expect(checks.find((c) => c.id === "hostname")?.detail).toMatch(/^computer name is /);
   }, 150000);
 });
+
+describe.skipIf(!PS)("Verify computer name pending a restart", () => {
+  it("skips, rather than fails, when the PC was renamed and not yet restarted", () => {
+    // This PC's own pending name stands in for the profile's; the live name is
+    // overridden so the two differ, as on a strip-kit device before its restart.
+    const pending = execFileSync(
+      PS as string,
+      [
+        "-NoProfile",
+        "-Command",
+        "(Get-ItemProperty 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\ComputerName\\ComputerName').ComputerName",
+      ],
+      { encoding: "utf8" },
+    ).trim();
+    const check = windowsVerifyChecks(manifest({ modules: [] }, { hostname: pending })).find(
+      (c) => c.id === "hostname",
+    );
+    const f = join(mkdtempSync(join(tmpdir(), "bootible-wverify-")), "name.ps1");
+    writeFileSync(f, `$env:COMPUTERNAME = 'SOMETHING-ELSE'\n& { ${check?.body} }`, "ascii");
+    const r = spawnSync(PS as string, ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", f], {
+      encoding: "utf8",
+    });
+    expect(r.stdout.trim()).toBe(
+      `SKIP: renamed to ${pending}; takes effect after the next restart`,
+    );
+  });
+});

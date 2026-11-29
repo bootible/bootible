@@ -1,3 +1,7 @@
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { generateStripLauncher, generateStripScript } from "./strip";
 
@@ -145,5 +149,88 @@ describe("generateStripScript", () => {
     expect(picked).toContain("*Glidex*"); // opted in
     expect(picked).toContain("Microsoft.YourPhone"); // opted in this time
     expect(picked).not.toContain("MSTeams"); // not selected → kept
+  });
+});
+
+describe("generateStripScript device name", () => {
+  const named = generateStripScript({
+    ...config,
+    settings: { ...config.settings, computer_name: "VixenX" },
+  });
+
+  it("renames the PC to the profile's device name and records it for Verify", () => {
+    // A cloud-restored Ally came out named after another device; the strip kit
+    // never applied the profile's name.
+    expect(named).toContain("$bootName = 'VixenX'");
+    expect(named).toContain("Rename-Computer -NewName $bootName -Force -ErrorAction Stop");
+    expect(named).toContain('"hostname":"VixenX"');
+  });
+
+  it("says to restart, in the window that stays open", () => {
+    expect(named).toContain('Set-Content "$Root\\restart-needed.txt"');
+    const bat = generateStripLauncher();
+    expect(bat).toContain('del "%SystemDrive%\\bootible\\restart-needed.txt"');
+    const check = bat.indexOf('if exist "%SystemDrive%\\bootible\\restart-needed.txt"');
+    expect(check).toBeGreaterThan(bat.indexOf(":bootible_ready"));
+    expect(bat.slice(check)).toMatch(/RESTART the device[\s\S]*pause/);
+  });
+
+  it("leaves the name alone when the profile has none", () => {
+    expect(generateStripScript(config)).not.toContain("Rename-Computer");
+  });
+});
+
+function powershell(): string | null {
+  try {
+    execFileSync("powershell", ["-NoProfile", "-Command", "exit 0"], { stdio: "ignore" });
+    return "powershell";
+  } catch {
+    return null;
+  }
+}
+const PS = powershell();
+
+describe.skipIf(!PS)("generateStripScript device name (PowerShell)", () => {
+  const named = generateStripScript({
+    ...config,
+    settings: { ...config.settings, computer_name: "VixenX" },
+  });
+  const run = (body: string): string => {
+    const f = join(mkdtempSync(join(tmpdir(), "bootible-strip-")), "x.ps1");
+    writeFileSync(f, body, "ascii");
+    return spawnSync(PS as string, ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", f], {
+      encoding: "utf8",
+    }).stdout.trim();
+  };
+
+  it("parses in Windows PowerShell", () => {
+    const f = join(mkdtempSync(join(tmpdir(), "bootible-strip-")), "s.ps1");
+    // The kit writes it with a BOM; without one Windows PowerShell reads it as ANSI.
+    writeFileSync(f, `﻿${named}`, "utf8");
+    const r = spawnSync(
+      PS as string,
+      [
+        "-NoProfile",
+        "-Command",
+        `$e=$null; [void][System.Management.Automation.Language.Parser]::ParseFile('${f}', [ref]$null, [ref]$e); $e | ForEach-Object { $_.Message }`,
+      ],
+      { encoding: "utf8" },
+    );
+    expect(r.stdout.trim()).toBe("");
+  });
+
+  it("renames only when the name differs, and asks for a restart", () => {
+    const start = named.indexOf("# Device name from the profile");
+    const block = named.slice(start, named.indexOf("\n\n", start));
+    // Stand-ins so nothing on this PC is renamed.
+    const stubs =
+      'function Rename-Computer { param($NewName) "renamed to $NewName" }\nfunction Write-Strip($m) { $m }';
+    const other = run(`${stubs}\n$env:COMPUTERNAME = 'VENGEANCEX'\n${block}\n"flag $bootRenamed"`);
+    expect(other).toContain("renamed to VixenX");
+    expect(other).toContain("device name: VENGEANCEX -> VixenX (after the next restart)");
+    expect(other).toContain("flag True");
+    const same = run(`${stubs}\n$env:COMPUTERNAME = 'VIXENX'\n${block}\n"flag $bootRenamed"`);
+    expect(same).not.toContain("renamed to");
+    expect(same).toContain("flag False");
   });
 });

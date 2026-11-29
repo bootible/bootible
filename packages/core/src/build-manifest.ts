@@ -74,7 +74,8 @@ export interface WindowsBuildManifest {
    *  "Run on this device". */
   path: "usb" | "strip" | "apply";
   buildId?: string;
-  /** Only the USB path sets the computer name. */
+  /** The computer name the build set: the USB path through autounattend, the
+   *  strip kit with Rename-Computer (live after the next restart). */
   hostname?: string;
   account?: { mode: "local" | "microsoft"; username?: string };
   edition?: "home" | "pro";

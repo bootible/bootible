@@ -29,7 +29,13 @@ function buildStripKit(req: UsbBuildRequest): { name: string; content: string; b
   const config = buildConfig({
     device: device?.id ?? "rog-ally",
     modules: modules.length ? modules : undefined,
-    settings: { ...buildSettings(req), build_id: lastBuild.id },
+    // The strip kit renames the PC to the profile's device name (a clean install
+    // sets it through autounattend instead).
+    settings: {
+      ...buildSettings(req),
+      build_id: lastBuild.id,
+      ...(lastBuild.hostname ? { computer_name: lastBuild.hostname } : {}),
+    },
   });
   return [
     { name: "bootible.ps1", content: generateStripScript(config), bom: true },

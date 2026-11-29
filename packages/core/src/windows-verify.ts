@@ -398,7 +398,12 @@ export function windowsVerifyChecks(m: WindowsBuildManifest): CheckSpec[] {
     add(
       "hostname",
       `Computer name ${m.hostname}`,
-      `if ($env:COMPUTERNAME -ne ${psq(m.hostname)}) { return "computer name is $env:COMPUTERNAME" }; $true`,
+      // The strip kit renames the PC; the name only becomes live at the next restart.
+      `if ($env:COMPUTERNAME -ne ${psq(m.hostname)}) {
+      $pending = (Get-ItemProperty 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\ComputerName\\ComputerName' -ErrorAction SilentlyContinue).ComputerName
+      if ($pending -eq ${psq(m.hostname)}) { return ${psq(`SKIP: renamed to ${m.hostname}; takes effect after the next restart`)} }
+      return "computer name is $env:COMPUTERNAME"
+    }; $true`,
     );
   }
   if (m.account?.mode === "local" && m.account.username) {
