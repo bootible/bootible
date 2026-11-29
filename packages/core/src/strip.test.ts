@@ -38,6 +38,11 @@ describe("generateStripScript", () => {
     expect(script).toContain("Press Enter to close"); // window stays open on error
   });
 
+  it("does not wait forever on a restore point System Restore never finishes", () => {
+    expect(script).toContain("-Description ''Factory ROG (pre-bootible strip)''");
+    expect(script).toContain(".WaitForExit(600000)");
+  });
+
   it("repairs a missing winget source before any module runs winget", () => {
     const repair = script.indexOf("Microsoft.Winget.Source");
     expect(repair).toBeGreaterThan(-1);

@@ -67,6 +67,25 @@ describe("generateBootstrapScript", () => {
     expect(last).toBeLessThan(withApps.indexOf("bootible onboard complete"));
   });
 
+  it("takes the bootible configured restore point last, after the app installs", () => {
+    // Taken mid-setup it raced Windows' updater and the app installers' own
+    // restore points; at the end nothing else is asking for one.
+    const withApps = generateBootstrapScript({
+      device,
+      config: {
+        schema: 2,
+        device: "rog-ally",
+        modules: ["windows-defaults", "apps"],
+        settings: { selected_apps: ["vlc"] },
+      },
+      executorFactory: allyExecutor,
+    });
+    const post = withApps.indexOf("-Description ''bootible configured''");
+    expect(post).toBeGreaterThan(withApps.indexOf("& winget install @a"));
+    expect(post).toBeGreaterThan(withApps.lastIndexOf("GameDVR_FSEBehaviorMode"));
+    expect(post).toBeLessThan(withApps.indexOf("bootible onboard complete"));
+  });
+
   it("writes the Steam Big Picture Run entry without Windows PowerShell mangling its quotes", () => {
     const bp = generateBootstrapScript({
       device,

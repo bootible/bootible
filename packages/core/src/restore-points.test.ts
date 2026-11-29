@@ -25,4 +25,28 @@ describe("getCheckpointCommand", () => {
     expect(cmd.join(" ")).toContain("Fresh Windows");
     expect(cmd.join(" ")).toContain("MODIFY_SETTINGS");
   });
+
+  it("gives up on a restore point System Restore never finishes, so setup carries on", () => {
+    // A real Ally sat on Checkpoint-Computer for 40 minutes after Windows' own
+    // updater made a restore point beside ours; nothing ever answered.
+    const stmt = getCheckpointCommand("bootible configured")[2] as string;
+    expect(stmt).toContain("Start-Process -FilePath 'powershell.exe'");
+    expect(stmt).toContain("-PassThru");
+    expect(stmt).toContain(".WaitForExit(600000)");
+    expect(stmt).toMatch(/Stop-Process -Id \$rp\.Id -Force.*throw /);
+  });
+
+  it("lifts the once-a-day limit only while its own restore point is made", () => {
+    // Left lifted, Windows' updater and installers (Handheld Companion) each
+    // made restore points minutes after ours, and System Restore got stuck.
+    const stmt = getCheckpointCommand("bootible configured")[2] as string;
+    const lift = stmt.indexOf("-Name 'SystemRestorePointCreationFrequency' -Value 0");
+    const run = stmt.indexOf("Start-Process");
+    const restore = stmt.indexOf(
+      "finally { Remove-ItemProperty -Path $srKey -Name 'SystemRestorePointCreationFrequency'",
+    );
+    expect(lift).toBeGreaterThan(-1);
+    expect(lift).toBeLessThan(run);
+    expect(restore).toBeGreaterThan(run);
+  });
 });

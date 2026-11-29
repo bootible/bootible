@@ -2,7 +2,7 @@ import { getSelectedAppCommands, getSelectedGithubReleases } from "./apps";
 import { type WindowsBuildManifest, writeWindowsManifestPs } from "./build-manifest";
 import { type BootibleConfig, secretValues } from "./config";
 import { generateGithubReleaseInstall } from "./github-install";
-import { onboard } from "./onboard";
+import { onboard, POST_CONFIG_RESTORE_POINT } from "./onboard";
 import type { Executor } from "./orchestrator";
 import { psStep } from "./ps-command";
 import type { DeviceEntry } from "./registry";
@@ -53,7 +53,18 @@ export function generateBootstrapScript(opts: BootstrapOptions): string {
   });
 
   const secrets = secretValues(opts.config);
+  // The "configured" restore point is taken last, after the app installs: taken
+  // mid-setup it raced the restore points Windows' updater and app installers
+  // make, and System Restore got stuck on a real Ally.
+  const postIdx = commands.findIndex((c) => {
+    const line = c.join(" ");
+    return line.includes("Checkpoint-Computer") && line.includes(POST_CONFIG_RESTORE_POINT);
+  });
+  const postCheckpoint = postIdx >= 0 ? commands.splice(postIdx, 1) : [];
   const steps = commands.map((cmd) => psStep(cmd, "Write-Bootible", secrets)).join("\n");
+  const finalCheckpoint = postCheckpoint
+    .map((cmd) => psStep(cmd, "Write-Bootible", secrets))
+    .join("\n");
   // Windows rewrites HKCU\System\GameConfigStore with its defaults a few minutes
   // into the first sign-in (seen on an Ally: written 07:51, reset 07:55), so
   // those settings are written again once the app installs are done.
@@ -135,6 +146,8 @@ ${steps}
 ${appBlock}
 
 ${reapply}
+
+${finalCheckpoint}
 
 Write-Bootible 'bootible onboard complete'
 'done' | Set-Content "$BootibleRoot\\status.txt"

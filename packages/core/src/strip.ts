@@ -18,6 +18,7 @@ import { type BootibleConfig, secretValues } from "./config";
 import { generateGithubReleaseInstall } from "./github-install";
 import type { ApplyContext } from "./orchestrator";
 import { psQuote, psStep } from "./ps-command";
+import { generateCheckpoint } from "./restore-points";
 import type { Exec } from "./secrets";
 import {
   generateAppInstallerUpdate,
@@ -367,7 +368,7 @@ $ghUser = Read-Host 'GitHub username for SSH access (or press Enter to skip)'`
 Write-Strip 'bootible strip starting'
 try {
   Enable-ComputerRestore -Drive "$env:SystemDrive\\" -ErrorAction SilentlyContinue
-  Checkpoint-Computer -Description 'Factory ROG (pre-bootible strip)' -RestorePointType 'MODIFY_SETTINGS' -ErrorAction SilentlyContinue
+  ${generateCheckpoint("Factory ROG (pre-bootible strip)")}
   Write-Strip 'restore point taken'
 } catch { Write-Strip "  restore point failed: $_" }
 
