@@ -57,22 +57,48 @@ function SvcStart($name, $want) {
   return "$name starts $($s.StartType)"
 }
 $script:WingetIds = @{}
+$script:WingetDown = $null
+$script:WingetRetryWait = 8
+# The real binary first: over SSH winget isn't on PATH and its WindowsApps
+# alias fails with "Access is denied" (an alias only runs in a desktop session).
+# Newest App Installer first; old versions linger after an update.
+function WingetCandidates {
+  $c = @(Get-ChildItem "$env:ProgramFiles\\WindowsApps\\Microsoft.DesktopAppInstaller_*_x64__8wekyb3d8bbwe\\winget.exe" -ErrorAction SilentlyContinue |
+    Sort-Object { [version](($_.Directory.Name -split '_')[1]) } -Descending |
+    ForEach-Object { $_.FullName })
+  $g = (Get-Command winget -ErrorAction SilentlyContinue).Source
+  if ($g) { $c += $g }
+  $c += "$env:LOCALAPPDATA\\Microsoft\\WindowsApps\\winget.exe"
+  $c | Select-Object -Unique
+}
+# Start a winget export, trying each copy and waiting between rounds: for a
+# minute or so after a sign-in Windows swaps in an App Installer update and
+# winget.exe won't start ("Access is denied"). Throws the last error.
+function WingetExport($source, $f) {
+  $err = 'no winget.exe found'
+  foreach ($round in 1..5) {
+    foreach ($wg in WingetCandidates) {
+      try {
+        return Start-Process -FilePath $wg -ArgumentList 'export','-o',('"' + $f + '"'),'--source',$source,'--accept-source-agreements','--disable-interactivity' -WindowStyle Hidden -PassThru -ErrorAction Stop
+      } catch { $err = $_.Exception.Message }
+    }
+    if ($round -lt 5) { Start-Sleep -Seconds $script:WingetRetryWait }
+  }
+  throw $err
+}
 function WingetHas($id, $source = 'winget') {
   if (-not $script:WingetIds.ContainsKey($source)) {
     $f = Join-Path $env:TEMP "bootible-verify-$source.json"
-    # The real binary first: over SSH winget isn't on PATH and its WindowsApps
-    # alias fails with "Access is denied" (an alias only runs in a desktop
-    # session). Newest App Installer wins; old versions linger after an update.
-    $wg = Get-ChildItem "$env:ProgramFiles\\WindowsApps\\Microsoft.DesktopAppInstaller_*_x64__8wekyb3d8bbwe\\winget.exe" -ErrorAction SilentlyContinue |
-      Sort-Object { [version](($_.Directory.Name -split '_')[1]) } -Descending |
-      Select-Object -First 1 -ExpandProperty FullName
-    if (-not $wg) { $wg = (Get-Command winget -ErrorAction SilentlyContinue).Source }
-    if (-not $wg) { $wg = "$env:LOCALAPPDATA\\Microsoft\\WindowsApps\\winget.exe" }
     # One source per export (Store apps only list under msstore, and only Store
     # checks pay for that lookup), bounded: winget's first run on an account can
     # sit initialising its sources for minutes.
-    $p = Start-Process -FilePath $wg -ArgumentList 'export','-o',('"' + $f + '"'),'--source',$source,'--accept-source-agreements','--disable-interactivity' -WindowStyle Hidden -PassThru
-    if (-not $p.WaitForExit(90000)) {
+    $p = $null
+    if (-not $script:WingetDown) {
+      try { $p = WingetExport $source $f } catch { $script:WingetDown = "$_" }
+    }
+    if (-not $p) {
+      $script:WingetIds[$source] = 'down'
+    } elseif (-not $p.WaitForExit(90000)) {
       try { $p.Kill() } catch {}
       $script:WingetIds[$source] = 'timeout'
     } else {
@@ -84,7 +110,9 @@ function WingetHas($id, $source = 'winget') {
       }
     }
   }
-  if ($script:WingetIds[$source] -eq 'timeout') { return "couldn't list installed apps (winget didn't answer in 90s)" }
+  # Not being able to ask winget says nothing about the app, so these skip.
+  if ($script:WingetIds[$source] -eq 'down') { return "SKIP: couldn't run winget to list installed apps ($script:WingetDown); Windows may be updating it, so run Verify again in a minute" }
+  if ($script:WingetIds[$source] -eq 'timeout') { return "SKIP: couldn't list installed apps (winget didn't answer in 90s); run Verify again" }
   if ($script:WingetIds[$source] -contains $id) { return $true }
   $pending = Get-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce' -Name BootibleUserInstall -ErrorAction SilentlyContinue
   if ($pending) { return "SKIP: queued to install at the next sign-in" }

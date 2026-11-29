@@ -232,6 +232,28 @@ describe.skipIf(!PS)("generateWindowsVerify (PowerShell)", () => {
     expect(r.status).toBe(0);
   });
 
+  it("skips app checks, with the reason, when winget can't be started", () => {
+    // Right after a sign-in Windows swaps in an App Installer update, and for a
+    // minute winget.exe won't start ("Access is denied"). That isn't an app
+    // missing, so it mustn't show as dozens of failures.
+    const f = join(mkdtempSync(join(tmpdir(), "bootible-wverify-")), "verify.ps1");
+    writeFileSync(
+      f,
+      [
+        generateWindowsVerify(manifest({ modules: [] })),
+        "function WingetCandidates { 'C:\\bootible-no-such-dir\\winget.exe' }",
+        "$script:WingetRetryWait = 0",
+        "Run 'a' 'A' { WingetHas 'Foo.Bar' }",
+        "Run 'b' 'B' { WingetHas 'XP0000' 'msstore' }",
+      ].join("\n"),
+      "ascii",
+    );
+    const r = spawnSync(PS as string, windowsVerifyArgs(f), { encoding: "utf8", timeout: 120000 });
+    const got = parseVerifyOutput(r.stdout).filter((c) => c.id === "a" || c.id === "b");
+    expect(got.map((c) => c.status)).toEqual(["skip", "skip"]);
+    expect(got[0]?.detail).toMatch(/^couldn't run winget to list installed apps \(.+\)/);
+  }, 150000);
+
   it("runs and reports one result per check (on this PC, most will fail — that's fine)", () => {
     const m = manifest({ modules: [] }, { hostname: "NOT-THIS-PC" });
     const f = join(mkdtempSync(join(tmpdir(), "bootible-wverify-")), "verify.ps1");
