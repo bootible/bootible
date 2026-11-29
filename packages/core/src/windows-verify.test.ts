@@ -129,6 +129,16 @@ describe("windowsVerifyChecks", () => {
       expect(ids).toContain(id);
   });
 
+  it("checks apps installed from a GitHub release, which winget can't see", () => {
+    const gh = windowsVerifyChecks(
+      manifest({ baseId: "full-rog", modules: [], selectedApps: ["vlc", "greenlight"] }),
+    ).find((c) => c.id === "apps:github:greenlight");
+    expect(gh?.label).toBe("Greenlight (Xbox / xCloud)");
+    expect(gh?.body).toContain("'Greenlight*'");
+    expect(gh?.body).toContain("BootibleGithubInstall"); // queued for the next sign-in = skip
+    expect(ids).not.toContain("apps:github:greenlight");
+  });
+
   it("has no duplicate ids", () => {
     expect(new Set(ids).size).toBe(ids.length);
   });

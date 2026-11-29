@@ -61,6 +61,9 @@ export interface GithubReleaseInstall {
   assetPattern: string;
   /** Silent-install args for the downloaded installer, e.g. "/S" (NSIS). */
   silentArgs: string;
+  /** Wildcard for its Add/Remove Programs name, so Verify can find it (winget
+   *  doesn't list it), e.g. "Greenlight*". */
+  displayName: string;
 }
 
 export const CATALOG: readonly CatalogApp[] = [
@@ -296,6 +299,7 @@ export const CATALOG: readonly CatalogApp[] = [
       repo: "unknownskl/greenlight",
       assetPattern: "^Greenlight-Setup-.*\\.exe$",
       silentArgs: "/S",
+      displayName: "Greenlight*",
     },
   },
 

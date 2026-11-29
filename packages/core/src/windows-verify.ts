@@ -305,6 +305,23 @@ function moduleChecks(module: string, cfg: BootibleConfig): CheckSpec[] {
     $true`,
         },
       ];
+    case "apps":
+      // Apps from a GitHub release aren't in winget's list, so look them up in
+      // Add/Remove Programs (per-user installers land under HKCU).
+      return ((s.selected_apps as string[] | undefined) ?? []).flatMap((slug) => {
+        const app = catalogApp(slug);
+        const g = app?.githubRelease;
+        if (!app || !g) return [];
+        const name = app.name;
+        return {
+          id: `apps:github:${slug}`,
+          label: name,
+          body: `$keys = 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*', 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*', 'HKLM:\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*'
+    if (Get-ItemProperty $keys -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -like ${psq(g.displayName)} }) { return $true }
+    if (Get-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce' -Name BootibleGithubInstall -ErrorAction SilentlyContinue) { return "SKIP: queued to install at the next sign-in" }
+    return ${psq(`${name} isn't installed`)}`,
+        };
+      });
     default:
       return [];
   }

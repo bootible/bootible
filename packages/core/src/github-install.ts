@@ -42,11 +42,27 @@ $ghLines = @()
 foreach ($g in $ghApps) {
   ${logFn} "fetching $($g.id) from github.com/$($g.repo)"
   try {
-    $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/$($g.repo)/releases/latest" -Headers @{ 'User-Agent' = 'bootible' } -UseBasicParsing
-    $asset = $rel.assets | Where-Object { $_.name -match $g.pattern } | Select-Object -First 1
+    try {
+      $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/$($g.repo)/releases/latest" -Headers @{ 'User-Agent' = 'bootible' } -UseBasicParsing
+      $assets = @($rel.assets | ForEach-Object { [pscustomobject]@{ name = $_.name; url = $_.browser_download_url } })
+    } catch {
+      # The API allows 60 unauthenticated calls an hour per address, shared by the
+      # whole network; the release web pages list the same files without it.
+      ${logFn} "  GitHub's API refused ($($_.Exception.Message)); reading the release page instead"
+      $page = Invoke-WebRequest -Uri "https://github.com/$($g.repo)/releases/latest" -UseBasicParsing
+      $final = $page.BaseResponse.ResponseUri
+      if (-not $final) { $final = $page.BaseResponse.RequestMessage.RequestUri }
+      $tag = ("$final" -split '/tag/')[-1]
+      $html = (Invoke-WebRequest -Uri "https://github.com/$($g.repo)/releases/expanded_assets/$tag" -UseBasicParsing).Content
+      $assets = @([regex]::Matches($html, 'href="(/[^"]+/releases/download/[^"]+)"') | ForEach-Object {
+        $p = $_.Groups[1].Value
+        [pscustomobject]@{ name = ($p -split '/')[-1]; url = 'https://github.com' + $p }
+      })
+    }
+    $asset = $assets | Where-Object { $_.name -match $g.pattern } | Select-Object -First 1
     if (-not $asset) { ${logFn} "  no asset matched $($g.pattern)"; continue }
     $dest = Join-Path $ghRoot ($g.id + '-setup.exe')
-    Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $dest -UseBasicParsing
+    Invoke-WebRequest -Uri $asset.url -OutFile $dest -UseBasicParsing
     $ghLines += ('& "' + $dest + '" ' + $g.args + ' | Out-Null; "' + $g.id + ' exit $LASTEXITCODE" | Add-Content "' + $ghLog + '"')
   } catch { ${logFn} "  $($g.id) download failed: $_" }
 }

@@ -21,6 +21,17 @@ describe("generateGithubReleaseInstall", () => {
     expect(s).toContain("Invoke-WebRequest");
   });
 
+  it("falls back to the release web pages when GitHub's API turns the request away", () => {
+    // A real Ally lost Greenlight to "API rate limit exceeded": GitHub allows 60
+    // unauthenticated API calls an hour per address, shared by the whole LAN.
+    const s = generateGithubReleaseInstall([greenlight], "$Root");
+    const api = s.indexOf("api.github.com/repos/$($g.repo)/releases/latest");
+    const web = s.indexOf("https://github.com/$($g.repo)/releases/latest");
+    expect(web).toBeGreaterThan(api);
+    expect(s).toContain("/releases/expanded_assets/");
+    expect(s).toContain("/releases/download/");
+  });
+
   it("runs the silent installer in the USER session via RunOnce (per-user installer)", () => {
     const s = generateGithubReleaseInstall([greenlight], "$Root");
     expect(s).toContain("RunOnce");
