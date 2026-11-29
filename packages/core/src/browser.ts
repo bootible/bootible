@@ -12,7 +12,7 @@
 
 export type { CatalogApp } from "./catalog";
 export { browserApps, catalogApp } from "./catalog";
-export { RECOMMENDED_DECKY_PLUGINS } from "./deck-apps";
+export { missingDeckyPlugins, RECOMMENDED_DECKY_PLUGINS } from "./deck-apps";
 export { DEFAULT_DECK_CONFIG } from "./deck-config";
 export type {
   DeviceCapabilities,

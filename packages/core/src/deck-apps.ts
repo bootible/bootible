@@ -106,6 +106,19 @@ export async function fetchDeckyPlugins(
 }
 
 /**
+ * Saved plugin names the store no longer lists. A profile keeps store names, and
+ * a plugin can be renamed, hidden or pulled after it was saved; the Deck then
+ * logs "plugin not found" and Verify fails it, so the picker warns up front.
+ */
+export function missingDeckyPlugins(
+  saved: readonly string[],
+  store: readonly Pick<DeckyStorePlugin, "name">[],
+): string[] {
+  const listed = new Set(store.map((p) => p.name));
+  return saved.filter((name) => !listed.has(name));
+}
+
+/**
  * Password managers, installable two ways (per the v1 distrobox role): as a
  * Flatpak (simple, limited) or in a Distrobox Arch container (full features —
  * system auth, SSH agent). `bin` is the binary used for which/distrobox-export.

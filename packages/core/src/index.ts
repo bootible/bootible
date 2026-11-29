@@ -107,6 +107,7 @@ export {
   FLATPAK_APPS,
   fetchDeckyPlugins,
   flatpakRefs,
+  missingDeckyPlugins,
   PASSWORD_MANAGERS,
   passwordManagers,
   RECOMMENDED_DECKY_PLUGINS,

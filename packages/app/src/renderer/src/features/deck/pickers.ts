@@ -1,5 +1,7 @@
 import type { DeckyStorePlugin, FlatpakApp, PasswordManager } from "@bootible/core";
+import { missingDeckyPlugins } from "@bootible/core/browser";
 import { GroupedPicker } from "../../components/GroupedPicker";
+import { MissingPluginsNotice } from "../../components/MissingPluginsNotice";
 import { countSelectedInView } from "../../lib/app-selection";
 import { el } from "../../lib/dom";
 import { deckCheck, deckState } from "./config";
@@ -224,7 +226,16 @@ function renderDeckPlugins(box: HTMLElement, list: DeckyStorePlugin[]): void {
     const q = search.value.trim().toLowerCase();
     for (const c of cards) c.el.hidden = q !== "" && !c.hay.includes(q);
   });
-  box.replaceChildren(search, listEl);
+  const missing = missingDeckyPlugins(deckState.decky.plugins, list);
+  const notice = missing.length
+    ? [
+        MissingPluginsNotice(missing, () => {
+          deckState.decky.plugins = deckState.decky.plugins.filter((n) => !missing.includes(n));
+          setDeckPickCount("deckplugins", deckState.decky.plugins.length, "plugin");
+        }),
+      ]
+    : [];
+  box.replaceChildren(...notice, search, listEl);
 }
 
 // ── Password managers picker screen ──
