@@ -64,13 +64,11 @@ describe("getCheckpointCommand", () => {
 describe("generateCheckpointOrDefer", () => {
   const block = generateCheckpointOrDefer("bootible configured", "$BootibleRoot", "Write-Bootible");
 
-  it("waits for the VSS writers to settle before making the point", () => {
-    // On a real Ally, Windows Update's first-boot driver installs left three
-    // writers "Waiting for completion"; a restore point then never came.
-    const check = block.indexOf("Test-BootibleVssBusy)");
-    expect(check).toBeGreaterThan(-1);
-    expect(check).toBeLessThan(block.indexOf("Checkpoint-Computer"));
-    expect(block).toContain("Wait-Job $j -Timeout 60"); // vssadmin can hang too
+  it("tries the point straight away, without judging VSS writer state first", () => {
+    // Writers sit at "Waiting for completion" after every restore point, so a
+    // check on them deferred the point on a healthy Ally.
+    expect(block).not.toContain("vssadmin");
+    expect(block.indexOf("Checkpoint-Computer")).toBeLessThan(block.indexOf("} catch {"));
   });
 
   it("hands the point to a SYSTEM startup task when it can't be made now", () => {

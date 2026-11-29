@@ -84,23 +84,18 @@ export function deferredRestoreScript(description: string): string {
 
 /**
  * Make a named restore point now, or have Windows make it after the next
- * restart. Windows Update installs a run of drivers at first boot, each with its
- * own restore point; on a real Ally one of those snapshots timed out and left
- * the System, WMI and Search VSS writers "Waiting for completion" until a
- * restart, so a restore point half an hour later never came. A restart clears
- * them. So this waits up to two minutes for the writers to settle, makes the
- * point if they do, and otherwise (or if the point still doesn't come) writes
+ * restart. After Windows Update's first-boot driver installs (each with its own
+ * restore point), a real Ally's next restore point never came; a restart cleared
+ * it. So if the time-limited point doesn't come, this writes
  * `<root>\restore-point.ps1` and a SYSTEM startup task that runs it; the task
- * and script remove themselves once the point is made.
+ * and script remove themselves once the point is made. There is no check
+ * beforehand: VSS writers sit at "Waiting for completion" after every restore
+ * point, healthy or not, so their state can't tell us anything.
  */
 export function generateCheckpointOrDefer(description: string, root: string, log: string): string {
   const q = (s: string) => `'${s.replace(/'/g, "''")}'`;
   return [
-    // vssadmin itself can hang when VSS is in a bad state, so it runs as a job.
-    "function Test-BootibleVssBusy { $j = Start-Job { vssadmin list writers 2>&1 }; if (-not (Wait-Job $j -Timeout 60)) { Remove-Job $j -Force; return $true }; $o = Receive-Job $j; Remove-Job $j -Force; @($o | Select-String '\\[(\\d+)\\]' | Where-Object { $_.Matches[0].Groups[1].Value -ne '1' }).Count -gt 0 }",
     "try {",
-    "  for ($i = 0; $i -lt 12 -and (Test-BootibleVssBusy); $i++) { Start-Sleep -Seconds 10 }",
-    "  if (Test-BootibleVssBusy) { throw 'System Restore is still busy with Windows Update' }",
     `  ${log} ${q(`making restore point '${description}'`)}`,
     `  ${generateCheckpoint(description)}`,
     "} catch {",
