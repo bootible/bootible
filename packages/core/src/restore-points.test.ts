@@ -1,5 +1,15 @@
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { getCheckpointCommand, getEnableRestoreCommands } from "./restore-points";
+import {
+  DEFERRED_RESTORE_TASK,
+  deferredRestoreScript,
+  generateCheckpointOrDefer,
+  getCheckpointCommand,
+  getEnableRestoreCommands,
+} from "./restore-points";
 
 describe("getEnableRestoreCommands", () => {
   it("enables system restore on the drive", () => {
@@ -48,5 +58,88 @@ describe("getCheckpointCommand", () => {
     expect(lift).toBeGreaterThan(-1);
     expect(lift).toBeLessThan(run);
     expect(restore).toBeGreaterThan(run);
+  });
+});
+
+describe("generateCheckpointOrDefer", () => {
+  const block = generateCheckpointOrDefer("bootible configured", "$BootibleRoot", "Write-Bootible");
+
+  it("waits for the VSS writers to settle before making the point", () => {
+    // On a real Ally, Windows Update's first-boot driver installs left three
+    // writers "Waiting for completion"; a restore point then never came.
+    const check = block.indexOf("Test-BootibleVssBusy)");
+    expect(check).toBeGreaterThan(-1);
+    expect(check).toBeLessThan(block.indexOf("Checkpoint-Computer"));
+    expect(block).toContain("Wait-Job $j -Timeout 60"); // vssadmin can hang too
+  });
+
+  it("hands the point to a SYSTEM startup task when it can't be made now", () => {
+    const fallback = block.slice(block.indexOf("} catch {"));
+    expect(fallback).toContain("restore-point.ps1");
+    expect(fallback).toContain("New-ScheduledTaskTrigger -AtStartup");
+    expect(fallback).toContain("-UserId 'SYSTEM'");
+    expect(fallback).toContain(`-TaskName '${DEFERRED_RESTORE_TASK}'`);
+    // A handheld boots on battery; the default settings never start the task.
+    expect(fallback).toContain("-AllowStartIfOnBatteries -DontStopIfGoingOnBatteries");
+    expect(fallback).toContain("-Settings $rpSettings");
+  });
+
+  it("has the startup task remove itself only once the point is made", () => {
+    const later = deferredRestoreScript("bootible configured");
+    const made = later.indexOf("-Description ''bootible configured''");
+    expect(made).toBeGreaterThan(-1);
+    expect(later.indexOf("Unregister-ScheduledTask")).toBeGreaterThan(made);
+    expect(later.indexOf("catch {")).toBeGreaterThan(later.indexOf("Unregister-ScheduledTask"));
+  });
+});
+
+function powershell(): string | null {
+  try {
+    execFileSync("powershell", ["-NoProfile", "-Command", "exit 0"], { stdio: "ignore" });
+    return "powershell";
+  } catch {
+    return null;
+  }
+}
+const PS = powershell();
+
+describe.skipIf(!PS)("restore point scripts (PowerShell)", () => {
+  function parseErrors(script: string): string {
+    const f = join(mkdtempSync(join(tmpdir(), "bootible-rp-")), "x.ps1");
+    writeFileSync(f, script, "ascii");
+    const r = spawnSync(
+      PS as string,
+      [
+        "-NoProfile",
+        "-Command",
+        `$e=$null; [void][System.Management.Automation.Language.Parser]::ParseFile('${f}', [ref]$null, [ref]$e); $e | ForEach-Object { $_.Message }`,
+      ],
+      { encoding: "utf8" },
+    );
+    return r.stdout.trim();
+  }
+
+  it("parses in Windows PowerShell, both the setup block and the startup script", () => {
+    const block = generateCheckpointOrDefer("bootible configured", "$BootibleRoot", "Write-Bootible");
+    expect(parseErrors(block)).toBe("");
+    expect(parseErrors(deferredRestoreScript("bootible configured"))).toBe("");
+  });
+
+  it("writes the startup script to disk exactly as generated", () => {
+    // The block embeds the script as a quoted string; what lands on disk must
+    // be the script itself, quotes and $ intact.
+    const dir = mkdtempSync(join(tmpdir(), "bootible-rp-"));
+    const block = generateCheckpointOrDefer("bootible configured", `'${dir}'`, "Write-Output");
+    const setContent = block.split("\n").find((l) => l.includes("Set-Content")) as string;
+    const f = join(dir, "run.ps1");
+    writeFileSync(
+      f,
+      `$rpScript = Join-Path '${dir}' 'restore-point.ps1'\n${setContent.trim()}\nGet-Content -Raw $rpScript`,
+      "ascii",
+    );
+    const r = spawnSync(PS as string, ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", f], {
+      encoding: "utf8",
+    });
+    expect(r.stdout.trim()).toBe(deferredRestoreScript("bootible configured"));
   });
 });

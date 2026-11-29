@@ -139,6 +139,14 @@ describe("windowsVerifyChecks", () => {
     expect(ids).not.toContain("apps:github:greenlight");
   });
 
+  it("skips the after-setup restore point while a restart is due to make it", () => {
+    const rp = windowsVerifyChecks(FULL).find((c) => c.id === "restore-point");
+    expect(rp?.body).toContain("Get-ScheduledTask -TaskName 'BootibleRestorePoint'");
+    expect(rp?.body).toContain(
+      "SKIP: the after-setup restore point will be made after the next restart",
+    );
+  });
+
   it("has no duplicate ids", () => {
     expect(new Set(ids).size).toBe(ids.length);
   });

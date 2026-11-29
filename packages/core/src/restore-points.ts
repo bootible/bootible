@@ -64,6 +64,62 @@ export function generateCheckpoint(
   ].join("; ");
 }
 
+/** The startup task that makes a restore point setup couldn't make in time. */
+export const DEFERRED_RESTORE_TASK = "BootibleRestorePoint";
+
+/** The script the startup task runs: make the point, log it, remove itself. */
+export function deferredRestoreScript(description: string): string {
+  const q = (s: string) => `'${s.replace(/'/g, "''")}'`;
+  const laterTry = [
+    `try { ${generateCheckpoint(description)}`,
+    `Add-Content -LiteralPath (Join-Path $PSScriptRoot 'bootstrap.log') -Value "[$(Get-Date -Format o)] restore point ${description} made after the restart"`,
+    `Unregister-ScheduledTask -TaskName ${q(DEFERRED_RESTORE_TASK)} -Confirm:$false`,
+    // By name, not $PSCommandPath: the bootstrap's own self-removal uses that.
+    "Remove-Item -LiteralPath (Join-Path $PSScriptRoot 'restore-point.ps1') -Force",
+  ].join("; ");
+  // `try {...} ; catch` doesn't parse, so the catch joins with a space.
+  const laterCatch = `catch { Add-Content -LiteralPath (Join-Path $PSScriptRoot 'bootstrap.log') -Value "[$(Get-Date -Format o)] restore point ${description} not made yet: $_ (trying again at the next restart)" }`;
+  return `${laterTry} } ${laterCatch}`;
+}
+
+/**
+ * Make a named restore point now, or have Windows make it after the next
+ * restart. Windows Update installs a run of drivers at first boot, each with its
+ * own restore point; on a real Ally one of those snapshots timed out and left
+ * the System, WMI and Search VSS writers "Waiting for completion" until a
+ * restart, so a restore point half an hour later never came. A restart clears
+ * them. So this waits up to two minutes for the writers to settle, makes the
+ * point if they do, and otherwise (or if the point still doesn't come) writes
+ * `<root>\restore-point.ps1` and a SYSTEM startup task that runs it; the task
+ * and script remove themselves once the point is made.
+ */
+export function generateCheckpointOrDefer(description: string, root: string, log: string): string {
+  const q = (s: string) => `'${s.replace(/'/g, "''")}'`;
+  return [
+    // vssadmin itself can hang when VSS is in a bad state, so it runs as a job.
+    "function Test-BootibleVssBusy { $j = Start-Job { vssadmin list writers 2>&1 }; if (-not (Wait-Job $j -Timeout 60)) { Remove-Job $j -Force; return $true }; $o = Receive-Job $j; Remove-Job $j -Force; @($o | Select-String '\\[(\\d+)\\]' | Where-Object { $_.Matches[0].Groups[1].Value -ne '1' }).Count -gt 0 }",
+    "try {",
+    "  for ($i = 0; $i -lt 12 -and (Test-BootibleVssBusy); $i++) { Start-Sleep -Seconds 10 }",
+    "  if (Test-BootibleVssBusy) { throw 'System Restore is still busy with Windows Update' }",
+    `  ${log} ${q(`making restore point '${description}'`)}`,
+    `  ${generateCheckpoint(description)}`,
+    "} catch {",
+    `  ${log} "  restore point ${description} not made now ($_); Windows will make it after the next restart"`,
+    `  $rpScript = Join-Path ${root} 'restore-point.ps1'`,
+    `  Set-Content -LiteralPath $rpScript -Value ${q(deferredRestoreScript(description))} -Encoding ASCII`,
+    "  $rpAction = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument ('-NoProfile -NonInteractive -ExecutionPolicy Bypass -File ' + $rpScript)",
+    "  $rpTrigger = New-ScheduledTaskTrigger -AtStartup",
+    // Give Windows Update's own start-up work a head start.
+    "  $rpTrigger.Delay = 'PT3M'",
+    "  $rpUser = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest",
+    // A task's default is to start only on mains power, and a handheld boots on
+    // battery: on an Ally the task never ran.
+    "  $rpSettings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Minutes 30)",
+    `  try { Register-ScheduledTask -TaskName ${q(DEFERRED_RESTORE_TASK)} -Action $rpAction -Trigger $rpTrigger -Principal $rpUser -Settings $rpSettings -Force | Out-Null } catch { ${log} "  couldn't schedule it: $_" }`,
+    "}",
+  ].join("\n");
+}
+
 /** Build a time-limited `Checkpoint-Computer` command for a named restore point. */
 export function getCheckpointCommand(
   description: string,

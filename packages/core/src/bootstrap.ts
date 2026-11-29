@@ -5,6 +5,7 @@ import { generateGithubReleaseInstall } from "./github-install";
 import { onboard, POST_CONFIG_RESTORE_POINT } from "./onboard";
 import type { Executor } from "./orchestrator";
 import { psStep } from "./ps-command";
+import { generateCheckpointOrDefer } from "./restore-points";
 import type { DeviceEntry } from "./registry";
 import type { Exec } from "./secrets";
 import {
@@ -62,9 +63,10 @@ export function generateBootstrapScript(opts: BootstrapOptions): string {
   });
   const postCheckpoint = postIdx >= 0 ? commands.splice(postIdx, 1) : [];
   const steps = commands.map((cmd) => psStep(cmd, "Write-Bootible", secrets)).join("\n");
-  const finalCheckpoint = postCheckpoint
-    .map((cmd) => psStep(cmd, "Write-Bootible", secrets))
-    .join("\n");
+  // If System Restore is stuck, the point is made after the next restart.
+  const finalCheckpoint = postCheckpoint.length
+    ? generateCheckpointOrDefer(POST_CONFIG_RESTORE_POINT, "$BootibleRoot", "Write-Bootible")
+    : "";
   // Windows rewrites HKCU\System\GameConfigStore with its defaults a few minutes
   // into the first sign-in (seen on an Ally: written 07:51, reset 07:55), so
   // those settings are written again once the app installs are done.

@@ -3,6 +3,7 @@ import { catalogApp } from "./catalog";
 import type { BootibleConfig } from "./config";
 import { deviceProfile } from "./profiles";
 import type { DeviceEntry } from "./registry";
+import { DEFERRED_RESTORE_TASK } from "./restore-points";
 import type { Exec } from "./secrets";
 import { KEEP_GUARD, REMOVAL_CATALOG, stripModuleIds } from "./strip";
 import { CHECK_MARKER, type CheckSpec } from "./verify";
@@ -440,6 +441,7 @@ export function windowsVerifyChecks(m: WindowsBuildManifest): CheckSpec[] {
       "Restore points before and after",
       `$d = @(Get-ComputerRestorePoint -ErrorAction SilentlyContinue | ForEach-Object { $_.Description })
     $miss = @('Fresh Windows (pre-bootible)', 'bootible configured' | Where-Object { $d -notcontains $_ })
+    if ($miss.Count -eq 1 -and $miss[0] -eq 'bootible configured' -and (Get-ScheduledTask -TaskName ${psq(DEFERRED_RESTORE_TASK)} -ErrorAction SilentlyContinue)) { return "SKIP: the after-setup restore point will be made after the next restart (Windows Update had System Restore busy)" }
     if ($miss.Count) { return "missing: $($miss -join ', ')" }
     $true`,
     );
