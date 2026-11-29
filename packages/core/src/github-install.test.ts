@@ -32,6 +32,20 @@ describe("generateGithubReleaseInstall", () => {
     expect(s).toContain("/releases/download/");
   });
 
+  it("installs elevated first, since Greenlight's installer requires admin", () => {
+    // Queued for the user session, Windows refused it: "The requested operation
+    // requires elevation" (its manifest asks for requireAdministrator).
+    const s = generateGithubReleaseInstall([greenlight], "$Root");
+    const run = s.indexOf("Start-Process -FilePath $dest -ArgumentList $g.args -Wait -PassThru");
+    expect(run).toBeGreaterThan(s.indexOf("Push-Location $env:TEMP"));
+    expect(run).toBeLessThan(s.indexOf("$ghLines +="));
+  });
+
+  it("logs why a queued install failed instead of dropping it", () => {
+    const s = generateGithubReleaseInstall([greenlight], "$Root");
+    expect(s).toMatch(/\$ghLines \+= \('try \{ .*\} catch \{ .* failed: \$_/);
+  });
+
   it("runs the silent installer in the USER session via RunOnce (per-user installer)", () => {
     const s = generateGithubReleaseInstall([greenlight], "$Root");
     expect(s).toContain("RunOnce");

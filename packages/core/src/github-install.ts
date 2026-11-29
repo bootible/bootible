@@ -2,9 +2,10 @@
  * Install Windows apps that aren't on winget or the Store, from their GitHub
  * releases (e.g. Greenlight). Emits a PowerShell block that — run elevated in the
  * device script (strip/bootstrap) — resolves each app's latest release, downloads
- * the asset matching its pattern, and queues the silent install to run in the
- * USER session at next sign-in (these are per-user electron installers, so they
- * must not run in the admin context — the same reason winget user-scope apps defer).
+ * the asset matching its pattern and installs it silently, elevated. Greenlight's
+ * installer requires admin (Windows refuses it in the user session), so elevated
+ * comes first; an installer that fails as admin is queued for the user session at
+ * the next sign-in, the same two passes the winget installs make.
  */
 export interface GithubReleaseApp {
   /** App slug (used for the downloaded filename + log lines). */
@@ -31,8 +32,8 @@ export function generateGithubReleaseInstall(
     )
     .join("\n");
   return `# GitHub-release app installs (not on winget/Store): download the latest matching
-# asset now (elevated), then run each silent installer in the USER session at next
-# sign-in — they're per-user electron installers that mustn't run as admin.
+# asset and run its silent installer elevated; one that fails as admin (a per-user
+# installer) runs again in the USER session at the next sign-in.
 $ghApps = @(
 ${entries}
 )
@@ -63,7 +64,13 @@ foreach ($g in $ghApps) {
     if (-not $asset) { ${logFn} "  no asset matched $($g.pattern)"; continue }
     $dest = Join-Path $ghRoot ($g.id + '-setup.exe')
     Invoke-WebRequest -Uri $asset.url -OutFile $dest -UseBasicParsing
-    $ghLines += ('& "' + $dest + '" ' + $g.args + ' | Out-Null; "' + $g.id + ' exit $LASTEXITCODE" | Add-Content "' + $ghLog + '"')
+    # Elevated first: Greenlight's installer demands admin. Out of System32, which
+    # an installer inherits as its working folder from a first-logon script.
+    Push-Location $env:TEMP
+    try { $code = (Start-Process -FilePath $dest -ArgumentList $g.args -Wait -PassThru).ExitCode } catch { $code = "$_" } finally { Pop-Location }
+    if ($code -eq 0) { ${logFn} "  $($g.id) installed"; continue }
+    ${logFn} "  $($g.id) elevated install gave $code -- trying again at the next sign-in"
+    $ghLines += ('try { & "' + $dest + '" ' + $g.args + ' | Out-Null; "' + $g.id + ' exit $LASTEXITCODE" | Add-Content "' + $ghLog + '" } catch { "' + $g.id + ' failed: $_" | Add-Content "' + $ghLog + '" }')
   } catch { ${logFn} "  $($g.id) download failed: $_" }
 }
 if ($ghLines.Count -gt 0) {
