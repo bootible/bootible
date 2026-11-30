@@ -31,7 +31,7 @@ import { dataRoot } from "./paths";
 import { getSystemInfo } from "./system";
 
 /** Load + validate the device registry. */
-function loadRegistryEntries(): DeviceEntry[] {
+export function loadRegistryEntries(): DeviceEntry[] {
   const deviceSchema = JSON.parse(
     readFileSync(join(dataRoot, "schemas/device.schema.json"), "utf8"),
   );
@@ -111,8 +111,8 @@ function buildable(device: DeviceEntry): boolean {
   return !!deviceProfile(device.id) || usesDeckCarrier(device.os);
 }
 
-/** A device set up from the PC over ADB (android-host): its setup screens and
- *  profiles work, but there's no executor to apply them yet. */
+/** A device set up from the PC over ADB (android-host): the executor exists
+ *  (android-executor.ts) but hasn't been run on a real one, so it's a preview. */
 function previewable(device: DeviceEntry): boolean {
   return device.provisioning_models.includes("android-host");
 }

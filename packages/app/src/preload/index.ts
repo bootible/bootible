@@ -1,5 +1,12 @@
 import type {
+  AdbDevice,
+  AdbStatus,
+  AndroidApplyRequest,
+  AndroidApplyResult,
   AndroidAppOption,
+  AndroidConfig,
+  AndroidPlanResult,
+  AndroidStepEvent,
   AppGroup,
   BaseOption,
   BasePlan,
@@ -88,6 +95,22 @@ const api = {
   getUsbDisks: (): Promise<UsbDisk[]> => ipcRenderer.invoke(CHANNELS.usbDisks),
   getDeckApps: (): Promise<FlatpakApp[]> => ipcRenderer.invoke(CHANNELS.deckApps),
   getAndroidApps: (): Promise<AndroidAppOption[]> => ipcRenderer.invoke(CHANNELS.androidApps),
+  android: {
+    adbStatus: (): Promise<AdbStatus> => ipcRenderer.invoke(CHANNELS.androidAdbStatus),
+    installAdb: (): Promise<AdbStatus> => ipcRenderer.invoke(CHANNELS.androidAdbInstall),
+    devices: (): Promise<AdbDevice[]> => ipcRenderer.invoke(CHANNELS.androidDevices),
+    plan: (serial: string | null, config: AndroidConfig): Promise<AndroidPlanResult> =>
+      ipcRenderer.invoke(CHANNELS.androidPlan, serial, config),
+    apply: (req: AndroidApplyRequest): Promise<AndroidApplyResult> =>
+      ipcRenderer.invoke(CHANNELS.androidApply, req),
+    undo: (serial: string): Promise<AndroidApplyResult> =>
+      ipcRenderer.invoke(CHANNELS.androidUndo, serial),
+    onStep: (cb: (event: AndroidStepEvent) => void): (() => void) => {
+      const listener = (_e: unknown, event: AndroidStepEvent) => cb(event);
+      ipcRenderer.on(CHANNELS.androidStep, listener);
+      return () => ipcRenderer.removeListener(CHANNELS.androidStep, listener);
+    },
+  },
   getDeckPasswordManagers: (): Promise<PasswordManager[]> =>
     ipcRenderer.invoke(CHANNELS.deckPasswordManagers),
   getDeckyPlugins: (): Promise<DeckyStorePlugin[]> => ipcRenderer.invoke(CHANNELS.deckPlugins),

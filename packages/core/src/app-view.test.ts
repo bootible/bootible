@@ -74,6 +74,26 @@ describe("selectDevice", () => {
     ).toBeNull();
   });
 
+  it("matches a BIOS product name that contains a whitelisted model", () => {
+    const device = selectDevice([ally], {
+      platform: "win32",
+      manufacturer: "ASUSTeK COMPUTER INC.",
+      model: "ROG Ally RC71L_RC71L",
+    });
+    expect(device?.id).toBe("rog-ally");
+  });
+
+  it("picks neither when two entries claim the same model", () => {
+    const copy: DeviceEntry = { ...ally, id: "rog-ally-copy" };
+    expect(
+      selectDevice([ally, copy], {
+        platform: "win32",
+        manufacturer: "ASUSTeK COMPUTER INC.",
+        model: "RC71L",
+      }),
+    ).toBeNull();
+  });
+
   it("returns null for entries without a detect whitelist", () => {
     expect(selectDevice([deck], { platform: "linux", model: "Jupiter" })).toBeNull();
   });

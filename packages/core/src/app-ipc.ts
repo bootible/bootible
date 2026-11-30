@@ -8,6 +8,9 @@
  * everyone imports them. Profiles (Profile/ProfileSummary) are deliberately not
  * here — they belong with the profile/cloud modules.
  */
+import type { AndroidConfig } from "./android-config";
+import type { AndroidFacts } from "./android-device";
+import type { AndroidStep } from "./android-plan";
 import type { DeckConfig } from "./deck-config";
 import type { StaticIp } from "./static-ip";
 import type { VerifyCheck } from "./verify";
@@ -44,7 +47,15 @@ export const CHANNELS = {
   cloudVerify2FASetup: "cloud:verify2FASetup",
   cloudVerifyTotp: "cloud:verifyTotp",
   configExport: "config:export",
+  androidAdbInstall: "android:adb-install",
+  androidAdbStatus: "android:adb-status",
+  androidApply: "android:apply",
   androidApps: "android:apps",
+  androidDevices: "android:devices",
+  androidDone: "android:done",
+  androidPlan: "android:plan",
+  androidStep: "android:step",
+  androidUndo: "android:undo",
   deckApps: "deck:apps",
   deckExport: "deck:export",
   deckPasswordManagers: "deck:passwordManagers",
@@ -242,6 +253,57 @@ export interface AndroidAppOption {
   recommended?: boolean;
   /** Where it installs from — Play-only apps need a tap on the device. */
   source: "github" | "fdroid" | "vendor" | "play";
+}
+
+/** Whether this PC has ADB (Android's debugging tool) and which copy. */
+export interface AdbStatus {
+  found: boolean;
+  /** "bootible" when it downloaded its own copy, else where it was found. */
+  origin?: "bootible" | "sdk" | "path";
+  version?: string;
+}
+
+/** A plan step with where its APK downloads from, when that's been looked up. */
+export interface AndroidPlanStep extends AndroidStep {
+  /** install: the APK URL, or why it couldn't be found. */
+  url?: string;
+  sourceError?: string;
+}
+
+/** What bootible read off a connected device and what it would do to it. */
+export interface AndroidPlanResult {
+  /** null when previewing with no device connected. */
+  facts: AndroidFacts | null;
+  /** The registry device it was identified as; null for anything else, which
+   *  can be previewed but not changed. */
+  device: { id: string; name: string } | null;
+  steps: AndroidPlanStep[];
+}
+
+export interface AndroidApplyRequest {
+  serial: string;
+  config: AndroidConfig;
+  /** Read the device and look up every download, change nothing. */
+  dryRun: boolean;
+}
+
+/** One step's progress while applying. */
+export interface AndroidStepEvent {
+  id: string;
+  label: string;
+  status: "running" | "ok" | "failed" | "skipped" | "would-run";
+  detail?: string;
+}
+
+export interface AndroidApplyResult {
+  ok: number;
+  failed: number;
+  skipped: number;
+  dryRun: boolean;
+  /** Refused before touching the device (not identified, not authorised…). */
+  blocked?: string;
+  /** System settings changed and not yet put back, with how to undo them. */
+  changed: string[];
 }
 
 export interface UsbDisk {

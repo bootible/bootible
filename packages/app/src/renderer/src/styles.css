@@ -1502,6 +1502,23 @@ body[data-view="account"] .summary::before {
   border-left-color: #e5564a;
 }
 
+/* Android: connect a device over ADB (features/android/connect.ts) */
+.android-connect-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+.android-connect-row .cz-desc {
+  flex: 1 1 320px;
+  margin: 0;
+}
+.android-connect-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
 /* Deep-verify checklist (VerifyReport) */
 .vr-verdict {
   margin: 12px 0 6px;

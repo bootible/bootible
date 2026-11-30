@@ -1,0 +1,158 @@
+import { describe, expect, it } from "vitest";
+import { type AndroidConfig, DEFAULT_ANDROID_CONFIG } from "./android-config";
+import type { AndroidFacts } from "./android-device";
+import { buildAndroidPlan } from "./android-plan";
+
+function config(over: Partial<AndroidConfig> = {}): AndroidConfig {
+  return {
+    ...structuredClone(DEFAULT_ANDROID_CONFIG),
+    apps: [],
+    dualScreenPresets: false,
+    ...over,
+  };
+}
+
+function facts(over: Partial<AndroidFacts> = {}): AndroidFacts {
+  return {
+    serial: "abc",
+    deviceId: "abc",
+    model: "AYN Thor",
+    manufacturer: "AYN",
+    androidVersion: "13",
+    sdk: 33,
+    soc: "kalama",
+    packages: [],
+    vendor: "ayn",
+    settings: {},
+    ...over,
+  };
+}
+
+const byId = (steps: ReturnType<typeof buildAndroidPlan>, id: string) =>
+  steps.find((s) => s.id === id);
+
+describe("buildAndroidPlan: apps", () => {
+  it("installs a downloadable app and opens a Play-only one in the store", () => {
+    const steps = buildAndroidPlan(config({ apps: ["obtainium", "firefox"] }), facts());
+    expect(byId(steps, "app:obtainium")).toMatchObject({ kind: "install", status: "todo" });
+    expect(byId(steps, "app:firefox")).toMatchObject({
+      kind: "store",
+      status: "todo",
+      commands: [
+        "am start -a android.intent.action.VIEW -d 'market://details?id=org.mozilla.firefox'",
+      ],
+    });
+  });
+
+  it("marks an app already on the device as done", () => {
+    const steps = buildAndroidPlan(
+      config({ apps: ["obtainium"] }),
+      facts({ packages: ["dev.imranr.obtainium"] }),
+    );
+    expect(byId(steps, "app:obtainium")).toMatchObject({
+      status: "done",
+      reason: "Already on the device",
+    });
+  });
+
+  it("lists every app as to-do with no device connected", () => {
+    const steps = buildAndroidPlan(config({ apps: ["obtainium", "retroarch"] }), null);
+    expect(steps.map((s) => s.status)).toEqual(["todo", "todo"]);
+  });
+});
+
+describe("buildAndroidPlan: child-process limit", () => {
+  it("turns it off first, with undo commands that restore the unset value", () => {
+    const steps = buildAndroidPlan(
+      config({ apps: ["droiddeck"] }),
+      facts({ settings: { "global/settings_enable_monitor_phantom_procs": null } }),
+    );
+    expect(steps[0]).toMatchObject({ id: "child-process-limit", status: "todo" });
+    expect(steps[0]?.commands).toContain(
+      "settings put global settings_enable_monitor_phantom_procs false",
+    );
+    expect(steps[0]?.undo).toContain(
+      "settings delete global settings_enable_monitor_phantom_procs",
+    );
+  });
+
+  it("is done when the limit is already off, and skipped before Android 12", () => {
+    const off = buildAndroidPlan(
+      config({ liftChildProcessLimit: true }),
+      facts({ settings: { "global/settings_enable_monitor_phantom_procs": "false" } }),
+    );
+    expect(byId(off, "child-process-limit")?.status).toBe("done");
+    const old = buildAndroidPlan(
+      config({ liftChildProcessLimit: true }),
+      facts({ sdk: 30, androidVersion: "11" }),
+    );
+    expect(byId(old, "child-process-limit")).toMatchObject({
+      status: "skip",
+      reason: "Android 11 has no such limit",
+    });
+  });
+
+  it("is left out when nothing needs it", () => {
+    expect(byId(buildAndroidPlan(config(), facts()), "child-process-limit")).toBeUndefined();
+  });
+});
+
+describe("buildAndroidPlan: AYN settings", () => {
+  it("writes the Xbox layout keys and restores the old values on undo", () => {
+    const steps = buildAndroidPlan(
+      config({ ayn: { performance: "unchanged", fan: "unchanged", controllerStyle: "xbox" } }),
+      facts({
+        settings: { "system/temp_abxy_layout_mode": "1", "system/flip_button_layout": "0" },
+      }),
+    );
+    expect(byId(steps, "controller-layout")).toMatchObject({
+      status: "todo",
+      commands: [
+        "settings put system temp_abxy_layout_mode 0",
+        "settings put system flip_button_layout 1",
+        "settings put system no_create_gamepad_button_layout 0",
+      ],
+      undo: [
+        "settings put system temp_abxy_layout_mode 1",
+        "settings put system flip_button_layout 0",
+        "settings delete system no_create_gamepad_button_layout",
+      ],
+    });
+  });
+
+  it("is done when the layout already matches", () => {
+    const steps = buildAndroidPlan(
+      config({ ayn: { performance: "unchanged", fan: "unchanged", controllerStyle: "nintendo" } }),
+      facts({
+        settings: {
+          "system/temp_abxy_layout_mode": "1",
+          "system/flip_button_layout": "0",
+          "system/no_create_gamepad_button_layout": "0",
+        },
+      }),
+    );
+    expect(byId(steps, "controller-layout")?.status).toBe("done");
+  });
+
+  it("skips the layout on a device without a vendor settings app", () => {
+    const steps = buildAndroidPlan(
+      config({ ayn: { performance: "unchanged", fan: "unchanged", controllerStyle: "xbox" } }),
+      facts({ vendor: undefined }),
+    );
+    expect(byId(steps, "controller-layout")?.status).toBe("skip");
+  });
+
+  it("skips performance and fan modes with the reason, never as done", () => {
+    const steps = buildAndroidPlan(
+      config({ ayn: { performance: "high", fan: "quiet", controllerStyle: "unchanged" } }),
+      facts(),
+    );
+    expect(byId(steps, "performance-mode")?.status).toBe("skip");
+    expect(byId(steps, "fan-mode")?.reason).toMatch(/doesn't know how to set it/);
+  });
+
+  it("skips dual-screen layouts until an emulator's file has been read off a Thor", () => {
+    const steps = buildAndroidPlan(config({ apps: ["azahar"], dualScreenPresets: true }), facts());
+    expect(byId(steps, "dual-screen")?.status).toBe("skip");
+  });
+});

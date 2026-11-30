@@ -1,5 +1,12 @@
 import type {
+  AdbDevice,
+  AdbStatus,
+  AndroidApplyRequest,
+  AndroidApplyResult,
   AndroidAppOption,
+  AndroidConfig,
+  AndroidPlanResult,
+  AndroidStepEvent,
   AppGroup,
   BaseOption,
   BasePlan,
@@ -86,6 +93,16 @@ export interface BootibleApi {
   getUsbDisks(): Promise<UsbDisk[]>;
   getDeckApps(): Promise<FlatpakApp[]>;
   getAndroidApps(): Promise<AndroidAppOption[]>;
+  android?: {
+    adbStatus(): Promise<AdbStatus>;
+    installAdb(): Promise<AdbStatus>;
+    devices(): Promise<AdbDevice[]>;
+    plan(serial: string | null, config: AndroidConfig): Promise<AndroidPlanResult>;
+    apply(req: AndroidApplyRequest): Promise<AndroidApplyResult>;
+    undo(serial: string): Promise<AndroidApplyResult>;
+    /** Subscribe to step progress; returns the unsubscribe. */
+    onStep(cb: (event: AndroidStepEvent) => void): () => void;
+  };
   getDeckPasswordManagers(): Promise<PasswordManager[]>;
   getDeckyPlugins(): Promise<DeckyStorePlugin[]>;
   resolveDeckImage(): Promise<DeckImage | null>;

@@ -18,10 +18,11 @@ import { ToggleRow } from "../../components/ToggleRow";
 import { el } from "../../lib/dom";
 import { APP_LOGOS, FORCE_WHITE, LOGO_SCALE, logoEl } from "../../lib/logos";
 import { session } from "../../lib/session";
+import { deviceSection, startDeviceCheck } from "./connect";
 
 // ── Android handheld setup (AYN Thor first) ─────────────────────────────────
-// A preview: the picks and settings are real and save to a profile, but nothing
-// applies them yet — the ADB executor comes once there's a Thor to build it on.
+// The picks and settings save to a profile and apply over ADB to a device
+// bootible recognises (connect.ts). Nothing has been tried on a real Thor yet.
 // See docs/v2/research-ayn-thor.md.
 
 /** The Android choices — seeded from core's defaults, deep-cloned so the UI can
@@ -58,11 +59,12 @@ export async function hydrateAndroid(): Promise<void> {
 
   const notice = el("p", "setup-sub android-preview-note");
   notice.textContent =
-    "Preview: bootible can't apply this to the device yet. Save it as a profile now and it's ready when Thor support lands.";
+    "bootible hasn't been tried on a real Thor yet. Check the device and do a dry run before setting it up; anything it can't do yet is listed as skipped.";
 
   body.replaceChildren(
     await androidProfileBar("load"),
     notice,
+    deviceSection(),
     appsSection(apps),
     dualScreenSection(apps),
     systemSection(apps),
@@ -70,6 +72,7 @@ export async function hydrateAndroid(): Promise<void> {
     await androidProfileBar("save"),
   );
   updateAndroidSummary(apps);
+  startDeviceCheck();
 }
 
 function appsSection(apps: AndroidAppOption[]): HTMLElement {
@@ -182,7 +185,7 @@ function aynSection(): HTMLElement {
   const note = el(
     "p",
     "cz-desc cz-span",
-    "From Thor Settings. Saved with your profile; applied once bootible has read where a Thor keeps them.",
+    "From Thor Settings. The button layout is set over ADB; performance and fan modes are saved with your profile and set once bootible has checked how on a Thor.",
   );
   return Section("AYN settings", [
     field("Performance mode", AYN_PERFORMANCE_MODES, androidState.ayn.performance, (v) => {

@@ -6,9 +6,20 @@ provisioning_models:
 os: android
 # Dual-screen Android 13 handheld (Snapdragon 8 Gen 2; the Lite is a Snapdragon
 # 865). Provisioned from the PC over ADB, so there is no `detect` block: bootible
-# never runs on the Thor itself. Not buildable until an android-host executor
-# exists, so the device picker shows it as coming soon.
+# never runs on the Thor itself. The device picker shows it as a preview.
 # Research: docs/v2/research-ayn-thor.md
+#
+# Recognised over ADB by model and the AYN settings app. The model aliases and
+# the top screen's size come from Handheld Toolkit's device catalogue
+# (docs/v2/research-handheld-toolkit.md), not a Thor bootible has read: confirm
+# `getprop ro.product.model` and `wm size` on a device.
+adb_detect:
+  models:
+    - AYN Thor
+    - Thor
+  vendor: ayn
+  resolutions:
+    - 1920x1080
 #
 # Capability tiers follow the systems the community Thor setup guides install
 # emulators for (Retro Game Corps, Retro Handhelds, Joey's Retro Handhelds), not

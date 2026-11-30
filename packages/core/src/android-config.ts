@@ -12,10 +12,12 @@ import { type AppCategory, androidCatalog } from "./catalog";
 /** A Thor Settings choice; "unchanged" leaves the device's own setting alone. */
 export type AynPerformanceMode = "unchanged" | "standard" | "medium" | "high";
 export type AynFanMode = "unchanged" | "quiet" | "smart" | "sports";
-export type AynControllerStyle = "unchanged" | "xbox" | "standard";
+/** Face-button layout: Xbox (A at the bottom) or Nintendo (A on the right). */
+export type AynControllerStyle = "unchanged" | "xbox" | "nintendo";
 
-/** AYN's own settings (Thor Settings). Their storage isn't known yet, so these are
- *  saved with the profile and applied once read off a real Thor. */
+/** AYN's own settings (Thor Settings). The controller layout's keys are known
+ *  (android-plan.ts); performance and fan modes can be read but how to set them
+ *  isn't, so those are saved with the profile and skipped when applying. */
 export interface AynSettings {
   performance: AynPerformanceMode;
   fan: AynFanMode;
@@ -66,8 +68,8 @@ export const AYN_FAN_MODES: readonly { id: AynFanMode; label: string }[] = [
 ];
 export const AYN_CONTROLLER_STYLES: readonly { id: AynControllerStyle; label: string }[] = [
   { id: "unchanged", label: "Leave as is" },
-  { id: "xbox", label: "Xbox" },
-  { id: "standard", label: "Standard" },
+  { id: "xbox", label: "Xbox layout (A at the bottom)" },
+  { id: "nintendo", label: "Nintendo layout (A on the right)" },
 ];
 
 /** Defaults: the recommended Android apps (Obtainium), presets on, the

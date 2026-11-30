@@ -52,17 +52,29 @@ carries the portable `bootible.exe`. v1 one-liners still serve `main`.
 
 ## 4. Android (AYN Thor) — next device family
 
-Research: [research-ayn-thor.md](research-ayn-thor.md).
+Research: [research-ayn-thor.md](research-ayn-thor.md), [research-handheld-toolkit.md](research-handheld-toolkit.md).
 
 **Done without a device:**
-- the registry entry, shown as a preview in the picker;
-- the catalog's `android` install method, with 51 apps whose sources were checked live (DroidDeck, Claude and Gemini included);
+- the registry entry, shown as a preview in the picker, with an `adb_detect` block (model aliases, AYN settings app, resolution) taken from Handheld Toolkit's catalogue;
+- staged device matching (`device-match.ts`: exact, then letters and digits only, then contained; two candidates are told apart by resolution, else neither matches), used for the Ally/Deck too;
+- the catalog's `android` install method, with 51 apps; all 26 downloadable ones resolve to an APK live (GitHub, F-Droid, the RetroArch buildbot, ppsspp.org, Eden's feed), the other 25 open in the Play Store;
 - the Android setup screen (apps, dual-screen presets, the child-process limit DroidDeck needs, AYN settings), which saves to a profile;
+- the android-host executor (`android-plan.ts`, `android-executor.ts`, `adb.ts`):
+  - finds adb (bootible's copy, an SDK, or PATH) or downloads Google's platform-tools;
+  - reads the device (getprop, packages, `wm size`, settings) and identifies it;
+  - plans, dry-runs and applies: APK installs (`adb install -r -g`), Play Store pages, the child-process limit, the AYN button layout;
+  - changes only a recognised device; any other device can be previewed;
+  - records each setting's undo and can put them back;
 - the v1 `android.sh` counter abort, now fixed and ShellChecked.
 
+**Skipped until a Thor has been read** (listed as skipped when applying, never as done):
+- performance and fan modes (readable, but how to write them is unknown);
+- dual-screen emulator layouts (each emulator's settings file has to be read first).
+
 **Needs a Thor:**
-- the ADB capture session listed in the research doc;
-- then the android-host executor and Verify.
+- the ADB capture session listed in the research doc: confirm the model string, `wm size` and the button-layout keys, then lift the preview;
+- wireless pairing (`adb pair`) in the app; USB and an already-connected Wi-Fi device work now;
+- Verify for Android.
 
 ---
 

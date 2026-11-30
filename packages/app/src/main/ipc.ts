@@ -1,7 +1,9 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import {
+  type AndroidApplyRequest,
   type AndroidAppOption,
+  type AndroidConfig,
   APP_GROUPS,
   type AppGroup,
   androidCatalog,
@@ -21,6 +23,14 @@ import {
   type UsbWriteRequest,
 } from "@bootible/core";
 import { BrowserWindow, dialog, ipcMain, shell } from "electron";
+import {
+  adbStatus,
+  androidApply,
+  androidPlan,
+  androidUndo,
+  installAdb,
+  listAndroidDevices,
+} from "./adb";
 import { applyDevice, exportConfig, getDeviceState, provision } from "./apply";
 import { resolveDeckImageUrl, writeDeckProvisionUsb, writeDeckReimageUsb } from "./deck-usb";
 import { startDiscovery, stopDiscovery } from "./discovery";
@@ -167,6 +177,19 @@ export function registerIpc(): void {
           ]
         : [],
     ),
+  );
+  ipcMain.handle(CHANNELS.androidAdbStatus, () => adbStatus());
+  ipcMain.handle(CHANNELS.androidAdbInstall, () => installAdb());
+  ipcMain.handle(CHANNELS.androidDevices, () => listAndroidDevices());
+  ipcMain.handle(
+    CHANNELS.androidPlan,
+    (_event, serial: string | null, config: Partial<AndroidConfig>) => androidPlan(serial, config),
+  );
+  ipcMain.handle(CHANNELS.androidApply, (event, req: AndroidApplyRequest) =>
+    androidApply(event.sender, req),
+  );
+  ipcMain.handle(CHANNELS.androidUndo, (event, serial: string) =>
+    androidUndo(event.sender, serial),
   );
   ipcMain.handle(CHANNELS.deckPasswordManagers, () => PASSWORD_MANAGERS);
   ipcMain.handle(CHANNELS.deckPlugins, () => fetchDeckyPlugins());

@@ -519,9 +519,10 @@ export const CATALOG: readonly CatalogApp[] = [
     winget: { id: "Libretro.RetroArch" },
     flatpak: "org.libretro.RetroArch",
     // The Thor guides use the stable APK, not the Play build; the newest version's
-    // directory holds RetroArch_aarch64.apk.
+    // directory holds RetroArch_aarch64.apk, whose package is com.retroarch.aarch64
+    // (RetroArch.apk is com.retroarch, RetroArch_ra32.apk com.retroarch.ra32).
     android: {
-      package: "com.retroarch",
+      package: "com.retroarch.aarch64",
       source: { kind: "vendor", page: "https://buildbot.libretro.com/stable/" },
     },
     desc: "Multi-system frontend + cores",

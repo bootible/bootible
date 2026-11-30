@@ -16,8 +16,32 @@ export {
   DUAL_SCREEN_APPS,
   normalizeAndroidConfig,
 } from "./android-config";
+export type { AdbDevice, AndroidFacts, ProbedSetting } from "./android-device";
+export {
+  ANDROID_PROBES,
+  ANDROID_VENDORS,
+  identifyAndroidDevice,
+  PROBED_SETTINGS,
+  parseAdbDevices,
+  parseAndroidFacts,
+} from "./android-device";
+export type { AndroidStep, AndroidStepKind } from "./android-plan";
+export { buildAndroidPlan } from "./android-plan";
+export type { GithubRelease } from "./android-sources";
+export {
+  fdroidApkUrl,
+  parseGithubAssetLinks,
+  pickGithubAsset,
+  vendorApkCandidates,
+} from "./android-sources";
 export type {
+  AdbStatus,
+  AndroidApplyRequest,
+  AndroidApplyResult,
   AndroidAppOption,
+  AndroidPlanResult,
+  AndroidPlanStep,
+  AndroidStepEvent,
   BaseOption,
   BasePlan,
   DeckProvisionUsbRequest,
@@ -153,6 +177,8 @@ export type {
   VerifyMode,
 } from "./device-capabilities";
 export { capabilitiesFor, devicesWithCapabilities } from "./device-capabilities";
+export type { ModelCandidate } from "./device-match";
+export { matchModel, normaliseModel, normaliseResolution } from "./device-match";
 export { getDisplayTweakCommands } from "./display";
 export type { GithubReleaseApp } from "./github-install";
 export { generateGithubReleaseInstall } from "./github-install";

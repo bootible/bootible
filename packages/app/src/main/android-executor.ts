@@ -1,0 +1,209 @@
+/**
+ * The android-host executor: read a device over ADB, plan the setup, and run it.
+ * No Electron imports, so it runs under vitest with a fake adb. adb.ts supplies
+ * the real adb, downloads and receipt file.
+ *
+ * Rules it keeps:
+ * - Only a device the registry identifies is changed (identifyAndroidDevice); any
+ *   other device can be read and previewed. A dry run changes nothing.
+ * - Every step stands alone: one that fails is reported and the rest still run.
+ * - Each system setting it changes is recorded with its undo commands, so the
+ *   result lists what stays changed and Undo can put it back.
+ */
+import {
+  ANDROID_PROBES,
+  type AndroidApplyRequest,
+  type AndroidApplyResult,
+  type AndroidConfig,
+  type AndroidFacts,
+  type AndroidPlanResult,
+  type AndroidPlanStep,
+  type AndroidSource,
+  type AndroidStepEvent,
+  buildAndroidPlan,
+  type DeviceEntry,
+  identifyAndroidDevice,
+  normalizeAndroidConfig,
+  parseAndroidFacts,
+} from "@bootible/core";
+
+export interface AdbResult {
+  code: number;
+  stdout: string;
+  stderr: string;
+}
+
+/** A system change waiting to be put back: its step and the undo commands. */
+export interface ReceiptEntry {
+  id: string;
+  label: string;
+  undo: string[];
+}
+
+export interface ExecutorDeps {
+  /** Run adb with these arguments. */
+  adb: (args: string[]) => Promise<AdbResult>;
+  registry: () => DeviceEntry[];
+  /** The APK URL for a source, or throws with a reason. */
+  resolveApk: (pkg: string, source: AndroidSource) => Promise<string>;
+  /** Download a URL to a local file; returns its path. */
+  download: (url: string, pkg: string) => Promise<string>;
+  /** Pending undos per device, keyed by AndroidFacts.deviceId. */
+  readReceipt: (deviceId: string) => ReceiptEntry[];
+  writeReceipt: (deviceId: string, entries: ReceiptEntry[]) => void;
+  emit: (event: AndroidStepEvent) => void;
+}
+
+/** Read everything the plan needs. Probes are read-only (see ANDROID_PROBES). */
+export async function probe(deps: ExecutorDeps, serial: string): Promise<AndroidFacts> {
+  const outputs: Record<string, string> = {};
+  for (const [key, cmd] of Object.entries(ANDROID_PROBES)) {
+    const r = await deps.adb(["-s", serial, "shell", cmd]);
+    if (r.code === 0) outputs[key] = r.stdout;
+  }
+  return parseAndroidFacts(serial, outputs);
+}
+
+async function withUrls(deps: ExecutorDeps, steps: AndroidPlanStep[]): Promise<AndroidPlanStep[]> {
+  return Promise.all(
+    steps.map(async (s) => {
+      if (s.kind !== "install" || s.status !== "todo" || !s.app) return s;
+      try {
+        return { ...s, url: await deps.resolveApk(s.app.package, s.app.source) };
+      } catch (e) {
+        return { ...s, sourceError: (e as Error).message };
+      }
+    }),
+  );
+}
+
+/** The plan for a device (serial) or, with none, a preview of every step. */
+export async function planFor(
+  deps: ExecutorDeps,
+  serial: string | null,
+  config: Partial<AndroidConfig>,
+): Promise<AndroidPlanResult> {
+  const facts = serial ? await probe(deps, serial) : null;
+  const entry = facts ? identifyAndroidDevice(deps.registry(), facts) : null;
+  const steps = await withUrls(deps, buildAndroidPlan(normalizeAndroidConfig(config), facts));
+  return { facts, device: entry ? { id: entry.id, name: entry.name } : null, steps };
+}
+
+async function shell(
+  deps: ExecutorDeps,
+  serial: string,
+  commands: string[],
+): Promise<string | null> {
+  for (const cmd of commands) {
+    const r = await deps.adb(["-s", serial, "shell", cmd]);
+    // `settings` and `device_config` print errors but can still exit 0.
+    const out = `${r.stdout}\n${r.stderr}`.trim();
+    if (r.code !== 0 || /^(Error|Exception|java\.|Security)/m.test(out)) {
+      return `${cmd}: ${out || `exit ${r.code}`}`;
+    }
+  }
+  return null;
+}
+
+async function install(
+  deps: ExecutorDeps,
+  serial: string,
+  step: AndroidPlanStep,
+): Promise<string | null> {
+  if (!step.app) return "No app";
+  if (!step.url) return step.sourceError ?? "No download found";
+  const file = await deps.download(step.url, step.app.package);
+  // -r replaces an older copy, -g grants its runtime permissions.
+  const r = await deps.adb(["-s", serial, "install", "-r", "-g", file]);
+  return /\bSuccess\b/.test(r.stdout) ? null : (r.stdout + r.stderr).trim() || `exit ${r.code}`;
+}
+
+/** Apply (or dry-run) a setup on a device. */
+export async function applyAndroid(
+  deps: ExecutorDeps,
+  req: AndroidApplyRequest,
+): Promise<AndroidApplyResult> {
+  const result: AndroidApplyResult = {
+    ok: 0,
+    failed: 0,
+    skipped: 0,
+    dryRun: req.dryRun,
+    changed: [],
+  };
+  const plan = await planFor(deps, req.serial, req.config);
+  if (!plan.facts?.model) {
+    return { ...result, blocked: "Couldn't read the device. Is USB debugging allowed on it?" };
+  }
+  if (!req.dryRun && !plan.device) {
+    return {
+      ...result,
+      blocked: `bootible doesn't recognise this ${plan.facts.model}, so it won't change it. A preview still works.`,
+    };
+  }
+
+  const receipt = deps.readReceipt(plan.facts.deviceId);
+  for (const step of plan.steps) {
+    const base = { id: step.id, label: step.label };
+    if (step.status !== "todo") {
+      deps.emit({ ...base, status: "skipped", detail: step.reason });
+      result.skipped++;
+      continue;
+    }
+    if (req.dryRun) {
+      const detail =
+        step.kind === "install"
+          ? (step.url ?? `No download: ${step.sourceError}`)
+          : step.commands?.join("; ");
+      deps.emit({ ...base, status: "would-run", detail });
+      continue;
+    }
+    deps.emit({ ...base, status: "running" });
+    let error: string | null;
+    try {
+      error =
+        step.kind === "install"
+          ? await install(deps, req.serial, step)
+          : await shell(deps, req.serial, step.commands ?? []);
+    } catch (e) {
+      error = (e as Error).message;
+    }
+    if (error) {
+      deps.emit({ ...base, status: "failed", detail: error });
+      result.failed++;
+      continue;
+    }
+    deps.emit({ ...base, status: "ok", detail: step.reason });
+    result.ok++;
+    // Keep the first undo recorded for a step: it holds the value from before
+    // bootible ever changed it.
+    if (step.undo && !receipt.some((r) => r.id === step.id)) {
+      receipt.push({ id: step.id, label: step.label, undo: step.undo });
+    }
+  }
+  if (!req.dryRun) deps.writeReceipt(plan.facts.deviceId, receipt);
+  result.changed = receipt.map((r) => r.label);
+  return result;
+}
+
+/** Put back every setting bootible changed on this device. */
+export async function undoAndroid(deps: ExecutorDeps, serial: string): Promise<AndroidApplyResult> {
+  const result: AndroidApplyResult = { ok: 0, failed: 0, skipped: 0, dryRun: false, changed: [] };
+  const facts = await probe(deps, serial);
+  const left: ReceiptEntry[] = [];
+  for (const entry of deps.readReceipt(facts.deviceId)) {
+    const label = `Undo: ${entry.label}`;
+    deps.emit({ id: entry.id, label, status: "running" });
+    const error = await shell(deps, serial, entry.undo);
+    if (error) {
+      deps.emit({ id: entry.id, label, status: "failed", detail: error });
+      result.failed++;
+      left.push(entry);
+    } else {
+      deps.emit({ id: entry.id, label, status: "ok" });
+      result.ok++;
+    }
+  }
+  deps.writeReceipt(facts.deviceId, left);
+  result.changed = left.map((r) => r.label);
+  return result;
+}

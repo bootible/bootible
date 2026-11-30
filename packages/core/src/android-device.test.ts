@@ -1,0 +1,128 @@
+import { describe, expect, it } from "vitest";
+import {
+  ANDROID_PROBES,
+  type AndroidFacts,
+  identifyAndroidDevice,
+  parseAdbDevices,
+  parseAndroidFacts,
+  parseGetprop,
+  parsePackages,
+  parseWmSize,
+} from "./android-device";
+import type { DeviceEntry } from "./registry";
+
+const thor: DeviceEntry = {
+  id: "ayn-thor",
+  name: "AYN Thor",
+  provisioning_models: ["android-host"],
+  os: "android",
+  adb_detect: { models: ["AYN Thor", "Thor"], vendor: "ayn", resolutions: ["1920x1080"] },
+};
+
+const GETPROP = `[ro.product.model]: [AYN Thor]
+[ro.product.manufacturer]: [AYN]
+[ro.build.version.release]: [13]
+[ro.build.version.sdk]: [33]
+[ro.board.platform]: [kalama]
+[ro.soc.model]: []
+`;
+
+function facts(over: Partial<AndroidFacts> = {}): AndroidFacts {
+  return {
+    serial: "abc",
+    deviceId: "abc",
+    model: "AYN Thor",
+    manufacturer: "AYN",
+    androidVersion: "13",
+    sdk: 33,
+    soc: "kalama",
+    resolution: "1080x1920",
+    packages: ["com.odin.settings"],
+    vendor: "ayn",
+    settings: {},
+    ...over,
+  };
+}
+
+describe("probe output parsing", () => {
+  it("reads getprop lines, including empty values", () => {
+    expect(parseGetprop(GETPROP)).toMatchObject({
+      "ro.product.model": "AYN Thor",
+      "ro.soc.model": "",
+    });
+  });
+
+  it("reads pm list packages", () => {
+    expect(parsePackages("package:com.odin.settings\r\npackage:org.ppsspp.ppsspp\n")).toEqual([
+      "com.odin.settings",
+      "org.ppsspp.ppsspp",
+    ]);
+  });
+
+  it("prefers wm size's override over the physical size", () => {
+    expect(parseWmSize("Physical size: 1080x1920\n")).toBe("1080x1920");
+    expect(parseWmSize("Physical size: 1080x1920\nOverride size: 720x1280\n")).toBe("720x1280");
+  });
+
+  it("builds facts: vendor from its settings app, chip from the board when soc is empty, unset settings as null", () => {
+    const f = parseAndroidFacts("abc", {
+      getprop: GETPROP,
+      packages: "package:com.odin.settings\n",
+      size: "Physical size: 1080x1920",
+      "global/settings_enable_monitor_phantom_procs": "null\n",
+      "system/temp_abxy_layout_mode": "1\n",
+    });
+    expect(f).toMatchObject({
+      model: "AYN Thor",
+      sdk: 33,
+      soc: "kalama",
+      vendor: "ayn",
+      resolution: "1080x1920",
+    });
+    expect(f.settings).toEqual({
+      "global/settings_enable_monitor_phantom_procs": null,
+      "system/temp_abxy_layout_mode": "1",
+    });
+  });
+
+  it("only probes with read commands", () => {
+    for (const cmd of Object.values(ANDROID_PROBES)) {
+      expect(cmd).toMatch(/^(getprop|pm list packages|wm size|settings get )/);
+    }
+  });
+});
+
+describe("parseAdbDevices", () => {
+  it("lists USB and wireless devices with their state and model", () => {
+    const out = `List of devices attached
+R5CT1234      device usb:1-1 product:thor model:AYN_Thor device:thor transport_id:1
+192.168.1.20:41235 unauthorized transport_id:2
+adb-XYZ._adb-tls-connect._tcp device product:p model:Pixel_7 device:panther transport_id:3
+
+`;
+    expect(parseAdbDevices(out)).toEqual([
+      { serial: "R5CT1234", state: "device", model: "AYN Thor", wireless: false },
+      { serial: "192.168.1.20:41235", state: "unauthorized", wireless: true },
+      {
+        serial: "adb-XYZ._adb-tls-connect._tcp",
+        state: "device",
+        model: "Pixel 7",
+        wireless: true,
+      },
+    ]);
+  });
+});
+
+describe("identifyAndroidDevice", () => {
+  it("identifies a Thor by model and AYN settings app", () => {
+    expect(identifyAndroidDevice([thor], facts())?.id).toBe("ayn-thor");
+  });
+
+  it("does not match a non-AYN device that reports the same model", () => {
+    expect(identifyAndroidDevice([thor], facts({ vendor: undefined, packages: [] }))).toBeNull();
+  });
+
+  it("does not match another AYN device", () => {
+    expect(identifyAndroidDevice([thor], facts({ model: "AYN Odin2" }))).toBeNull();
+  });
+});

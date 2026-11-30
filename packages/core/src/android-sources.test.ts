@@ -1,0 +1,99 @@
+import { describe, expect, it } from "vitest";
+import {
+  fdroidApkUrl,
+  type GithubRelease,
+  parseGithubAssetLinks,
+  pickGithubAsset,
+  VENDOR_PAGE_HOSTS,
+  vendorApkCandidates,
+} from "./android-sources";
+import { androidCatalog } from "./catalog";
+
+const releases: GithubRelease[] = [
+  {
+    tag_name: "v2.0-beta",
+    prerelease: true,
+    assets: [{ name: "app-2.0.apk", browser_download_url: "https://x/2.0" }],
+  },
+  { tag_name: "v1.9", assets: [{ name: "notes.txt", browser_download_url: "https://x/n" }] },
+  { tag_name: "v1.8", assets: [{ name: "app-1.8.apk", browser_download_url: "https://x/1.8" }] },
+];
+
+describe("pickGithubAsset", () => {
+  it("takes the newest stable release with a matching asset", () => {
+    expect(pickGithubAsset(releases, "^app-[\\d.]+\\.apk$")).toEqual({
+      tag: "v1.8",
+      name: "app-1.8.apk",
+      url: "https://x/1.8",
+    });
+  });
+  it("considers pre-releases when the project ships its builds that way", () => {
+    expect(pickGithubAsset(releases, "^app-[\\d.]+\\.apk$", true)?.tag).toBe("v2.0-beta");
+  });
+  it("returns null when nothing matches", () => {
+    expect(pickGithubAsset(releases, "\\.zip$")).toBeNull();
+  });
+});
+
+describe("parseGithubAssetLinks", () => {
+  it("reads download links from the expanded assets page", () => {
+    const html = `<a href="/o/r/releases/download/v1/app%201.apk">x</a><a href="/o/r/archive/v1.zip">src</a>`;
+    expect(parseGithubAssetLinks(html)).toEqual([
+      { name: "app 1.apk", url: "https://github.com/o/r/releases/download/v1/app%201.apk" },
+    ]);
+  });
+});
+
+describe("fdroidApkUrl", () => {
+  it("builds the repo URL from the suggested version code", () => {
+    expect(fdroidApkUrl("org.fdroid.fdroid", { suggestedVersionCode: 2000053 })).toBe(
+      "https://f-droid.org/repo/org.fdroid.fdroid_2000053.apk",
+    );
+    expect(fdroidApkUrl("x", {})).toBeNull();
+  });
+});
+
+describe("vendorApkCandidates", () => {
+  it("lists RetroArch's newest stable versions first, by version not page order", () => {
+    const html = `<a href="/stable/1.9.9/">1.9.9</a><a href="/stable/1.22.2/">1.22.2</a><a href="/stable/1.22.1/">1.22.1</a>`;
+    expect(vendorApkCandidates("https://buildbot.libretro.com/stable/", html)).toEqual([
+      "https://buildbot.libretro.com/stable/1.22.2/android/RetroArch_aarch64.apk",
+      "https://buildbot.libretro.com/stable/1.22.1/android/RetroArch_aarch64.apk",
+      "https://buildbot.libretro.com/stable/1.9.9/android/RetroArch_aarch64.apk",
+    ]);
+  });
+  it("lists PPSSPP's APKs without the VR build", () => {
+    const html = `href="https://www.ppsspp.org/files/1_20_4/ppsspp.apk" href="https://www.ppsspp.org/files/1_20_4/ppsspp_vr.apk" href="https://www.ppsspp.org/files/1_20_3/ppsspp.apk"`;
+    expect(vendorApkCandidates("https://www.ppsspp.org/download/", html)).toEqual([
+      "https://www.ppsspp.org/files/1_20_4/ppsspp.apk",
+      "https://www.ppsspp.org/files/1_20_3/ppsspp.apk",
+    ]);
+  });
+  it("takes Eden's standard build from its release feed", () => {
+    const feed = JSON.stringify({
+      tag_name: "v0.2.1",
+      assets: [
+        { name: "Eden-Android-v0.2.1-legacy.apk", browser_download_url: "https://e/legacy" },
+        { name: "Eden-Android-v0.2.1-standard.apk", browser_download_url: "https://e/standard" },
+      ],
+    });
+    expect(vendorApkCandidates("https://stable.eden-emu.dev/latest/release.json", feed)).toEqual([
+      "https://e/standard",
+    ]);
+    expect(
+      vendorApkCandidates("https://stable.eden-emu.dev/latest/release.json", "<html>"),
+    ).toEqual([]);
+  });
+  it("returns nothing for an unknown page", () => {
+    expect(vendorApkCandidates("https://example.org/", "x")).toEqual([]);
+  });
+});
+
+describe("catalog vendor sources", () => {
+  it("every vendor page in the catalog is one bootible can read", () => {
+    for (const app of androidCatalog()) {
+      const src = app.android?.source;
+      if (src?.kind === "vendor") expect(VENDOR_PAGE_HOSTS).toContain(new URL(src.page).host);
+    }
+  });
+});
