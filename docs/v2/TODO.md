@@ -35,21 +35,14 @@ The built portable lands at `packages/app/dist/bootible.exe`; copy to
 
 ---
 
-## 1. Hardware round (rebuild USBs first — fixes are in the scripts/core, not old sticks)
+## 1. ~~Hardware round~~ (done 27–29 Nov 2026)
 
-- **Deck Path B:** build a reimage USB with the new GPT code → boot the Deck from it →
-  Reimage → confirm SteamOS boots AND the BOOTIBLE partition is readable.
-- **ROG:** one real clean-install USB build + account setup (the account screen was
-  rebuilt into shared Section cards, ID-preserving — re-validate the zero-touch path),
-  then SSH in and read `C:\bootible\bootstrap.log`.
-- Greenlight install on a real ROG (GitHub-release Setup.exe, RunOnce/silent).
+Deck Path B reimage booted SteamOS with BOOTIBLE readable (27 Nov). ROG clean
+install from a stick: Verify 80/80, Greenlight included (29 Nov).
 
-## 2. Decompose `packages/app/src/main/index.ts` (~1,490 lines)
+## 2. ~~Decompose `packages/app/src/main/index.ts`~~ (done 27 Nov 2026)
 
-The renderer god-file is done (`renderer/src/main.ts` 4,022 → ~370). The main-process
-file is the last one over the ~400-line standard
-([coding-standards.md](standards/coding-standards.md) §4). Carve the USB writers,
-Deck writers, discovery and IPC registration into their own modules.
+Split into modules under `packages/app/src/main/`; `index.ts` is now 45 lines.
 
 ## 3. ~~Merge `docs/v2` → `main` + alpha exe on GitHub~~ (done 30 Nov 2026)
 
