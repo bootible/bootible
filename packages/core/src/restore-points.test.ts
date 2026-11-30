@@ -118,7 +118,11 @@ describe.skipIf(!PS)("restore point scripts (PowerShell)", () => {
   }
 
   it("parses in Windows PowerShell, both the setup block and the startup script", () => {
-    const block = generateCheckpointOrDefer("bootible configured", "$BootibleRoot", "Write-Bootible");
+    const block = generateCheckpointOrDefer(
+      "bootible configured",
+      "$BootibleRoot",
+      "Write-Bootible",
+    );
     expect(parseErrors(block)).toBe("");
     expect(parseErrors(deferredRestoreScript("bootible configured"))).toBe("");
   });
