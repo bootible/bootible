@@ -52,7 +52,17 @@ carries the portable `bootible.exe`. v1 one-liners still serve `main`.
 
 ## 4. Android (AYN Thor) — next device family
 
-Scope as a new family (findings → registry entry) once the above is closed.
+Research: [research-ayn-thor.md](research-ayn-thor.md).
+
+**Done without a device:**
+- the registry entry, shown as a preview in the picker;
+- the catalog's `android` install method, with 51 apps whose sources were checked live (DroidDeck, Claude and Gemini included);
+- the Android setup screen (apps, dual-screen presets, the child-process limit DroidDeck needs, AYN settings), which saves to a profile;
+- the v1 `android.sh` counter abort, now fixed and ShellChecked.
+
+**Needs a Thor:**
+- the ADB capture session listed in the research doc;
+- then the android-host executor and Verify.
 
 ---
 

@@ -1,4 +1,5 @@
 import type {
+  AndroidAppOption,
   AppGroup,
   BaseOption,
   BasePlan,
@@ -86,6 +87,7 @@ const api = {
     ipcRenderer.invoke(CHANNELS.usbBuild, req),
   getUsbDisks: (): Promise<UsbDisk[]> => ipcRenderer.invoke(CHANNELS.usbDisks),
   getDeckApps: (): Promise<FlatpakApp[]> => ipcRenderer.invoke(CHANNELS.deckApps),
+  getAndroidApps: (): Promise<AndroidAppOption[]> => ipcRenderer.invoke(CHANNELS.androidApps),
   getDeckPasswordManagers: (): Promise<PasswordManager[]> =>
     ipcRenderer.invoke(CHANNELS.deckPasswordManagers),
   getDeckyPlugins: (): Promise<DeckyStorePlugin[]> => ipcRenderer.invoke(CHANNELS.deckPlugins),

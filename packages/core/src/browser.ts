@@ -10,8 +10,19 @@
 // Add a module here only after confirming its transitive imports use no `node:`
 // builtins — the renderer build (electron-vite) fails loudly if one slips through.
 
-export type { CatalogApp } from "./catalog";
-export { browserApps, catalogApp } from "./catalog";
+export type { AndroidConfig, AynSettings } from "./android-config";
+export {
+  ANDROID_GROUP_NOTES,
+  AYN_CONTROLLER_STYLES,
+  AYN_FAN_MODES,
+  AYN_PERFORMANCE_MODES,
+  CHILD_PROCESS_APPS,
+  DEFAULT_ANDROID_CONFIG,
+  DUAL_SCREEN_APPS,
+  normalizeAndroidConfig,
+} from "./android-config";
+export type { AppCategory, CatalogApp } from "./catalog";
+export { browserApps, CATEGORY_META, CATEGORY_ORDER, catalogApp } from "./catalog";
 export { missingDeckyPlugins, RECOMMENDED_DECKY_PLUGINS } from "./deck-apps";
 export { DEFAULT_DECK_CONFIG } from "./deck-config";
 export type {

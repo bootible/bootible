@@ -61,6 +61,7 @@ export const DEVICE_BRAND: Record<string, string> = {
   steamdeck: "steam-deck",
   "retroid-pocket": "retroid",
   "ayn-odin": "ayn",
+  "ayn-thor": "ayn",
 };
 /** Logos that are black/dark/low-contrast — render white so they read on the dark UI. */
 export const FORCE_WHITE = new Set([

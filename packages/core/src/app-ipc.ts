@@ -44,6 +44,7 @@ export const CHANNELS = {
   cloudVerify2FASetup: "cloud:verify2FASetup",
   cloudVerifyTotp: "cloud:verifyTotp",
   configExport: "config:export",
+  androidApps: "android:apps",
   deckApps: "deck:apps",
   deckExport: "deck:export",
   deckPasswordManagers: "deck:passwordManagers",
@@ -215,17 +216,32 @@ export interface RegionOption {
   label: string;
 }
 
+/** ready: buildable end to end. preview: you can open its setup screens and save a
+ *  profile, but nothing applies it yet (no executor). coming-soon: inert card. */
+export type PickStatus = "ready" | "preview" | "coming-soon";
+
 export interface PlatformOption {
   id: string;
   label: string;
   blurb: string;
-  status: "ready" | "coming-soon";
+  status: PickStatus;
 }
 
 export interface DeviceOption {
   id: string;
   name: string;
-  status: "ready" | "coming-soon";
+  status: PickStatus;
+}
+
+/** An Android app as the picker sees it (from the unified catalog). */
+export interface AndroidAppOption {
+  id: string;
+  name: string;
+  category: string;
+  desc?: string;
+  recommended?: boolean;
+  /** Where it installs from — Play-only apps need a tap on the device. */
+  source: "github" | "fdroid" | "vendor" | "play";
 }
 
 export interface UsbDisk {

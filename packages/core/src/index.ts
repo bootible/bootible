@@ -1,6 +1,23 @@
 export { allyExecutor } from "./ally-executor";
 export { allyBundles, allyCatalog } from "./ally-modules";
 export type {
+  AndroidConfig,
+  AynControllerStyle,
+  AynFanMode,
+  AynPerformanceMode,
+  AynSettings,
+} from "./android-config";
+export {
+  AYN_CONTROLLER_STYLES,
+  AYN_FAN_MODES,
+  AYN_PERFORMANCE_MODES,
+  CHILD_PROCESS_APPS,
+  DEFAULT_ANDROID_CONFIG,
+  DUAL_SCREEN_APPS,
+  normalizeAndroidConfig,
+} from "./android-config";
+export type {
+  AndroidAppOption,
   BaseOption,
   BasePlan,
   DeckProvisionUsbRequest,
@@ -11,6 +28,7 @@ export type {
   HostSshKey,
   IsoOption,
   LanguageOption,
+  PickStatus,
   PlanModule,
   PlatformOption,
   ProvisionResult,
@@ -54,6 +72,8 @@ export { buildUsbBundle, imageDevicePath } from "./bundle";
 export type { Bundle } from "./bundles";
 export { bundleModules } from "./bundles";
 export type {
+  AndroidInstall,
+  AndroidSource,
   AppCategory,
   CatalogApp,
   CategoryGroup,
@@ -61,12 +81,14 @@ export type {
   GithubReleaseInstall,
 } from "./catalog";
 export {
+  androidCatalog,
   CATALOG,
   CATEGORY_META,
   CATEGORY_ORDER,
   catalogApp,
   deckCatalog,
   groupByCategory,
+  onAndroid,
   onSteamOS,
   onWindows,
   windowsCatalog,

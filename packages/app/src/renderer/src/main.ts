@@ -8,6 +8,7 @@
 // boot sequence. See docs/v2/standards/remediation-plan.md P3.
 import "./styles.css";
 import brandMark from "./assets/bootible-mark.png";
+import { hydrateAndroid } from "./features/android";
 import { afterSignIn, cloud, refreshAccount } from "./features/auth";
 import {
   hydrateDeck,
@@ -340,6 +341,7 @@ registerRoute("account", () => {
       : "Pick how it signs in, then name it and choose how you'll reach it.";
   }
 });
+registerRoute("android", () => void hydrateAndroid());
 registerRoute("deck", () => void hydrateDeck());
 registerRoute("decksetup", () => void hydrateDeckSetup());
 registerRoute("deckapps", () => void hydrateDeckApps());

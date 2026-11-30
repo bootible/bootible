@@ -1,0 +1,37 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/bootible/bootible/main/schemas/device.schema.json
+id: ayn-thor
+name: AYN Thor
+provisioning_models:
+  - android-host
+os: android
+# Dual-screen Android 13 handheld (Snapdragon 8 Gen 2; the Lite is a Snapdragon
+# 865). Provisioned from the PC over ADB, so there is no `detect` block: bootible
+# never runs on the Thor itself. Not buildable until an android-host executor
+# exists, so the device picker shows it as coming soon.
+# Research: docs/v2/research-ayn-thor.md
+#
+# Capability tiers follow the systems the community Thor setup guides install
+# emulators for (Retro Game Corps, Retro Handhelds, Joey's Retro Handhelds), not
+# bootible's own testing. Confirm them on a device.
+capabilities:
+  great:
+    - nes
+    - snes
+    - genesis
+    - gb
+    - gbc
+    - gba
+    - n64
+    - ps1
+    - psp
+    - nds
+    - 3ds
+    - dreamcast
+    - gamecube
+    - wii
+    - ps2
+  varies:
+    - switch
+    - wiiu
+    - vita
+    - ps3

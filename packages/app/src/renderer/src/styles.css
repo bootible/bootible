@@ -163,6 +163,7 @@ body[data-view="wifi"] .view[data-view="wifi"] {
   display: flex;
 }
 
+body[data-view="android"] .view[data-view="android"],
 body[data-view="deck"] .view[data-view="deck"],
 body[data-view="decksetup"] .view[data-view="decksetup"],
 body[data-view="deckapps"] .view[data-view="deckapps"],

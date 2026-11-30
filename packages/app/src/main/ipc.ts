@@ -1,8 +1,10 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import {
+  type AndroidAppOption,
   APP_GROUPS,
   type AppGroup,
+  androidCatalog,
   type BuildChoice,
   buildDeckBundle,
   CHANNELS,
@@ -150,6 +152,22 @@ export function registerIpc(): void {
   ipcMain.handle(CHANNELS.usbFormat, (_event, drive: string) => formatUsbDrive(drive));
   ipcMain.handle(CHANNELS.usbDisks, () => listUsbDisks());
   ipcMain.handle(CHANNELS.deckApps, () => FLATPAK_APPS);
+  ipcMain.handle(CHANNELS.androidApps, (): AndroidAppOption[] =>
+    androidCatalog().flatMap((a) =>
+      a.android
+        ? [
+            {
+              id: a.id,
+              name: a.name,
+              category: a.category,
+              desc: a.desc,
+              recommended: a.recommended,
+              source: a.android.source.kind,
+            },
+          ]
+        : [],
+    ),
+  );
   ipcMain.handle(CHANNELS.deckPasswordManagers, () => PASSWORD_MANAGERS);
   ipcMain.handle(CHANNELS.deckPlugins, () => fetchDeckyPlugins());
   ipcMain.handle(CHANNELS.deckResolveImage, () => resolveDeckImageUrl());

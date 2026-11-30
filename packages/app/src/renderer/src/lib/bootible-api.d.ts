@@ -1,4 +1,5 @@
 import type {
+  AndroidAppOption,
   AppGroup,
   BaseOption,
   BasePlan,
@@ -84,6 +85,7 @@ export interface BootibleApi {
   applyDevice(req: UsbBuildRequest): Promise<{ status: "blocked" | "cancelled" | "launched" }>;
   getUsbDisks(): Promise<UsbDisk[]>;
   getDeckApps(): Promise<FlatpakApp[]>;
+  getAndroidApps(): Promise<AndroidAppOption[]>;
   getDeckPasswordManagers(): Promise<PasswordManager[]>;
   getDeckyPlugins(): Promise<DeckyStorePlugin[]>;
   resolveDeckImage(): Promise<DeckImage | null>;

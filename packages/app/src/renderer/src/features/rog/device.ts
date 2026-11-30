@@ -6,8 +6,13 @@ import { APP_LOGOS, DEVICE_BRAND, DEVICE_LOGOS, logoEl, OS_LOGOS } from "../../l
 import { session } from "../../lib/session";
 
 // ── device picker (page 1 platform → page 2 device → summary) ───────────────
-// A platform/device card, styled like the persona method-cards. Ready cards are
-// clickable (data-pick); coming-soon cards are dimmed and inert.
+// A platform/device card, styled like the persona method-cards. Ready and preview
+// cards are clickable (data-pick); coming-soon cards are dimmed and inert.
+const STATUS_TAG: Record<string, string> = {
+  ready: "ready",
+  preview: "preview",
+  "coming-soon": "coming soon",
+};
 function pickCard(
   kind: "platform" | "device",
   id: string,
@@ -15,7 +20,7 @@ function pickCard(
   desc: string,
   status: string,
 ): HTMLElement {
-  const ready = status === "ready";
+  const ready = status === "ready" || status === "preview";
   const card = el("button", `method-card${ready ? "" : " is-soon"}`) as HTMLButtonElement;
   card.type = "button";
   if (ready) {
@@ -34,7 +39,7 @@ function pickCard(
   main.append(el("span", "method-name", title));
   if (desc) main.append(el("span", "method-desc", desc));
   const meta = el("span", "method-meta");
-  meta.append(el("span", "group-tag", ready ? "ready" : "coming soon"));
+  meta.append(el("span", "group-tag", STATUS_TAG[status] ?? "coming soon"));
   if (ready) meta.append(el("span", "arrow", "→"));
   card.append(icon, main, meta);
   return card;
@@ -105,11 +110,12 @@ export async function selectDeviceAndGo(id: string): Promise<void> {
   // Deck config screen; a clean-install device goes to the Windows base wizard.
   // Falls back to the OS carrier check for roadmap devices with no capability entry.
   const cap = capabilitiesFor(id);
+  const isAndroid = device.os === "android";
   const isDeck = cap ? !cap.media.includes("usb-install") : usesDeckCarrierOs(device.os);
   const setupBtn = document.querySelector<HTMLElement>(
     '.view[data-view="home"] .actions [data-go]',
   );
-  if (setupBtn) setupBtn.dataset.go = isDeck ? "deck" : "base";
+  if (setupBtn) setupBtn.dataset.go = isAndroid ? "android" : isDeck ? "deck" : "base";
   // Only devices with a verifier get "Verify existing device" (capability rule).
   const verifyBtn = document.querySelector<HTMLElement>("[data-verify-existing]");
   if (verifyBtn) verifyBtn.hidden = !cap?.verify;
@@ -117,9 +123,11 @@ export async function selectDeviceAndGo(id: string): Promise<void> {
     '.view[data-view="home"] .readout .rline:nth-child(3) .rval',
   );
   if (flowLine) {
-    flowLine.textContent = isDeck
-      ? "configure (you install SteamOS)"
-      : "wipe → install → configure";
+    flowLine.textContent = isAndroid
+      ? "pick apps + settings (applying over ADB is coming)"
+      : isDeck
+        ? "configure (you install SteamOS)"
+        : "wipe → install → configure";
   }
   location.hash = "home";
 }

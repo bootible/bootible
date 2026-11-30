@@ -23,6 +23,7 @@ export const VIEWS = [
   "account",
   "wifi",
   "review",
+  "android",
   "deck",
   "decksetup",
   "deckapps",

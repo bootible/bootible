@@ -7,6 +7,7 @@ import {
   baseById,
   baseModuleIds,
   type DeviceEntry,
+  type DeviceOption,
   type DeviceProfile,
   type DeviceSummary,
   deviceProfile,
@@ -14,8 +15,10 @@ import {
   type GroupSummary,
   groupCatalog,
   loadRegistry,
+  type PickStatus,
   PLATFORMS,
   type PlanModule,
+  type PlatformOption,
   type ProvisioningMethod,
   platformForOs,
   provisioningMethods,
@@ -57,42 +60,42 @@ export function targetDevice(): DeviceEntry | null {
   return registry.find((d) => d.id === "rog-ally") ?? registry[0] ?? null;
 }
 
-/** Platform families with ready/coming-soon status (page 1). A platform is
- *  ready if any of its registry devices has a buildable DeviceProfile. */
-export function getPlatforms(): { id: string; label: string; blurb: string; status: string }[] {
+/** Platform families with ready/preview/coming-soon status (page 1): ready if any
+ *  of its registry devices is buildable, preview if any can be set up but not yet
+ *  applied. */
+export function getPlatforms(): PlatformOption[] {
   const registry = loadRegistryEntries();
   return PLATFORMS.map((p) => {
-    const ready = registry.some((d) => platformForOs(d.os) === p.id && buildable(d));
-    return { id: p.id, label: p.label, blurb: p.blurb, status: ready ? "ready" : "coming-soon" };
+    const devices = registry.filter((d) => platformForOs(d.os) === p.id);
+    const status: PickStatus = devices.some(buildable)
+      ? "ready"
+      : devices.some(previewable)
+        ? "preview"
+        : "coming-soon";
+    return { id: p.id, label: p.label, blurb: p.blurb, status };
   });
 }
 
-/** Devices for a platform (page 2): registry devices (ready if they have a
- *  profile) followed by roadmap placeholders, ready first. */
-export function getDevices(platformId: string): { id: string; name: string; status: string }[] {
+const STATUS_ORDER: Record<PickStatus, number> = { ready: 0, preview: 1, "coming-soon": 2 };
+
+/** Devices for a platform (page 2): registry devices followed by roadmap
+ *  placeholders, ready first, then preview, then coming soon. */
+export function getDevices(platformId: string): DeviceOption[] {
   const registry = loadRegistryEntries();
   const real = registry
     .filter((d) => platformForOs(d.os) === platformId)
-    .map((d) => ({
-      id: d.id,
-      name: d.name,
-      status: buildable(d) ? "ready" : "coming-soon",
-    }));
-  const roadmap = ROADMAP_DEVICES.filter((r) => r.platform === platformId).map((r) => ({
-    id: r.id,
-    name: r.name,
-    status: "coming-soon",
-  }));
-  return [...real, ...roadmap].sort(
-    (a, b) => (a.status === "ready" ? 0 : 1) - (b.status === "ready" ? 0 : 1),
+    .map((d): DeviceOption => ({ id: d.id, name: d.name, status: deviceStatus(d) }));
+  const roadmap = ROADMAP_DEVICES.filter((r) => r.platform === platformId).map(
+    (r): DeviceOption => ({ id: r.id, name: r.name, status: "coming-soon" }),
   );
+  return [...real, ...roadmap].sort((a, b) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status]);
 }
 
-/** Record the picked device (only if buildable) and return its summary for the
- *  summary screen, or null if it isn't a real, ready device. */
+/** Record the picked device (buildable or preview) and return its summary for the
+ *  summary screen, or null if it isn't a real, pickable device. */
 export function selectDeviceById(id: string): DeviceSummary | null {
   const entry = loadRegistryEntries().find((d) => d.id === id);
-  if (!entry || !buildable(entry)) return null;
+  if (!entry || deviceStatus(entry) === "coming-soon") return null;
   selectedDeviceId = entry.id;
   return deviceSummary(entry);
 }
@@ -106,6 +109,17 @@ export function profileFor(device: DeviceEntry | null): DeviceProfile | null {
  *  uses the SteamOS/Linux host-carrier flow (which has no DeviceProfile). */
 function buildable(device: DeviceEntry): boolean {
   return !!deviceProfile(device.id) || usesDeckCarrier(device.os);
+}
+
+/** A device set up from the PC over ADB (android-host): its setup screens and
+ *  profiles work, but there's no executor to apply them yet. */
+function previewable(device: DeviceEntry): boolean {
+  return device.provisioning_models.includes("android-host");
+}
+
+function deviceStatus(device: DeviceEntry): PickStatus {
+  if (buildable(device)) return "ready";
+  return previewable(device) ? "preview" : "coming-soon";
 }
 
 /** Optional plain-toggle extras on the review/customise screen. (Apps and

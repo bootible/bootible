@@ -10,6 +10,6 @@ describe("loadRegistry", () => {
   it("loads and validates every device entry in the registry", () => {
     const devices = loadRegistry(`${root}registry/devices`, schema);
     const ids = devices.map((d) => d.id).sort();
-    expect(ids).toEqual(["rog-ally", "steamdeck"]);
+    expect(ids).toEqual(["ayn-thor", "rog-ally", "steamdeck"]);
   });
 });
