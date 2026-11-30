@@ -19,6 +19,28 @@ describe("buildDeckBundle", () => {
     expect(cfg.emudeck).toBe(true);
   });
 
+  // Windows' Remote Desktop never prompts with KRdp: it sends an empty password
+  // and the window opens black, then closes (real Deck, 30 Nov 2026).
+  it("README tells Windows users to save the Deck login before Remote Desktop", () => {
+    const readme = (cfg: Parameters<typeof buildDeckBundle>[0]) =>
+      buildDeckBundle(cfg).find((f) => f.path === "bootible/README.txt")?.content ?? "";
+    const on = readme({ rdp: true, hostname: "VengeanceDeck" });
+    expect(on).toContain("cmdkey /generic:TERMSRV/VengeanceDeck /user:deck /pass");
+    expect(on).toContain("mstsc /v:VengeanceDeck");
+    expect(readme({ rdp: false })).not.toContain("cmdkey");
+  });
+
+  it("carries a profile's old VNC choice over to Remote Desktop", () => {
+    const cfg = (input: object) =>
+      JSON.parse(
+        buildDeckBundle(input).find((f) => f.path === "bootible/config.json")?.content ?? "{}",
+      );
+    expect(cfg({ vnc: true }).rdp).toBe(true);
+    expect(cfg({ vnc: true, rdp: false }).rdp).toBe(false);
+    expect(cfg({}).rdp).toBe(false);
+    expect(cfg({ vnc: true })).not.toHaveProperty("vnc");
+  });
+
   it("README tailors the finish steps to what's enabled", () => {
     const withEmu = buildDeckBundle({ emudeck: true }).find(
       (f) => f.path === "bootible/README.txt",

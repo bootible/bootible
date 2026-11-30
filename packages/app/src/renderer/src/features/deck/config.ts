@@ -78,8 +78,10 @@ function captureDeckProfile(name: string): Profile {
 
 /** Restore a saved Deck profile into deckState and re-render. */
 function applyDeckProfile(p: Profile): void {
-  const ui = (p.ui ?? {}) as Partial<DeckConfig>;
+  const { vnc, ...ui } = (p.ui ?? {}) as Partial<DeckConfig> & { vnc?: boolean };
   Object.assign(deckState, ui);
+  // Profiles saved before Remote Desktop asked for "VNC remote desktop".
+  deckState.rdp = ui.rdp ?? vnc ?? false;
   // Top-level optionals must be reset explicitly — JSON drops undefined keys, so a
   // profile saved without them wouldn't otherwise clear a currently-set value.
   deckState.hostname = (ui.hostname as string) || undefined;

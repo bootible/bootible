@@ -225,16 +225,16 @@ export async function hydrateDeckSetup(): Promise<void> {
   body.append(deckSection(ACCESS_LABELS.streaming, [streamMount]));
   mountDeckStreaming();
 
-  // Remote access — shared RemoteAccessSettings (VNC + Tailscale on the Deck).
+  // Remote access — shared RemoteAccessSettings (Remote Desktop + Tailscale on the Deck).
   body.append(
     deckSection(ACCESS_LABELS.remote, [
       RemoteAccessSettings({
         options: [
           {
-            id: "vnc",
-            label: "VNC remote desktop",
-            desc: "Remote access to the Deck's KDE desktop from another machine.",
-            enabled: deckState.vnc,
+            id: "rdp",
+            label: "Remote Desktop",
+            desc: "Use Desktop Mode from a PC with Windows Remote Desktop, signing in as deck.",
+            enabled: deckState.rdp,
           },
           {
             id: "tailscale",
@@ -244,7 +244,7 @@ export async function hydrateDeckSetup(): Promise<void> {
           },
         ],
         onToggle: (id, on) => {
-          if (id === "vnc") deckState.vnc = on;
+          if (id === "rdp") deckState.rdp = on;
           else if (id === "tailscale") deckState.tailscale = on;
         },
       }),

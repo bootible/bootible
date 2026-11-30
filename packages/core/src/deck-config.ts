@@ -59,7 +59,9 @@ export interface DeckConfig {
    *  promptPass: ask for the password on-device during provision.sh (keeps it off
    *  the USB) instead of baking it in. */
   sunshine: { enabled: boolean; user?: string; pass?: string; promptPass?: boolean };
-  vnc: boolean;
+  /** KDE Remote Desktop (KRdp): RDP into Desktop Mode, signing in as the Deck's
+   *  own user. Replaces the old `vnc` flag, which only installed a VNC viewer. */
+  rdp: boolean;
   tailscale: boolean;
   /** Stage the Waydroid installer (Android; the installer itself is interactive). */
   waydroid: boolean;
@@ -89,7 +91,7 @@ export const DEFAULT_DECK_CONFIG: DeckConfig = {
   emudeck: false,
   emulationStorage: "auto",
   sunshine: { enabled: false },
-  vnc: false,
+  rdp: false,
   tailscale: false,
   waydroid: false,
   stickdeck: false,
@@ -116,7 +118,9 @@ function validatePort(raw: unknown): number {
 }
 
 /** Fill any missing fields with defaults — tolerant of partial configs from the UI/carrier. */
-export function normalizeDeckConfig(partial: Partial<DeckConfig> | undefined): DeckConfig {
+export function normalizeDeckConfig(
+  partial: (Partial<DeckConfig> & { vnc?: boolean }) | undefined,
+): DeckConfig {
   const p = partial ?? {};
   const d = DEFAULT_DECK_CONFIG;
   return {
@@ -151,7 +155,8 @@ export function normalizeDeckConfig(partial: Partial<DeckConfig> | undefined): D
       pass: p.sunshine?.pass || undefined,
       promptPass: p.sunshine?.promptPass || undefined,
     },
-    vnc: p.vnc ?? d.vnc,
+    // Profiles saved before rdp asked for "VNC remote desktop": same intent.
+    rdp: p.rdp ?? p.vnc ?? d.rdp,
     tailscale: p.tailscale ?? d.tailscale,
     waydroid: p.waydroid ?? d.waydroid,
     stickdeck: p.stickdeck ?? d.stickdeck,

@@ -174,9 +174,33 @@ BOOTIBLE_PY`,
         `grep -q '^ok   Sunshine credentials set' "$R" 2>/dev/null || { echo "credentials weren't set"; return 1; }`,
       );
     }
+    // Without it Sunshine picks the Vulkan encoder and Moonlight shows black.
+    // Root's copy (Decky Sunshine) needs sudo to read, so the receipt vouches for it.
+    add(
+      "sunshine-encoder",
+      "Sunshine uses the VA-API encoder",
+      `grep -Eq '^ *encoder *= *vaapi' "$HOME/.var/app/dev.lizardbyte.app.Sunshine/config/sunshine/sunshine.conf" 2>/dev/null || { echo "encoder isn't set to vaapi, so Moonlight may show black"; return 1; }${
+        cfg.decky.enabled && cfg.decky.plugins.includes("Decky Sunshine")
+          ? `
+  grep -q '^ok   Sunshine streaming settings (Decky Sunshine)' "$R" 2>/dev/null || { echo "Decky Sunshine's settings weren't written"; return 1; }`
+          : ""
+      }`,
+    );
   }
 
-  if (cfg.vnc) checks.push(flatpakCheck("vnc", "org.tigervnc.vncviewer", "TigerVNC viewer"));
+  if (cfg.rdp) {
+    add(
+      "rdp",
+      "KDE Remote Desktop",
+      `command -v krdpserver >/dev/null 2>&1 || { echo "krdpserver isn't installed"; return 1; }
+  grep -q '^SystemUserEnabled=true' "$HOME/.config/krdpserverrc" 2>/dev/null || { echo "sign-in with the Deck's own user isn't on"; return 1; }
+  systemctl --user is-enabled app-org.kde.krdpserver.service >/dev/null 2>&1 || { echo "it doesn't start with Desktop Mode"; return 1; }
+  openssl x509 -checkend 0 -noout -in "$HOME/.local/share/krdpserver/krdp.crt" >/dev/null 2>&1 || { echo "its certificate is missing or expired"; return 1; }
+  # It only runs in Desktop Mode; in Gaming Mode there's nothing to check.
+  pgrep -x kwin_wayland >/dev/null 2>&1 || return 0
+  systemctl --user is-active app-org.kde.krdpserver.service >/dev/null 2>&1 || { echo "it isn't running in Desktop Mode"; return 1; }`,
+    );
+  }
 
   if (cfg.tailscale) {
     add(

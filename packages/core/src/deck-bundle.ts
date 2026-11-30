@@ -23,6 +23,14 @@ function finishSteps(cfg: DeckConfig): string[] {
   if (cfg.waydroid) steps.push('Run "Waydroid Installer" from the Desktop to install Android.');
   if (cfg.stickdeck) steps.push("Run StickDeck from the Desktop to use the Deck as a controller.");
   if (cfg.tailscale) steps.push("Run `tailscale up` to sign in to your VPN.");
+  if (cfg.rdp) {
+    const deck = cfg.hostname ?? "<the Deck's address>";
+    // Windows' Remote Desktop never asks for a password with KRdp: it sends an
+    // empty one and the window opens black, then closes. Save the login first.
+    steps.push(
+      `Remote Desktop (Desktop Mode) from Windows: run \`cmdkey /generic:TERMSRV/${deck} /user:deck /pass\` once (it asks for the Deck's password), then \`mstsc /v:${deck}\`.`,
+    );
+  }
   return steps;
 }
 

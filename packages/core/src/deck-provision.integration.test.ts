@@ -27,7 +27,7 @@ const MAX: Partial<DeckConfig> = {
   proton: { ge: true, protonUpQt: true, protontricks: true },
   emudeck: true,
   sunshine: { enabled: true, user: "nerdzadmin", promptPass: true },
-  vnc: true,
+  rdp: true,
   tailscale: true,
   waydroid: true,
   stickdeck: true,
@@ -251,7 +251,8 @@ describe("deck provisioner — full-config dry run", () => {
       expect(script, "protontricks").toMatch(/protontricks/i);
       expect(script, "emudeck").toMatch(/emudeck/i);
       expect(script, "sunshine creds").toMatch(/--creds/i);
-      expect(script, "vnc").toMatch(/tigervnc|vncviewer/i);
+      expect(script, "remote desktop").toContain("app-org.kde.krdpserver.service");
+      expect(script, "sunshine encoder").toContain('sun_set "$1" encoder vaapi');
       expect(script, "password managers via distrobox").toMatch(/distrobox/i);
       expect(script, "github ssh keys").toMatch(/gavinmcfall\.keys/i);
       expect(script, "sshd enabled").toMatch(/systemctl enable[^\n]*sshd/i);
