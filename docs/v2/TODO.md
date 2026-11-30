@@ -30,6 +30,11 @@ session. Detailed running context lives in `.claude/session-journal.md`.
 | Verify | `npm test` (separate call, before any commit) |
 | E2E | `npm run test:e2e -- --vm <bazzite\|win11\|win11home>` |
 
+`dist` signs `bootible.exe` with the Certum certificate while SimplySign Desktop is
+connected and signed in, and builds it unsigned (with a warning) otherwise
+(`packages/app/build/sign.cjs`). Release exes are signed this way and uploaded by hand;
+the Release workflow only checks the tag builds.
+
 The built portable lands at `packages/app/dist/bootible.exe`; copy to
 `Downloads\bootible.exe` (ask to close the app first if it's running).
 

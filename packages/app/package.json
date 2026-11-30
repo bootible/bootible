@@ -2,6 +2,7 @@
   "name": "@bootible/app",
   "version": "2.0.0-alpha.1",
   "license": "MIT",
+  "author": "Gavin McFall",
   "private": true,
   "type": "module",
   "description": "The bootible desktop app (Electron) — the player surface for setting up a handheld.",
