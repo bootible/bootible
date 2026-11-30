@@ -156,3 +156,31 @@ describe("buildAndroidPlan: AYN settings", () => {
     expect(byId(steps, "dual-screen")?.status).toBe("skip");
   });
 });
+
+describe("buildAndroidPlan: bring-your-own APKs", () => {
+  it("skips a bring-your-own app with no APK chosen, saying where to get it", () => {
+    const steps = buildAndroidPlan(config({ apps: ["jump"] }), facts());
+    expect(byId(steps, "app:jump")).toMatchObject({ kind: "install", status: "skip" });
+    expect(byId(steps, "app:jump")?.reason).toContain("patreon.com");
+  });
+
+  it("installs a bring-your-own app from the chosen file", () => {
+    const steps = buildAndroidPlan(
+      config({ apps: ["jump"], apkFiles: { jump: "C:/Downloads/Jump-1.9.1.apk" } }),
+      facts(),
+    );
+    expect(byId(steps, "app:jump")).toMatchObject({
+      kind: "install",
+      status: "todo",
+      file: "C:/Downloads/Jump-1.9.1.apk",
+    });
+  });
+
+  it("counts a bring-your-own app as done when it's already installed", () => {
+    const steps = buildAndroidPlan(
+      config({ apps: ["jump"] }),
+      facts({ packages: ["com.ryanretro.jump"] }),
+    );
+    expect(byId(steps, "app:jump")).toMatchObject({ status: "done" });
+  });
+});

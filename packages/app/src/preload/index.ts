@@ -99,6 +99,8 @@ const api = {
     adbStatus: (): Promise<AdbStatus> => ipcRenderer.invoke(CHANNELS.androidAdbStatus),
     installAdb: (): Promise<AdbStatus> => ipcRenderer.invoke(CHANNELS.androidAdbInstall),
     devices: (): Promise<AdbDevice[]> => ipcRenderer.invoke(CHANNELS.androidDevices),
+    browseApk: (name: string): Promise<string | null> =>
+      ipcRenderer.invoke(CHANNELS.androidApkBrowse, name),
     plan: (serial: string | null, config: AndroidConfig): Promise<AndroidPlanResult> =>
       ipcRenderer.invoke(CHANNELS.androidPlan, serial, config),
     apply: (req: AndroidApplyRequest): Promise<AndroidApplyResult> =>

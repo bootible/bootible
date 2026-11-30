@@ -97,6 +97,8 @@ export interface BootibleApi {
     adbStatus(): Promise<AdbStatus>;
     installAdb(): Promise<AdbStatus>;
     devices(): Promise<AdbDevice[]>;
+    /** Pick an APK file on this PC; null if cancelled. */
+    browseApk(name: string): Promise<string | null>;
     plan(serial: string | null, config: AndroidConfig): Promise<AndroidPlanResult>;
     apply(req: AndroidApplyRequest): Promise<AndroidApplyResult>;
     undo(serial: string): Promise<AndroidApplyResult>;

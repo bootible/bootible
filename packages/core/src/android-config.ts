@@ -35,6 +35,9 @@ export interface AndroidConfig {
    *  `settings put global settings_enable_monitor_phantom_procs false`. */
   liftChildProcessLimit: boolean;
   ayn: AynSettings;
+  /** The APK file on this PC for each chosen bring-your-own app (source kind
+   *  "byo"), by catalog id. */
+  apkFiles: Record<string, string>;
 }
 
 /** The emulators the dual-screen presets apply to (bottom screen = DS touch screen,
@@ -81,6 +84,7 @@ export const DEFAULT_ANDROID_CONFIG: AndroidConfig = {
   dualScreenPresets: true,
   liftChildProcessLimit: false,
   ayn: { performance: "unchanged", fan: "unchanged", controllerStyle: "unchanged" },
+  apkFiles: {},
 };
 
 function pick<T extends string>(value: unknown, options: readonly { id: T }[], fallback: T): T {
@@ -95,6 +99,16 @@ export function normalizeAndroidConfig(partial: Partial<AndroidConfig> | undefin
   const known = new Set(androidCatalog().map((a) => a.id));
   const apps = Array.isArray(p.apps) ? [...new Set(p.apps.filter((id) => known.has(id)))] : d.apps;
   const ayn: Partial<AynSettings> = p.ayn ?? {};
+  const byo = new Set(
+    androidCatalog()
+      .filter((a) => a.android?.source.kind === "byo")
+      .map((a) => a.id),
+  );
+  const apkFiles = Object.fromEntries(
+    Object.entries(p.apkFiles ?? {}).filter(
+      ([id, file]) => byo.has(id) && typeof file === "string" && file !== "",
+    ),
+  );
   return {
     apps,
     dualScreenPresets:
@@ -108,5 +122,6 @@ export function normalizeAndroidConfig(partial: Partial<AndroidConfig> | undefin
       fan: pick(ayn.fan, AYN_FAN_MODES, d.ayn.fan),
       controllerStyle: pick(ayn.controllerStyle, AYN_CONTROLLER_STYLES, d.ayn.controllerStyle),
     },
+    apkFiles,
   };
 }

@@ -67,7 +67,7 @@ export async function probe(deps: ExecutorDeps, serial: string): Promise<Android
 async function withUrls(deps: ExecutorDeps, steps: AndroidPlanStep[]): Promise<AndroidPlanStep[]> {
   return Promise.all(
     steps.map(async (s) => {
-      if (s.kind !== "install" || s.status !== "todo" || !s.app) return s;
+      if (s.kind !== "install" || s.status !== "todo" || !s.app || s.file) return s;
       try {
         return { ...s, url: await deps.resolveApk(s.app.package, s.app.source) };
       } catch (e) {
@@ -111,8 +111,11 @@ async function install(
   step: AndroidPlanStep,
 ): Promise<string | null> {
   if (!step.app) return "No app";
-  if (!step.url) return step.sourceError ?? "No download found";
-  const file = await deps.download(step.url, step.app.package);
+  let file = step.file;
+  if (!file) {
+    if (!step.url) return step.sourceError ?? "No download found";
+    file = await deps.download(step.url, step.app.package);
+  }
   // -r replaces an older copy, -g grants its runtime permissions.
   const r = await deps.adb(["-s", serial, "install", "-r", "-g", file]);
   return /\bSuccess\b/.test(r.stdout) ? null : (r.stdout + r.stderr).trim() || `exit ${r.code}`;
@@ -152,7 +155,7 @@ export async function applyAndroid(
     if (req.dryRun) {
       const detail =
         step.kind === "install"
-          ? (step.url ?? `No download: ${step.sourceError}`)
+          ? (step.file ?? step.url ?? `No download: ${step.sourceError}`)
           : step.commands?.join("; ");
       deps.emit({ ...base, status: "would-run", detail });
       continue;

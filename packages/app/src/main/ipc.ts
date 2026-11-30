@@ -173,11 +173,22 @@ export function registerIpc(): void {
               desc: a.desc,
               recommended: a.recommended,
               source: a.android.source.kind,
+              page: a.android.source.kind === "byo" ? a.android.source.page : undefined,
             },
           ]
         : [],
     ),
   );
+  ipcMain.handle(CHANNELS.androidApkBrowse, async (event, name: string) => {
+    const win = BrowserWindow.fromWebContents(event.sender);
+    if (!win) return null;
+    const r = await dialog.showOpenDialog(win, {
+      title: `Choose the ${name} APK`,
+      properties: ["openFile"],
+      filters: [{ name: "Android apps", extensions: ["apk"] }],
+    });
+    return r.canceled || !r.filePaths[0] ? null : r.filePaths[0];
+  });
   ipcMain.handle(CHANNELS.androidAdbStatus, () => adbStatus());
   ipcMain.handle(CHANNELS.androidAdbInstall, () => installAdb());
   ipcMain.handle(CHANNELS.androidDevices, () => listAndroidDevices());

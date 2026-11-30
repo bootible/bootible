@@ -70,5 +70,7 @@ export async function resolveApk(pkg: string, source: AndroidSource): Promise<st
     }
     case "play":
       throw new Error("Play Store apps install on the device");
+    case "byo":
+      throw new Error(`Get the APK from ${source.page}, then choose it in bootible`);
   }
 }

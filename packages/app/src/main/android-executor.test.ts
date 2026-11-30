@@ -192,3 +192,26 @@ describe("undoAndroid", () => {
     expect(receipts.get("THOR1")).toEqual([]);
   });
 });
+
+describe("bring-your-own APKs", () => {
+  it("installs the chosen file without looking up or downloading anything", async () => {
+    const looked: string[] = [];
+    const { deps, ran } = fakeDeps(thorDevice(), {
+      resolveApk: async (pkg) => {
+        looked.push(pkg);
+        return `https://example.test/${pkg}.apk`;
+      },
+      download: async () => {
+        throw new Error("should not download");
+      },
+    });
+    const result = await applyAndroid(deps, {
+      serial: "R5CT",
+      dryRun: false,
+      config: config({ apps: ["jump"], apkFiles: { jump: "D:/apks/Jump-1.9.1.apk" } }),
+    });
+    expect(result.failed).toBe(0);
+    expect(ran).toContain("install D:/apks/Jump-1.9.1.apk");
+    expect(looked).toEqual([]);
+  });
+});

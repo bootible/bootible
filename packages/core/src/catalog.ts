@@ -74,7 +74,10 @@ export type AndroidSource =
    *  APK is resolved from it. */
   | { kind: "vendor"; page: string }
   /** Play Store only — opened on the device for the user to tap Install. */
-  | { kind: "play" };
+  | { kind: "play" }
+  /** Sold or gated (e.g. a Patreon download): the user gets the APK from `page`
+   *  and chooses the file, and bootible installs it. */
+  | { kind: "byo"; page: string };
 
 /** Play-only Android install. */
 function play(pkg: string): AndroidInstall {
@@ -406,6 +409,28 @@ export const CATALOG: readonly CatalogApp[] = [
     category: "Launcher",
     desc: "Emulation frontend",
     android: gh("com.magneticchen.daijishou", "TapiocaFox/Daijishou", "^\\d+\\.apk$"),
+  },
+  {
+    id: "neostation",
+    name: "NeoStation",
+    category: "Launcher",
+    desc: "Open-source emulation frontend with a setup wizard",
+    android: gh(
+      "com.neogamelab.neostation",
+      "misobadev/neostation-frontend",
+      "^neostation-android-arm64-v8a-[\\w.+-]+\\.apk$",
+    ),
+  },
+  {
+    id: "jump",
+    name: "Jump",
+    category: "Launcher",
+    desc: "Box-art frontend by Ryan Retro, with dual-screen support",
+    // $3 on Patreon only (no public download), so the user brings the APK.
+    android: {
+      package: "com.ryanretro.jump",
+      source: { kind: "byo", page: "https://www.patreon.com/c/RyanRetro" },
+    },
   },
   {
     id: "consolelauncher",

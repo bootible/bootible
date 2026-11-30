@@ -11,6 +11,7 @@
 import type { AndroidConfig } from "./android-config";
 import type { AndroidFacts } from "./android-device";
 import type { AndroidStep } from "./android-plan";
+import type { AndroidSource } from "./catalog";
 import type { DeckConfig } from "./deck-config";
 import type { StaticIp } from "./static-ip";
 import type { VerifyCheck } from "./verify";
@@ -48,6 +49,7 @@ export const CHANNELS = {
   cloudVerifyTotp: "cloud:verifyTotp",
   configExport: "config:export",
   androidAdbInstall: "android:adb-install",
+  androidApkBrowse: "android:apk-browse",
   androidAdbStatus: "android:adb-status",
   androidApply: "android:apply",
   androidApps: "android:apps",
@@ -251,8 +253,11 @@ export interface AndroidAppOption {
   category: string;
   desc?: string;
   recommended?: boolean;
-  /** Where it installs from — Play-only apps need a tap on the device. */
-  source: "github" | "fdroid" | "vendor" | "play";
+  /** Where it installs from — Play-only apps need a tap on the device; "byo"
+   *  apps install from an APK the user chooses. */
+  source: AndroidSource["kind"];
+  /** byo: where the user gets the APK. */
+  page?: string;
 }
 
 /** Whether this PC has ADB (Android's debugging tool) and which copy. */

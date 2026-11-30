@@ -34,6 +34,7 @@ const SOURCE_LABEL: Record<AndroidAppOption["source"], string> = {
   fdroid: "F-Droid",
   vendor: "Developer's site",
   play: "Play Store — you tap Install on the device",
+  byo: "Your own APK — choose it below",
 };
 
 // Group headings: the shared labels, except Utilities (whose shared label says
@@ -66,6 +67,7 @@ export async function hydrateAndroid(): Promise<void> {
     notice,
     deviceSection(),
     appsSection(apps),
+    ...ownApkSection(apps),
     dualScreenSection(apps),
     systemSection(apps),
     aynSection(),
@@ -113,7 +115,65 @@ function appsSection(apps: AndroidAppOption[]): HTMLElement {
     },
   });
   picker.classList.add("cz-span");
-  return Section("Apps & emulators", [picker]);
+  const section = Section("Apps & emulators", [picker]);
+  section.id = "android-apps";
+  return section;
+}
+
+/** Bring-your-own apps (sold or gated, e.g. on Patreon): where to get each APK
+ *  and the file chosen on this PC. Choosing a file ticks the app. */
+function ownApkSection(apps: AndroidAppOption[]): HTMLElement[] {
+  const byo = apps.filter((a) => a.source === "byo");
+  if (byo.length === 0) return [];
+  const rows = byo.map((a) => {
+    const file = androidState.apkFiles[a.id];
+    const row = el("div", "deck-field cz-span");
+    const status = el(
+      "div",
+      "cz-desc",
+      file ? file : `Not chosen yet. bootible skips ${a.name} until you choose its APK.`,
+    );
+    const actions = el("div", "android-connect-actions");
+    if (a.page) {
+      const page = a.page;
+      const get = el("button", "btn-ghost", `Get ${a.name}`) as HTMLButtonElement;
+      get.type = "button";
+      get.addEventListener("click", () => void window.bootible?.openPath?.(page));
+      actions.append(get);
+    }
+    const choose = el("button", "btn-ghost", file ? "Choose another…" : "Choose APK…");
+    (choose as HTMLButtonElement).type = "button";
+    choose.addEventListener("click", async () => {
+      const picked = await window.bootible?.android?.browseApk(a.name);
+      if (!picked) return;
+      androidState.apkFiles[a.id] = picked;
+      if (!androidState.apps.includes(a.id)) androidState.apps = [...androidState.apps, a.id];
+      document.querySelector("#android-apps")?.replaceWith(appsSection(apps));
+      document.querySelector("#android-own-apks")?.replaceWith(...ownApkSection(apps));
+      updateAndroidSummary(apps);
+    });
+    actions.append(choose);
+    if (file) {
+      const clear = el("button", "btn-ghost", "Clear") as HTMLButtonElement;
+      clear.type = "button";
+      clear.addEventListener("click", () => {
+        delete androidState.apkFiles[a.id];
+        document.querySelector("#android-own-apks")?.replaceWith(...ownApkSection(apps));
+        updateAndroidSummary(apps);
+      });
+      actions.append(clear);
+    }
+    row.append(el("div", "cz-name", a.name), status, actions);
+    return row;
+  });
+  const note = el(
+    "p",
+    "cz-desc cz-span",
+    "These apps aren't free downloads. Get the APK yourself, then choose the file here; bootible installs it over USB.",
+  );
+  const section = Section("Your own APKs", [note, ...rows]);
+  section.id = "android-own-apks";
+  return [section];
 }
 
 function appItem(a: AndroidAppOption): PickerItem {
@@ -206,10 +266,12 @@ function updateAndroidSummary(apps: AndroidAppOption[]): void {
   if (!sum) return;
   const chosen = apps.filter((a) => androidState.apps.includes(a.id));
   const fromPlay = chosen.filter((a) => a.source === "play").length;
+  const noApk = chosen.filter((a) => a.source === "byo" && !androidState.apkFiles[a.id]);
   const n = chosen.length;
   sum.textContent =
     `${n} app${n === 1 ? "" : "s"} selected` +
-    (fromPlay ? ` — ${fromPlay} from the Play Store (a tap each on the device).` : ".");
+    (fromPlay ? ` — ${fromPlay} from the Play Store (a tap each on the device).` : ".") +
+    (noApk.length ? ` Choose the APK for ${noApk.map((a) => a.name).join(", ")}.` : "");
 }
 
 // ── Profiles (same store + cloud sync as the ROG and Deck) ──

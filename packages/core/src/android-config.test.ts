@@ -63,3 +63,12 @@ describe("android config", () => {
     for (const id of CHILD_PROCESS_APPS) expect(android.has(id), id).toBe(true);
   });
 });
+
+describe("android config: bring-your-own APK files", () => {
+  it("keeps files only for bring-your-own apps, and drops empty ones", () => {
+    const cfg = normalizeAndroidConfig({
+      apkFiles: { jump: "C:/Jump.apk", obtainium: "C:/o.apk", nope: "C:/x.apk", empty: "" },
+    });
+    expect(cfg.apkFiles).toEqual({ jump: "C:/Jump.apk" });
+  });
+});

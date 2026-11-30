@@ -29,6 +29,8 @@ export interface AndroidStep {
   reason?: string;
   /** install / store: the app. */
   app?: { id: string; package: string; source: AndroidSource };
+  /** install of a bring-your-own app: the APK file the user chose. */
+  file?: string;
   /** store / settings: the `adb shell` commands, in order. */
   commands?: string[];
   /** settings: the commands that undo it. */
@@ -77,6 +79,21 @@ function appSteps(config: AndroidConfig, facts: AndroidFacts | null, catalog: Ca
           ],
         },
       ];
+    }
+    if (android.source.kind === "byo") {
+      const file = config.apkFiles[id];
+      if (!file) {
+        return [
+          {
+            ...base,
+            label: `Install ${app.name}`,
+            kind: "install",
+            status: "skip",
+            reason: `Get the APK from ${android.source.page}, then choose it in bootible`,
+          },
+        ];
+      }
+      return [{ ...base, label: `Install ${app.name}`, kind: "install", status: "todo", file }];
     }
     return [{ ...base, label: `Install ${app.name}`, kind: "install", status: "todo" }];
   });
