@@ -15,7 +15,7 @@ import { normalizeDeckConfig } from "./deck-config";
  * survives updates), and allowlists any /etc change so a SteamOS update can't wipe it.
  *
  * Covers the full v1 payload: base scaffold, Flatpak apps, SSH, Decky + plugins,
- * Proton tools (GE/ProtonUp-Qt/protontricks), EmuDeck staging, Sunshine/VNC,
+ * Proton tools (GE/ProtonUp-Qt/protontricks), EmuDeck staging, Sunshine/Remote Desktop,
  * Tailscale, Waydroid staging, StickDeck, and password managers (Flatpak or
  * Distrobox). JSON parsing + unzip use python3, which is always present on SteamOS.
  */
@@ -296,11 +296,68 @@ export function shq(value: string): string {
   return `'${value.replace(/'/g, "'\\''")}'`;
 }
 
+/** Where Sunshine reads its config: the deck user's Flatpak, and root's when the
+ *  Decky Sunshine plugin runs it (as root, so it can capture the screen). */
+const SUNSHINE_CONF = ".var/app/dev.lizardbyte.app.Sunshine/config/sunshine/sunshine.conf";
+
+/** Sunshine settings the Deck needs, proven on a real Deck (30 Nov 2026):
+ *  - encoder vaapi: Sunshine auto-picks hevc_vulkan, whose stream from the Deck's
+ *    Van Gogh GPU can't be decoded ("Invalid data found when processing input"),
+ *    so Moonlight shows black in both Gaming and Desktop Mode.
+ *  - csrf_allowed_origins: its web UI refuses forms opened by the Deck's address.
+ *  - system_tray false (root only): the Qt tray aborts Sunshine run as root. */
+function sunshineSettingsBlock(cfg: DeckConfig): string {
+  const deckyRunsIt = cfg.decky.enabled && cfg.decky.plugins.includes("Decky Sunshine");
+  return `sun_set() { # sun_set <file> <key> <value> [sudo]
+  local f="$1" k="$2" v="$3" s="\${4:-}"
+  $s mkdir -p "$(dirname "$f")" && $s touch "$f" || return 1
+  if $s grep -q "^ *$k *=" "$f"; then $s sed -i "s|^ *$k *=.*|$k = $v|" "$f"
+  else printf '%s = %s\\n' "$k" "$v" | $s tee -a "$f" >/dev/null; fi
+}
+SUN_ORIGINS="https://localhost, https://$(uname -n), https://$(uname -n).local${cfg.staticIp ? `, https://${cfg.staticIp.ip}` : ""}"
+for _ip in $(ip -4 -o addr show scope global 2>/dev/null | awk '{print $4}' | cut -d/ -f1); do SUN_ORIGINS="$SUN_ORIGINS, https://$_ip"; done
+sun_conf() { # sun_conf <file> [sudo]
+  sun_set "$1" encoder vaapi "\${2:-}" &&
+  sun_set "$1" adapter_name /dev/dri/renderD128 "\${2:-}" &&
+  sun_set "$1" csrf_allowed_origins "$SUN_ORIGINS" "\${2:-}"
+}
+sun_conf "$HOME/${SUNSHINE_CONF}" && ok "Sunshine streaming settings" || warn "couldn't write Sunshine's settings"${
+    deckyRunsIt
+      ? `
+# Decky Sunshine runs Sunshine as root, so it reads root's config.
+{ sun_conf "/root/${SUNSHINE_CONF}" sudo && sun_set "/root/${SUNSHINE_CONF}" system_tray false sudo; } && ok "Sunshine streaming settings (Decky Sunshine)" || warn "couldn't write Decky Sunshine's settings"`
+      : ""
+  }`;
+}
+
+/** KDE Remote Desktop (KRdp ships with SteamOS's Plasma): RDP into Desktop Mode,
+ *  captured through KDE so it arrives the right way up (Sunshine's KMS capture
+ *  shows the portrait panel sideways). Signs in as the Deck's own user. */
+function rdpBlock(): string {
+  return `if command -v krdpserver >/dev/null 2>&1; then
+  KRDP_DIR="$HOME/.local/share/krdpserver"
+  mkdir -p "$KRDP_DIR"
+  # The settings page makes a certificate that lasts one day; make a lasting one.
+  if ! openssl x509 -checkend 2592000 -noout -in "$KRDP_DIR/krdp.crt" >/dev/null 2>&1; then
+    openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -subj "/CN=$(uname -n)" \\
+      -keyout "$KRDP_DIR/krdp.key" -out "$KRDP_DIR/krdp.crt" >/dev/null 2>&1 || warn "couldn't make the Remote Desktop certificate"
+  fi
+  kwriteconfig6 --file krdpserverrc --group General --key Certificate "$KRDP_DIR/krdp.crt"
+  kwriteconfig6 --file krdpserverrc --group General --key CertificateKey "$KRDP_DIR/krdp.key"
+  kwriteconfig6 --file krdpserverrc --group General --key SystemUserEnabled true
+  kwriteconfig6 --file krdpserverrc --group General --key Autostart true
+  if systemctl --user enable --now app-org.kde.krdpserver.service >/dev/null 2>&1; then
+    ok "Remote Desktop on: connect to $(uname -n) and sign in as $USER"
+  else warn "couldn't start KDE Remote Desktop"; fi
+else warn "KDE Remote Desktop (krdpserver) isn't on this SteamOS"; fi`;
+}
+
 function streamingBlock(cfg: DeckConfig): string {
   const lines: string[] = [];
-  if (cfg.sunshine.enabled || cfg.vnc) lines.push(`say "Streaming / remote"`);
+  if (cfg.sunshine.enabled || cfg.rdp) lines.push(`say "Streaming / remote"`);
   if (cfg.sunshine.enabled) {
     lines.push(fpInstall("dev.lizardbyte.app.Sunshine"));
+    lines.push(sunshineSettingsBlock(cfg));
     // Pre-set the web-UI credentials (`sunshine --creds <user> <pass>`).
     if (cfg.sunshine.user && cfg.sunshine.promptPass) {
       // Password kept OFF the USB — prompt for it here, on-device, instead.
@@ -316,7 +373,7 @@ function streamingBlock(cfg: DeckConfig): string {
       );
     }
   }
-  if (cfg.vnc) lines.push(fpInstall("org.tigervnc.vncviewer"));
+  if (cfg.rdp) lines.push(rdpBlock());
   return lines.join("\n");
 }
 

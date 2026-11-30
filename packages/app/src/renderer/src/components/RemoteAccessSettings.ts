@@ -18,7 +18,7 @@ export interface RemoteAccessSettingsOptions {
 
 /**
  * Capability-driven remote-access toggles shared across devices — each device passes
- * the options it supports (Deck: VNC + Tailscale; ROG: RDP). SSH lives in its own
+ * the options it supports (Deck: Remote Desktop + Tailscale; ROG: RDP). SSH lives in its own
  * editor; this is the rest of "reach this device remotely".
  */
 export function RemoteAccessSettings(o: RemoteAccessSettingsOptions): HTMLElement {

@@ -41,7 +41,7 @@ describe("deckVerifyChecks", () => {
     const all = ids({
       emudeck: true,
       sunshine: { enabled: true, user: "me", promptPass: true },
-      vnc: true,
+      rdp: true,
       tailscale: true,
       stickdeck: true,
       waydroid: true,
@@ -53,7 +53,8 @@ describe("deckVerifyChecks", () => {
       "emudeck",
       "flatpak:sunshine",
       "sunshine-creds",
-      "flatpak:vnc",
+      "sunshine-encoder",
+      "rdp",
       "tailscale",
       "flatpak:trayscale",
       "stickdeck",
@@ -65,6 +66,28 @@ describe("deckVerifyChecks", () => {
     ]) {
       expect(all).toContain(id);
     }
+  });
+
+  it("checks Decky Sunshine's root settings through the receipt (no sudo over SSH)", () => {
+    const body = (plugins: string[]) =>
+      deckVerifyChecks({ sunshine: { enabled: true }, decky: { enabled: true, plugins } }).find(
+        (c) => c.id === "sunshine-encoder",
+      )?.body ?? "";
+    expect(body([])).toContain("encoder *= *vaapi");
+    expect(body([])).not.toContain("Decky Sunshine");
+    expect(body(["Decky Sunshine"])).toContain(
+      "^ok   Sunshine streaming settings (Decky Sunshine)",
+    );
+  });
+
+  // KRdp only runs inside the Plasma session; in Gaming Mode "not running" is
+  // expected, not a fault.
+  it("only requires Remote Desktop to be running while Desktop Mode is up", () => {
+    const body = deckVerifyChecks({ rdp: true }).find((c) => c.id === "rdp")?.body ?? "";
+    const gate = body.indexOf("pgrep -x kwin_wayland >/dev/null 2>&1 || return 0");
+    expect(gate).toBeGreaterThan(-1);
+    expect(body.indexOf("is-active")).toBeGreaterThan(gate);
+    expect(body.indexOf("is-enabled")).toBeLessThan(gate);
   });
 
   it("checks the 1Password flatpak by its app id, not the .flatpakref URL", () => {

@@ -75,6 +75,144 @@ printf '%s\\n' 'echo "installer: $(basename "$0")" >> "${trace}"' > "$out"`,
   });
 });
 
+/** A temp HOME + stub bin dir, a trace file the stubs append to, and a runner. */
+function sandbox(prefix: string) {
+  const root = mkdtempSync(join(tmpdir(), prefix));
+  const home = join(root, "home");
+  const bin = join(root, "bin");
+  mkdirSync(home, { recursive: true });
+  mkdirSync(bin);
+  const trace = join(root, "trace").replace(/\\/g, "/");
+  writeFileSync(trace, "");
+  const tool = (name: string, body: string) => {
+    writeFileSync(join(bin, name), `#!/usr/bin/env bash\n${body}\n`);
+    chmodSync(join(bin, name), 0o755);
+  };
+  const run = (block: string) => {
+    const script = join(root, "block.sh");
+    writeFileSync(script, `ok() { echo "OK $*"; }\nwarn() { echo "WARN $*"; }\n${block}\n`);
+    return spawnSync(BASH as string, [script], {
+      encoding: "utf8",
+      env: { ...process.env, HOME: home, USER: "deck", PATH: `${bin}:${process.env.PATH ?? ""}` },
+    });
+  };
+  return { root, home, bin, trace, tool, run };
+}
+
+/** The slice of the generated script from `start` through the end of `endMarker`. */
+function slice(s: string, start: string, endMarker: string): string {
+  const a = s.indexOf(start);
+  const b = s.indexOf(endMarker, a);
+  expect(a, `start marker ${start}`).toBeGreaterThan(-1);
+  expect(b, `end marker ${endMarker}`).toBeGreaterThan(a);
+  return s.slice(a, b + endMarker.length);
+}
+
+describe.skipIf(!BASH)("Sunshine settings (executed under bash)", () => {
+  const CONF = ".var/app/dev.lizardbyte.app.Sunshine/config/sunshine/sunshine.conf";
+  const withDecky = generateDeckProvision({
+    sunshine: { enabled: true },
+    decky: { enabled: true, plugins: ["Decky Sunshine"] },
+    staticIp: { iface: "wifi", ip: "10.90.101.88", prefix: 24 },
+  });
+
+  // On the real Deck Sunshine auto-picked hevc_vulkan and Moonlight showed black
+  // in both modes; VA-API streamed. Root's copy is what Decky Sunshine reads.
+  it("sets VA-API, the web UI's allowed origins and (for root) no tray, once each", () => {
+    const sb = sandbox("bootible-sun-");
+    const rootHome = join(sb.root, "roothome").replace(/\\/g, "/");
+    const block = slice(
+      withDecky,
+      "sun_set() {",
+      `couldn't write Decky Sunshine's settings"`,
+    ).replaceAll("/root/", `${rootHome}/`);
+    sb.tool("uname", 'echo "VengeanceDeck"');
+    sb.tool("ip", "echo '3: wlan0    inet 192.168.1.7/24 brd 192.168.1.255 scope global wlan0'");
+    sb.tool("sudo", `echo "sudo $1" >> "${sb.trace}"; "$@"`);
+    // A config from before: Vulkan picked, plus a setting of the user's own.
+    mkdirSync(join(sb.home, CONF, ".."), { recursive: true });
+    writeFileSync(join(sb.home, CONF), "encoder = vulkan\nsunshine_name = MyDeck\n");
+
+    const first = sb.run(block);
+    const second = sb.run(block); // a re-run must not stack duplicate lines
+    expect(first.stdout).toContain("OK Sunshine streaming settings");
+    expect(first.stdout).toContain("OK Sunshine streaming settings (Decky Sunshine)");
+    expect(second.stdout).not.toContain("WARN");
+
+    const user = readFileSync(join(sb.home, CONF), "utf8");
+    expect(user.match(/^encoder = vaapi$/gm)).toHaveLength(1);
+    expect(user).not.toContain("vulkan");
+    expect(user).toContain("sunshine_name = MyDeck");
+    expect(user).toContain("adapter_name = /dev/dri/renderD128");
+    expect(user).toMatch(
+      /^csrf_allowed_origins = https:\/\/localhost, https:\/\/VengeanceDeck, https:\/\/VengeanceDeck\.local, https:\/\/10\.90\.101\.88, https:\/\/192\.168\.1\.7$/m,
+    );
+    expect(user).not.toContain("system_tray");
+
+    const rootConf = readFileSync(join(rootHome, CONF), "utf8");
+    expect(rootConf.match(/^encoder = vaapi$/gm)).toHaveLength(1);
+    expect(rootConf.match(/^system_tray = false$/gm)).toHaveLength(1);
+    expect(readFileSync(sb.trace, "utf8")).toContain("sudo mkdir");
+  });
+
+  it("leaves root's config alone when Decky Sunshine isn't chosen", () => {
+    const s = generateDeckProvision({
+      sunshine: { enabled: true },
+      decky: { enabled: true, plugins: [] },
+    });
+    expect(s).toContain('sun_conf "$HOME/');
+    expect(s).not.toContain("/root/.var");
+  });
+});
+
+describe.skipIf(!BASH)("KDE Remote Desktop (executed under bash)", () => {
+  const s = generateDeckProvision({ rdp: true });
+  const block = slice(s, "if command -v krdpserver", `isn't on this SteamOS"; fi`);
+
+  it("makes a lasting certificate, signs in as the Deck's user and starts with Desktop Mode", () => {
+    const sb = sandbox("bootible-rdp-");
+    sb.tool("krdpserver", "exit 0");
+    sb.tool("uname", 'echo "VengeanceDeck"');
+    sb.tool("kwriteconfig6", `echo "kwriteconfig6 $*" >> "${sb.trace}"`);
+    sb.tool("systemctl", `echo "systemctl $*" >> "${sb.trace}"`);
+    // No certificate yet: x509 fails, req records its args and writes the files.
+    sb.tool(
+      "openssl",
+      `echo "openssl $*" >> "${sb.trace}"
+[ "$1" = x509 ] && exit 1
+prev=""; for a in "$@"; do case "$prev" in -keyout|-out) : > "$a" ;; esac; prev="$a"; done`,
+    );
+
+    const r = sb.run(block);
+    const ran = readFileSync(sb.trace, "utf8");
+    expect(r.stdout).toContain(
+      "OK Remote Desktop on: connect to VengeanceDeck and sign in as deck",
+    );
+    expect(r.stdout).not.toContain("WARN");
+    expect(ran).toMatch(/openssl req -x509 .*-days 3650 .*-subj \/CN=VengeanceDeck/);
+    expect(ran).toContain("--key SystemUserEnabled true");
+    expect(ran).toContain("--key Autostart true");
+    expect(ran).toMatch(/--key Certificate \S*krdpserver\/krdp\.crt/);
+    expect(ran).toContain("systemctl --user enable --now app-org.kde.krdpserver.service");
+  });
+
+  it("keeps a certificate that still has more than 30 days left", () => {
+    const sb = sandbox("bootible-rdp-");
+    sb.tool("krdpserver", "exit 0");
+    sb.tool("kwriteconfig6", "exit 0");
+    sb.tool("systemctl", "exit 0");
+    sb.tool("openssl", `echo "openssl $1" >> "${sb.trace}"; exit 0`);
+    sb.run(block);
+    expect(readFileSync(sb.trace, "utf8")).not.toContain("openssl req");
+  });
+
+  it("warns instead of failing on a SteamOS without krdpserver", () => {
+    const sb = sandbox("bootible-rdp-");
+    const r = sb.run(block.replace("command -v krdpserver", "command -v krdpserver-not-here"));
+    expect(r.stdout).toContain("WARN KDE Remote Desktop (krdpserver) isn't on this SteamOS");
+  });
+});
+
 describe("Decky plugin file modes", () => {
   // zipfile's extract drops the unix modes a zip records; a fresh plugin binary
   // then isn't executable (Syncthing's watchdog: Permission denied, 28 Nov).
