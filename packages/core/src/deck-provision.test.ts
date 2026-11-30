@@ -1,6 +1,73 @@
+import { execFileSync, spawnSync } from "node:child_process";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { flatpakRefs } from "./deck-apps";
 import { generateDeckProvision, ZIP_MODES_PY } from "./deck-provision";
+
+function bashPath(): string | null {
+  for (const cmd of ["bash", "C:/Program Files/Git/bin/bash.exe"]) {
+    try {
+      execFileSync(cmd, ["-c", "exit 0"], { stdio: "ignore" });
+      return cmd;
+    } catch {}
+  }
+  return null;
+}
+const BASH = bashPath();
+
+describe.skipIf(!BASH)("Decky Loader install (executed under bash)", () => {
+  // Decky's installer picks stable or pre-release from its own file name; piped
+  // into sh it re-ran itself through sudo and installed v4.0.0-pre1 on a real
+  // Deck, which never loaded in Steam.
+  it("runs the installer as root from a file named install_release.sh, on the stable channel", () => {
+    const s = generateDeckProvision({ decky: { enabled: true, plugins: [] } });
+    expect(s).not.toMatch(/install_release\.sh \| *(ba)?sh/);
+    const start = s.indexOf('DECKY_TMP="$(mktemp -d)"');
+    const end = s.indexOf("esac", start) + "esac".length;
+    const block = s.slice(start, end);
+
+    const root = mkdtempSync(join(tmpdir(), "bootible-decky-"));
+    const home = join(root, "home");
+    const bin = join(root, "bin");
+    mkdirSync(join(home, "homebrew/settings"), { recursive: true });
+    mkdirSync(join(home, "homebrew/services"), { recursive: true });
+    mkdirSync(bin);
+    // A re-run over the broken install: pre-release channel and version.
+    writeFileSync(join(home, "homebrew/settings/loader.json"), '{\n    "branch": 1\n}\n');
+    writeFileSync(join(home, "homebrew/services/.loader.version"), "v4.0.0-pre1");
+    const trace = join(root, "trace").replace(/\\/g, "/");
+    const tool = (name: string, body: string) => {
+      writeFileSync(join(bin, name), `#!/usr/bin/env bash\n${body}\n`);
+      chmodSync(join(bin, name), 0o755);
+    };
+    // The "download" is an installer that records the name it runs under.
+    tool(
+      "curl",
+      `out=""; prev=""; for a in "$@"; do [ "$prev" = "-o" ] && out="$a"; prev="$a"; done
+printf '%s\\n' 'echo "installer: $(basename "$0")" >> "${trace}"' > "$out"`,
+    );
+    tool("sudo", `echo "sudo $1" >> "${trace}"; "$@"`);
+    const script = join(root, "decky.sh");
+    writeFileSync(script, `warn() { echo "WARN $*"; }\n${block}\n`);
+    const r = spawnSync(BASH as string, [script], {
+      encoding: "utf8",
+      env: { ...process.env, HOME: home, PATH: `${bin}:${process.env.PATH ?? ""}` },
+    });
+
+    const ran = readFileSync(trace, "utf8");
+    expect(ran).toContain("sudo bash");
+    expect(ran).toContain("installer: install_release.sh");
+    expect(readFileSync(join(home, "homebrew/settings/loader.json"), "utf8")).toContain(
+      '"branch": 0',
+    );
+    // The stub left the pre-release in place, so the run says so.
+    expect(r.stdout).toContain(
+      "WARN Decky Loader v4.0.0-pre1 is a pre-release, not the stable release",
+    );
+  });
+});
 
 describe("Decky plugin file modes", () => {
   // zipfile's extract drops the unix modes a zip records; a fresh plugin binary

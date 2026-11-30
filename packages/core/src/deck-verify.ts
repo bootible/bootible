@@ -98,7 +98,11 @@ export function deckVerifyChecks(input: Partial<DeckConfig>): CheckSpec[] {
     add(
       "decky",
       "Decky Loader",
+      // bootible installs the stable release; a pre-release (Decky's piped installer
+      // bug) can sit there running yet never load in Steam.
       `[ -x "$HOME/homebrew/services/PluginLoader" ] || { echo "Decky Loader isn't installed"; return 1; }
+  v="$(cat "$HOME/homebrew/services/.loader.version" 2>/dev/null)"
+  case "$v" in *-pre*) echo "Decky Loader $v is a pre-release, not the stable release"; return 1 ;; esac
   unit_on plugin_loader`,
     );
     for (const name of cfg.decky.plugins) {

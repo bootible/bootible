@@ -189,7 +189,19 @@ function deckyBlock(cfg: DeckConfig): string {
   if (!cfg.decky.enabled) return "";
   const lines = [
     `say "Installing Decky Loader"`,
-    `curl -L https://github.com/SteamDeckHomebrew/decky-installer/releases/latest/download/install_release.sh | sh || warn "decky install failed"`,
+    // Run the installer from a file, as root. Since v1.10.1 it picks stable or
+    // pre-release from its own file name, and piped into sh it re-runs itself
+    // through sudo, skips the line that chooses stable and installs the
+    // pre-release (a real Deck got v4.0.0-pre1, which never loaded in Steam).
+    `DECKY_TMP="$(mktemp -d)"`,
+    `if curl -fsSL https://github.com/SteamDeckHomebrew/decky-installer/releases/latest/download/install_release.sh -o "$DECKY_TMP/install_release.sh"; then`,
+    // A re-run over a pre-release install keeps its update channel; set stable.
+    `  [ -f "$HOME/homebrew/settings/loader.json" ] && sudo sed -i 's/"branch": *1/"branch": 0/' "$HOME/homebrew/settings/loader.json"`,
+    `  sudo bash "$DECKY_TMP/install_release.sh" || warn "decky install failed"`,
+    `else warn "couldn't download the Decky installer"; fi`,
+    `rm -r "$DECKY_TMP"`,
+    `DECKY_VER="$(cat "$HOME/homebrew/services/.loader.version" 2>/dev/null || true)"`,
+    `case "$DECKY_VER" in *-pre*) warn "Decky Loader $DECKY_VER is a pre-release, not the stable release" ;; esac`,
     // The plugin_loader service runs as root and owns ~/homebrew/plugins, so the
     // plugins dir is root-owned — ensure it with sudo (a plain mkdir as deck fails).
     `sudo mkdir -p "$HOME/homebrew/plugins"`,

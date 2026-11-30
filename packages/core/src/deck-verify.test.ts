@@ -208,6 +208,22 @@ describe.skipIf(!BASH)("generateDeckVerify (executed under bash)", () => {
     });
   });
 
+  it("fails a pre-release Decky Loader, which can run yet never load in Steam", () => {
+    // A real Deck got v4.0.0-pre1 from Decky's piped installer; its service was
+    // active, so the check passed while Decky was missing from Steam.
+    const pre = runVerify(CFG, undefined, undefined, {
+      files: { "homebrew/services/.loader.version": "v4.0.0-pre1" },
+    });
+    expect(pre.checks.find((c) => c.id === "decky")).toMatchObject({
+      status: "fail",
+      detail: "Decky Loader v4.0.0-pre1 is a pre-release, not the stable release",
+    });
+    const stable = runVerify(CFG, undefined, undefined, {
+      files: { "homebrew/services/.loader.version": "v3.3.1" },
+    });
+    expect(stable.checks.find((c) => c.id === "decky")?.status).toBe("pass");
+  });
+
   it("names the wrong hostname", () => {
     const { checks } = runVerify({ ...CFG, hostname: "OtherDeck" });
     expect(checks.find((c) => c.id === "hostname")).toMatchObject({
