@@ -308,24 +308,32 @@ const SUNSHINE_CONF = ".var/app/dev.lizardbyte.app.Sunshine/config/sunshine/suns
  *  - system_tray false (root only): the Qt tray aborts Sunshine run as root. */
 function sunshineSettingsBlock(cfg: DeckConfig): string {
   const deckyRunsIt = cfg.decky.enabled && cfg.decky.plugins.includes("Decky Sunshine");
-  return `sun_set() { # sun_set <file> <key> <value> [sudo]
-  local f="$1" k="$2" v="$3" s="\${4:-}"
-  $s mkdir -p "$(dirname "$f")" && $s touch "$f" || return 1
-  if $s grep -q "^ *$k *=" "$f"; then $s sed -i "s|^ *$k *=.*|$k = $v|" "$f"
-  else printf '%s = %s\\n' "$k" "$v" | $s tee -a "$f" >/dev/null; fi
+  // One awk pass per file sets every key: each existing "key = …" line is replaced
+  // (a key listed twice keeps one line), missing keys are appended, other lines
+  // are kept. One pass, not a grep + sed per key, keeps it to a handful of commands.
+  // SUN_SUDO=sudo runs it as root, for root's copy.
+  return `sun_set() { # [SUN_SUDO=sudo] sun_set <file> <key> <value> [<key> <value>…]
+  local f="$1" s="\${SUN_SUDO:-}"; shift
+  $s mkdir -p "\${f%/*}" && $s touch "$f" || return 1
+  $s awk '
+    BEGIN { for (i = 2; i < ARGC; i += 2) { val[ARGV[i]] = ARGV[i + 1]; order[++n] = ARGV[i]; ARGV[i] = ""; ARGV[i + 1] = "" } }
+    /^ *[^ =]+ *=/ { k = $0; sub(/^ */, "", k); sub(/ *=.*/, "", k)
+      if (k in val) { if (!(k in done)) print k " = " val[k]; done[k] = 1; next } }
+    { print }
+    END { for (i = 1; i <= n; i++) if (!(order[i] in done)) print order[i] " = " val[order[i]] }
+  ' "$f" "$@" | $s tee "$f.bootible" >/dev/null && $s mv "$f.bootible" "$f"
 }
-SUN_ORIGINS="https://localhost, https://$(uname -n), https://$(uname -n).local${cfg.staticIp ? `, https://${cfg.staticIp.ip}` : ""}"
+_sun_host="$(uname -n)"
+SUN_ORIGINS="https://localhost, https://$_sun_host, https://$_sun_host.local${cfg.staticIp ? `, https://${cfg.staticIp.ip}` : ""}"
 for _ip in $(ip -4 -o addr show scope global 2>/dev/null | awk '{print $4}' | cut -d/ -f1); do SUN_ORIGINS="$SUN_ORIGINS, https://$_ip"; done
-sun_conf() { # sun_conf <file> [sudo]
-  sun_set "$1" encoder vaapi "\${2:-}" &&
-  sun_set "$1" adapter_name /dev/dri/renderD128 "\${2:-}" &&
-  sun_set "$1" csrf_allowed_origins "$SUN_ORIGINS" "\${2:-}"
+sun_conf() { # sun_conf <file> [<key> <value>…]: the settings every copy gets, plus any extra
+  sun_set "$1" encoder vaapi adapter_name /dev/dri/renderD128 csrf_allowed_origins "$SUN_ORIGINS" "\${@:2}"
 }
 sun_conf "$HOME/${SUNSHINE_CONF}" && ok "Sunshine streaming settings" || warn "couldn't write Sunshine's settings"${
     deckyRunsIt
       ? `
 # Decky Sunshine runs Sunshine as root, so it reads root's config.
-{ sun_conf "/root/${SUNSHINE_CONF}" sudo && sun_set "/root/${SUNSHINE_CONF}" system_tray false sudo; } && ok "Sunshine streaming settings (Decky Sunshine)" || warn "couldn't write Decky Sunshine's settings"`
+SUN_SUDO=sudo sun_conf "/root/${SUNSHINE_CONF}" system_tray false && ok "Sunshine streaming settings (Decky Sunshine)" || warn "couldn't write Decky Sunshine's settings"`
       : ""
   }`;
 }
