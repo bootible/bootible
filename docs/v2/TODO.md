@@ -51,9 +51,11 @@ file is the last one over the ~400-line standard
 ([coding-standards.md](standards/coding-standards.md) §4). Carve the USB writers,
 Deck writers, discovery and IPC registration into their own modules.
 
-## 3. Merge `docs/v2` → `main` + alpha exe on GitHub
+## 3. ~~Merge `docs/v2` → `main` + alpha exe on GitHub~~ (done 30 Nov 2026)
 
-After the hardware round passes.
+Merged in #25 (47c03ac); pre-release
+[v2.0.0-alpha.1](https://github.com/bootible/bootible/releases/tag/v2.0.0-alpha.1)
+carries the portable `bootible.exe`. v1 one-liners still serve `main`.
 
 ## 4. Android (AYN Thor) — next device family
 
