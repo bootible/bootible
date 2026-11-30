@@ -1,0 +1,36 @@
+appId: dev.bootible.app
+productName: bootible
+# electron is hoisted to the monorepo root, so electron-builder can't infer it.
+electronVersion: 42.4.1
+directories:
+  output: dist
+asar: true
+# Everything (core, ajv, yaml) is bundled into out/ by electron-vite, so there
+# are no native deps to rebuild. Skipping this also stops electron-builder from
+# running `npm --omit=dev` in the workspace, which would prune its own tooling.
+npmRebuild: false
+files:
+  - out/**/*
+  - package.json
+# schemas + registry + the USB builder script ship as resources so the packaged
+# main process can resolve them via process.resourcesPath.
+extraResources:
+  - from: ../../schemas
+    to: schemas
+  - from: ../../registry
+    to: registry
+  - from: resources/prepare-usb.ps1
+    to: prepare-usb.ps1
+  - from: resources/prepare-deck-usb.ps1
+    to: prepare-deck-usb.ps1
+  - from: resources/deck-gpt.ps1
+    to: deck-gpt.ps1
+win:
+  # bootible mark, multi-res (16–256) — exe, taskbar, and window icon.
+  icon: build/icon.ico
+  target: portable
+  # asInvoker: the app launches without a UAC prompt. The actions that need
+  # admin (Run-on-device apply, prepare-usb.ps1) self-elevate their own child
+  # process when run, so the app itself doesn't need elevation.
+  requestedExecutionLevel: asInvoker
+  artifactName: ${productName}.${ext}

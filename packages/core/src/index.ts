@@ -1,0 +1,232 @@
+export { allyExecutor } from "./ally-executor";
+export { allyBundles, allyCatalog } from "./ally-modules";
+export type {
+  BaseOption,
+  BasePlan,
+  DeckProvisionUsbRequest,
+  DeckReimageUsbRequest,
+  DeviceOption,
+  DeviceVerifyResult,
+  DiscoveredDevice,
+  HostSshKey,
+  IsoOption,
+  LanguageOption,
+  PlanModule,
+  PlatformOption,
+  ProvisionResult,
+  RegionOption,
+  UsbBuildRequest,
+  UsbDisk,
+  UsbProgress,
+  UsbWriteRequest,
+} from "./app-ipc";
+export { CHANNELS } from "./app-ipc";
+export type { DeviceSummary, SystemInfo } from "./app-view";
+export { deviceSummary, prettyOs, selectDevice } from "./app-view";
+export type { AppEntry, AppGroup } from "./apps";
+export { APP_GROUPS, appWingetIds } from "./apps";
+export type {
+  AccountMode,
+  AutounattendConfig,
+  LocalAccountMode,
+  MicrosoftAccountMode,
+} from "./autounattend";
+export { generateAutounattend, generateWifiProfileXml } from "./autounattend";
+export type { Base } from "./bases";
+export { BASES, baseById, baseModuleIds, UNIVERSAL_FLOOR } from "./bases";
+export type { BeaconMessage, BeaconOptions } from "./beacon";
+export { BEACON_PORT, generateBeaconScript, parseBeacon } from "./beacon";
+export type { BootstrapOptions } from "./bootstrap";
+export { generateBootstrapScript } from "./bootstrap";
+export type {
+  BuildManifest,
+  DeckBuildManifest,
+  WindowsBuildManifest,
+} from "./build-manifest";
+export {
+  MANIFEST_MARKER,
+  manifestProbe,
+  readProbedManifest,
+  windowsProbeCommand,
+} from "./build-manifest";
+export type { BundleFile, UsbBuildSpec } from "./bundle";
+export { buildUsbBundle, imageDevicePath } from "./bundle";
+export type { Bundle } from "./bundles";
+export { bundleModules } from "./bundles";
+export type {
+  AppCategory,
+  CatalogApp,
+  CategoryGroup,
+  CategoryMeta,
+  GithubReleaseInstall,
+} from "./catalog";
+export {
+  CATALOG,
+  CATEGORY_META,
+  CATEGORY_ORDER,
+  catalogApp,
+  deckCatalog,
+  groupByCategory,
+  onSteamOS,
+  onWindows,
+  windowsCatalog,
+} from "./catalog";
+export type {
+  CloudApiOptions,
+  CloudProfileSummary,
+  FetchLike,
+  KeyMaterialDTO,
+  ProfilePayload,
+} from "./cloud-api";
+export { CloudApi, CloudError } from "./cloud-api";
+export type { CryptoFail, KdfParams, KeyMaterial, KeySetup, Result } from "./cloud-crypto";
+export {
+  createKeyMaterial,
+  DEFAULT_KDF,
+  decryptSecrets,
+  encryptSecrets,
+  rewrapWithPassphrase,
+  unlockWithPassphrase,
+  unlockWithRecovery,
+} from "./cloud-crypto";
+export type { LocalState, RemoteState, SyncAction } from "./cloud-sync";
+export { reconcile } from "./cloud-sync";
+export type { LocalProfile, LocalStore, SyncApi, SyncReport } from "./cloud-sync-run";
+export { conflictId, runSync } from "./cloud-sync-run";
+export type {
+  Artifact,
+  ArtifactSchemas,
+  BootibleConfig,
+  SyncTargetSpec,
+  TargetsManifest,
+} from "./config";
+export { buildConfig, deepMerge, loadArtifact, serializeConfig } from "./config";
+export type { DeckyStorePlugin, FlatpakApp, PasswordManager } from "./deck-apps";
+export {
+  DECKY_STORE_URL,
+  FLATPAK_APPS,
+  fetchDeckyPlugins,
+  flatpakRefs,
+  missingDeckyPlugins,
+  PASSWORD_MANAGERS,
+  passwordManagers,
+  RECOMMENDED_DECKY_PLUGINS,
+} from "./deck-apps";
+export { buildDeckBundle } from "./deck-bundle";
+export type {
+  DeckConfig,
+  DeckDeckyConfig,
+  DeckPasswordManagerConfig,
+  DeckProtonConfig,
+  DeckSshConfig,
+} from "./deck-config";
+export { DEFAULT_DECK_CONFIG, normalizeDeckConfig } from "./deck-config";
+export type { DeckImage } from "./deck-image";
+export { DECK_IMAGE_INDEX, resolveDeckImage } from "./deck-image";
+export { generateDeckProvision } from "./deck-provision";
+export type {
+  DeviceCapabilities,
+  MediaMode,
+  NetworkCapability,
+  VerifyMode,
+} from "./device-capabilities";
+export { capabilitiesFor, devicesWithCapabilities } from "./device-capabilities";
+export { getDisplayTweakCommands } from "./display";
+export type { GithubReleaseApp } from "./github-install";
+export { generateGithubReleaseInstall } from "./github-install";
+export type { DisplayLanguage, KeyboardRegion } from "./languages";
+export {
+  DEFAULT_DISPLAY_LANGUAGE_ID,
+  DEFAULT_KEYBOARD_REGION_ID,
+  DISPLAY_LANGUAGES,
+  defaultDisplayLanguage,
+  defaultKeyboardRegion,
+  displayLanguageById,
+  KEYBOARD_REGIONS,
+  keyboardRegionById,
+} from "./languages";
+export type {
+  BootibleModule,
+  GroupSummary,
+  ModuleGroup,
+  ModuleResult,
+  ModuleState,
+  ModuleStateReport,
+  ModuleSummary,
+  StepEvent,
+  StepListener,
+  StepStatus,
+} from "./modules";
+export { checkModules, GROUP_META, groupCatalog, selectModules } from "./modules";
+export type { OnboardOptions, OnboardReceipt } from "./onboard";
+export { FRESH_RESTORE_POINT, onboard, POST_CONFIG_RESTORE_POINT } from "./onboard";
+export { getServiceTrimCommands } from "./optimization";
+export type {
+  ApplyContext,
+  Executor,
+  ExecutorReceipt,
+  Receipt,
+  RestoreOptions,
+} from "./orchestrator";
+export { restore } from "./orchestrator";
+export type { DevicePlatform, PlatformId, RoadmapDevice } from "./platforms";
+export { PLATFORMS, platformById, platformForOs, ROADMAP_DEVICES } from "./platforms";
+export type { PowerOptions } from "./power";
+export { getPowerConfigCommands } from "./power";
+export type {
+  DeviceFamily,
+  GroupedProfiles,
+  PersistedProfile,
+  Profile,
+  ProfileSummary,
+} from "./profile-schema";
+export {
+  CURRENT_PROFILE_VERSION,
+  deviceFamilyOf,
+  groupProfilesForDevice,
+  migrateProfile,
+  visibleProfiles,
+} from "./profile-schema";
+export type { DeviceProfile } from "./profiles";
+export { deviceProfile, usesDeckCarrier } from "./profiles";
+export type { ProvisioningMethod, ProvisioningMethodId } from "./provisioning";
+export { provisioningMethods } from "./provisioning";
+export type { BuildChoice } from "./provisioning-plan";
+export {
+  buildProvisioningPlan,
+  buildSettings,
+  chosenKeys,
+  RECOMMENDED_SETTINGS,
+  resolveModules,
+} from "./provisioning-plan";
+export type { Capabilities, DeviceEntry, ProvisioningModel } from "./registry";
+export { loadRegistry, parseDeviceEntry } from "./registry";
+export { getCheckpointCommand, getEnableRestoreCommands } from "./restore-points";
+export { findSchemaUrl } from "./schema-header";
+export type { Exec, SecretProvider } from "./secrets";
+export {
+  bitwardenProvider,
+  isSecretRef,
+  onePasswordProvider,
+  parseSecretRef,
+  resolveSecrets,
+} from "./secrets";
+export type { StaticIp, StaticIpErrors, StaticIpValidation } from "./static-ip";
+export { IPV4, normalizeStaticIp, validateStaticIp } from "./static-ip";
+export type { RemovalEntry } from "./strip";
+export {
+  generateStripLauncher,
+  generateStripReadme,
+  generateStripScript,
+  REMOVAL_CATALOG,
+  resolveRemovals,
+} from "./strip";
+export type { SyncTarget, TargetCapabilities, TargetRole } from "./sync-target";
+export { localTarget } from "./sync-target";
+export type { SchemaValidationResult } from "./validate-schema";
+export { parseValidatedYaml, validateYamlAgainstSchema } from "./validate-schema";
+export type { CheckStatus, VerifyCheck } from "./verify";
+export { parseVerifyOutput, summarizeChecks } from "./verify";
+export { verifyPlan } from "./verify-plan";
+export { getWindowsDefaultsCommands } from "./windows-defaults";
+export { getWingetInstallCommands } from "./winget";

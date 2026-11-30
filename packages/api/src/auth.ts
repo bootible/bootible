@@ -1,0 +1,116 @@
+import type { IncomingRequestCfProperties } from "@cloudflare/workers-types";
+import { betterAuth } from "better-auth";
+import { bearer, twoFactor } from "better-auth/plugins";
+import { withCloudflare } from "better-auth-cloudflare";
+import { resetPasswordEmail, sendEmail, verificationEmail } from "./email";
+import type { Bindings } from "./env";
+
+const pair = (id?: string, secret?: string) =>
+  id && secret ? { clientId: id, clientSecret: secret } : undefined;
+
+/** OAuth providers, each enabled only when its id+secret pair is present, so the
+ *  Worker boots with just email/password until the Bootible account's OAuth apps
+ *  are wired. (Passkeys: add the @better-auth passkey plugin in a follow-up.) */
+function socialProviders(env: Bindings) {
+  const google = pair(env.GOOGLE_CLIENT_ID, env.GOOGLE_CLIENT_SECRET);
+  const github = pair(env.GITHUB_CLIENT_ID, env.GITHUB_CLIENT_SECRET);
+  const discord = pair(env.DISCORD_CLIENT_ID, env.DISCORD_CLIENT_SECRET);
+  const twitch = pair(env.TWITCH_CLIENT_ID, env.TWITCH_CLIENT_SECRET);
+  return {
+    ...(google ? { google } : {}),
+    ...(github ? { github } : {}),
+    ...(discord ? { discord } : {}),
+    ...(twitch ? { twitch } : {}),
+  };
+}
+
+/**
+ * Dual-mode (runtime + `@better-auth/cli generate`). At runtime we pass the
+ * native D1 binding (better-auth's Kysely dialect — no Drizzle); with no env
+ * (CLI) it falls back to schema-only generation.
+ */
+export function createAuth(env?: Bindings, cf?: IncomingRequestCfProperties, baseURL?: string) {
+  return betterAuth({
+    appName: "bootible",
+    baseURL,
+    secret: env?.BETTER_AUTH_SECRET,
+    ...withCloudflare(
+      {
+        autoDetectIpAddress: true,
+        geolocationTracking: false,
+        cf: cf ?? ({} as IncomingRequestCfProperties),
+        d1Native: env?.DATABASE,
+        kv: env?.KV,
+      },
+      {
+        emailAndPassword: {
+          enabled: true,
+          // Block sign-in until the email is verified (403 EMAIL_NOT_VERIFIED).
+          requireEmailVerification: true,
+          // Password reset email (Resend). Only wired at runtime (env present).
+          ...(env
+            ? {
+                sendResetPassword: async ({
+                  user,
+                  url,
+                }: {
+                  user: { email: string };
+                  url: string;
+                }) => {
+                  const { subject, html } = resetPasswordEmail(url);
+                  await sendEmail(env, user.email, subject, html);
+                },
+              }
+            : {}),
+        },
+        // Email verification on sign-up (Resend). Verifying clears the account so
+        // social sign-in can link to it. Sign-in is NOT blocked on verification yet.
+        ...(env
+          ? {
+              emailVerification: {
+                sendOnSignUp: true,
+                // Re-send a fresh link whenever an unverified user tries to sign in.
+                sendOnSignIn: true,
+                sendVerificationEmail: async ({
+                  user,
+                  url,
+                }: {
+                  user: { email: string };
+                  url: string;
+                }) => {
+                  // Land on a branded /verified page instead of the API root.
+                  const u = new URL(url);
+                  u.searchParams.set("callbackURL", "/verified");
+                  const { subject, html } = verificationEmail(u.toString());
+                  await sendEmail(env, user.email, subject, html);
+                },
+              },
+            }
+          : {}),
+        socialProviders: env ? socialProviders(env) : {},
+        // Auto-link a social sign-in to an existing same-email account. All four
+        // providers return a verified email, so this is safe (and avoids
+        // account_not_linked when the existing account isn't email-verified yet —
+        // email verification lands with Resend). trustedProviders linking does not
+        // require the existing account to be verified.
+        account: {
+          accountLinking: {
+            enabled: true,
+            trustedProviders: ["google", "github", "discord", "twitch"],
+          },
+        },
+        // Bearer plugin: the desktop app stores the session token (from the
+        // set-auth-token response header) in safeStorage and sends it as
+        // Authorization: Bearer — cleaner than cookies for a native client.
+        // twoFactor: optional TOTP (authenticator app) second factor. issuer is
+        // what authenticator apps show as the account name (bootible: <email>).
+        plugins: [bearer(), twoFactor({ issuer: "bootible" })],
+        // The desktop social-sign-in redirect target (custom protocol) must be trusted.
+        trustedOrigins: ["bootible://"],
+      },
+    ),
+  });
+}
+
+/** Consumed by `@better-auth/cli generate` to emit the better-auth tables. */
+export const auth = createAuth();

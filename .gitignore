@@ -16,6 +16,17 @@ testResults.xml
 
 # Node
 node_modules/
+dist/
+out/
+coverage/
+*.tsbuildinfo
+
+# Editor / tool atomic-write temp files (e.g. foo.ts.tmp.<pid>.<hash>)
+*.tmp.*
+
+# electron-vite / vite transpiled config temp files
+electron.vite.config.*.mjs
+*.timestamp-*.mjs
 
 # Python
 __pycache__/
@@ -51,3 +62,9 @@ docs/ai-context/
 AGENTS.md
 .wrangler/
 docs-site/site/
+.review/
+.scratch-deck/
+.codereview/
+
+# E2E harness local config (secrets/paths, never committed)
+test/e2e/e2e.config.json

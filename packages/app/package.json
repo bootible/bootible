@@ -1,0 +1,27 @@
+{
+  "name": "@bootible/app",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The bootible desktop app (Electron) — the player surface for setting up a handheld.",
+  "main": "out/main/index.js",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "build:app": "electron-vite build",
+    "preview": "electron-vite preview",
+    "dist": "electron-vite build && electron-builder --win portable"
+  },
+  "devDependencies": {
+    "@bootible/core": "*",
+    "@types/qrcode": "^1.5.6",
+    "electron": "^42.4.1",
+    "electron-builder": "^25.1.8",
+    "electron-vite": "^5.0.0",
+    "jsdom": "^29.1.1",
+    "vite": "^7.3.5"
+  },
+  "dependencies": {
+    "qrcode": "^1.5.4"
+  }
+}
