@@ -107,3 +107,9 @@ If you find this project helpful, consider supporting my work:
 ## License
 
 Bootible is open source software licensed under the [MIT License](LICENSE).
+
+### Code signing policy
+
+Free code signing provided by [SignPath.io](https://signpath.io), certificate by
+[SignPath Foundation](https://signpath.org). See the [code signing policy](CODE_SIGNING_POLICY.md)
+for who builds and approves each signed release, and what bootible sends over the network.
