@@ -38,8 +38,8 @@ const ROUTES = {
   '/android': {
     path: '/targets/android.sh',
     description: 'Android (Wireless ADB)',
-    sha256: '27f3a64f3d023b18641978ef894b11666d53ca9495d5306fc63ed077aa97b301',
-    sha256Stable: '27f3a64f3d023b18641978ef894b11666d53ca9495d5306fc63ed077aa97b301',
+    sha256: '650742bfccdfa0e9a19b68a0e5980aa28a7912b1781bc221895033e3253d6088',
+    sha256Stable: '650742bfccdfa0e9a19b68a0e5980aa28a7912b1781bc221895033e3253d6088',
   },
 };
 

@@ -148,7 +148,7 @@ wait_for_device() {
             return 0
         fi
         sleep 1
-        ((waited++))
+        waited=$((waited + 1))
     done
 
     echo -e "${RED}X${NC} Device not ready after ${timeout}s"

@@ -32,11 +32,8 @@ get_fdroid_apk_url() {
     local fdroid_repo
     fdroid_repo=$(yq '.fdroid.repo_url // "https://f-droid.org/repo"' "$SELECTED_CONFIG" 2>/dev/null)
 
-    # F-Droid index format: package_versioncode.apk
-    # We need to fetch the index to get the latest version
-    local index_url="${fdroid_repo}/index-v2.json"
-
-    # Try to get the package info from F-Droid API
+    # F-Droid APKs are named package_versioncode.apk; the F-Droid API gives the
+    # suggested version code.
     local apk_name
     apk_name=$(curl -fsSL "https://f-droid.org/api/v1/packages/${package}" 2>/dev/null | jq -r '.suggestedVersionCode // empty')
 
@@ -166,7 +163,7 @@ install_all_apks() {
         enabled=$(yq ".apks.$key.enabled // false" "$SELECTED_CONFIG" 2>/dev/null)
 
         if [[ "$enabled" != "true" ]]; then
-            ((skipped++))
+            skipped=$((skipped + 1))
             continue
         fi
 
@@ -193,15 +190,15 @@ install_all_apks() {
 
         if [[ -z "$source" || -z "$location" ]]; then
             echo -e "${YELLOW}!${NC} Skipping $key: missing source or location"
-            ((skipped++))
+            skipped=$((skipped + 1))
             continue
         fi
 
         # Install the APK
         if install_apk "$key" "$source" "$location" "$package_name" "$permissions"; then
-            ((installed++))
+            installed=$((installed + 1))
         else
-            ((failed++))
+            failed=$((failed + 1))
         fi
     done
 

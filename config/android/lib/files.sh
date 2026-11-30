@@ -82,7 +82,7 @@ push_all_files() {
         enabled=$(yq ".files.$key.enabled // false" "$SELECTED_CONFIG" 2>/dev/null)
 
         if [[ "$enabled" != "true" ]]; then
-            ((skipped++))
+            skipped=$((skipped + 1))
             continue
         fi
 
@@ -94,7 +94,7 @@ push_all_files() {
 
         if [[ -z "$local_path" || -z "$device_path" ]]; then
             echo -e "${YELLOW}!${NC} Skipping $key: missing path configuration"
-            ((skipped++))
+            skipped=$((skipped + 1))
             continue
         fi
 
@@ -105,9 +105,9 @@ push_all_files() {
         echo -e "${BLUE}$key:${NC} ${description:-$key}"
 
         if push_item "$full_local_path" "$device_path" "$description"; then
-            ((pushed++))
+            pushed=$((pushed + 1))
         else
-            ((failed++))
+            failed=$((failed + 1))
         fi
     done
 

@@ -82,14 +82,14 @@ apply_all_settings() {
             value="${value#\"}"
 
             if [[ -z "$value" || "$value" == "null" || "$value" == "" ]]; then
-                ((skipped++))
+                skipped=$((skipped + 1))
                 continue
             fi
 
             if configure_setting "$namespace" "$key" "$value"; then
-                ((applied++))
+                applied=$((applied + 1))
             else
-                ((failed++))
+                failed=$((failed + 1))
             fi
         done <<< "$keys"
     done

@@ -1088,10 +1088,10 @@ run_health_checks() {
     # Check device is still connected
     if adb -s "$CONNECTED_DEVICE" shell echo "test" &>/dev/null; then
         echo -e "  ${GREEN}+${NC} Device connected"
-        ((checks_passed++))
+        checks_passed=$((checks_passed + 1))
     else
         echo -e "  ${RED}X${NC} Device disconnected"
-        ((checks_failed++))
+        checks_failed=$((checks_failed + 1))
     fi
 
     # Check installed packages if APKs were requested
@@ -1102,7 +1102,7 @@ run_health_checks() {
         apk_count=$(yq '.apks | to_entries | map(select(.value.enabled == true)) | length' "$SELECTED_CONFIG" 2>/dev/null || echo 0)
         if [[ $apk_count -gt 0 ]]; then
             echo -e "  ${GREEN}+${NC} APK installation completed ($apk_count requested)"
-            ((checks_passed++))
+            checks_passed=$((checks_passed + 1))
         fi
     fi
 
