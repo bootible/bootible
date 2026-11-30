@@ -49,6 +49,7 @@ describe.skipIf(!BASH)("Decky Loader install (executed under bash)", () => {
 printf '%s\\n' 'echo "installer: $(basename "$0")" >> "${trace}"' > "$out"`,
     );
     tool("sudo", `echo "sudo $1" >> "${trace}"; "$@"`);
+    tool("systemctl", `echo "systemctl $*" >> "${trace}"`);
     const script = join(root, "decky.sh");
     writeFileSync(script, `warn() { echo "WARN $*"; }\n${block}\n`);
     const r = spawnSync(BASH as string, [script], {
@@ -59,6 +60,11 @@ printf '%s\\n' 'echo "installer: $(basename "$0")" >> "${trace}"' > "$out"`,
     const ran = readFileSync(trace, "utf8");
     expect(ran).toContain("sudo bash");
     expect(ran).toContain("installer: install_release.sh");
+    // Decky writes its in-memory settings back on any change, so it must be
+    // stopped before the channel is edited (seen on the Deck: branch reverted).
+    const stop = ran.indexOf("systemctl stop plugin_loader");
+    expect(stop).toBeGreaterThan(-1);
+    expect(stop).toBeLessThan(ran.indexOf("sudo sed"));
     expect(readFileSync(join(home, "homebrew/settings/loader.json"), "utf8")).toContain(
       '"branch": 0',
     );

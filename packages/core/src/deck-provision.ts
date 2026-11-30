@@ -196,7 +196,12 @@ function deckyBlock(cfg: DeckConfig): string {
     `DECKY_TMP="$(mktemp -d)"`,
     `if curl -fsSL https://github.com/SteamDeckHomebrew/decky-installer/releases/latest/download/install_release.sh -o "$DECKY_TMP/install_release.sh"; then`,
     // A re-run over a pre-release install keeps its update channel; set stable.
-    `  [ -f "$HOME/homebrew/settings/loader.json" ] && sudo sed -i 's/"branch": *1/"branch": 0/' "$HOME/homebrew/settings/loader.json"`,
+    // Stop the loader first: it reads loader.json once at start and writes its
+    // in-memory copy back on any settings change, which would undo the edit.
+    `  if [ -f "$HOME/homebrew/settings/loader.json" ]; then`,
+    `    sudo systemctl stop plugin_loader 2>/dev/null || true`,
+    `    sudo sed -i 's/"branch": *1/"branch": 0/' "$HOME/homebrew/settings/loader.json"`,
+    `  fi`,
     `  sudo bash "$DECKY_TMP/install_release.sh" || warn "decky install failed"`,
     `else warn "couldn't download the Decky installer"; fi`,
     `rm -r "$DECKY_TMP"`,
