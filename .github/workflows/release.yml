@@ -1,0 +1,75 @@
+name: Release
+
+# Builds bootible.exe from this repository's source, has SignPath sign it, and
+# attaches it to the GitHub release for the tag. See CODE_SIGNING_POLICY.md.
+#
+# Signing runs once the repository has the SignPath settings:
+#   variable SIGNPATH_ORGANIZATION_ID, secret SIGNPATH_API_TOKEN.
+# Until then (or on a manual run without a tag) the exe is built unsigned.
+
+on:
+  push:
+    tags: ["v2.*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  windows-exe:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+      - run: npm ci
+      # Never let electron-builder publish on its own: the steps below attach the
+      # signed file instead.
+      - run: npm run dist -w @bootible/app -- --publish never
+
+      - id: upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: bootible-unsigned
+          path: packages/app/dist/bootible.exe
+          if-no-files-found: error
+
+      - id: sign
+        if: vars.SIGNPATH_ORGANIZATION_ID != ''
+        uses: signpath/github-action-submit-signing-request@v2
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: bootible
+          signing-policy-slug: release-signing
+          github-artifact-id: ${{ steps.upload.outputs.artifact-id }}
+          wait-for-completion: true
+          # Each release is approved by hand in SignPath before it is signed.
+          wait-for-completion-timeout-in-seconds: 21600
+          output-artifact-directory: signed
+
+      - name: Keep the signed exe
+        if: steps.sign.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: bootible-signed
+          path: signed/bootible.exe
+          if-no-files-found: error
+
+      - name: Attach to the release
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          $exe = if (Test-Path signed/bootible.exe) { "signed/bootible.exe" } else { "packages/app/dist/bootible.exe" }
+          gh release view $env:TAG *> $null
+          if ($LASTEXITCODE -ne 0) {
+            $pre = if ($env:TAG -match '-') { "--prerelease" } else { "--latest" }
+            gh release create $env:TAG $pre --generate-notes --title "bootible $env:TAG"
+          }
+          gh release upload $env:TAG "$exe#bootible.exe (Windows, portable)" --clobber

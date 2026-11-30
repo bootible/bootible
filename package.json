@@ -1,6 +1,7 @@
 {
   "name": "bootible-v2",
   "version": "0.0.0",
+  "license": "MIT",
   "private": true,
   "type": "module",
   "description": "bootible v2 — TypeScript monorepo (core, cli, app, site). See docs/v2/.",

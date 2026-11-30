@@ -1,5 +1,6 @@
 appId: dev.bootible.app
 productName: bootible
+copyright: Copyright © 2025-2026 Gavin McFall
 # electron is hoisted to the monorepo root, so electron-builder can't infer it.
 electronVersion: 42.4.1
 directories:
