@@ -219,6 +219,30 @@ describe.skipIf(!PS)("generateStripScript device name (PowerShell)", () => {
     expect(r.stdout.trim()).toBe("");
   });
 
+  it("uninstalls MSI apps registered with /I (install/repair) using /x", () => {
+    // GlideX registers "MsiExec.exe /I{code}"; adding /quiet to that repaired it
+    // silently on a real Ally instead of removing it.
+    const start = named.indexOf("function BootUninstallCmd");
+    const fn = named.slice(start, named.indexOf("\n}\n", start) + 2);
+    const out = run(
+      [
+        fn,
+        "BootUninstallCmd '' 'MsiExec.exe /I{A06BDD76-D95C-4AC7-A0DA-73971F366D9B}'",
+        "BootUninstallCmd '' 'MsiExec.exe /X{A06BDD76-D95C-4AC7-A0DA-73971F366D9B}'",
+        "BootUninstallCmd 'C:\\x\\unins000.exe /SILENT' 'C:\\x\\unins000.exe'",
+        "BootUninstallCmd '' '\"C:\\x\\uninstall.exe\"'",
+        "BootUninstallCmd '' 'msiexec /uninstall something'",
+      ].join("\n"),
+    );
+    expect(out.split(/\r?\n/)).toEqual([
+      "msiexec.exe /x {A06BDD76-D95C-4AC7-A0DA-73971F366D9B} /quiet /norestart",
+      "msiexec.exe /x {A06BDD76-D95C-4AC7-A0DA-73971F366D9B} /quiet /norestart",
+      "C:\\x\\unins000.exe /SILENT",
+      '"C:\\x\\uninstall.exe"',
+      "msiexec /uninstall something /quiet /norestart",
+    ]);
+  });
+
   it("renames only when the name differs, and asks for a restart", () => {
     const start = named.indexOf("# Device name from the profile");
     const block = named.slice(start, named.indexOf("\n\n", start));

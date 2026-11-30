@@ -472,20 +472,30 @@ foreach ($pat in $stripAppx) {
 # ── STRIP Win32 (factory trialware + handheld-irrelevant ASUS extras), with a
 #    keep-guard so Armoury Crate / System Control / MyASUS / Dolby are untouched ──
 $stripWin32 = ${psArray(removals.win32)}
+# The silent uninstall command for an Uninstall entry. Many MSI entries register
+# "MsiExec.exe /I{code}" -- /I is install/repair, so it is rebuilt as /x {code}.
+function BootUninstallCmd($quiet, $u) {
+  if ($quiet) { return $quiet }
+  if (-not $u) { return $null }
+  if ($u -notmatch 'msiexec') { return $u }
+  if ($u -match '\\{[0-9A-Fa-f-]{36}\\}') { return "msiexec.exe /x $($Matches[0]) /quiet /norestart" }
+  return "$u /quiet /norestart"
+}
 Get-ItemProperty $uninstallKeys -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName } | ForEach-Object {
   $name = $_.DisplayName
   $keep = $false; foreach ($k in $keepGuard) { if ($name -like "*$k*") { $keep = $true } }
   if ($keep) { return }
   $hit = $false; foreach ($s in $stripWin32) { if ($name -like "*$s*") { $hit = $true } }
   if (-not $hit) { return }
-  $cmd = $_.QuietUninstallString
-  if (-not $cmd) {
-    $u = $_.UninstallString
-    if ($u -and $u -match 'msiexec') { $cmd = "$u /quiet /norestart" } else { $cmd = $u }
-  }
+  $cmd = BootUninstallCmd $_.QuietUninstallString $_.UninstallString
   if (-not $cmd) { return }
   Write-Strip "uninstall $name"
-  try { Start-Process cmd.exe -ArgumentList '/c', $cmd -Wait -WindowStyle Hidden } catch { Write-Strip "  failed: $_" }
+  try {
+    $p = Start-Process cmd.exe -ArgumentList '/c', $cmd -Wait -WindowStyle Hidden -PassThru
+    # 1605: already gone. 3010/1641: removed, finishes at the next restart.
+    if ($p.ExitCode -eq 3010 -or $p.ExitCode -eq 1641) { Write-Strip "  removed; finishes at the next restart" }
+    elseif ($p.ExitCode -and $p.ExitCode -ne 1605) { Write-Strip "  uninstaller exited $($p.ExitCode)" }
+  } catch { Write-Strip "  failed: $_" }
 }
 
 # ── Optional headless SSH from GitHub keys ──
