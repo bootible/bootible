@@ -16,7 +16,7 @@
 import type { AndroidConfig, AynControllerStyle } from "./android-config";
 import { CHILD_PROCESS_APPS, DUAL_SCREEN_APPS } from "./android-config";
 import { ANDROID_VENDORS, type AndroidFacts, type ProbedSetting } from "./android-device";
-import { type AndroidSource, androidCatalog, type CatalogApp } from "./catalog";
+import { type AndroidSource, androidCatalog, androidPackageFor, type CatalogApp } from "./catalog";
 
 export type AndroidStepKind = "install" | "store" | "settings";
 
@@ -54,8 +54,9 @@ function appSteps(config: AndroidConfig, facts: AndroidFacts | null, catalog: Ca
     const app = catalog.find((a) => a.id === id);
     const android = app?.android;
     if (!app || !android) return [];
-    const base = { id: `app:${id}`, app: { id, package: android.package, source: android.source } };
-    if (installed.has(android.package)) {
+    const pkg = androidPackageFor(android, facts?.abis ?? []);
+    const base = { id: `app:${id}`, app: { id, package: pkg, source: android.source } };
+    if (installed.has(pkg)) {
       return [
         {
           ...base,
@@ -74,9 +75,7 @@ function appSteps(config: AndroidConfig, facts: AndroidFacts | null, catalog: Ca
           kind: "store",
           status: "todo",
           reason: "Tap Install on the device",
-          commands: [
-            `am start -a android.intent.action.VIEW -d 'market://details?id=${android.package}'`,
-          ],
+          commands: [`am start -a android.intent.action.VIEW -d 'market://details?id=${pkg}'`],
         },
       ];
     }

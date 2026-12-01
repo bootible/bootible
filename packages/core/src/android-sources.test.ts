@@ -121,6 +121,16 @@ describe("vendorApkCandidates", () => {
       "https://buildbot.libretro.com/stable/1.9.9/android/RetroArch_aarch64.apk",
     ]);
   });
+  it("takes RetroArch's 32-bit build for its 32-bit package", () => {
+    const html = `<a href="/stable/1.22.2/">1.22.2</a>`;
+    const page = "https://buildbot.libretro.com/stable/";
+    expect(vendorApkCandidates(page, html, "com.retroarch.ra32")).toEqual([
+      "https://buildbot.libretro.com/stable/1.22.2/android/RetroArch_ra32.apk",
+    ]);
+    expect(vendorApkCandidates(page, html, "com.retroarch.aarch64")).toEqual([
+      "https://buildbot.libretro.com/stable/1.22.2/android/RetroArch_aarch64.apk",
+    ]);
+  });
   it("lists PPSSPP's APKs without the VR build", () => {
     const html = `href="https://www.ppsspp.org/files/1_20_4/ppsspp.apk" href="https://www.ppsspp.org/files/1_20_4/ppsspp_vr.apk" href="https://www.ppsspp.org/files/1_20_3/ppsspp.apk"`;
     expect(vendorApkCandidates("https://www.ppsspp.org/download/", html)).toEqual([

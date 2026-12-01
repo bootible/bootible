@@ -60,6 +60,20 @@ export interface AndroidInstall {
   /** The applicationId — what an already-installed check or Verify looks for. */
   package: string;
   source: AndroidSource;
+  /** For a project whose per-processor builds are separate apps: each build's
+   *  package by processor type. The first of the device's types (preferred
+   *  first) listed here wins, so list the 64-bit type too; otherwise `package`. */
+  abiPackages?: Readonly<Record<string, string>>;
+}
+
+/** The package bootible installs and looks for on a device with these processor
+ *  types (preferred first; empty when unknown). */
+export function androidPackageFor(android: AndroidInstall, abis: readonly string[]): string {
+  for (const abi of abis) {
+    const pkg = android.abiPackages?.[abi];
+    if (pkg) return pkg;
+  }
+  return android.package;
 }
 
 /** Where an Android APK comes from (sources checked live 2026-11; see
@@ -545,11 +559,13 @@ export const CATALOG: readonly CatalogApp[] = [
     category: "Emulator",
     winget: { id: "Libretro.RetroArch" },
     flatpak: "org.libretro.RetroArch",
-    // The Thor guides use the stable APK, not the Play build; the newest version's
-    // directory holds RetroArch_aarch64.apk, whose package is com.retroarch.aarch64
-    // (RetroArch.apk is com.retroarch, RetroArch_ra32.apk com.retroarch.ra32).
+    // The Thor guides use the stable APK, not the Play build. The newest version's
+    // directory holds RetroArch_aarch64.apk (package com.retroarch.aarch64) and
+    // RetroArch_ra32.apk (com.retroarch.ra32), each its own app; the package
+    // names the file (RetroArch.apk is com.retroarch).
     android: {
       package: "com.retroarch.aarch64",
+      abiPackages: { "arm64-v8a": "com.retroarch.aarch64", "armeabi-v7a": "com.retroarch.ra32" },
       source: { kind: "vendor", page: "https://buildbot.libretro.com/stable/" },
     },
     desc: "Multi-system frontend + cores",

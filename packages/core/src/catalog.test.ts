@@ -38,6 +38,13 @@ describe("CATALOG", () => {
       expect(pkg, `${a.id} package`).toMatch(/^[a-zA-Z][\w]*(\.[a-zA-Z_][\w]*)+$/);
       expect(packages.has(pkg), `${a.id} reuses package ${pkg}`).toBe(false);
       packages.add(pkg);
+      if (a.android.abiPackages) {
+        // A 64-bit device also lists 32-bit types, so its own build must be listed.
+        expect(a.android.abiPackages["arm64-v8a"], `${a.id} 64-bit build`).toBe(pkg);
+        for (const p of Object.values(a.android.abiPackages)) {
+          expect(p, `${a.id} abiPackages`).toMatch(/^[a-zA-Z][\w]*(\.[a-zA-Z_][\w]*)+$/);
+        }
+      }
       if (source.kind === "github") {
         expect(source.repo, `${a.id} repo`).toMatch(/^[\w.-]+\/[\w.-]+$/);
         expect(() => new RegExp(source.assetPattern), `${a.id} assetPattern`).not.toThrow();

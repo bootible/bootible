@@ -77,7 +77,7 @@ export async function resolveApk(
       return url;
     }
     case "vendor": {
-      for (const url of vendorApkCandidates(source.page, await fetchText(source.page))) {
+      for (const url of vendorApkCandidates(source.page, await fetchText(source.page), pkg)) {
         if (await reachable(url)) return url;
       }
       throw new Error(`No APK found on ${source.page}`);

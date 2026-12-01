@@ -60,6 +60,25 @@ describe("buildAndroidPlan: apps", () => {
     const steps = buildAndroidPlan(config({ apps: ["obtainium", "retroarch"] }), null);
     expect(steps.map((s) => s.status)).toEqual(["todo", "todo"]);
   });
+
+  it("picks the build that is its own app for the device's processor", () => {
+    const pkg = (abis: string[], packages: string[] = []) =>
+      byId(
+        buildAndroidPlan(config({ apps: ["retroarch"] }), facts({ abis, packages })),
+        "app:retroarch",
+      );
+    // A 64-bit device lists its 32-bit types too; the 64-bit build still wins.
+    expect(pkg(["arm64-v8a", "armeabi-v7a", "armeabi"])?.app?.package).toBe(
+      "com.retroarch.aarch64",
+    );
+    expect(pkg(["armeabi-v7a", "armeabi"])?.app?.package).toBe("com.retroarch.ra32");
+    expect(pkg(["armeabi-v7a"], ["com.retroarch.ra32"])?.status).toBe("done");
+    // Unknown processor (and no device): the 64-bit build.
+    expect(pkg([])?.app?.package).toBe("com.retroarch.aarch64");
+    expect(
+      byId(buildAndroidPlan(config({ apps: ["retroarch"] }), null), "app:retroarch")?.app?.package,
+    ).toBe("com.retroarch.aarch64");
+  });
 });
 
 describe("buildAndroidPlan: child-process limit", () => {

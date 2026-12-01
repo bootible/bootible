@@ -89,12 +89,16 @@ export const VENDOR_PAGE_HOSTS: readonly string[] = [
 /**
  * Candidate APK URLs from a vendor's download page, newest first (the newest
  * listing can exist before its Android build does, so the caller tries each).
- * Returns [] for a page bootible doesn't know how to read.
+ * Returns [] for a page bootible doesn't know how to read. `pkg`: the package
+ * wanted, for a vendor whose per-processor builds are separate apps.
  */
-export function vendorApkCandidates(page: string, html: string): string[] {
+export function vendorApkCandidates(page: string, html: string, pkg = ""): string[] {
   const host = new URL(page).host;
   if (host === "buildbot.libretro.com") {
-    // /stable/<version>/android/RetroArch_aarch64.apk (the 64-bit ARM build).
+    // /stable/<version>/android/RetroArch_<build>.apk, the build named by the
+    // package: com.retroarch.ra32 is RetroArch_ra32.apk (32-bit ARM); anything
+    // else gets RetroArch_aarch64.apk (64-bit ARM).
+    const build = pkg === "com.retroarch.ra32" ? "ra32" : "aarch64";
     const versions = [
       ...new Set(
         [...html.matchAll(/href="\/stable\/(\d+(?:\.\d+)+)\/"/g)].flatMap((m) =>
@@ -105,7 +109,7 @@ export function vendorApkCandidates(page: string, html: string): string[] {
     return versions
       .sort((a, b) => compareVersions(b, a))
       .slice(0, 3)
-      .map((v) => `https://buildbot.libretro.com/stable/${v}/android/RetroArch_aarch64.apk`);
+      .map((v) => `https://buildbot.libretro.com/stable/${v}/android/RetroArch_${build}.apk`);
   }
   if (host === "www.ppsspp.org") {
     // The page lists each version's ppsspp.apk (and a VR build), newest first.
