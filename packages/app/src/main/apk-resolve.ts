@@ -27,12 +27,17 @@ async function reachable(url: string): Promise<boolean> {
 
 /** The newest matching asset: GitHub's API first, its release pages when the API
  *  refuses (60 unauthenticated calls an hour, shared by the whole network). */
-async function githubApk(repo: string, pattern: string, prerelease: boolean): Promise<string> {
+async function githubApk(
+  repo: string,
+  pattern: string,
+  prerelease: boolean,
+  abis: readonly string[],
+): Promise<string> {
   const api = await fetch(`https://api.github.com/repos/${repo}/releases?per_page=20`, {
     headers: { "User-Agent": "bootible", Accept: "application/vnd.github+json" },
   }).catch(() => null);
   if (api?.ok) {
-    const hit = pickGithubAsset((await api.json()) as GithubRelease[], pattern, prerelease);
+    const hit = pickGithubAsset((await api.json()) as GithubRelease[], pattern, prerelease, abis);
     if (hit) return hit.url;
     throw new Error(`No release asset of ${repo} matches ${pattern}`);
   }
@@ -44,16 +49,25 @@ async function githubApk(repo: string, pattern: string, prerelease: boolean): Pr
   const assets = parseGithubAssetLinks(
     await fetchText(`https://github.com/${repo}/releases/expanded_assets/${tag}`),
   );
-  const re = new RegExp(pattern);
-  const asset = assets.find((a) => re.test(a.name));
-  if (!asset) throw new Error(`No asset of ${repo} ${tag} matches ${pattern}`);
-  return asset.url;
+  const release: GithubRelease = {
+    tag_name: tag,
+    assets: assets.map((a) => ({ name: a.name, browser_download_url: a.url })),
+  };
+  const hit = pickGithubAsset([release], pattern, true, abis);
+  if (!hit) throw new Error(`No asset of ${repo} ${tag} matches ${pattern}`);
+  return hit.url;
 }
 
-export async function resolveApk(pkg: string, source: AndroidSource): Promise<string> {
+/** The APK URL for a source. `abis`: the device's processor types, preferred
+ *  first, for a project that ships one build per type. */
+export async function resolveApk(
+  pkg: string,
+  source: AndroidSource,
+  abis: readonly string[] = [],
+): Promise<string> {
   switch (source.kind) {
     case "github":
-      return githubApk(source.repo, source.assetPattern, !!source.prerelease);
+      return githubApk(source.repo, source.assetPattern, !!source.prerelease, abis);
     case "fdroid": {
       const url = fdroidApkUrl(
         pkg,

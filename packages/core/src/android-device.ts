@@ -58,6 +58,9 @@ export interface AndroidFacts {
   sdk: number;
   /** Chip name (ro.soc.model, else ro.board.platform), e.g. "SM8550" or "kalama". */
   soc: string;
+  /** Processor types the device runs, preferred first ("arm64-v8a",
+   *  "armeabi-v7a", …); empty when unknown. */
+  abis: string[];
   /** Screen size as `wm size` reports it ("1080x1920"), override first. */
   resolution?: string;
   packages: string[];
@@ -113,6 +116,9 @@ export function parseAndroidFacts(
     androidVersion: props["ro.build.version.release"] ?? "",
     sdk: Number(props["ro.build.version.sdk"]) || 0,
     soc: props["ro.soc.model"] || props["ro.board.platform"] || "",
+    abis: (props["ro.product.cpu.abilist"] || props["ro.product.cpu.abi"] || "")
+      .split(",")
+      .filter(Boolean),
     resolution: parseWmSize(outputs.size ?? ""),
     packages,
     vendor,

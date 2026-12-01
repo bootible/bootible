@@ -65,8 +65,10 @@ export interface AndroidInstall {
 /** Where an Android APK comes from (sources checked live 2026-11; see
  *  docs/v2/research-ayn-thor.md). */
 export type AndroidSource =
-  /** The newest GitHub release whose asset matches `assetPattern`. `prerelease`:
-   *  the project ships betas as pre-releases, so consider those too. */
+  /** The newest GitHub release whose asset matches `assetPattern`. `{abi}` in the
+   *  pattern stands for the processor type ("arm64-v8a", "armeabi-v7a", …) when
+   *  the project ships one build per type: the device's own is picked.
+   *  `prerelease`: the project ships betas as pre-releases, so consider those too. */
   | { kind: "github"; repo: string; assetPattern: string; prerelease?: boolean }
   /** f-droid.org's build of `package`. */
   | { kind: "fdroid" }
@@ -178,7 +180,7 @@ export const CATALOG: readonly CatalogApp[] = [
     category: "Utility",
     recommended: true,
     desc: "Keeps apps installed from GitHub up to date",
-    android: gh("dev.imranr.obtainium", "ImranR98/Obtainium", "^app-arm64-v8a-release\\.apk$"),
+    android: gh("dev.imranr.obtainium", "ImranR98/Obtainium", "^app-{abi}-release\\.apk$"),
   },
   {
     id: "fdroid",
@@ -224,7 +226,7 @@ export const CATALOG: readonly CatalogApp[] = [
     name: "CHDroid",
     category: "Utility",
     desc: "Converts disc images to CHD on the device",
-    android: gh("it.ottaviomiele.chd", "Ottavio97/CHDroid", "^app-arm64-v8a-release\\.apk$"),
+    android: gh("it.ottaviomiele.chd", "Ottavio97/CHDroid", "^app-{abi}-release\\.apk$"),
   },
 
   // ── Browsers (Chrome replaces Chromium; both sides match) ────────────────────
@@ -418,7 +420,7 @@ export const CATALOG: readonly CatalogApp[] = [
     android: gh(
       "com.neogamelab.neostation",
       "misobadev/neostation-frontend",
-      "^neostation-android-arm64-v8a-[\\w.+-]+\\.apk$",
+      "^neostation-android-{abi}-[\\w.+-]+\\.apk$",
     ),
   },
   {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  assetPatternsFor,
   fdroidApkUrl,
   type GithubRelease,
   parseGithubAssetLinks,
@@ -32,6 +33,64 @@ describe("pickGithubAsset", () => {
   });
   it("returns null when nothing matches", () => {
     expect(pickGithubAsset(releases, "\\.zip$")).toBeNull();
+  });
+
+  describe("per-processor builds ({abi} in the pattern)", () => {
+    const perAbi: GithubRelease[] = [
+      {
+        tag_name: "v1.7.5",
+        assets: ["arm64-v8a", "armeabi-v7a", "x86_64"].map((abi) => ({
+          name: `app-${abi}-release.apk`,
+          browser_download_url: `https://x/${abi}`,
+        })),
+      },
+    ];
+    const pattern = "^app-{abi}-release\\.apk$";
+
+    it("takes the build for the device's preferred processor type", () => {
+      expect(pickGithubAsset(perAbi, pattern, false, ["armeabi-v7a", "armeabi"])?.name).toBe(
+        "app-armeabi-v7a-release.apk",
+      );
+      expect(pickGithubAsset(perAbi, pattern, false, ["x86_64", "arm64-v8a"])?.name).toBe(
+        "app-x86_64-release.apk",
+      );
+    });
+
+    it("takes the 64-bit ARM build when the device is unknown (a preview)", () => {
+      expect(pickGithubAsset(perAbi, pattern)?.name).toBe("app-arm64-v8a-release.apk");
+    });
+
+    it("falls back to the 64-bit ARM build when none fits, so the device itself decides", () => {
+      expect(pickGithubAsset(perAbi, pattern, false, ["mips"])?.name).toBe(
+        "app-arm64-v8a-release.apk",
+      );
+    });
+
+    it("prefers a fitting build in an older release over no fitting build in the newest", () => {
+      const mixed: GithubRelease[] = [
+        {
+          tag_name: "v2",
+          assets: [{ name: "app-arm64-v8a-release.apk", browser_download_url: "https://x/v2" }],
+        },
+        {
+          tag_name: "v1",
+          assets: [{ name: "app-armeabi-v7a-release.apk", browser_download_url: "https://x/v1" }],
+        },
+      ];
+      expect(pickGithubAsset(mixed, pattern, false, ["armeabi-v7a"])?.tag).toBe("v1");
+    });
+  });
+});
+
+describe("assetPatternsFor", () => {
+  it("leaves a pattern with no {abi} alone", () => {
+    expect(assetPatternsFor("^a\\.apk$", ["armeabi-v7a"])).toEqual(["^a\\.apk$"]);
+  });
+  it("tries each device type, then 64-bit ARM, without repeats", () => {
+    expect(assetPatternsFor("^a-{abi}\\.apk$", ["arm64-v8a", "armeabi-v7a"])).toEqual([
+      "^a-arm64-v8a\\.apk$",
+      "^a-armeabi-v7a\\.apk$",
+    ]);
   });
 });
 

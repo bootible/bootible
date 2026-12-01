@@ -22,11 +22,18 @@ interface FakeDevice {
   model: string;
   packages: string[];
   settings: Record<string, string>;
+  /** API level and release; Android 13 when unset. */
+  sdk?: number;
+  release?: string;
+  abis?: string[];
+  /** What `adb install` prints; Success when unset. */
+  installReply?: string;
 }
 
 /** A pretend device behind adb: answers the probes, records every command. */
 function fakeDeps(device: FakeDevice, over: Partial<ExecutorDeps> = {}) {
   const ran: string[] = [];
+  const installs: string[][] = [];
   const events: AndroidStepEvent[] = [];
   const receipts = new Map<string, ReceiptEntry[]>();
   const ok = (stdout = ""): AdbResult => ({ code: 0, stdout, stderr: "" });
@@ -35,11 +42,12 @@ function fakeDeps(device: FakeDevice, over: Partial<ExecutorDeps> = {}) {
       const [, , verb, cmd = ""] = args;
       if (verb === "install") {
         ran.push(`install ${args.at(-1)}`);
-        return ok("Performing Streamed Install\nSuccess\n");
+        installs.push(args);
+        return ok(device.installReply ?? "Performing Streamed Install\nSuccess\n");
       }
       if (cmd === "getprop") {
         return ok(
-          `[ro.product.model]: [${device.model}]\n[ro.build.version.sdk]: [33]\n[ro.build.version.release]: [13]\n[ro.serialno]: [THOR1]\n`,
+          `[ro.product.model]: [${device.model}]\n[ro.build.version.sdk]: [${device.sdk ?? 33}]\n[ro.build.version.release]: [${device.release ?? "13"}]\n[ro.product.cpu.abilist]: [${(device.abis ?? ["arm64-v8a"]).join(",")}]\n[ro.serialno]: [THOR1]\n`,
         );
       }
       if (cmd === "pm list packages")
@@ -58,7 +66,7 @@ function fakeDeps(device: FakeDevice, over: Partial<ExecutorDeps> = {}) {
     emit: (e) => events.push(e),
     ...over,
   };
-  return { deps, ran, events, receipts };
+  return { deps, ran, installs, events, receipts };
 }
 
 const thorDevice = (): FakeDevice => ({
@@ -213,5 +221,83 @@ describe("bring-your-own APKs", () => {
     expect(result.failed).toBe(0);
     expect(ran).toContain("install D:/apks/Jump-1.9.1.apk");
     expect(looked).toEqual([]);
+  });
+});
+
+describe("apps the device can't run", () => {
+  const phone: DeviceEntry = {
+    id: "test-phone",
+    name: "Test phone",
+    provisioning_models: ["android-host"],
+    os: "android",
+    adb_detect: { models: ["HUAWEI LUA-L02"] },
+  };
+  const oldPhone = (installReply: string): FakeDevice => ({
+    model: "HUAWEI LUA-L02",
+    packages: [],
+    settings: {},
+    sdk: 22,
+    release: "5.1",
+    abis: ["armeabi-v7a", "armeabi"],
+    installReply,
+  });
+  const run = (device: FakeDevice) => {
+    const fake = fakeDeps(device, { registry: () => [thor, phone] });
+    return applyAndroid(fake.deps, {
+      serial: "LUA",
+      dryRun: false,
+      config: config({ apps: ["obtainium"] }),
+    }).then((result) => ({ ...fake, result }));
+  };
+
+  it("skips an app with no build for a 32-bit processor, saying why", async () => {
+    const { result, events } = await run(
+      oldPhone(
+        "Failure [INSTALL_FAILED_NO_MATCHING_ABIS: Failed to extract native libraries, res=-113]",
+      ),
+    );
+    expect(result).toMatchObject({ ok: 0, failed: 0, skipped: 1 });
+    expect(events.find((e) => e.status === "skipped")?.detail).toBe(
+      "This app has no build for this device's 32-bit processor",
+    );
+  });
+
+  it("skips an app that needs a newer Android, saying which one the device has", async () => {
+    const { result, events } = await run(oldPhone("Failure [INSTALL_FAILED_OLDER_SDK]"));
+    expect(result).toMatchObject({ ok: 0, failed: 0, skipped: 1 });
+    expect(events.find((e) => e.status === "skipped")?.detail).toBe(
+      "This app needs a newer Android than this device's Android 5.1",
+    );
+  });
+
+  it("looks up the download for the device's own processor types", async () => {
+    const asked: string[][] = [];
+    const fake = fakeDeps(oldPhone("Success"), {
+      registry: () => [thor, phone],
+      resolveApk: async (pkg, _source, abis) => {
+        asked.push(abis);
+        return `https://example.test/${pkg}.apk`;
+      },
+    });
+    await planFor(fake.deps, "LUA", config({ apps: ["obtainium"] }));
+    expect(asked).toEqual([["armeabi-v7a", "armeabi"]]);
+  });
+
+  it("still fails an install the device refuses for any other reason", async () => {
+    const { result } = await run(oldPhone("Failure [INSTALL_FAILED_INSUFFICIENT_STORAGE]"));
+    expect(result).toMatchObject({ ok: 0, failed: 1, skipped: 0 });
+  });
+
+  it("only asks to grant permissions on Android 6 and later, which have them", async () => {
+    const old = await run(oldPhone("Success"));
+    expect(old.result.ok).toBe(1);
+    expect(old.installs[0]).not.toContain("-g");
+    const modern = fakeDeps(thorDevice());
+    await applyAndroid(modern.deps, {
+      serial: "R5CT",
+      dryRun: false,
+      config: config({ apps: ["obtainium"] }),
+    });
+    expect(modern.installs[0]).toContain("-g");
   });
 });

@@ -41,6 +41,9 @@ describe("CATALOG", () => {
       if (source.kind === "github") {
         expect(source.repo, `${a.id} repo`).toMatch(/^[\w.-]+\/[\w.-]+$/);
         expect(() => new RegExp(source.assetPattern), `${a.id} assetPattern`).not.toThrow();
+        expect(source.assetPattern, `${a.id} names one processor type`).not.toMatch(
+          /arm64-v8a|armeabi|x86_64/,
+        );
         expect(source.assetPattern, `${a.id} matches an APK`).toMatch(/apk\$$/);
       }
       if (source.kind === "vendor") {

@@ -36,6 +36,7 @@ function facts(over: Partial<AndroidFacts> = {}): AndroidFacts {
     androidVersion: "13",
     sdk: 33,
     soc: "kalama",
+    abis: ["arm64-v8a"],
     resolution: "1080x1920",
     packages: ["com.odin.settings"],
     vendor: "ayn",
@@ -83,6 +84,20 @@ describe("probe output parsing", () => {
       "global/settings_enable_monitor_phantom_procs": null,
       "system/temp_abxy_layout_mode": "1",
     });
+  });
+
+  it("reads the processor types the device runs, falling back to the single abi prop", () => {
+    const list = parseAndroidFacts("abc", {
+      getprop: `${GETPROP}[ro.product.cpu.abilist]: [armeabi-v7a,armeabi]
+`,
+    });
+    expect(list.abis).toEqual(["armeabi-v7a", "armeabi"]);
+    const single = parseAndroidFacts("abc", {
+      getprop: `${GETPROP}[ro.product.cpu.abi]: [armeabi-v7a]
+`,
+    });
+    expect(single.abis).toEqual(["armeabi-v7a"]);
+    expect(parseAndroidFacts("abc", { getprop: GETPROP }).abis).toEqual([]);
   });
 
   it("only probes with read commands", () => {

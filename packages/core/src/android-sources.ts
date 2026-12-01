@@ -14,18 +14,38 @@ export interface GithubRelease {
   assets: { name: string; browser_download_url: string }[];
 }
 
+/** The build taken when the device is unknown or no build fits it: the one most
+ *  handhelds run. An install that doesn't fit is then refused by the device
+ *  itself, which bootible reports as a skip with the reason. */
+const DEFAULT_ABI = "arm64-v8a";
+
+/** The asset patterns to try, best first. A project that ships one build per
+ *  processor type puts `{abi}` in its pattern ("app-{abi}-release.apk"); that is
+ *  filled with each of the device's types in its own order, then the default. */
+export function assetPatternsFor(pattern: string, abis: readonly string[]): string[] {
+  if (!pattern.includes("{abi}")) return [pattern];
+  return [...new Set([...abis, DEFAULT_ABI])].map((abi) =>
+    pattern.replace("{abi}", abi.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")),
+  );
+}
+
 /** The newest release's asset matching `pattern`; pre-releases count only when
- *  the project ships its builds as pre-releases. */
+ *  the project ships its builds as pre-releases. With `{abi}` in the pattern, a
+ *  build for the device (`abis`, preferred first) wins over a newer release
+ *  without one. */
 export function pickGithubAsset(
   releases: readonly GithubRelease[],
   pattern: string,
   allowPrerelease = false,
+  abis: readonly string[] = [],
 ): { tag: string; name: string; url: string } | null {
-  const re = new RegExp(pattern);
-  for (const r of releases) {
-    if (r.draft || (r.prerelease && !allowPrerelease)) continue;
-    const asset = r.assets.find((a) => re.test(a.name));
-    if (asset) return { tag: r.tag_name, name: asset.name, url: asset.browser_download_url };
+  const usable = releases.filter((r) => !r.draft && (!r.prerelease || allowPrerelease));
+  for (const p of assetPatternsFor(pattern, abis)) {
+    const re = new RegExp(p);
+    for (const r of usable) {
+      const asset = r.assets.find((a) => re.test(a.name));
+      if (asset) return { tag: r.tag_name, name: asset.name, url: asset.browser_download_url };
+    }
   }
   return null;
 }

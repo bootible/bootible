@@ -44,8 +44,10 @@ export interface ExecutorDeps {
   /** Run adb with these arguments. */
   adb: (args: string[]) => Promise<AdbResult>;
   registry: () => DeviceEntry[];
-  /** The APK URL for a source, or throws with a reason. */
-  resolveApk: (pkg: string, source: AndroidSource) => Promise<string>;
+  /** The APK URL for a source, or throws with a reason. `abis`: the device's
+   *  processor types, preferred first (empty for a preview with no device), so a
+   *  per-processor build can be picked. */
+  resolveApk: (pkg: string, source: AndroidSource, abis: string[]) => Promise<string>;
   /** Download a URL to a local file; returns its path. */
   download: (url: string, pkg: string) => Promise<string>;
   /** Pending undos per device, keyed by AndroidFacts.deviceId. */
@@ -64,12 +66,16 @@ export async function probe(deps: ExecutorDeps, serial: string): Promise<Android
   return parseAndroidFacts(serial, outputs);
 }
 
-async function withUrls(deps: ExecutorDeps, steps: AndroidPlanStep[]): Promise<AndroidPlanStep[]> {
+async function withUrls(
+  deps: ExecutorDeps,
+  steps: AndroidPlanStep[],
+  abis: string[],
+): Promise<AndroidPlanStep[]> {
   return Promise.all(
     steps.map(async (s) => {
       if (s.kind !== "install" || s.status !== "todo" || !s.app || s.file) return s;
       try {
-        return { ...s, url: await deps.resolveApk(s.app.package, s.app.source) };
+        return { ...s, url: await deps.resolveApk(s.app.package, s.app.source, abis) };
       } catch (e) {
         return { ...s, sourceError: (e as Error).message };
       }
@@ -85,7 +91,11 @@ export async function planFor(
 ): Promise<AndroidPlanResult> {
   const facts = serial ? await probe(deps, serial) : null;
   const entry = facts ? identifyAndroidDevice(deps.registry(), facts) : null;
-  const steps = await withUrls(deps, buildAndroidPlan(normalizeAndroidConfig(config), facts));
+  const steps = await withUrls(
+    deps,
+    buildAndroidPlan(normalizeAndroidConfig(config), facts),
+    facts?.abis ?? [],
+  );
   return { facts, device: entry ? { id: entry.id, name: entry.name } : null, steps };
 }
 
@@ -105,20 +115,47 @@ async function shell(
   return null;
 }
 
+/** Android 6 (API 23) added runtime permissions, and `install -g` with them. */
+const RUNTIME_PERMISSIONS_SDK = 23;
+
+/** An app the device can't run: a skip with the reason, not a fault. */
+interface Unsupported {
+  skip: string;
+}
+
+/** Why the device turned an APK down, when the refusal says it can't run it. */
+function unsupportedReason(out: string, facts: AndroidFacts): string | null {
+  if (out.includes("INSTALL_FAILED_NO_MATCHING_ABIS")) {
+    const only32 = facts.abis.length > 0 && !facts.abis.some((a) => a.includes("64"));
+    return `This app has no build for this device's ${only32 ? "32-bit " : ""}processor`;
+  }
+  if (out.includes("INSTALL_FAILED_OLDER_SDK")) {
+    return facts.androidVersion
+      ? `This app needs a newer Android than this device's Android ${facts.androidVersion}`
+      : "This app needs a newer Android than this device has";
+  }
+  return null;
+}
+
 async function install(
   deps: ExecutorDeps,
-  serial: string,
+  facts: AndroidFacts,
   step: AndroidPlanStep,
-): Promise<string | null> {
+): Promise<string | Unsupported | null> {
   if (!step.app) return "No app";
   let file = step.file;
   if (!file) {
     if (!step.url) return step.sourceError ?? "No download found";
     file = await deps.download(step.url, step.app.package);
   }
-  // -r replaces an older copy, -g grants its runtime permissions.
-  const r = await deps.adb(["-s", serial, "install", "-r", "-g", file]);
-  return /\bSuccess\b/.test(r.stdout) ? null : (r.stdout + r.stderr).trim() || `exit ${r.code}`;
+  // -r replaces an older copy, -g grants its runtime permissions (older Android
+  // has none, and its installer rejects the flag).
+  const grant = facts.sdk >= RUNTIME_PERMISSIONS_SDK ? ["-g"] : [];
+  const r = await deps.adb(["-s", facts.serial, "install", "-r", ...grant, file]);
+  if (/\bSuccess\b/.test(r.stdout)) return null;
+  const out = (r.stdout + r.stderr).trim();
+  const reason = unsupportedReason(out, facts);
+  return reason ? { skip: reason } : out || `exit ${r.code}`;
 }
 
 /** Apply (or dry-run) a setup on a device. */
@@ -163,10 +200,16 @@ export async function applyAndroid(
     deps.emit({ ...base, status: "running" });
     let error: string | null;
     try {
-      error =
+      const outcome =
         step.kind === "install"
-          ? await install(deps, req.serial, step)
+          ? await install(deps, plan.facts, step)
           : await shell(deps, req.serial, step.commands ?? []);
+      if (outcome !== null && typeof outcome === "object") {
+        deps.emit({ ...base, status: "skipped", detail: outcome.skip });
+        result.skipped++;
+        continue;
+      }
+      error = outcome;
     } catch (e) {
       error = (e as Error).message;
     }

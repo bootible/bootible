@@ -21,6 +21,7 @@ function facts(over: Partial<AndroidFacts> = {}): AndroidFacts {
     androidVersion: "13",
     sdk: 33,
     soc: "kalama",
+    abis: ["arm64-v8a"],
     packages: [],
     vendor: "ayn",
     settings: {},
