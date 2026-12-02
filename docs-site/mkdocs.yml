@@ -193,6 +193,7 @@ nav:
     - Features:
       - configure/features/streaming.md
       - configure/features/emulation.md
+      - configure/features/pretendo.md
       - configure/features/remote-access.md
       - configure/features/decky.md
 

@@ -88,6 +88,8 @@ For detailed guides on ROM management, BIOS files, hotkeys, and emulator-specifi
 - [EmuDeck Discord](https://discord.gg/b9F7GpXtFP): Community support
 - [Emulation Wiki](https://emulation.gametechwiki.com/): General emulation reference
 
+To play Wii U and 3DS games online in Cemu or Azahar, see [Wii U and 3DS online play (Pretendo)](pretendo.md).
+
 ---
 
 ## Decky Plugins for Emulation
