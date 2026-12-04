@@ -15,34 +15,7 @@ import {
   tombstoneProfile,
   upsertProfile,
 } from "./db";
-
-// Thin adapter so the real D1 data-access runs against an in-memory SQLite,
-// exercising the actual migration SQL + queries.
-function d1(sqlite: DatabaseSync): D1Like {
-  return {
-    prepare(query) {
-      const stmt = sqlite.prepare(query);
-      let bound: unknown[] = [];
-      const api: ReturnType<D1Like["prepare"]> = {
-        bind(...values) {
-          bound = values;
-          return api;
-        },
-        async all<T>() {
-          return { results: stmt.all(...(bound as never[])).map((r) => ({ ...r })) as T[] };
-        },
-        async run() {
-          return stmt.run(...(bound as never[]));
-        },
-        async first<T>() {
-          const r = stmt.get(...(bound as never[]));
-          return (r ? { ...r } : null) as T | null;
-        },
-      };
-      return api;
-    },
-  };
-}
+import { d1 } from "./test-d1";
 
 const schema = readFileSync(
   join(dirname(fileURLToPath(import.meta.url)), "../migrations/0001_app.sql"),
