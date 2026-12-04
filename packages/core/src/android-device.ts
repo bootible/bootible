@@ -164,10 +164,10 @@ export function parseAdbDevices(out: string): AdbDevice[] {
 /** The registry device these facts identify, or null. A device whose entry names
  *  a vendor must have that vendor's settings app, so a phone that happens to be
  *  called "Thor" never matches. */
-export function identifyAndroidDevice(
-  registry: readonly DeviceEntry[],
+export function identifyAndroidDevice<T extends Pick<DeviceEntry, "id" | "adb_detect">>(
+  registry: readonly T[],
   facts: AndroidFacts,
-): DeviceEntry | null {
+): T | null {
   const candidates = registry.filter(
     (e) => e.adb_detect && (!e.adb_detect.vendor || e.adb_detect.vendor === facts.vendor),
   );

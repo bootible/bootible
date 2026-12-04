@@ -4,5 +4,11 @@
   "license": "MIT",
   "private": true,
   "type": "module",
-  "description": "Phase 4 — bootible.dev (Better Auth + Cloudflare) (stub)."
+  "description": "bootible.dev: the public site, including the device check page.",
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@bootible/core": "*"
+  }
 }
