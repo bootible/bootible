@@ -91,6 +91,11 @@ export function parseWmSize(out: string): string | undefined {
   return (override ?? out.match(/Physical size:\s*(\d+x\d+)/))?.[1];
 }
 
+/** The panel's own size from `wm size`, ignoring any override. */
+export function parsePhysicalSize(out: string): string | undefined {
+  return out.match(/Physical size:\s*(\d+x\d+)/)?.[1];
+}
+
 /** Build the facts from each probe's raw output (missing output = unknown). */
 export function parseAndroidFacts(
   serial: string,

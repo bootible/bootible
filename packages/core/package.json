@@ -6,7 +6,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./browser": "./src/browser.ts"
+    "./browser": "./src/browser.ts",
+    "./sighting": "./src/sighting.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

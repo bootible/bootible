@@ -21,6 +21,15 @@ export {
   DUAL_SCREEN_APPS,
   normalizeAndroidConfig,
 } from "./android-config";
+export type { AndroidFacts } from "./android-device";
+export {
+  ANDROID_VENDORS,
+  identifyAndroidDevice,
+  parseAndroidFacts,
+  parseGetprop,
+  parsePackages,
+  parsePhysicalSize,
+} from "./android-device";
 export type { AppCategory, CatalogApp } from "./catalog";
 export { browserApps, CATEGORY_META, CATEGORY_ORDER, catalogApp } from "./catalog";
 export { missingDeckyPlugins, RECOMMENDED_DECKY_PLUGINS } from "./deck-apps";
@@ -32,3 +41,5 @@ export type {
   VerifyMode,
 } from "./device-capabilities";
 export { capabilitiesFor, devicesWithCapabilities } from "./device-capabilities";
+export type { Sighting, SightingResult } from "./sighting";
+export { buildSighting, parseSighting } from "./sighting";

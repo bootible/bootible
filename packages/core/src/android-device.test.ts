@@ -7,6 +7,7 @@ import {
   parseAndroidFacts,
   parseGetprop,
   parsePackages,
+  parsePhysicalSize,
   parseWmSize,
 } from "./android-device";
 import type { DeviceEntry } from "./registry";
@@ -63,6 +64,13 @@ describe("probe output parsing", () => {
   it("prefers wm size's override over the physical size", () => {
     expect(parseWmSize("Physical size: 1080x1920\n")).toBe("1080x1920");
     expect(parseWmSize("Physical size: 1080x1920\nOverride size: 720x1280\n")).toBe("720x1280");
+  });
+
+  it("reads the physical size and ignores an override", () => {
+    expect(parsePhysicalSize("Physical size: 1080x1920\nOverride size: 720x1280\n")).toBe(
+      "1080x1920",
+    );
+    expect(parsePhysicalSize("")).toBeUndefined();
   });
 
   it("builds facts: vendor from its settings app, chip from the board when soc is empty, unset settings as null", () => {
