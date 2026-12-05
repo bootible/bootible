@@ -14,7 +14,7 @@ copyright: Copyright &copy; 2024-2025 Gavin McFall · <a href="https://bootible.
 theme:
   name: material
   custom_dir: overrides
-  logo: assets/logo.png
+  logo: assets/logo.svg
   favicon: assets/favicon.png
 
   features:
@@ -42,14 +42,14 @@ theme:
     # Dark mode (default for gaming)
     - scheme: slate
       primary: custom
-      accent: blue
+      accent: custom
       toggle:
         icon: material/brightness-4
         name: Switch to light mode
     # Light mode
     - scheme: default
       primary: custom
-      accent: blue
+      accent: custom
       toggle:
         icon: material/brightness-7
         name: Switch to dark mode
