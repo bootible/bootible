@@ -8,6 +8,8 @@
  *   /           -> Coming-soon page (browser) or plain-text help (CLI)
  *   /preview    -> The new site, until it replaces the coming-soon page
  *   /*.png      -> Static assets (served by Pages)
+ *   /setup/, /check/ -> Static pages; their script and styles are checked for
+ *               changes on every visit
  */
 
 const NOTICE_LINES = [
@@ -628,6 +630,18 @@ ${NEW_SITE_STYLES}
 </html>`;
 }
 
+/**
+ * The script and styles of the /setup and /check pages keep the same file names
+ * from one release to the next. Pages serves them to be checked on every visit,
+ * but on bootible.dev Cloudflare then tells browsers to keep them for four hours,
+ * so a browser went on running the old page after a fix shipped (seen on a real
+ * ROG Ally). Marking them private stops that; the browser still keeps its copy
+ * and asks each time whether it has changed.
+ */
+function isPageBundle(path) {
+  return /^\/(setup|check)\/.+\.(js|css)$/.test(path);
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -677,6 +691,10 @@ export default {
     }
 
     // Static assets - let Pages serve them
-    return env.ASSETS.fetch(request);
+    const asset = await env.ASSETS.fetch(request);
+    if (!isPageBundle(path)) return asset;
+    const fresh = new Response(asset.body, asset);
+    fresh.headers.set('Cache-Control', 'private, no-cache');
+    return fresh;
   },
 };
