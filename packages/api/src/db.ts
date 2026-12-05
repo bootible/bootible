@@ -12,7 +12,8 @@ export interface D1Like {
 export interface D1StmtLike {
   bind(...values: unknown[]): D1StmtLike;
   first<T = unknown>(): Promise<T | null>;
-  run(): Promise<unknown>;
+  /** D1 reports the rows a write changed in `meta.changes`. */
+  run(): Promise<{ meta: { changes: number } }>;
   all<T = unknown>(): Promise<{ results: T[] }>;
 }
 

@@ -64,6 +64,15 @@ describe("recordSighting", () => {
     expect((await rows("registry_sighting")).length).toBe(NEW_ROWS_PER_DAY + 1);
   });
 
+  it("records two first sightings of the same combination started together", async () => {
+    const both = await Promise.all([
+      recordSighting(db, thor, "2026-12-05"),
+      recordSighting(db, thor, "2026-12-05"),
+    ]);
+    expect(both).toEqual(["recorded", "recorded"]);
+    expect(await rows("registry_sighting")).toMatchObject([{ count: 2 }]);
+  });
+
   it("has no column that could hold a sender", async () => {
     const cols = await db
       .prepare(`SELECT name FROM pragma_table_info('registry_sighting')`)
@@ -72,6 +81,21 @@ describe("recordSighting", () => {
       "make",
       "model",
       "device",
+      "count",
+      "first_seen",
+      "last_seen",
+    ]);
+  });
+
+  it("has no column that could hold a sender in the screens table", async () => {
+    const cols = await db
+      .prepare(`SELECT name FROM pragma_table_info('registry_sighting_screens')`)
+      .all<{ name: string }>();
+    expect(cols.results.map((c) => c.name)).toEqual([
+      "make",
+      "model",
+      "device",
+      "screens",
       "count",
       "first_seen",
       "last_seen",

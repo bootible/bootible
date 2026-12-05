@@ -1,6 +1,7 @@
 import type { D1Database } from "@cloudflare/workers-types";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { freshDb } from "../test-d1";
+import { NEW_ROWS_PER_DAY } from "./db";
 import app, { originAllowed, type SightingsBindings } from "./worker";
 
 const env = (over: Partial<SightingsBindings> = {}) =>
@@ -87,6 +88,14 @@ describe("POST /api/registry/sightings", () => {
     expect(await rows(e)).toEqual([]);
   });
 
+  it("rejects a declared length over the limit before reading the body", async () => {
+    const e = env();
+    const res = await post(thor, e, { "Content-Length": "5000" });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: "body" });
+    expect(await rows(e)).toEqual([]);
+  });
+
   it("answers 429 when the limiter refuses", async () => {
     const e = env({ SIGHTINGS_LIMIT: { limit: async () => ({ success: false }) } });
     const res = await post(thor, e);
@@ -97,7 +106,7 @@ describe("POST /api/registry/sightings", () => {
 
   it("answers 503 when the table is full for the day", async () => {
     const e = env();
-    for (let i = 0; i < 200; i++) await post({ ...thor, device: `d${i}` }, e);
+    for (let i = 0; i < NEW_ROWS_PER_DAY; i++) await post({ ...thor, device: `d${i}` }, e);
     const res = await post({ ...thor, device: "one-more" }, e);
     expect(res.status).toBe(503);
     expect(await res.json()).toEqual({ error: "full" });
@@ -153,6 +162,7 @@ describe("POST /api/registry/sightings", () => {
     });
     const res = await post(thor, e);
     expect(res.status).toBe(500);
+    expect(res.headers.get("Access-Control-Allow-Origin")).toBe("https://bootible.dev");
     expect(await res.json()).toEqual({ error: "server" });
     for (const spy of spies) expect(spy).not.toHaveBeenCalled();
   });

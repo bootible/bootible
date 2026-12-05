@@ -22,7 +22,7 @@ const MAX_BODY_BYTES = 1024;
 const HOST_LABELS = /^[a-z0-9-]+(\.[a-z0-9-]+)*$/i;
 
 /** True when `origin` is exactly one of the comma-separated `allowed` origins. */
-export function originAllowed(origin: string | undefined, allowed: string): boolean {
+export function originAllowed(origin: string | undefined, allowed: string): origin is string {
   if (!origin) return false;
   return allowed
     .split(",")
@@ -48,7 +48,7 @@ const app = new Hono<{ Bindings: SightingsBindings }>();
 
 app.on(["POST", "OPTIONS"], "/api/registry/sightings", async (c) => {
   const origin = c.req.header("Origin");
-  if (!origin || !originAllowed(origin, c.env.ALLOWED_ORIGINS)) {
+  if (!originAllowed(origin, c.env.ALLOWED_ORIGINS)) {
     return c.json({ error: "origin" }, 403);
   }
   c.header("Access-Control-Allow-Origin", origin);
@@ -67,6 +67,10 @@ app.on(["POST", "OPTIONS"], "/api/registry/sightings", async (c) => {
 
   const type = c.req.header("Content-Type") ?? "";
   if (!type.toLowerCase().startsWith("application/json")) return c.json({ error: "body" }, 400);
+  const declared = c.req.header("Content-Length");
+  if (declared !== undefined && Number(declared) > MAX_BODY_BYTES) {
+    return c.json({ error: "body" }, 400);
+  }
   const raw = await c.req.arrayBuffer();
   if (raw.byteLength > MAX_BODY_BYTES) return c.json({ error: "body" }, 400);
   let body: unknown;

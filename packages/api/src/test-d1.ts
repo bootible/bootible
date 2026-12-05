@@ -20,7 +20,8 @@ export function d1(sqlite: DatabaseSync): D1Like {
           return { results: stmt.all(...(bound as never[])).map((r) => ({ ...r })) as T[] };
         },
         async run() {
-          return stmt.run(...(bound as never[]));
+          const { changes } = stmt.run(...(bound as never[]));
+          return { meta: { changes: Number(changes) } };
         },
         async first<T>() {
           const r = stmt.get(...(bound as never[]));

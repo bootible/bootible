@@ -12,7 +12,10 @@ type Outcome = "recorded" | "full";
 
 /**
  * Count a sighting against its row, creating the row if there is room today.
- * `keyColumns` and `key` name the primary key of `table`.
+ * `keyColumns` and `key` name the primary key of `table`. One statement, so two
+ * first sightings of the same row at once both count, and a race cannot push a
+ * day past the ceiling: the row is written only when it already exists or today
+ * still has room, and the rows the statement changed say which happened.
  */
 async function bump(
   db: D1Like,
@@ -21,30 +24,22 @@ async function bump(
   key: string[],
   today: string,
 ): Promise<Outcome> {
-  const where = keyColumns.map((c) => `"${c}" = ?`).join(" AND ");
-  const existing = await db
-    .prepare(`SELECT 1 AS found FROM ${table} WHERE ${where}`)
-    .bind(...key)
-    .first();
-  if (existing) {
-    await db
-      .prepare(`UPDATE ${table} SET "count" = "count" + 1, "last_seen" = ? WHERE ${where}`)
-      .bind(today, ...key)
-      .run();
-    return "recorded";
-  }
-  const added = await db
-    .prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE "first_seen" = ?`)
-    .bind(today)
-    .first<{ n: number }>();
-  if ((added?.n ?? 0) >= NEW_ROWS_PER_DAY) return "full";
-  const columns = [...keyColumns, "first_seen", "last_seen"].map((c) => `"${c}"`).join(", ");
-  const marks = [...keyColumns, "first_seen", "last_seen"].map(() => "?").join(", ");
-  await db
-    .prepare(`INSERT INTO ${table} (${columns}) VALUES (${marks})`)
-    .bind(...key, today, today)
+  const keys = keyColumns.map((c) => `"${c}"`);
+  const columns = [...keys, '"first_seen"', '"last_seen"'].join(", ");
+  const marks = [...keys, "first_seen", "last_seen"].map(() => "?").join(", ");
+  const where = keys.map((c) => `${c} = ?`).join(" AND ");
+  const { meta } = await db
+    .prepare(
+      `INSERT INTO ${table} (${columns})
+       SELECT ${marks}
+       WHERE (SELECT COUNT(*) FROM ${table} WHERE "first_seen" = ?) < ?
+          OR EXISTS (SELECT 1 FROM ${table} WHERE ${where})
+       ON CONFLICT (${keys.join(", ")}) DO UPDATE SET
+         "count" = "count" + 1, "last_seen" = excluded."last_seen"`,
+    )
+    .bind(...key, today, today, today, NEW_ROWS_PER_DAY, ...key)
     .run();
-  return "recorded";
+  return meta.changes > 0 ? "recorded" : "full";
 }
 
 /**
