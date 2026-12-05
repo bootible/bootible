@@ -24,21 +24,6 @@ Yes! Bootible:
 - **Is idempotent** - Safe to run multiple times
 - **Is open source** - You can read every line of code
 
-### Do I need a GitHub account?
-
-No, but it's recommended. Without GitHub:
-
-- Bootible runs with default settings
-- Logs are saved locally only
-- Can't sync config across devices
-
-With GitHub:
-
-- Store custom configuration privately
-- Sync across multiple devices
-- Logs automatically pushed to your repo
-- SSH server & authorized key management (Ally); SSH key generation (Deck)
-
 ### Can I undo changes?
 
 Yes!
@@ -47,101 +32,6 @@ Yes!
 - **ROG Ally:** Use System Restore
 
 See [Troubleshooting](../post-install/troubleshooting.md#backup--recovery) for details.
-
-### Is my configuration private?
-
-If you use a private GitHub repository, yes. Your config stays private to you. Bootible never sends your configuration anywhere except your own repo.
-
----
-
-## Running Bootible
-
-### What does the first command do?
-
-```bash
-curl -fsSL https://bootible.dev/deck | bash
-```
-
-This:
-
-1. Downloads the bootstrap script
-2. Verifies its integrity (SHA256 checksum)
-3. Runs in dry-run mode (preview only)
-4. Shows what would change
-5. Installs the `bootible` command
-
-### What does `bootible` do?
-
-Running `bootible` after the bootstrap:
-
-1. Applies your configuration
-2. Installs packages
-3. Configures system settings
-4. Pushes logs to your repo
-
-### Can I run it multiple times?
-
-Yes! Bootible is **idempotent**:
-
-- Already-installed packages are skipped
-- Settings are only changed if different
-- No duplicate entries or configurations
-
-Run it whenever you change your config or after system updates.
-
-### How do I update my config?
-
-1. Edit your `config.yml` in your private repo
-2. Push changes to GitHub
-3. Run `bootible` on your device
-
-The device pulls the latest config automatically.
-
----
-
-## Configuration
-
-### Where do I put my config?
-
-In your private repository at:
-
-```
-private/device/<platform>/<device-name>/config.yml
-```
-
-Example:
-```
-private/device/steamdeck/MySteamDeck/config.yml
-```
-
-### Do I need to include everything?
-
-No! Only include settings you want to change from defaults. Bootible merges your config with defaults.
-
-```yaml
-# Minimal config - just what you want different
-hostname: "my-deck"
-install_discord: true
-install_spotify: true
-```
-
-### How do I see all available options?
-
-See the Configuration Reference:
-
-- [Steam Deck Config](../configure/steam-deck.md)
-- [ROG Ally Config](../configure/rog-ally.md)
-
-Or look at the default config files in the repo.
-
-### Can I use environment variables?
-
-The config file is pure YAML, not templated. However:
-
-- GitHub tokens can be passed via CLI or device flow
-- Paths can use variables where noted
-
----
 
 ## Steam Deck Specific
 
@@ -217,39 +107,6 @@ You could use both—run CTT once, then Bootible for ongoing config.
 
 ---
 
-## Private Repository
-
-### What should I put in my private repo?
-
-```
-private/
-├── device/
-│   └── steamdeck/
-│       └── MySteamDeck/
-│           ├── config.yml      # Your settings
-│           ├── Images/         # Wallpapers
-│           └── Logs/           # Auto-pushed logs
-├── scripts/                    # EmuDeck EA, etc.
-└── ssh-keys/                   # SSH public keys
-```
-
-### What should I NOT put in my private repo?
-
-- Passwords
-- API tokens/secrets
-- Private SSH keys (only `.pub` files!)
-- Anything you wouldn't want leaked
-
-### Can I share my config?
-
-Yes! Just remove/redact:
-
-- Hostnames and IPs
-- SSH key references
-- Any personal paths
-
----
-
 ## Troubleshooting
 
 ### Where are the logs?
@@ -277,9 +134,7 @@ Run dry-run to see what would happen:
 
 === "ROG Ally"
 
-    ```powershell
-    irm https://bootible.dev/rog | iex
-    ```
+    *(This step used a one-line setup command that has been retired. bootible is now an app: see [Getting Started](../getting-started/index.md).)*
 
 ### How do I report a bug?
 

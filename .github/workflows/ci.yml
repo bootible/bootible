@@ -36,7 +36,6 @@ jobs:
         uses: ludeeus/action-shellcheck@master
         with:
           scandir: './targets'
-          additional_files: 'init-private-repo.sh scripts/update-checksums.sh'
 
   powershell-lint:
     name: PowerShell Lint
@@ -108,52 +107,3 @@ jobs:
 
       - name: Run yamllint
         run: yamllint -c .yamllint.yml . || true  # Don't fail on warnings initially
-
-  validate-checksums:
-    name: Validate Checksums
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Check script checksums match worker
-        run: |
-          ALLY_HASH=$(sha256sum targets/ally.ps1 | cut -d' ' -f1)
-          DECK_HASH=$(sha256sum targets/deck.sh | cut -d' ' -f1)
-          ANDROID_HASH=$(sha256sum targets/android.sh | cut -d' ' -f1)
-
-          # Extract checksums by looking for path context (more reliable than position)
-          ALLY_EXPECTED=$(grep -A3 "'/rog':" cloudflare/_worker.js | grep sha256 | sed "s/.*sha256: '\\([a-f0-9]*\\)'.*/\\1/")
-          DECK_EXPECTED=$(grep -A3 "'/deck':" cloudflare/_worker.js | grep sha256 | sed "s/.*sha256: '\\([a-f0-9]*\\)'.*/\\1/")
-          ANDROID_EXPECTED=$(grep -A3 "'/android':" cloudflare/_worker.js | grep sha256 | sed "s/.*sha256: '\\([a-f0-9]*\\)'.*/\\1/")
-
-          FAILED=0
-
-          if [ "$ALLY_HASH" != "$ALLY_EXPECTED" ]; then
-            echo "::error::ally.ps1 checksum mismatch!"
-            echo "  Expected: $ALLY_EXPECTED"
-            echo "  Got:      $ALLY_HASH"
-            echo "  Run: ./scripts/update-checksums.sh"
-            FAILED=1
-          fi
-
-          if [ "$DECK_HASH" != "$DECK_EXPECTED" ]; then
-            echo "::error::deck.sh checksum mismatch!"
-            echo "  Expected: $DECK_EXPECTED"
-            echo "  Got:      $DECK_HASH"
-            echo "  Run: ./scripts/update-checksums.sh"
-            FAILED=1
-          fi
-
-          if [ "$ANDROID_HASH" != "$ANDROID_EXPECTED" ]; then
-            echo "::error::android.sh checksum mismatch!"
-            echo "  Expected: $ANDROID_EXPECTED"
-            echo "  Got:      $ANDROID_HASH"
-            echo "  Run: ./scripts/update-checksums.sh"
-            FAILED=1
-          fi
-
-          if [ $FAILED -eq 1 ]; then
-            exit 1
-          fi
-
-          echo "All checksums valid"
