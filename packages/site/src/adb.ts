@@ -56,11 +56,14 @@ async function authenticate(
   onWaiting: () => void,
 ): Promise<AdbDaemonTransport> {
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new CheckError("not-allowed")), ALLOW_TIMEOUT_MS);
-  });
   try {
     const connection = await device.connect();
+    // The owner's time to tap Allow starts once the device is open. The race
+    // below is the timeout's only reader, and the timer is cleared on the way
+    // out, so it never rejects with nobody listening.
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new CheckError("not-allowed")), ALLOW_TIMEOUT_MS);
+    });
     return await Promise.race([
       AdbDaemonTransport.authenticate({
         serial: device.serial,

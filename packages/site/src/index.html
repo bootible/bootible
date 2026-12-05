@@ -73,8 +73,9 @@
         <div id="report-actions" class="actions">
           <button id="save-report" type="button" class="btn-ghost">Save full report</button>
           <p class="muted">
-            Everything the device reports, saved to this computer with the serial number and
-            other values unique to your device removed.
+            A text file of all system properties, the list of installed apps, display details and
+            settings, with serial numbers, addresses and device names removed. It is saved to this
+            computer and not sent anywhere.
           </p>
         </div>
 
@@ -83,9 +84,8 @@
           <div id="sendable" class="stack-sm">
             <p>Adding your device sends exactly this to bootible:</p>
             <pre id="payload" class="payload"></pre>
-            <div class="actions">
-              <button id="send" type="button" class="btn-primary">Add to the registry</button>
-            </div>
+            <div id="send-actions" class="actions" hidden></div>
+            <p id="check-again" class="muted" hidden>Check the device again to add it.</p>
             <p id="send-done" class="status is-success" role="status" hidden>
               <svg class="icon" viewBox="0 0 16 16" aria-hidden="true">
                 <path d="m3 8.5 3 3 7-7" />

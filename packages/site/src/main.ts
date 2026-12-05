@@ -7,11 +7,12 @@
 import { connect, type Device, webUsbAvailable } from "./adb";
 import { apiBase } from "./api-base";
 import {
-  CHECK_FAILED,
   CheckError,
   checkFailureCopy,
+  type Phase,
   SEND_FAILED,
   sendFailureCopy,
+  unknownFailureCopy,
   unsendableCopy,
 } from "./failures";
 import {
@@ -28,6 +29,8 @@ import { redactReport } from "./redact";
 type State = "before" | "reading" | "result";
 
 const REPORT_FILE = "bootible-device-report.txt";
+/** Long enough for the browser to start the download before the file's URL goes. */
+const REPORT_URL_LIFETIME_MS = 60_000;
 const SVG = "http://www.w3.org/2000/svg";
 
 const STEP_LABELS: Record<keyof typeof CHECK_COMMANDS, string> = {
@@ -55,7 +58,8 @@ const ui = {
   saveReport: byId<HTMLButtonElement>("save-report"),
   sendable: byId("sendable"),
   payload: byId<HTMLPreElement>("payload"),
-  send: byId<HTMLButtonElement>("send"),
+  sendActions: byId("send-actions"),
+  checkAgain: byId<HTMLParagraphElement>("check-again"),
   sendDone: byId("send-done"),
   unsendable: byId("unsendable"),
   sendError: byId("send-error"),
@@ -70,6 +74,14 @@ const ui = {
 let device: Device | undefined;
 /** The last finished check, left on screen when a later one fails. */
 let outputs: Outputs | undefined;
+/** Add to the registry: made when a check finishes, gone when the next one starts. */
+let sendButton: HTMLButtonElement | undefined;
+
+/** One primary button per screen: Add to the registry while it is there, else Check this device. */
+function setPrimary(): void {
+  const sending = sendButton !== undefined && document.body.dataset.state === "result";
+  ui.check.className = sending ? "btn-ghost" : "btn-primary";
+}
 
 function setState(state: State): void {
   document.body.dataset.state = state;
@@ -77,8 +89,25 @@ function setState(state: State): void {
   ui.reading.hidden = state !== "reading";
   ui.result.hidden = state !== "result";
   ui.checkActions.hidden = state === "reading";
-  // One primary button per screen: on the result, Add to the registry is it.
-  ui.check.className = state === "result" ? "btn-ghost" : "btn-primary";
+  setPrimary();
+}
+
+function addSendButton(): void {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "btn-primary";
+  button.textContent = "Add to the registry";
+  button.addEventListener("click", () => void send(button));
+  ui.sendActions.replaceChildren(button);
+  ui.sendActions.hidden = false;
+  sendButton = button;
+}
+
+function removeSendButton(): void {
+  ui.sendActions.replaceChildren();
+  ui.sendActions.hidden = true;
+  sendButton = undefined;
+  setPrimary();
 }
 
 /** Shows or hides a status message; its words go into the span beside the icon. */
@@ -88,8 +117,8 @@ function say(el: HTMLElement, text: string | undefined): void {
   el.hidden = text === undefined;
 }
 
-function failureCopy(e: unknown): string {
-  return e instanceof CheckError ? checkFailureCopy(e.code) : CHECK_FAILED;
+function failureCopy(e: unknown, phase: Phase): string {
+  return e instanceof CheckError ? checkFailureCopy(e.code) : unknownFailureCopy(phase);
 }
 
 async function release(): Promise<void> {
@@ -184,10 +213,13 @@ function showResult(read: Outputs): void {
   row("Make", r.make);
   row("Model", r.model);
   row("Device ID", r.device);
+  row("Brand", r.brand);
+  row("Product name", r.productName);
   row("Screens", r.screens.join(", "));
   row("Android version", androidVersion(r));
   row("Chip", chip(r));
   row("Firmware", r.firmware);
+  row("Vendor settings app", r.vendorApp ?? "None found");
   row("Serial", r.serial, "shown only to you");
 
   const known = recognise(__REGISTRY__, read);
@@ -200,15 +232,12 @@ function showResult(read: Outputs): void {
   }
 
   ui.reportActions.hidden = false;
-  say(ui.sendError, undefined);
-  say(ui.sendDone, undefined);
-  ui.send.hidden = false;
-  ui.send.disabled = false;
   const sighting = sightingFor(read);
   if (sighting.ok) {
     ui.payload.textContent = JSON.stringify(sighting.sighting, null, 2);
     ui.sendable.hidden = false;
     say(ui.unsendable, undefined);
+    addSendButton();
   } else {
     ui.payload.textContent = "";
     ui.sendable.hidden = true;
@@ -223,10 +252,15 @@ function showResult(read: Outputs): void {
 
 async function check(): Promise<void> {
   say(ui.checkError, undefined);
+  say(ui.sendError, undefined);
+  say(ui.sendDone, undefined);
+  ui.checkAgain.hidden = true;
+  removeSendButton();
   ui.check.disabled = true;
   await release();
   ui.steps.replaceChildren();
   let allow: HTMLLIElement | undefined;
+  let phase: Phase = "connect";
   try {
     const opened = await connect(() => {
       showReading();
@@ -234,6 +268,7 @@ async function check(): Promise<void> {
       markStep(allow, "active");
     });
     device = opened;
+    phase = "read";
     if (allow) markStep(allow, "done");
     showReading();
 
@@ -250,8 +285,10 @@ async function check(): Promise<void> {
     showResult(read);
   } catch (e) {
     await release();
+    // The earlier read-out stays, but it can no longer be sent.
+    ui.checkAgain.hidden = outputs === undefined;
     setState(outputs ? "result" : "before");
-    say(ui.checkError, failureCopy(e));
+    say(ui.checkError, failureCopy(e, phase));
   } finally {
     ui.check.disabled = false;
   }
@@ -273,21 +310,21 @@ async function saveReport(): Promise<void> {
     link.href = url;
     link.download = REPORT_FILE;
     link.click();
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), REPORT_URL_LIFETIME_MS);
   } catch (e) {
     await release();
-    say(ui.checkError, failureCopy(e));
+    say(ui.checkError, failureCopy(e, "read"));
   } finally {
     ui.saveReport.disabled = false;
   }
 }
 
-async function send(): Promise<void> {
+async function send(button: HTMLButtonElement): Promise<void> {
   if (!outputs) return;
   const sighting = sightingFor(outputs);
   if (!sighting.ok) return;
   say(ui.sendError, undefined);
-  ui.send.disabled = true;
+  button.disabled = true;
   try {
     const response = await fetch(`${apiBase(location.hostname)}/api/registry/sightings`, {
       method: "POST",
@@ -297,7 +334,7 @@ async function send(): Promise<void> {
       referrerPolicy: "no-referrer",
     });
     if (response.status === 204) {
-      ui.send.hidden = true;
+      removeSendButton();
       say(ui.sendDone, "Added. Thank you.");
       return;
     }
@@ -305,7 +342,7 @@ async function send(): Promise<void> {
   } catch {
     say(ui.sendError, SEND_FAILED);
   } finally {
-    ui.send.disabled = false;
+    button.disabled = false;
   }
 }
 
@@ -321,6 +358,5 @@ if (matchMedia("(pointer: coarse) and (max-width: 760px)").matches) {
   ui.onHandheld.hidden = false;
 }
 ui.saveReport.addEventListener("click", () => void saveReport());
-ui.send.addEventListener("click", () => void send());
 window.addEventListener("pagehide", () => void release());
 setState("before");

@@ -1,4 +1,4 @@
-import { ANDROID_VENDORS } from "@bootible/core/browser";
+import { ANDROID_VENDORS } from "@bootible/core/android-device";
 import { describe, expect, it } from "vitest";
 import { buildReadOut, type Outputs, recognise, sightingFor } from "./readout";
 
@@ -40,6 +40,8 @@ const registry = [
 
 describe("buildReadOut", () => {
   it("reads the facts off the command output", () => {
+    const ayn = ANDROID_VENDORS.ayn;
+    expect(ayn?.name).toEqual(expect.any(String));
     expect(buildReadOut(outputs)).toEqual({
       make: "AYN",
       model: "AYN Thor",
@@ -51,7 +53,7 @@ describe("buildReadOut", () => {
       soc: "SM8550",
       abis: ["arm64-v8a", "armeabi-v7a"],
       firmware: "Thor-1.0.0.377 (20260208)",
-      vendorApp: ANDROID_VENDORS.ayn?.name,
+      vendorApp: ayn?.name,
       screens: ["1080x1920"],
       serial: "AB12CD34EF",
     });
@@ -77,6 +79,18 @@ describe("buildReadOut", () => {
   it("shows the firmware build alone when there is no incremental", () => {
     const readOut = buildReadOut({ getprop: "[ro.build.display.id]: [Thor-1.0.0.377]" });
     expect(readOut.firmware).toBe("Thor-1.0.0.377");
+  });
+
+  it("falls back to ro.boot.serialno for the serial", () => {
+    const readOut = buildReadOut({ getprop: "[ro.boot.serialno]: [ZX98YW76VU]" });
+    expect(readOut.serial).toBe("ZX98YW76VU");
+  });
+
+  it("prefers ro.serialno over ro.boot.serialno", () => {
+    const readOut = buildReadOut({
+      getprop: "[ro.serialno]: [AB12CD34EF]\n[ro.boot.serialno]: [ZX98YW76VU]",
+    });
+    expect(readOut.serial).toBe("AB12CD34EF");
   });
 });
 

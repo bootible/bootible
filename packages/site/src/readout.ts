@@ -5,13 +5,12 @@
 import {
   ANDROID_VENDORS,
   type AndroidFacts,
-  buildSighting,
   identifyAndroidDevice,
   parseAndroidFacts,
   parseGetprop,
   parsePhysicalSize,
-  type SightingResult,
-} from "@bootible/core/browser";
+} from "@bootible/core/android-device";
+import { buildSighting, type SightingResult } from "@bootible/core/sighting";
 
 /** Commands the check runs, in order. All read-only. */
 export const CHECK_COMMANDS = {
@@ -48,7 +47,7 @@ export interface ReadOut {
   vendorApp?: string;
   /** Physical sizes; one entry until the second display read is confirmed on a Thor. */
   screens: string[];
-  /** Shown on screen only; never sent and never put in the saved report. */
+  /** ro.serialno, else ro.boot.serialno. Shown on screen only; never sent and never put in the saved report. */
   serial: string;
 }
 
@@ -92,7 +91,7 @@ export function buildReadOut(outputs: Outputs): ReadOut {
     firmware: firmware(props),
     ...(vendorApp ? { vendorApp } : {}),
     screens: physical ? [physical] : [],
-    serial: f.deviceId,
+    serial: f.deviceId || (props["ro.boot.serialno"] ?? ""),
   };
 }
 

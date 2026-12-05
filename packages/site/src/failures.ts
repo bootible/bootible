@@ -56,9 +56,16 @@ export function checkFailureCopy(failure: CheckFailure): string {
   return CHECK_FAILURE_COPY[failure];
 }
 
+const UNKNOWN_FAILURE_COPY: Record<Phase, string> = {
+  connect:
+    "Something went wrong while connecting to the device. Unplug it, plug it back in and try again.",
+  read: "Something went wrong while reading the device. Unplug it, plug it back in and try again.",
+};
+
 /** For an error failureFor cannot name. Raw system text is never shown. */
-export const CHECK_FAILED =
-  "Something went wrong while reading the device. Unplug it, plug it back in and try again.";
+export function unknownFailureCopy(phase: Phase): string {
+  return UNKNOWN_FAILURE_COPY[phase];
+}
 
 /** For a send that never reached the registry. */
 export const SEND_FAILED = "Could not reach bootible. Check your connection and try again.";

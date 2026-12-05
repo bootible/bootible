@@ -5,6 +5,7 @@ import {
   failureFor,
   SEND_FAILED,
   sendFailureCopy,
+  unknownFailureCopy,
   unsendableCopy,
 } from "./failures";
 
@@ -58,6 +59,20 @@ describe("checkFailureCopy", () => {
     );
     expect(checkFailureCopy("unplugged")).toBe(
       "The device was disconnected. Plug it back in and try again.",
+    );
+  });
+});
+
+describe("unknownFailureCopy", () => {
+  it("says the connection went wrong while connecting", () => {
+    expect(unknownFailureCopy("connect")).toBe(
+      "Something went wrong while connecting to the device. Unplug it, plug it back in and try again.",
+    );
+  });
+
+  it("says the read went wrong while reading", () => {
+    expect(unknownFailureCopy("read")).toBe(
+      "Something went wrong while reading the device. Unplug it, plug it back in and try again.",
     );
   });
 });
