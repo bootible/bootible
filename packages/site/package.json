@@ -6,9 +6,19 @@
   "type": "module",
   "description": "bootible.dev: the public site, including the device check page.",
   "scripts": {
+    "build": "node build.mjs",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@bootible/core": "*"
+    "@bootible/core": "*",
+    "@yume-chan/adb": "^2.6.4",
+    "@yume-chan/adb-credential-web": "^2.1.0",
+    "@yume-chan/adb-daemon-webusb": "^2.3.2"
+  },
+  "devDependencies": {
+    "@fontsource/archivo": "^5.3.0",
+    "@fontsource/jetbrains-mono": "^5.3.0",
+    "esbuild": "^0.25.12",
+    "yaml": "^2.9.1"
   }
 }
