@@ -75,6 +75,17 @@ describe("generateStripScript, standalone", () => {
     expect(script).toContain('Write-Strip "  already installed"');
   });
 
+  // Seen on a real Ally: turning Recall off sat silent for 2 min 40 s.
+  it("says so before the step that can sit silent for minutes", () => {
+    const defaults = buildConfig({ device: "rog-ally", modules: ["windows-defaults"] });
+    const made = generateStripScript(defaults, ally);
+    const note = "Write-Strip 'Turning Recall off. This can take a few minutes...'";
+    expect(made).toContain(note);
+    expect(made.indexOf(note)).toBeLessThan(made.indexOf("try { Disable-WindowsOptionalFeature"));
+    expect(generateStripScript(defaults)).toContain("try { Disable-WindowsOptionalFeature");
+    expect(generateStripScript(defaults)).not.toContain("Turning Recall off");
+  });
+
   // Seen on the second real run: nearly five silent minutes updating App
   // Installer on a device whose Store source already worked.
   it("asks the Store source for a chosen app before it updates App Installer", () => {
