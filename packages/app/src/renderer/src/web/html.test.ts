@@ -1,0 +1,63 @@
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+import { WEB_CSP, webHtml } from "./html";
+
+const appHtml = readFileSync(
+  join(dirname(fileURLToPath(import.meta.url)), "../../index.html"),
+  "utf8",
+);
+
+describe("webHtml", () => {
+  const html = webHtml(appHtml, { csp: true });
+
+  it("keeps the wizard and drops everything only the desktop app has", () => {
+    const views = [...html.matchAll(/<main class="[^"]*" data-view="([a-z]+)"/g)].map((m) => m[1]);
+    expect(views).toEqual([
+      "platform",
+      "devices",
+      "home",
+      "configure",
+      "apps",
+      "access",
+      "media",
+      "done",
+    ]);
+    for (const gone of [
+      "Sign in",
+      'type="password"',
+      "passphrase",
+      "account-menu",
+      "signout-dialog",
+      "boot-wait",
+      "Verify existing device",
+      "Open files",
+      "Find my device",
+    ]) {
+      expect(html, gone).not.toContain(gone);
+    }
+  });
+
+  it("opens on the platform picker and loads the web entry", () => {
+    expect(html).toContain('<body data-view="platform" class="web">');
+    expect(html).toContain('src="./src/web/main.ts"');
+    expect(html).not.toContain('src="./src/main.ts"');
+    expect(html).toContain("Android handhelds are set up from the bootible desktop app");
+  });
+
+  it("allows only its own files and the two public lists", () => {
+    expect(html).toContain(`content="${WEB_CSP}"`);
+    expect(WEB_CSP).toContain("default-src 'none'");
+    expect(WEB_CSP).not.toContain("unsafe");
+    expect(webHtml(appHtml, { csp: false })).not.toContain("Content-Security-Policy");
+  });
+
+  it("refuses markup it no longer recognises", () => {
+    const changed = appHtml.replace(
+      'data-view="welcome" data-title',
+      'data-view="hello" data-title',
+    );
+    expect(() => webHtml(changed, { csp: true })).toThrow(/welcome/);
+  });
+});

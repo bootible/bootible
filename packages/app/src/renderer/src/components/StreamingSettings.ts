@@ -1,4 +1,5 @@
 import { el } from "../lib/dom";
+import { surface } from "../lib/surface";
 import { Field, textInput } from "./Field";
 import { PasswordField } from "./PasswordField";
 import { ToggleRow } from "./ToggleRow";
@@ -64,21 +65,29 @@ export function StreamingSettings(o: StreamingSettingsOptions): HTMLElement {
       Field({
         label: "Sunshine username (optional)",
         control: user,
-        help: "Set a sign-in now and there is nothing to type on the device.",
+        help: surface.web
+          ? "The script asks you to choose the password on the device."
+          : "Set a sign-in now and there is nothing to type on the device.",
       }).root,
-      PasswordField({
-        label: "Sunshine password (optional)",
-        value: v.sunshinePass ?? "",
-        deferred: Boolean(v.sunshinePromptPass),
-        deferLabel: "Set the Sunshine password on the device during setup instead",
-        onChange: (val) => emit({ sunshinePass: val || undefined }),
-        onDeferChange: (deferred) =>
-          emit({
-            sunshinePromptPass: deferred,
-            sunshinePass: deferred ? undefined : v.sunshinePass,
-          }),
-      }),
     );
+    // A password typed on a web page would sit in the downloaded file in plain
+    // text, so the page never takes one.
+    if (!surface.web) {
+      creds.append(
+        PasswordField({
+          label: "Sunshine password (optional)",
+          value: v.sunshinePass ?? "",
+          deferred: Boolean(v.sunshinePromptPass),
+          deferLabel: "Set the Sunshine password on the device during setup instead",
+          onChange: (val) => emit({ sunshinePass: val || undefined }),
+          onDeferChange: (deferred) =>
+            emit({
+              sunshinePromptPass: deferred,
+              sunshinePass: deferred ? undefined : v.sunshinePass,
+            }),
+        }),
+      );
+    }
     root.append(creds);
   }
 

@@ -1,0 +1,998 @@
+[
+  {
+    "name": "SteamGridDB",
+    "author": "SteamGridDB",
+    "description": "Customize your library with user-submitted images or local files, and other style tweaks like square capsules, uniform sizing, and more!",
+    "tags": ["artwork", "sgdb"],
+    "version": "1.8.1",
+    "downloads": 1761555
+  },
+  {
+    "name": "CSS Loader",
+    "author": "DeckThemes",
+    "description": "Dynamically loads themes developed with CSS into the Steam UI. For more information, visit deckthemes.com.",
+    "tags": ["style"],
+    "version": "2.1.3",
+    "downloads": 1693002
+  },
+  {
+    "name": "ProtonDB Badges",
+    "author": "Schelstraete Bart",
+    "description": "Display tappable ProtonDB badges on your game pages",
+    "tags": ["protondb"],
+    "version": "1.3.4",
+    "downloads": 1073778
+  },
+  {
+    "name": "Animation Changer",
+    "author": "Justin Marentette",
+    "description": "A boot/suspend animation management plugin.",
+    "tags": ["boot-animation", "utility"],
+    "version": "1.3.2",
+    "downloads": 911514
+  },
+  {
+    "name": "PowerTools",
+    "author": "NGnius",
+    "description": "Power tweaks for power users",
+    "tags": ["power-management", "root", "utility"],
+    "version": "2.0.3",
+    "downloads": 613583
+  },
+  {
+    "name": "EmuDecky",
+    "author": "EmuDeck - dragoonDorise",
+    "description": "Official EmuDeck Decky plugin",
+    "tags": ["EmuDeck"],
+    "version": "1.0.2-1",
+    "downloads": 572446
+  },
+  {
+    "name": "Bluetooth",
+    "author": "Outpox",
+    "description": "Quickly connect to your already paired bluetooth devices.",
+    "tags": ["bluetooth", "utility"],
+    "version": "3.1.1",
+    "downloads": 535503
+  },
+  {
+    "name": "vibrantDeck",
+    "author": "Scrumplex",
+    "description": "Adjust color settings of your Deck",
+    "tags": ["saturation", "vibrant"],
+    "version": "2.0.1",
+    "downloads": 528624
+  },
+  {
+    "name": "Storage Cleaner",
+    "author": "Matt Carlucci",
+    "description": "Quickly visualize, select and clear shader cache and compatibility data.",
+    "tags": [
+      "cache",
+      "cleaner",
+      "compatdata",
+      "compatibility",
+      "data",
+      "disk",
+      "other",
+      "shader",
+      "storage",
+      "utility"
+    ],
+    "version": "1.4.0",
+    "downloads": 467804
+  },
+  {
+    "name": "Audio Loader",
+    "author": "EMERALD0874 & Beebles",
+    "description": "Replaces Steam UI sound effects with custom sounds and adds music to menus.",
+    "tags": ["media", "music", "style"],
+    "version": "1.6.1",
+    "downloads": 446803
+  },
+  {
+    "name": "Decky-Framegen",
+    "author": "Kurt Himebauch",
+    "description": "This plugin installs and manages OptiScaler, a tool that enhances upscaling and enables frame generation in a range of DirectX 12 games.",
+    "tags": ["DLSS", "Framegen", "FSR", "upscaling"],
+    "version": "0.11.15",
+    "downloads": 396188
+  },
+  {
+    "name": "Game Theme Music",
+    "author": "OMGDuke, MegalonVII",
+    "description": "Play theme songs on your game pages",
+    "tags": ["audio"],
+    "version": "1.7.1-1",
+    "downloads": 385302
+  },
+  {
+    "name": "Junk-Store",
+    "author": "Eben Bruyns",
+    "description": "Transform your gaming experience with Junk-Store - the ultimate solution for seamlessly integrating non-Steam games into your Steam Deck library. Say goodbye to clunky work arounds and hello to a world of endless gaming possibilities. Get ready to elevate your gaming to the next level with Junk-Store!",
+    "tags": ["88mph", "Epic", "Launcher"],
+    "version": "1.1.13",
+    "downloads": 379476
+  },
+  {
+    "name": "Decky LSFG-VK",
+    "author": "Kurt Himebauch (xXJSONDeruloXx)",
+    "description": "Enable lossless scaling frame generation on the Steam Deck using lsfg-vk compatibility layer.",
+    "tags": ["framegen", "installer", "lossless", "lsfg", "scaling", "vulkan"],
+    "version": "0.12.2",
+    "downloads": 377440
+  },
+  {
+    "name": "HLTB for Deck",
+    "author": "contributors and morwy",
+    "description": "A plugin to show you game lengths according to How Long To Beat",
+    "tags": ["backlog", "how long to beat", "utility"],
+    "version": "2.0.12",
+    "downloads": 361237
+  },
+  {
+    "name": "TabMaster",
+    "author": "Travis Lane (Tormak), Jesse Bofill, & Kernel Panic",
+    "description": "Gives you full control over your Steam library! Support for customizing, adding, and hiding Library Tabs.",
+    "tags": ["Customization", "Library", "Tabs"],
+    "version": "2.15.1",
+    "downloads": 312738
+  },
+  {
+    "name": "Wine Cellar",
+    "author": "FlashyReese",
+    "description": "A decky plugin to manage Steam Play compatibility tools",
+    "tags": ["boxtron", "luxtorpeda", "proton", "proton-cachyos", "proton-ge", "wine"],
+    "version": "0.2.1",
+    "downloads": 253683
+  },
+  {
+    "name": "AutoFlatpaks",
+    "author": "jurassicplayer",
+    "description": "A plugin to manage, notify, and automatically update flatpaks on your steamdeck console",
+    "tags": ["flatpak", "package-management", "root", "update", "utility"],
+    "version": "1.6.8",
+    "downloads": 226798
+  },
+  {
+    "name": "CheatDeck",
+    "author": "SheffeyG",
+    "description": "A launch options manager allows you to run games with cheats and trainers.",
+    "tags": ["cheat", "trainer"],
+    "version": "1.1.6",
+    "downloads": 220929
+  },
+  {
+    "name": "MagicPods",
+    "author": "Aleksandr Maslov & Andrey Litvintsev",
+    "description": "Monitor the battery level of your AirPods, Beats and Galaxy Buds. Easily switch between noise cancellation modes and enjoy the magic.",
+    "tags": ["airpods", "battery", "beats", "bluetooth", "headphones"],
+    "version": "2.0.24",
+    "downloads": 219766
+  },
+  {
+    "name": "Web Browser",
+    "author": "Jesse Bofill",
+    "description": "A web browser with multiple features including tabs!, limited gamepad support, favorites and a multifunction search/url bar.",
+    "tags": ["browser", "internet", "web"],
+    "version": "1.4.3",
+    "downloads": 217155
+  },
+  {
+    "name": "Free Loader",
+    "author": "jwhitlow45",
+    "description": "Notifications for free games on Steam, GOG, Epic Games, and Itch.io!",
+    "tags": [
+      "epic",
+      "epic games store",
+      "free",
+      "game",
+      "games",
+      "gog",
+      "itch.io",
+      "library",
+      "loader",
+      "notifications",
+      "steam",
+      "store"
+    ],
+    "version": "1.6.0",
+    "downloads": 197800
+  },
+  {
+    "name": "DeckMTP",
+    "author": "dafta",
+    "description": "A plugin that allows your Steam Deck to transfer files to your PC via MTP and USB",
+    "tags": ["file-transfer", "media", "root", "utility"],
+    "version": "1.0.5",
+    "downloads": 183559
+  },
+  {
+    "name": "IsThereAnyDeal for Deck",
+    "author": "JtdeGraaf",
+    "description": "Shows IsThereAnyDeal data on a game's store page",
+    "tags": ["GameDeals", "IsThereAnyDeal"],
+    "version": "1.1.1",
+    "downloads": 176881
+  },
+  {
+    "name": "Fantastic",
+    "author": "NGnius",
+    "description": "Fan controls",
+    "tags": ["fan-control", "root", "utility"],
+    "version": "0.5.1",
+    "downloads": 176335
+  },
+  {
+    "name": "PlayCount",
+    "author": "itsOwen",
+    "description": "A Steam Deck plugin that shows current player counts for your steam games.",
+    "tags": ["Currently Playing", "Player Count", "Steam Charts", "SteamDB"],
+    "version": "1.7",
+    "downloads": 165286
+  },
+  {
+    "name": "PlayTime",
+    "author": "ma3a, Kernel Panic, ynhhoJ",
+    "description": "Track time you spend gaming — whether it's Steam titles or non-Steam games. Daily, weekly, and all-time stats.",
+    "tags": ["playtime", "time-tracking", "utility"],
+    "version": "3.3.2",
+    "downloads": 150201
+  },
+  {
+    "name": "Emuchievements",
+    "author": "Kernel Panic",
+    "description": "Plugin for viewing RetroAchievements progress. Part of the EmuDeck Project",
+    "tags": ["EmuDeck", "retroachievements"],
+    "version": "2.0.5",
+    "downloads": 147980
+  },
+  {
+    "name": "Deck Settings",
+    "author": "Josh.5",
+    "description": "Fetch and display community-driven game compatibility, settings, and configuration reports.",
+    "tags": ["config", "deckverified", "game", "settings", "setup", "verified"],
+    "version": "1.2.6",
+    "downloads": 136108
+  },
+  {
+    "name": "Controller Tools",
+    "author": "Jose Fernandez, Ludovic Galibert",
+    "description": "The missing game controller menu. Displays the current battery % and charging status. Supports: DualSense, DualShock 4, Nintendo Switch Pro Controller",
+    "tags": ["controller", "gamepad", "nintendo", "playstation", "switch", "xbox"],
+    "version": "2.0.2",
+    "downloads": 133056
+  },
+  {
+    "name": "MoonDeck",
+    "author": "FrogTheFrog",
+    "description": "MoonDeck lets you play any of your Steam games via Moonlight without needing to add them to Sunshine first, providing a similar experience to GeForce GameStream or Steam Remote Play.",
+    "tags": ["gamestream", "moondeck", "moonlight", "streaming"],
+    "version": "1.13.0",
+    "downloads": 129115
+  },
+  {
+    "name": "Volume Mixer",
+    "author": "Isiah Lloyd",
+    "description": "Control the volume of applications and connected Bluetooth sources.",
+    "tags": ["media", "volume"],
+    "version": "1.2.1-1",
+    "downloads": 119014
+  },
+  {
+    "name": "Battery Tracker",
+    "author": "Jariullah Safi",
+    "description": "Battery tracker plugin",
+    "tags": ["root", "template"],
+    "version": "0.2.0",
+    "downloads": 117607
+  },
+  {
+    "name": "Discord Status",
+    "author": "Deceptacle",
+    "description": "Displays current Steam Deck game in Discord",
+    "tags": ["discord"],
+    "version": "1.5.0",
+    "downloads": 115509
+  },
+  {
+    "name": "Volume Boost",
+    "author": "Saumya Banthia",
+    "description": "A Decky plugin to boost volume.",
+    "tags": ["audio", "boost", "booster", "loud", "sound", "volume"],
+    "version": "0.0.7",
+    "downloads": 110525
+  },
+  {
+    "name": "Quick Launch",
+    "author": "Fisch03",
+    "description": "Quickly Launch Non-Steam-Apps from the Quick Access menu without adding them as Shortcuts, or add them to the Steam Library.",
+    "tags": ["utility"],
+    "version": "1.2.1",
+    "downloads": 95079
+  },
+  {
+    "name": "MangoPeel",
+    "author": "yxx",
+    "description": "A decky plugin for custom performance monitoring style.",
+    "tags": ["mangoapp", "mangohud"],
+    "version": "0.0.7",
+    "downloads": 93281
+  },
+  {
+    "name": "HueSync",
+    "author": "honjow",
+    "description": "LED controller for non-Steam Deck gaming handhelds running SteamOS.",
+    "tags": ["root"],
+    "version": "3.8.0",
+    "downloads": 89995
+  },
+  {
+    "name": "TunnelDeck",
+    "author": "Benjamin Kohler",
+    "description": "Enables VPN support within Gaming Mode and activates OpenVPN support for Network Manager.",
+    "tags": ["root", "vpn"],
+    "version": "1.0.6",
+    "downloads": 83772
+  },
+  {
+    "name": "Reshadeck",
+    "author": "Jariullah Safi",
+    "description": "A plugin for loading reshade shaders on steam deck",
+    "tags": ["control"],
+    "version": "0.2.0",
+    "downloads": 78761
+  },
+  {
+    "name": "Picture in Picture",
+    "author": "Ross Squires",
+    "description": "Watch your favorite stream while you game!",
+    "tags": ["movies", "pip", "tv", "video", "web"],
+    "version": "1.0.0",
+    "downloads": 77588
+  },
+  {
+    "name": "MusicControl",
+    "author": "Miro Bouma",
+    "description": "Control running media players using the DBUS interface (MPRIS). Media player has to be started through game mode.",
+    "tags": ["media", "mpris", "music"],
+    "version": "1.1.6",
+    "downloads": 77507
+  },
+  {
+    "name": "Brightness Bar",
+    "author": "rasitayaz",
+    "description": "Displays a customizable brightness bar when the brightness is changed with 'STEAM/QAM + LS up/down' shortcuts.",
+    "tags": ["brightness", "display"],
+    "version": "1.0.4",
+    "downloads": 71497
+  },
+  {
+    "name": "Decky Cloud Save",
+    "author": "GedasFX",
+    "description": "Manage cloud saves for games that do not support it in [current year].",
+    "tags": ["backup", "cloud", "rclone"],
+    "version": "1.4.2",
+    "downloads": 70221
+  },
+  {
+    "name": "Memory Deck",
+    "author": "Camzie99",
+    "description": "A simplistic scanmem wrapper for Decky. Enabling scanning for and editing values in memory.",
+    "tags": ["cheats", "memory", "scanmem"],
+    "version": "0.1.8",
+    "downloads": 69743
+  },
+  {
+    "name": "RadiYo!",
+    "author": "Isiah Lloyd",
+    "description": "Search and play music from internet radio stations while gaming",
+    "tags": ["media", "music", "radio"],
+    "version": "1.3",
+    "downloads": 68147
+  },
+  {
+    "name": "BT Wake Control",
+    "author": "FineWolf",
+    "description": "Allows to selectively disable and/or enable Wake-on-Bluetooth capabilities for your Bluetooth devices.",
+    "tags": ["bluetooth", "utility", "wake"],
+    "version": "1.2.0",
+    "downloads": 62705
+  },
+  {
+    "name": "KDE Connect",
+    "author": "Jariullah Safi",
+    "description": "A plugin for running KDE Connect in gamemode",
+    "tags": ["control"],
+    "version": "0.1.0-1",
+    "downloads": 59813
+  },
+  {
+    "name": "MicroSDeck",
+    "author": "CEbbinghaus",
+    "description": "A plugin to manage MicroSD cards.",
+    "tags": ["manager", "microsd", "sdcard"],
+    "version": "0.11.2",
+    "downloads": 57669
+  },
+  {
+    "name": "Notebook",
+    "author": "popsUlfr",
+    "description": "Quickly scribble down important codes or notes during your play sessions.",
+    "tags": ["draw", "drawings", "notebook", "notes", "scribble", "write"],
+    "version": "0.1.5",
+    "downloads": 55054
+  },
+  {
+    "name": "XR Gaming",
+    "author": "Wayne Heaney",
+    "description": "Virtual display, VR-Lite, and Follow modes for supported XR glasses",
+    "tags": ["ar", "rayneo", "rokid", "root", "tcl", "viture", "vr", "xr", "xreal"],
+    "version": "1.6.2",
+    "downloads": 52348
+  },
+  {
+    "name": "Virtual Surround Sound",
+    "author": "Josh.5",
+    "description": "Create a virtual surround sound audio sink that converts 7.1 surround audio into immersive binaural output for headphones via HRIR processing with multiple presets (Atmos, DTS, Steam, Razer, etc.).",
+    "tags": ["5.1", "7.1", "atmos", "audio", "binaural", "dolby", "dts", "headphones", "surround"],
+    "version": "0.0.5",
+    "downloads": 51975
+  },
+  {
+    "name": "Decky-Undervolt",
+    "author": "BakaDestroyer",
+    "description": "A simple plugin that is using ryzenadj to apply Curve Optimizer to CPU.",
+    "tags": [
+      "battery-saving",
+      "curve optimizer",
+      "performance",
+      "root",
+      "ryzenadj",
+      "temperature",
+      "undervolt"
+    ],
+    "version": "1.0.8",
+    "downloads": 51030
+  },
+  {
+    "name": "LetMeReShade",
+    "author": "itsOwen",
+    "description": "ReShade plugin for Steam Deck - Enhanced version with improved shader and game management.",
+    "tags": ["graphics", "presets", "reshade", "shaders"],
+    "version": "1.8",
+    "downloads": 49958
+  },
+  {
+    "name": "AutoSuspend",
+    "author": "jurassicplayer",
+    "description": "Automatically suspend on low power.",
+    "tags": ["battery", "power-management", "suspend", "utility"],
+    "version": "2.2.0",
+    "downloads": 49307
+  },
+  {
+    "name": "Decky Terminal",
+    "author": "Alex4386",
+    "description": "Your terminal is going places. The decky plugin that adds terminal emulator plugin for \"game mode\"",
+    "tags": ["terminal"],
+    "version": "0.5.3",
+    "downloads": 43216
+  },
+  {
+    "name": "Music Control",
+    "author": "MartinPL",
+    "description": "Quick access for media player controls in game mode.",
+    "tags": ["media", "mpris", "music"],
+    "version": "1.1.7",
+    "downloads": 40224
+  },
+  {
+    "name": "DeckyFileServer",
+    "author": "Grimbakor",
+    "description": "A simple on-demand web server that enables remote file browsing, downloads, and uploads via any web browser on the same network.",
+    "tags": ["root"],
+    "version": "1.2.0",
+    "downloads": 39556
+  },
+  {
+    "name": "Decky Sunshine",
+    "author": "s0t7x",
+    "description": "Stream your Steam Deck screen to another device with minimal effort.",
+    "tags": ["moonlight", "root", "server", "streaming", "sunshine"],
+    "version": "2025.10.27-dddf365",
+    "downloads": 39108
+  },
+  {
+    "name": "steamdeck-input-disabler",
+    "author": "William Goyette",
+    "description": "A plugin that lets you disable the steamdeck gamepad to prevent bugs with in game controller order and emulators not picking up the right controller.",
+    "tags": ["bluetooth", "controller", "fix", "root", "utility"],
+    "version": "1.0.2",
+    "downloads": 38094
+  },
+  {
+    "name": "Syncthing",
+    "author": "Capypara",
+    "description": "Plugin for managing Syncthing to synchronize files with other devices. Not officially affiliated with the Syncthing project.",
+    "tags": ["backup", "cloud", "files", "services", "synchronization", "syncthing"],
+    "version": "0.2.7",
+    "downloads": 35960
+  },
+  {
+    "name": "DeckSP",
+    "author": "Jesse Bofill",
+    "description": "Full audio effects DSP. EQ, Reverb and much more. Per-game settings possible.",
+    "tags": ["audio", "compressor", "dsp", "effects", "eq", "equalizer", "fx", "reverb", "sound"],
+    "version": "1.1.3",
+    "downloads": 34555
+  },
+  {
+    "name": "Better Keyboard",
+    "author": "Chenx Dust",
+    "description": "Better experience for physical keyboard users.",
+    "tags": ["keyboard", "utility"],
+    "version": "0.3.4",
+    "downloads": 31920
+  },
+  {
+    "name": "Tailscale Control",
+    "author": "Saumya Banthia",
+    "description": "A Decky plugin to activate and deactivate Tailscale, while staying in Gaming mode. [Note: Tailscale needs to be installed, this works only like a switch for the same.]",
+    "tags": ["tailscale"],
+    "version": "0.1.3",
+    "downloads": 31571
+  },
+  {
+    "name": "Speed Test",
+    "author": "Chris Garson",
+    "description": "Run internet speed tests directly from your Steam Deck Game Mode using Cloudflare's global network.",
+    "tags": ["network", "speed", "utility"],
+    "version": "1.0.2",
+    "downloads": 31442
+  },
+  {
+    "name": "Shotty",
+    "author": "Jariullah Safi",
+    "description": "A plugin for copying over screenshots to the Pictures folder",
+    "tags": ["screenshots"],
+    "version": "0.1.0",
+    "downloads": 29529
+  },
+  {
+    "name": "WiFi Locker",
+    "author": "felipejfc",
+    "description": "Lock WiFi to a specific access point to prevent background scanning.",
+    "tags": ["network", "root", "wifi"],
+    "version": "1.0.2",
+    "downloads": 28922
+  },
+  {
+    "name": "Decky-Lookup",
+    "author": "JSON Derulo",
+    "description": "A plugin to quickly access useful sites for the running game.",
+    "tags": ["browser", "Lookup", "search", "website"],
+    "version": "0.1.0",
+    "downloads": 28666
+  },
+  {
+    "name": "Decky Proton Launch",
+    "author": "moi952",
+    "description": "Manage Steam game launch options from Gaming Mode. Set Proton environment variables like PROTON_FSR4_UPGRADE=1 or PROTON_DLSS4_UPGRADE=1 and add wrappers such as MangoHud or GameScope.",
+    "tags": ["command", "launch", "proton"],
+    "version": "0.9.0",
+    "downloads": 27671
+  },
+  {
+    "name": "Non-Steam Badges",
+    "author": "sebet",
+    "description": "A Decky plugin that helps identifying non-Steam games using themed badges",
+    "tags": ["badges", "non-steam", "nonsteam", "ui", "utility"],
+    "version": "0.1.0",
+    "downloads": 27087
+  },
+  {
+    "name": "ScreenshotUploader",
+    "author": "CodeHz",
+    "description": "Screenshot auto uploader because valve don't do it. Upload screenshots to cloud when screenshot is taken.",
+    "tags": ["screenshots", "uploader"],
+    "version": "0.0.3",
+    "downloads": 26849
+  },
+  {
+    "name": "Deck Shelves",
+    "author": "Jonathan Santos",
+    "description": "Inject configurable shelves (Collections / Tabs / Filters) into the Steam Deck Home (library/home).",
+    "tags": ["collections", "customization", "filters", "home", "library", "shelves", "tabs"],
+    "version": "2.0.0",
+    "downloads": 26300
+  },
+  {
+    "name": "Steamback",
+    "author": "geeksville",
+    "description": "Automatic save game snapshot/restore for Steam",
+    "tags": ["backup", "steamback"],
+    "version": "1.0.0-1",
+    "downloads": 23859
+  },
+  {
+    "name": "Launch Options",
+    "author": "Wurielle",
+    "description": "Manage launch options for your games with ease.",
+    "tags": ["launch options", "quality of life"],
+    "version": "1.9.2",
+    "downloads": 23132
+  },
+  {
+    "name": "Simple Timer",
+    "author": "decktools.xyz",
+    "description": "Set a timer that will remind you when your session should end.",
+    "tags": ["alarm", "decktools", "timer"],
+    "version": "1.0.0",
+    "downloads": 22790
+  },
+  {
+    "name": "Dimmer Deck",
+    "author": "Chenx Dust",
+    "description": "Make your brightness even dimmer.",
+    "tags": ["brightness", "utility"],
+    "version": "0.0.4",
+    "downloads": 22196
+  },
+  {
+    "name": "Crosshair",
+    "author": "JSON Derulo",
+    "description": "Repurpose the performance overlay into a customizable crosshair.",
+    "tags": ["aim", "crosshair", "HUD", "overlay"],
+    "version": "1.1.0",
+    "downloads": 21291
+  },
+  {
+    "name": "Decky Translator",
+    "author": "cat-in-a-box",
+    "description": "Translate anything on your screen to your language",
+    "tags": ["Translation"],
+    "version": "0.9.0",
+    "downloads": 19735
+  },
+  {
+    "name": "Deck Progress Tracker",
+    "author": "Maron",
+    "description": "Automatic game tagging based on achievements, playtime, and completion time. Track your progress with visual badges in the Steam library. Features 5 intelligent tags: Mastered, Completed, Dropped, In Progress, and Backlog.",
+    "tags": ["achievements", "enhancement", "library", "progress-tracking", "statistics"],
+    "version": "1.3.6",
+    "downloads": 19022
+  },
+  {
+    "name": "Decky Ludusavi",
+    "author": "GedasFX",
+    "description": "Ludusavi for Decky. Backup, restore, and keep multiple versions of your save files with ease! Requires Ludusavi installation on the device.",
+    "tags": ["backup", "cloud", "ludusavi", "sync"],
+    "version": "1.2.2",
+    "downloads": 18950
+  },
+  {
+    "name": "MuraDeck",
+    "author": "Moonveil Kanata - RenvyRere",
+    "description": "Adaptive mura correction, gamma correction, and dithering to fix mura effect ONLY FOR defective Samsung Panel for Steam Deck OLED.",
+    "tags": ["mura", "mura-correction", "mura-deck", "muradeck", "mura-fix", "oled", "samsung"],
+    "version": "2.1.4",
+    "downloads": 18184
+  },
+  {
+    "name": "Network Sentinel",
+    "author": "Krish",
+    "description": "Monitor network quality and track connection performance with live ping display, latency graphs, and network history tracking.",
+    "tags": ["gaming", "monitoring", "network", "performance"],
+    "version": "1.0.4",
+    "downloads": 16613
+  },
+  {
+    "name": "Game Sync",
+    "author": "Renn",
+    "description": "A fork of Decky Cloud Save that manages cloud saves and mods for games",
+    "tags": ["backup", "cloud", "rclone"],
+    "version": "1.1.4",
+    "downloads": 16413
+  },
+  {
+    "name": "Decky Notifications",
+    "author": "f1remoon",
+    "description": "Receive notifications from smartphone using KDE Connect Protocol",
+    "tags": ["KDE Connect", "Notifications"],
+    "version": "1.0.1",
+    "downloads": 14261
+  },
+  {
+    "name": "Download All",
+    "author": "ben.temple",
+    "description": "Download All - A plugin that let's the user immediately queue all scheduled downloads to immediately download.",
+    "tags": ["downloads", "queue"],
+    "version": "1.1.0",
+    "downloads": 14133
+  },
+  {
+    "name": "Steam Status",
+    "author": "Schelstraete Bart",
+    "description": "Display Steam Service status, player counts, and service health",
+    "tags": ["monitoring", "status", "steam"],
+    "version": "1.2.3",
+    "downloads": 13410
+  },
+  {
+    "name": "AlarMe",
+    "author": "Guilherme Lemos",
+    "description": "Advanced alarm and timer with snooze, recurring alarms, Pomodoro mode, and persistent notifications.",
+    "tags": ["alarm", "clock", "pomodoro", "productivity", "snooze", "timer"],
+    "version": "1.6.3",
+    "downloads": 12454
+  },
+  {
+    "name": "SuggestMe",
+    "author": "Guilherme Lemos",
+    "description": "Smart game suggestion from your Steam library, native to Steam Deck.",
+    "tags": ["game-library", "recommendations", "steam", "suggestion"],
+    "version": "1.5.3",
+    "downloads": 11414
+  },
+  {
+    "name": "ScreenSaver",
+    "author": "xfangfang",
+    "description": "Inhibit screensaver during video playback.",
+    "tags": ["dbus", "screensaver"],
+    "version": "1.1.2",
+    "downloads": 11319
+  },
+  {
+    "name": "Decky Localsend",
+    "author": "MoeMagicMango",
+    "description": "Use Localsend in gaming mode, including fast copy & paste screenshot and text by using LocalSend Client.",
+    "tags": ["Clipboard", "localsend", "Screenshot", "Text", "transfer"],
+    "version": "0.4.5",
+    "downloads": 9269
+  },
+  {
+    "name": "Decky-SpoofDPI",
+    "author": "OHaiiBuzzle",
+    "description": "An anti-censorship plugin for Decky Loader. This plugin is a wrapper around SpoofDPI for Game Mode",
+    "tags": ["deep-packet-inspection", "networking", "spoofdpi"],
+    "version": "0.12.0",
+    "downloads": 8921
+  },
+  {
+    "name": "DeckySpy",
+    "author": "SErAphLi",
+    "description": "Spy on system information.",
+    "tags": ["utility"],
+    "version": "0.6.7",
+    "downloads": 8794
+  },
+  {
+    "name": "Reroll",
+    "author": "Kayon",
+    "description": "A high-performance memory scanning plugin for the Steam Deck. [WARNING: Strictly for offline/single-player use only. Use at your own risk.]",
+    "tags": ["developer", "memory", "tools", "utility"],
+    "version": "0.2.1",
+    "downloads": 8733
+  },
+  {
+    "name": "Decky DoT DNS",
+    "author": "OHaiiBuzzle",
+    "description": "A plugin to override the systemd-resolved config from Decky.",
+    "tags": ["dns", "networking", "root"],
+    "version": "0.0.2",
+    "downloads": 8479
+  },
+  {
+    "name": "TS3 QuickAccess",
+    "author": "ILadis",
+    "description": "A TeamSpeak 3 client plugin that integrates TeamSpeak 3 into Steam Deck's quick access menu.",
+    "tags": ["teamspeak"],
+    "version": "1.2.0",
+    "downloads": 8391
+  },
+  {
+    "name": "DeckyParty File Manager",
+    "author": "miku",
+    "description": "Manage the deck's filesystem from a web browser via Copyparty!",
+    "tags": ["control", "files", "fileserver", "management", "utility", "web"],
+    "version": "1.0.0",
+    "downloads": 7374
+  },
+  {
+    "name": "Games Prefix Manager",
+    "author": "Saad Alareqi",
+    "description": "Manage Steam Deck Prefixes, delete orphans, and backup data.",
+    "tags": ["utilities"],
+    "version": "1.0.1",
+    "downloads": 7218
+  },
+  {
+    "name": "Decky Zerotier",
+    "author": "Hyacz",
+    "description": "A Decky plugin for Zerotier",
+    "tags": ["network", "zerotier"],
+    "version": "0.3.1",
+    "downloads": 6703
+  },
+  {
+    "name": "Muon",
+    "author": "Jenomorph/WTLNetwork",
+    "description": "Ad-hoc WiFi networking plugin for Decky.",
+    "tags": ["adhoc", "multiplayer", "p2p", "root", "wifi"],
+    "version": "0.2.1",
+    "downloads": 6200
+  },
+  {
+    "name": "XIVOmega",
+    "author": "shingonati0n",
+    "description": "Latency Mitigator for the Critically Acclaimed MMORPG Final Fantasy XIV - based on XivMitmLatencyMitigator, XivAlexander and XivMitmDocker.",
+    "tags": ["final-fantasy-xiv", "root", "XivAlexander", "XivMitmLatencyMitigator", "XivOmega"],
+    "version": "1.0.2",
+    "downloads": 6049
+  },
+  {
+    "name": "Decky Clipboard",
+    "author": "Torther",
+    "description": "Share clipboard between Steam Deck and other devices via web interface.",
+    "tags": ["clipboard", "utility", "web"],
+    "version": "1.0.1",
+    "downloads": 5501
+  },
+  {
+    "name": "Desktop Apps",
+    "author": "Kirill Nikiforov",
+    "description": "Opens desktop apps without adding to Steam",
+    "tags": ["applications", "apps", "desktop", "flatpak"],
+    "version": "0.1.0",
+    "downloads": 3836
+  },
+  {
+    "name": "Decky-Clipper",
+    "author": "Managor",
+    "description": "Record your screen even when a game is not running.",
+    "tags": [],
+    "version": "1.0.2",
+    "downloads": 3517
+  },
+  {
+    "name": "DeckPass",
+    "author": "Teppichseite",
+    "description": "DeckPass is a Decky Plugin to access passwords directly in SteamOS gaming mode. Internally it uses KeePassXC.",
+    "tags": ["clipboard", "keepass", "password", "password-manager", "utility"],
+    "version": "1.1.1",
+    "downloads": 3281
+  },
+  {
+    "name": "Quick User Switcher",
+    "author": "nikitaclicks",
+    "description": "Quickly switch between Steam accounts without navigating through menus. Simplifies multi-user Steam Deck usage by allowing instant account switching from the Quick Access Menu.",
+    "tags": ["root", "utility"],
+    "version": "1.0.0",
+    "downloads": 2854
+  },
+  {
+    "name": "Pause Games",
+    "author": "popsUlfr & wynn1212 & AkazaRenn",
+    "description": "Pause/Resume games to redirect resources and even play/stop apps that don't natively have an immediate option to do so.",
+    "tags": [
+      "pause",
+      "play",
+      "quick-resume",
+      "resume",
+      "sigcont",
+      "sigstop",
+      "sleep",
+      "stop",
+      "suspend"
+    ],
+    "version": "1.0.3",
+    "downloads": 2675
+  },
+  {
+    "name": "Docky",
+    "author": "datbird",
+    "description": "Steam Deck automation: run Tasks → Actions → Modes on triggers (dock/undock, AC power, controller connect, resume, startup). Built-in fixes for docked audio, controller order, composition/stretch, and TDP, plus full Sunshine streaming control (integrated or via decky-sunshine).",
+    "tags": ["automation", "dock", "streaming", "sunshine", "triggers"],
+    "version": "1.4.13",
+    "downloads": 2158
+  },
+  {
+    "name": "MagicBlack",
+    "author": "Aleksandr Maslov",
+    "description": "Overlays the screen with black color, emulating the screen being turned off on the Steam Deck OLED.",
+    "tags": ["black", "off", "oled", "overlay", "screen", "shortcut"],
+    "version": "2.0.2",
+    "downloads": 1916
+  },
+  {
+    "name": "ShadowDeck",
+    "author": "Ivan Tikhomirov",
+    "description": "ShadowDeck allows you to access ShadowSocks connection.",
+    "tags": ["network", "proxy", "root", "vpn"],
+    "version": "1.1.11",
+    "downloads": 1803
+  },
+  {
+    "name": "Mixer",
+    "author": "Kirill Nikiforov",
+    "description": "Controls the volume of your applications",
+    "tags": ["audio", "bluetooth", "media"],
+    "version": "0.1.0",
+    "downloads": 1438
+  },
+  {
+    "name": "Decky Clash",
+    "author": "Chenx Dust",
+    "description": "Light-weight Clash/Mihomo proxy client for Steam OS.",
+    "tags": ["network", "root"],
+    "version": "1.3.0",
+    "downloads": 1243
+  },
+  {
+    "name": "Output Manager",
+    "author": "joeatethebeans",
+    "description": "Switch Steam Gaming Mode's display and audio outputs from the Quick Access Menu.",
+    "tags": ["audio", "display", "outputs", "utility"],
+    "version": "1.4.0",
+    "downloads": 1078
+  },
+  {
+    "name": "MuteOnSleep",
+    "author": "roses",
+    "description": "Automatically sets volume to 0% when Steam Deck wakes from sleep.",
+    "tags": ["audio", "utility"],
+    "version": "1.0.1",
+    "downloads": 465
+  },
+  {
+    "name": "SSH Switch",
+    "author": "nicholasyoannou",
+    "description": "Turn SSH on or off, choose whether it starts at boot, and set your Steam Deck account password.",
+    "tags": ["root", "ssh", "utility"],
+    "version": "0.2.3",
+    "downloads": 391
+  },
+  {
+    "name": "VARTA",
+    "author": "VARTA contributors",
+    "description": "Marks Ukrainian and hostile game developers directly in the Steam Deck UI.",
+    "tags": ["library", "steam", "ukraine"],
+    "version": "1.0.21",
+    "downloads": 380
+  },
+  {
+    "name": "IPv6 Enabler Plugin",
+    "author": "Seyed Pouria Mousavizadeh Tehrani",
+    "description": "Enable or disable IPv6 on your Steam Deck.",
+    "tags": ["ipv6", "networking", "root"],
+    "version": "0.0.1",
+    "downloads": 351
+  },
+  {
+    "name": "DeckyClocker",
+    "author": "Jaccident",
+    "description": "Manually set the system date and time",
+    "tags": ["utility"],
+    "version": "1.0.0",
+    "downloads": 330
+  },
+  {
+    "name": "Pixel Buddy",
+    "author": "Phill Moon",
+    "description": "Monitor battery and control ANC for your Google Pixel Buds Pro on Steam Deck.",
+    "tags": [
+      "anc",
+      "battery",
+      "bluetooth",
+      "buds",
+      "control",
+      "google",
+      "headphones",
+      "monitor",
+      "pixel"
+    ],
+    "version": "1.0.2",
+    "downloads": 85
+  }
+]

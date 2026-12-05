@@ -18,17 +18,13 @@ import "./features/rog/adapter";
 import appIcon from "./assets/app-icon.svg";
 import appIconSmall from "./assets/app-icon-32.svg";
 import { afterSignIn, cloud, refreshAccount } from "./features/auth";
-import {
-  hydrateDevices,
-  hydratePlatforms,
-  selectDeviceAndGo,
-  selectPlatform,
-} from "./features/rog/device";
+import { hydrateDevices, hydratePlatforms } from "./features/rog/device";
 import { startWatching } from "./features/rog/watch";
 import { hydrateVerifyExisting } from "./features/verify/existing";
 import { enterAccess, enterApps, enterConfigure, enterMedia } from "./features/wizard/screens";
 import { artifactPath } from "./lib/done";
 import { registerRoute, syncFromHash } from "./lib/router";
+import { wireShell } from "./lib/shell-events";
 
 // Brand mark in the sysbar + window favicon (Vite resolves the hashed URL).
 // The yellow B has its own black edge, so the one file works on both themes.
@@ -39,60 +35,13 @@ if (favicon) favicon.href = appIconSmall;
 const welcomeLogo = document.querySelector<HTMLImageElement>("#welcome-logo");
 if (welcomeLogo) welcomeLogo.src = appIcon;
 
-// Navigation: any [data-go] control sets the hash, which drives the view.
-// A [data-back] control pops real history, so Back always returns to the screen
-// you actually came from regardless of which flow led here.
-document.addEventListener("click", (event) => {
-  const back = (event.target as HTMLElement).closest<HTMLElement>("[data-back]");
-  if (back) {
-    history.back();
-    return;
-  }
-  const trigger = (event.target as HTMLElement).closest<HTMLElement>("[data-go]");
-  if (!trigger) return;
-  const target = trigger.dataset.go;
-  if (target) location.hash = target;
-});
-
-// Card clicks on the platform and device pickers.
-document.addEventListener("click", (event) => {
-  const card = (event.target as HTMLElement).closest<HTMLElement>("[data-pick]");
-  if (!card) return;
-  const id = card.dataset.id ?? "";
-  if (card.dataset.pick === "platform") selectPlatform(id);
-  else if (card.dataset.pick === "device") void selectDeviceAndGo(id);
-});
+wireShell((url) => void window.bootible?.openPath?.(url));
 
 // The footer shows the real app version (the only place a version appears).
 const versionText = document.querySelector<HTMLElement>("#app-version");
 if (versionText && window.bootible?.version) {
   versionText.textContent = `v${window.bootible.version}`;
 }
-
-// Password reveal toggles (eye icon).
-document.addEventListener("click", (event) => {
-  const btn = (event.target as HTMLElement).closest<HTMLElement>("[data-reveal]");
-  if (!btn?.dataset.reveal) return;
-  const input = document.getElementById(btn.dataset.reveal) as HTMLInputElement | null;
-  if (!input) return;
-  const shown = input.type === "password";
-  input.type = shown ? "text" : "password";
-  // The icon follows the input's type in CSS; the name and state follow here.
-  if (btn.hasAttribute("aria-pressed")) {
-    btn.setAttribute("aria-pressed", String(shown));
-    const label = btn.getAttribute("aria-label");
-    if (label)
-      btn.setAttribute("aria-label", label.replace(/^(Show|Hide)/, shown ? "Hide" : "Show"));
-  }
-});
-
-// External links open in the system browser (not a new Electron window).
-document.addEventListener("click", (event) => {
-  const link = (event.target as HTMLElement).closest<HTMLAnchorElement>('a[href^="http"]');
-  if (!link) return;
-  event.preventDefault();
-  void window.bootible?.openPath?.(link.href);
-});
 
 // "Open files" opens what the finished flow produced (a file or a folder).
 document.addEventListener("click", (event) => {

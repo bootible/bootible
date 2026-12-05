@@ -1,6 +1,6 @@
 import { getSelectedAppCommands, getSelectedGithubReleases } from "./apps";
+import { type BootibleConfig, secretValues } from "./bootible-config";
 import { type WindowsBuildManifest, writeWindowsManifestPs } from "./build-manifest";
-import { type BootibleConfig, secretValues } from "./config";
 import { generateGithubReleaseInstall } from "./github-install";
 import { onboard, POST_CONFIG_RESTORE_POINT } from "./onboard";
 import type { Executor } from "./orchestrator";

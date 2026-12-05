@@ -2,6 +2,7 @@ import type { BasePlan, PlanModule, RemovalEntry } from "@bootible/core";
 import type { Capabilities, ToggleSpec } from "../../lib/capabilities";
 import type { SummaryRow } from "../../lib/device-adapter";
 import { rog } from "../../lib/rog-state";
+import { surface } from "../../lib/surface";
 import { pickedCount } from "./pickers";
 import { rogProfile } from "./profile";
 
@@ -76,7 +77,8 @@ function moduleToggle(m: PlanModule, kind: "floor" | "base" | "extra"): ToggleSp
 
 export function rogConfigure(): Partial<Capabilities> {
   const out: Partial<Capabilities> = {
-    profileLoad: rogProfile,
+    // Profiles are kept by the desktop app; a web page has nowhere to keep them.
+    profileLoad: surface.web ? undefined : rogProfile,
     base: {
       title: "Base",
       options: rog.baseOptions.map((b) => ({
@@ -90,8 +92,9 @@ export function rogConfigure(): Partial<Capabilities> {
         rog.selectedBaseId = id;
         rog.customiseHydrated = false; // re-resolve the plan for the new base
       },
-      emptyHint:
-        "Pick the experience your handheld boots into. Every base is driver-complete, debloated and tuned.",
+      emptyHint: surface.web
+        ? "Pick what the script does to the Windows already on your handheld. Nothing is reinstalled."
+        : "Pick the experience your handheld boots into. Every base is driver-complete, debloated and tuned.",
     },
   };
   if (!basePlan || !rog.selectedBaseId) return out;

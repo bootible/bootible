@@ -4,6 +4,7 @@ import { getDisplayTweakCommands } from "./display";
 import type { BootibleModule, ModuleGroup, ModuleState } from "./modules";
 import { getServiceTrimCommands } from "./optimization";
 import { getPowerConfigCommands } from "./power";
+import { psQuote } from "./ps-command";
 import type { Exec } from "./secrets";
 import { normalizeStaticIp, type StaticIp } from "./static-ip";
 import { getAiRemovalCommands, getWindowsDefaultsCommands } from "./windows-defaults";
@@ -346,12 +347,18 @@ const sshKey: BootibleModule = {
     // Authorise the keys for admin SSH: write administrators_authorized_keys (one
     // key per line, via a PS array literal so it stays a single bootstrap line)
     // and lock its ACL to Administrators + SYSTEM (required, or sshd ignores it).
-    const arrayLiteral = keys.map((k) => `'${k.replace(/'/g, "''")}'`).join(",");
+    const arrayLiteral = keys.map(psQuote).join(",");
+    // A device that is already in use may have keys of its own: add to them.
+    const write =
+      settings.ssh_keep_existing_keys === true
+        ? `$k=@(@(Get-Content $f -ErrorAction SilentlyContinue) + @(${arrayLiteral}) | Where-Object { $_ } | Select-Object -Unique); ` +
+          `Set-Content -Path $f -Value $k -Encoding ascii; `
+        : `Set-Content -Path $f -Value @(${arrayLiteral}) -Encoding ascii; `;
     exec([
       "powershell",
       "-Command",
       `$f="$env:ProgramData\\ssh\\administrators_authorized_keys"; ` +
-        `Set-Content -Path $f -Value @(${arrayLiteral}) -Encoding ascii; ` +
+        write +
         `icacls $f /inheritance:r /grant 'Administrators:F' /grant 'SYSTEM:F'`,
     ]);
     actions.push(`authorise ${keys.length} public key${keys.length === 1 ? "" : "s"}`);
