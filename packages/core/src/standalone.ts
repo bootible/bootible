@@ -17,7 +17,10 @@ export interface StandaloneOptions {
 }
 
 export const NOTHING_YET = "Nothing has changed yet.";
-export const PRESS_Y = "Press Y to set up this device, or any other key to stop.";
+// A handheld has a Y button of its own, which is not this key (a real ROG Ally
+// run read "Press Y" as the button).
+export const PRESS_Y =
+  "On the keyboard, type the letter Y to set up this device. Any other key stops. The Y button on the device is not the Y key.";
 export const NOTHING_CHANGED = "Nothing was changed.";
 
 export function wrongDevice(deviceName: string): string {

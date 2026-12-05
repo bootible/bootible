@@ -19,8 +19,14 @@ export function generateTwoPassInstall(
   // at first logon with no such sibling, so defer to RunOnce at next sign-in.
   deferVia: "launcher" | "runonce" = "runonce",
   limitSeconds = INSTALL_LIMIT_SECONDS,
+  // Also log an install that worked, and one that had nothing to do. Without
+  // it the log reads the same whether an app installed or was already there.
+  logResults = false,
 ): string {
   if (commands.length === 0) return "";
+  const results = logResults
+    ? `\n  elseif ($bootExit -eq -1978335189) { ${logFn} "  already installed" }\n  else { ${logFn} "  installed" }`
+    : "";
   const q = (s: string) => `'${s.replace(/'/g, "''")}'`;
   // Run beside each install; if it is still going at the limit, stop winget and
   // the installer it started. BOOTIBLE_PARENT becomes the script's own $PID.
@@ -58,7 +64,7 @@ foreach ($a in $bootInstalls) {
   $bootExit = $LASTEXITCODE
   Stop-Process -Id $bootDog.Id -Force -ErrorAction SilentlyContinue
   if (((Get-Date) - $bootStart).TotalSeconds -ge ${limitSeconds}) { ${logFn} "  still going after ${limitText} -- stopped it; trying again at the next sign-in"; $bootRetry += ,$a }
-  elseif ($bootOk -notcontains $bootExit) { ${logFn} "  elevated exit $bootExit -- deferring to next sign-in"; $bootRetry += ,$a }
+  elseif ($bootOk -notcontains $bootExit) { ${logFn} "  elevated exit $bootExit -- deferring to next sign-in"; $bootRetry += ,$a }${results}
 }
 Pop-Location
 if ($bootRetry.Count -gt 0) {

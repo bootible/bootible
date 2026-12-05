@@ -206,7 +206,14 @@ if ($env:COMPUTERNAME -ne $bootName) {
   const needsStoreUpdate = appInstalls.some((c) => c.includes("msstore"));
   const appBlock = [
     needsStoreUpdate ? generateAppInstallerUpdate("Write-Strip") : "",
-    generateTwoPassInstall(appInstalls, "$Root", "Write-Strip", "launcher"),
+    generateTwoPassInstall(
+      appInstalls,
+      "$Root",
+      "Write-Strip",
+      "launcher",
+      undefined,
+      !!standalone,
+    ),
     generateGithubReleaseInstall(
       getSelectedGithubReleases(selectedAppSlugs),
       "$Root",
@@ -218,7 +225,7 @@ if ($env:COMPUTERNAME -ne $bootName) {
   return `${standalone ? standaloneHeader(config, standalone) : LEGACY_HEADER}$Root = "$env:SystemDrive\\bootible"
 $Log = "$Root\\strip.log"
 New-Item -ItemType Directory -Force -Path $Root | Out-Null
-function Write-Strip($m) { "[$(Get-Date -Format o)] $m" | Tee-Object -FilePath $Log -Append }
+${standalone ? STANDALONE_LOG : KIT_LOG}
 ${generateNoQuickEdit()}
 ${standalone ? `${STALE_CLEANUP}\n${sunshinePrompt(config)}` : ""}try { ${writeWindowsManifestPs({ schema: 1, os: "windows", path: "strip", buildId: config.settings?.build_id as string | undefined, hostname: computerName, config }, "$Root")} } catch { Write-Strip "build.json failed: $_" }
 ${renameBlock}
@@ -249,7 +256,7 @@ $ghUser = Read-Host 'GitHub username for SSH access (or press Enter to skip)'`
 Write-Strip 'bootible strip starting'
 try {
   Enable-ComputerRestore -Drive "$env:SystemDrive\\" -ErrorAction SilentlyContinue
-  ${generateCheckpoint("Factory ROG (pre-bootible strip)")}
+  ${generateCheckpoint(standalone ? "Before bootible setup" : "Factory ROG (pre-bootible strip)")}
   Write-Strip 'restore point taken'
 } catch { Write-Strip "  restore point failed: $_" }
 
@@ -535,6 +542,27 @@ ${moduleLines(config, (id) => id === "remote-desktop")}
   }
   return blocks.join("\n");
 }
+
+/** The kit's logger. Tee-Object writes UTF-16 in Windows PowerShell 5.1. */
+const KIT_LOG = `function Write-Strip($m) { "[$(Get-Date -Format o)] $m" | Tee-Object -FilePath $Log -Append }`;
+
+/**
+ * The logger of a script made on bootible.dev. Its log is the thing a person is
+ * asked to send back, so it is UTF-8, which any editor and any tool reads. A
+ * log an earlier run left in UTF-16 is rewritten once so the two do not mix.
+ */
+export const STANDALONE_LOG = `if (Test-Path -LiteralPath $Log) {
+  $bootLogHead = @(Get-Content -LiteralPath $Log -Encoding Byte -TotalCount 2)
+  if ($bootLogHead.Count -eq 2 -and $bootLogHead[0] -eq 255 -and $bootLogHead[1] -eq 254) {
+    $bootLogOld = @(Get-Content -LiteralPath $Log)
+    Set-Content -LiteralPath $Log -Value $bootLogOld -Encoding UTF8
+  }
+}
+function Write-Strip($m) {
+  $bootLine = "[$(Get-Date -Format o)] $m"
+  Add-Content -LiteralPath $Log -Value $bootLine -Encoding UTF8
+  $bootLine
+}`;
 
 /** The second window ends by leaving the marker the first one waits for. */
 const STANDALONE_TAIL = `'done' | Set-Content "$Root\\strip.done"
