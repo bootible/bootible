@@ -14,8 +14,6 @@ export type { AndroidConfig, AynSettings } from "./android-config";
 export {
   ANDROID_GROUP_NOTES,
   AYN_CONTROLLER_STYLES,
-  AYN_FAN_MODES,
-  AYN_PERFORMANCE_MODES,
   CHILD_PROCESS_APPS,
   DEFAULT_ANDROID_CONFIG,
   DUAL_SCREEN_APPS,
@@ -32,3 +30,4 @@ export type {
   VerifyMode,
 } from "./device-capabilities";
 export { capabilitiesFor, devicesWithCapabilities } from "./device-capabilities";
+export { windowsComputerName } from "./hostname";

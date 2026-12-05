@@ -10,8 +10,9 @@ import {
   generateStripScript,
   resolveModules,
   type UsbBuildRequest,
+  windowsComputerName,
 } from "@bootible/core";
-import { lastBuild, sanitizeHostname } from "./build-state";
+import { lastBuild, rememberBuild } from "./build-state";
 import { targetDevice } from "./registry";
 import { identityForKeys } from "./ssh";
 
@@ -22,10 +23,14 @@ function buildStripKit(req: UsbBuildRequest): { name: string; content: string; b
   const modules = resolveModules(req);
   // A build token so the device's end-of-strip beacon is recognised as "mine" on
   // the desktop's discover screen; plus the SSH details for Verify.
-  lastBuild.id = randomBytes(6).toString("hex");
-  lastBuild.username = req.account?.username || "ally";
-  lastBuild.hostname = sanitizeHostname(req.hostname);
-  lastBuild.identity = identityForKeys(chosenKeys(req));
+  rememberBuild({
+    id: randomBytes(6).toString("hex"),
+    username: req.account?.username ?? "",
+    identity: identityForKeys(chosenKeys(req)),
+    hostname: windowsComputerName(req.hostname),
+    os: "windows",
+    staticIp: req.staticIp?.ip,
+  });
   const config = buildConfig({
     device: device?.id ?? "rog-ally",
     modules: modules.length ? modules : undefined,

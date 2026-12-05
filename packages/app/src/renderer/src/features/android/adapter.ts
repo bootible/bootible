@@ -1,0 +1,207 @@
+import {
+  AYN_CONTROLLER_STYLES,
+  CHILD_PROCESS_APPS,
+  DUAL_SCREEN_APPS,
+} from "@bootible/core/browser";
+import type { MediaMethod } from "../../components/MediaBuilder";
+import type { Capabilities } from "../../lib/capabilities";
+import { type DeviceAdapter, registerAdapter, type SummaryRow } from "../../lib/device-adapter";
+import { session } from "../../lib/session";
+import { androidPickers, pickedAndroid } from "./pickers";
+import { androidApps, androidProfile, androidState, loadAndroidApps, setAndroidApp } from "./state";
+
+// The Android handheld adapter: it binds the shared wizard screens to
+// androidState and declares what an Android handheld can do. Its setup is not
+// written to a drive: it is applied from this PC over a USB cable (ADB), so its
+// last step is the shared UsbSetupFlow. No screen knows it is showing Android.
+
+const device = (): string => session.deviceName || "device";
+
+/** The chosen apps that need a file from the user. */
+const ownApkApps = () =>
+  androidApps().filter((app) => app.source === "byo" && androidState.apps.includes(app.id));
+
+const names = (ids: readonly string[]): string =>
+  androidApps()
+    .filter((app) => ids.includes(app.id))
+    .map((app) => app.name)
+    .join(", ");
+
+function configure(): Partial<Capabilities> {
+  return {
+    profileLoad: androidProfile,
+    pickers: {
+      title: "Apps and emulators",
+      rows: [
+        {
+          kind: "apps",
+          label: "Apps",
+          desc: "App stores, launchers, game streaming, browsers, media and more, grouped by category.",
+          count: () => pickedAndroid("apps"),
+        },
+        {
+          kind: "emulators",
+          label: "Emulators",
+          desc: "Standalone emulators for the systems you play. Bring your own legally owned backups.",
+          count: () => pickedAndroid("emulators"),
+        },
+      ],
+    },
+    files: {
+      title: "Your own APKs",
+      note: "These apps aren't free downloads. Get the APK yourself, then choose the file here; bootible installs it over USB.",
+      // Every app that needs a file is offered, so choosing one can pick the app.
+      items: androidApps()
+        .filter((app) => app.source === "byo")
+        .map((app) => ({
+          id: app.id,
+          label: app.name,
+          path: androidState.apkFiles[app.id] ?? "",
+          emptyHint: () =>
+            androidState.apps.includes(app.id)
+              ? `No file chosen yet, so bootible skips ${app.name}.`
+              : `Not picked. Choosing its APK adds ${app.name} to your apps.`,
+          source: app.page ? { label: `Get ${app.name}`, url: app.page } : undefined,
+          chooseLabel: "Choose APK…",
+          browse: async () => (await window.bootible?.android?.browseApk(app.name)) ?? null,
+          set: (path: string) => {
+            if (path) {
+              androidState.apkFiles[app.id] = path;
+              // Choosing the file is choosing the app.
+              setAndroidApp(app.id, true);
+            } else {
+              delete androidState.apkFiles[app.id];
+            }
+          },
+        })),
+    },
+    options: {
+      groups: [
+        {
+          title: "Dual screen",
+          rows: [
+            {
+              label: "Set up dual-screen layouts",
+              desc: `Game on the top screen, touch screen or GamePad on the bottom, in whichever of these you pick: ${names(DUAL_SCREEN_APPS)}.`,
+              checked: androidState.dualScreenPresets,
+              onChange: (on) => {
+                androidState.dualScreenPresets = on;
+              },
+            },
+          ],
+        },
+        {
+          title: "Android",
+          rows: [
+            {
+              label: "Let games run many processes",
+              desc: `Turns off Android's child-process limit, which ends Steam, Proton and Wine sessions. ${names(CHILD_PROCESS_APPS)} needs this; picking it turns this on.`,
+              changes: "adb: settings_enable_monitor_phantom_procs off",
+              checked: androidState.liftChildProcessLimit,
+              onChange: (on) => {
+                androidState.liftChildProcessLimit = on;
+              },
+            },
+          ],
+        },
+      ],
+    },
+    selects: {
+      title: "Device settings",
+      note: "Set from this PC over the USB cable. Only AYN and Retroid handhelds have this setting; on any other device the step is skipped.",
+      fields: [
+        {
+          id: "controller-style",
+          label: "Controller style",
+          help: "Which face-button layout games see.",
+          options: AYN_CONTROLLER_STYLES,
+          value: androidState.ayn.controllerStyle,
+          set: (id) => {
+            const picked = AYN_CONTROLLER_STYLES.find((style) => style.id === id);
+            if (picked) androidState.ayn.controllerStyle = picked.id;
+          },
+        },
+      ],
+    },
+  };
+}
+
+function summary(step: string): SummaryRow[] {
+  if (step === "configure") {
+    const own = ownApkApps();
+    const withFile = own.filter((app) => androidState.apkFiles[app.id]).length;
+    const style = AYN_CONTROLLER_STYLES.find((s) => s.id === androidState.ayn.controllerStyle);
+    const rows: SummaryRow[] = [
+      { key: "apps", value: String(pickedAndroid("apps")) },
+      { key: "emulators", value: String(pickedAndroid("emulators")) },
+    ];
+    if (own.length) {
+      rows.push({ key: "own APKs", value: `${withFile} of ${own.length} chosen` });
+    }
+    rows.push(
+      {
+        key: "dual screen",
+        value: androidState.dualScreenPresets ? "on" : "off",
+        detail: true,
+      },
+      {
+        key: "many processes",
+        value: androidState.liftChildProcessLimit ? "on" : "off",
+        detail: true,
+      },
+      { key: "controller", value: style?.label ?? "Leave as is", detail: true },
+    );
+    return rows;
+  }
+  if (step === "access") {
+    return [{ key: "profile", value: androidProfile.state.loadedName || "not saved" }];
+  }
+  return [{ key: "method", value: "USB cable" }];
+}
+
+function media(): MediaMethod[] {
+  return [
+    {
+      kind: "setup",
+      id: "usb",
+      label: "Set up over USB",
+      intro: `Installs your apps and applies your settings to your ${device()} from this PC, over a USB cable. Nothing is erased, and bootible only changes a device it recognises as your ${device()}.`,
+      flow: {
+        api: () => window.bootible?.android,
+        config: () => structuredClone(androidState),
+        device: () => ({ id: session.deviceId, name: session.deviceName }),
+      },
+    },
+  ];
+}
+
+const androidAdapter: DeviceAdapter = {
+  home: {
+    flow: "pick apps and settings, then set it up over a USB cable",
+    firstStep: "choose your apps",
+  },
+  copy: {
+    configure:
+      "Pick the apps, emulators and settings bootible sets up. It installs them from this PC over a USB cable.",
+    access: "Save these choices as a profile, to use again or on another PC.",
+    media: "Connect your device, check the plan, then run it.",
+  },
+  steps: {
+    access: { label: "Save", title: "Save your choices" },
+    media: { label: "Set up", title: "Set up your device" },
+  },
+  // The picker counts and the own-APK rows need the app catalog.
+  prepareConfigure: async () => {
+    await loadAndroidApps();
+  },
+  configure,
+  configureIncomplete: () => "",
+  access: () => ({ profileSave: androidProfile }),
+  media,
+  pickers: () => androidPickers,
+  summary,
+  // An Android handheld is reached over the cable, not by an address.
+  reach: () => ({ user: "", address: "", userPlaceholder: "" }),
+};
+
+registerAdapter("android", androidAdapter);

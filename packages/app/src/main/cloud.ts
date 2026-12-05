@@ -22,6 +22,7 @@ import {
   unlockWithRecovery,
 } from "@bootible/core";
 import { app, ipcMain, safeStorage, shell } from "electron";
+import { cloudFailure, httpFailure, REQUEST_TIMEOUT_MS, STATUS_TIMEOUT_MS } from "./cloud-errors";
 import { makeLocalStore } from "./profiles-store";
 
 const API_BASE = process.env.BOOTIBLE_API_BASE ?? "https://api.bootible.dev";
@@ -126,7 +127,12 @@ function fromKeyDTO(d: KeyMaterialDTO): KeyMaterial {
   };
 }
 
-const errMsg = (e: unknown): string => (e instanceof Error ? e.message : "Something went wrong");
+/** Every call to the service gives up after this long rather than hanging. */
+const timeout = (): AbortSignal => AbortSignal.timeout(REQUEST_TIMEOUT_MS);
+
+const NOT_SIGNED_IN = "You're not signed in. Sign in, then try again.";
+const SIGN_IN_EXPIRED = "That sign-in has expired. Sign in again.";
+const SOCIAL_CANCELLED = "Sign-in was cancelled.";
 
 /** Persist a rotated bearer token from a response's set-auth-token header. */
 function captureToken(res: Response): void {
@@ -150,6 +156,7 @@ async function emailAuth(
   try {
     const res = await fetch(`${API_BASE}/api/auth/${path}`, {
       method: "POST",
+      signal: timeout(),
       headers: { "content-type": "application/json", Origin: ORIGIN },
       body: JSON.stringify(body),
     });
@@ -160,7 +167,14 @@ async function emailAuth(
     if (!res.ok) {
       // 403 on sign-in = email not verified (better-auth resends a link).
       if (res.status === 403) return { ok: false, needsVerification: true, error: data.message };
-      return { ok: false, error: data.message ?? `Failed (HTTP ${res.status})` };
+      return {
+        ok: false,
+        error: httpFailure(
+          res.status,
+          data.message,
+          "That didn't work. Check your details and try again.",
+        ),
+      };
     }
     if (data.twoFactorRedirect) {
       // 2FA required — stash the pending cookie for the verify-totp call.
@@ -176,7 +190,7 @@ async function emailAuth(
     }
     return { ok: true };
   } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : "Network error" };
+    return { ok: false, error: cloudFailure(e) };
   }
 }
 
@@ -187,18 +201,34 @@ async function emailAuth(
  * A random `state` nonce ties the browser round-trip to this listener.
  * Worker side: /desktop/start begins sign-in, /desktop/done posts the token here.
  */
-async function runSocialSignIn(provider: string): Promise<AuthResult> {
-  if (!PROVIDERS.has(provider)) return { ok: false, error: "Unknown provider." };
+async function runSocialSignIn(provider: string): Promise<SocialResult> {
+  if (!PROVIDERS.has(provider)) {
+    return { ok: false, error: "That sign-in option isn't available. Pick another." };
+  }
+  // One browser round-trip at a time: starting another abandons the first.
+  cancelSocialSignIn?.();
   const state = randomBytes(16).toString("hex");
 
-  return new Promise<AuthResult>((resolve) => {
+  return new Promise<SocialResult>((resolve) => {
     let settled = false;
-    const finish = (r: AuthResult): void => {
+    const finish = (r: SocialResult): void => {
       if (settled) return;
       settled = true;
+      clearTimeout(expiry);
+      if (cancelSocialSignIn === cancel) cancelSocialSignIn = null;
       server.close();
+      // A browser tab left open keeps its connection alive; drop it so the
+      // listener really closes.
+      server.closeAllConnections();
       resolve(r);
     };
+    const cancel = (): void => finish({ ok: false, cancelled: true, error: SOCIAL_CANCELLED });
+    cancelSocialSignIn = cancel;
+    const expiry = setTimeout(
+      () =>
+        finish({ ok: false, error: "Sign-in wasn't finished in your browser in time. Try again." }),
+      5 * 60 * 1000,
+    );
 
     const server = createServer((req, res) => {
       const url = new URL(req.url ?? "/", "http://127.0.0.1");
@@ -220,12 +250,20 @@ async function runSocialSignIn(provider: string): Promise<AuthResult> {
         saveToken(token);
         finish({ ok: true });
       } else {
-        finish({ ok: false, error: url.searchParams.get("error") ?? "Sign-in failed." });
+        // The provider's own error text stays out of the app.
+        finish({
+          ok: false,
+          error:
+            "Sign-in didn't complete in your browser. Try again, or use another way to sign in.",
+        });
       }
     });
 
     server.on("error", () =>
-      finish({ ok: false, error: "Couldn't start the local sign-in listener." }),
+      finish({
+        ok: false,
+        error: "Couldn't start sign-in on this PC. Close other copies of bootible and try again.",
+      }),
     );
     server.listen(0, "127.0.0.1", () => {
       const addr = server.address();
@@ -234,8 +272,39 @@ async function runSocialSignIn(provider: string): Promise<AuthResult> {
         `${API_BASE}/desktop/start?provider=${encodeURIComponent(provider)}&port=${port}&state=${state}`,
       );
     });
-    setTimeout(() => finish({ ok: false, error: "Sign-in timed out." }), 5 * 60 * 1000);
   });
+}
+
+type SocialResult = AuthResult & { cancelled?: boolean };
+
+/** Stops the social sign-in that is waiting on the browser, if any. */
+let cancelSocialSignIn: (() => void) | null = null;
+
+/** Finish a sign-in second factor (an authenticator code or a backup code):
+ *  replay the pending cookie and take the session token. */
+async function verifySecondFactor(
+  endpoint: "verify-totp" | "verify-backup-code",
+  code: string,
+  mismatch: string,
+): Promise<AuthResult & { expired?: boolean }> {
+  if (!pendingCookie) return { ok: false, expired: true, error: SIGN_IN_EXPIRED };
+  try {
+    const res = await fetch(`${API_BASE}/api/auth/two-factor/${endpoint}`, {
+      method: "POST",
+      signal: timeout(),
+      headers: { "content-type": "application/json", Origin: ORIGIN, Cookie: pendingCookie },
+      body: JSON.stringify({ code, trustDevice: false }),
+    });
+    if (!res.ok) {
+      const d = (await res.json().catch(() => ({}))) as { message?: string };
+      return { ok: false, error: httpFailure(res.status, d.message, mismatch) };
+    }
+    captureToken(res);
+    pendingCookie = null;
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: cloudFailure(e) };
+  }
 }
 
 /** Run a full profile sync when signed in + unlocked. Best-effort (offline-safe). */
@@ -256,8 +325,11 @@ export function registerCloudIpc(): void {
     if (!token) return { signedIn: false };
     try {
       const res = await fetch(`${API_BASE}/api/auth/get-session`, {
+        signal: AbortSignal.timeout(STATUS_TIMEOUT_MS),
         headers: { Origin: ORIGIN, authorization: `Bearer ${token}` },
       });
+      // A server fault says nothing about the session: keep it, like offline.
+      if (res.status >= 500) return { signedIn: true, offline: true };
       if (!res.ok) {
         token = null;
         clearToken();
@@ -278,8 +350,8 @@ export function registerCloudIpc(): void {
         twoFactorEnabled: !!s.user.twoFactorEnabled,
       };
     } catch {
-      // Network down — keep the cached session rather than signing out.
-      return { signedIn: true };
+      // Network down or too slow: keep the cached session rather than signing out.
+      return { signedIn: true, offline: true };
     }
   });
 
@@ -297,6 +369,8 @@ export function registerCloudIpc(): void {
 
   ipcMain.handle(CHANNELS.cloudSignOut, async (): Promise<AuthResult> => {
     token = null;
+    pendingCookie = null;
+    cancelSocialSignIn?.();
     clearToken();
     clearDek();
     return { ok: true };
@@ -305,24 +379,31 @@ export function registerCloudIpc(): void {
   // ── Sync key (E2E) ─────────────────────────────────────────────────────────
   // Where the user is in the key lifecycle: needs setup, needs unlock, or ready.
   ipcMain.handle(CHANNELS.cloudKeyStatus, async () => {
-    if (!token) return { signedIn: false, hasServerKey: false, unlocked: false };
+    if (!token) {
+      return { signedIn: false, hasServerKey: false, unlocked: false, checkFailed: false };
+    }
     // Default to the NON-destructive path (unlock): only treat a key as absent on
     // a clean "no key" — never offer Setup just because a check failed, or "Generate
     // new" could overwrite an existing key and orphan the user's encrypted secrets.
     let hasServerKey = true;
+    // "Couldn't check" is its own answer: the screen offers Retry, not Unlock,
+    // because a passphrase typed now would only fail the same way.
+    let checkFailed = false;
+    let error: string | undefined;
     try {
       hasServerKey = (await api().getKeys()) !== null;
-    } catch {
-      // couldn't check — keep hasServerKey = true (unlock), the safe default
+    } catch (e) {
+      checkFailed = true;
+      error = cloudFailure(e);
     }
-    return { signedIn: true, hasServerKey, unlocked: dek !== null };
+    return { signedIn: true, hasServerKey, unlocked: dek !== null, checkFailed, error };
   });
 
   // First-ever: mint the DEK, wrap it by the passphrase + a recovery code, upload wrapped.
   ipcMain.handle(
     CHANNELS.cloudSetupKey,
     async (_e, passphrase: string): Promise<AuthResult & { recoveryCode?: string }> => {
-      if (!token) return { ok: false, error: "Not signed in" };
+      if (!token) return { ok: false, error: NOT_SIGNED_IN };
       if (!passphrase || passphrase.length < 8)
         return { ok: false, error: "Use a passphrase of at least 8 characters." };
       try {
@@ -340,7 +421,7 @@ export function registerCloudIpc(): void {
         void doSync();
         return { ok: true, recoveryCode: setup.recoveryCode };
       } catch (e) {
-        return { ok: false, error: errMsg(e) };
+        return { ok: false, error: cloudFailure(e) };
       }
     },
   );
@@ -349,7 +430,11 @@ export function registerCloudIpc(): void {
   ipcMain.handle(CHANNELS.cloudUnlock, async (_e, passphrase: string): Promise<AuthResult> => {
     try {
       const dto = await api().getKeys();
-      if (!dto) return { ok: false, error: "No sync key set up yet." };
+      if (!dto)
+        return {
+          ok: false,
+          error: "There's no sync passphrase on this account yet. Go back and set one.",
+        };
       const r = await unlockWithPassphrase(fromKeyDTO(dto), passphrase);
       if (!r.ok) return { ok: false, error: "That passphrase didn't match." };
       dek = r.value;
@@ -357,7 +442,7 @@ export function registerCloudIpc(): void {
       void doSync();
       return { ok: true };
     } catch (e) {
-      return { ok: false, error: errMsg(e) };
+      return { ok: false, error: cloudFailure(e) };
     }
   });
 
@@ -365,7 +450,11 @@ export function registerCloudIpc(): void {
   ipcMain.handle(CHANNELS.cloudUnlockRecovery, async (_e, code: string): Promise<AuthResult> => {
     try {
       const dto = await api().getKeys();
-      if (!dto) return { ok: false, error: "No sync key set up yet." };
+      if (!dto)
+        return {
+          ok: false,
+          error: "There's no sync passphrase on this account yet. Go back and set one.",
+        };
       const r = await unlockWithRecovery(fromKeyDTO(dto), code);
       if (!r.ok) return { ok: false, error: "That recovery code didn't match." };
       dek = r.value;
@@ -373,7 +462,7 @@ export function registerCloudIpc(): void {
       void doSync();
       return { ok: true };
     } catch (e) {
-      return { ok: false, error: errMsg(e) };
+      return { ok: false, error: cloudFailure(e) };
     }
   });
 
@@ -382,46 +471,41 @@ export function registerCloudIpc(): void {
   ipcMain.handle(
     CHANNELS.cloudResetPassphrase,
     async (_e, newPass: string): Promise<AuthResult> => {
-      if (!token || !dek) return { ok: false, error: "Unlock first." };
+      if (!token || !dek)
+        return { ok: false, error: "Unlock with your passphrase or recovery code first." };
       if (!newPass || newPass.length < 8)
         return { ok: false, error: "Use a passphrase of at least 8 characters." };
       try {
         const dto = await api().getKeys();
-        if (!dto) return { ok: false, error: "No sync key to update." };
+        if (!dto)
+          return { ok: false, error: "There's no sync passphrase on this account to change." };
         const updated = await rewrapWithPassphrase(fromKeyDTO(dto), dek, newPass);
         await api().putKeys(toKeyDTO(updated));
         return { ok: true };
       } catch (e) {
-        return { ok: false, error: errMsg(e) };
+        return { ok: false, error: cloudFailure(e) };
       }
     },
   );
 
   // ── Two-factor (TOTP) ──────────────────────────────────────────────────────
   // Complete a sign-in second factor: replay the pending cookie, get the token.
-  ipcMain.handle(CHANNELS.cloudVerifyTotp, async (_e, code: string): Promise<AuthResult> => {
-    if (!pendingCookie) return { ok: false, error: "No sign-in in progress." };
-    try {
-      const res = await fetch(`${API_BASE}/api/auth/two-factor/verify-totp`, {
-        method: "POST",
-        headers: { "content-type": "application/json", Origin: ORIGIN, Cookie: pendingCookie },
-        body: JSON.stringify({ code, trustDevice: false }),
-      });
-      if (!res.ok) {
-        const d = (await res.json().catch(() => ({}))) as { message?: string };
-        return { ok: false, error: d.message ?? "That code didn't match." };
-      }
-      const t = res.headers.get("set-auth-token");
-      if (t) {
-        token = t;
-        saveToken(t);
-      }
-      pendingCookie = null;
-      return { ok: true };
-    } catch (e) {
-      return { ok: false, error: errMsg(e) };
-    }
-  });
+  ipcMain.handle(CHANNELS.cloudVerifyTotp, (_e, code: string) =>
+    verifySecondFactor(
+      "verify-totp",
+      code,
+      "That code didn't match. Try the next one your app shows.",
+    ),
+  );
+
+  // Lost the authenticator: one of the backup codes issued at setup works once.
+  ipcMain.handle(CHANNELS.cloudVerifyBackupCode, (_e, code: string) =>
+    verifySecondFactor(
+      "verify-backup-code",
+      code,
+      "That backup code didn't match, or has already been used.",
+    ),
+  );
 
   // Begin enrollment: returns the TOTP URI (for a QR) + one-time backup codes.
   ipcMain.handle(
@@ -430,10 +514,11 @@ export function registerCloudIpc(): void {
       _e,
       password: string,
     ): Promise<AuthResult & { totpURI?: string; backupCodes?: string[] }> => {
-      if (!token) return { ok: false, error: "Not signed in" };
+      if (!token) return { ok: false, error: NOT_SIGNED_IN };
       try {
         const res = await fetch(`${API_BASE}/api/auth/two-factor/enable`, {
           method: "POST",
+          signal: timeout(),
           headers: {
             "content-type": "application/json",
             Origin: ORIGIN,
@@ -446,21 +531,30 @@ export function registerCloudIpc(): void {
           totpURI?: string;
           backupCodes?: string[];
         };
-        if (!res.ok) return { ok: false, error: d.message ?? "Couldn't start 2FA setup." };
+        if (!res.ok)
+          return {
+            ok: false,
+            error: httpFailure(
+              res.status,
+              d.message,
+              "Couldn't start two-factor setup. Check your password and try again.",
+            ),
+          };
         captureToken(res);
         return { ok: true, totpURI: d.totpURI, backupCodes: d.backupCodes };
       } catch (e) {
-        return { ok: false, error: errMsg(e) };
+        return { ok: false, error: cloudFailure(e) };
       }
     },
   );
 
   // Confirm enrollment with a code from the authenticator app.
   ipcMain.handle(CHANNELS.cloudVerify2FASetup, async (_e, code: string): Promise<AuthResult> => {
-    if (!token) return { ok: false, error: "Not signed in" };
+    if (!token) return { ok: false, error: NOT_SIGNED_IN };
     try {
       const res = await fetch(`${API_BASE}/api/auth/two-factor/verify-totp`, {
         method: "POST",
+        signal: timeout(),
         headers: {
           "content-type": "application/json",
           Origin: ORIGIN,
@@ -470,21 +564,29 @@ export function registerCloudIpc(): void {
       });
       if (!res.ok) {
         const d = (await res.json().catch(() => ({}))) as { message?: string };
-        return { ok: false, error: d.message ?? "That code didn't match." };
+        return {
+          ok: false,
+          error: httpFailure(
+            res.status,
+            d.message,
+            "That code didn't match. Try the next one your app shows.",
+          ),
+        };
       }
       captureToken(res); // enabling 2FA rotates the session token
       return { ok: true };
     } catch (e) {
-      return { ok: false, error: errMsg(e) };
+      return { ok: false, error: cloudFailure(e) };
     }
   });
 
-  // Turn 2FA off (requires the password).
+  // Turn two-factor off (requires the password).
   ipcMain.handle(CHANNELS.cloudDisable2FA, async (_e, password: string): Promise<AuthResult> => {
-    if (!token) return { ok: false, error: "Not signed in" };
+    if (!token) return { ok: false, error: NOT_SIGNED_IN };
     try {
       const res = await fetch(`${API_BASE}/api/auth/two-factor/disable`, {
         method: "POST",
+        signal: timeout(),
         headers: {
           "content-type": "application/json",
           Origin: ORIGIN,
@@ -494,12 +596,19 @@ export function registerCloudIpc(): void {
       });
       if (!res.ok) {
         const d = (await res.json().catch(() => ({}))) as { message?: string };
-        return { ok: false, error: d.message ?? "Couldn't disable 2FA." };
+        return {
+          ok: false,
+          error: httpFailure(
+            res.status,
+            d.message,
+            "Couldn't turn off two-factor. Check your password and try again.",
+          ),
+        };
       }
       captureToken(res);
       return { ok: true };
     } catch (e) {
-      return { ok: false, error: errMsg(e) };
+      return { ok: false, error: cloudFailure(e) };
     }
   });
 
@@ -509,6 +618,12 @@ export function registerCloudIpc(): void {
   // Social: run the provider OAuth in an in-app window, capture the session.
   ipcMain.handle(CHANNELS.cloudSignInSocial, (_e, provider: string) => runSocialSignIn(provider));
 
+  // Give up waiting on the browser: closes the loopback listener.
+  ipcMain.handle(CHANNELS.cloudCancelSocial, (): { ok: boolean } => {
+    cancelSocialSignIn?.();
+    return { ok: true };
+  });
+
   // Request a password-reset email (link lands on the Worker /reset-password page).
   ipcMain.handle(
     CHANNELS.cloudRequestPasswordReset,
@@ -516,16 +631,24 @@ export function registerCloudIpc(): void {
       try {
         const res = await fetch(`${API_BASE}/api/auth/request-password-reset`, {
           method: "POST",
+          signal: timeout(),
           headers: { "content-type": "application/json", Origin: ORIGIN },
           body: JSON.stringify({ email, redirectTo: `${API_BASE}/reset-password` }),
         });
         if (!res.ok) {
           const d = (await res.json().catch(() => ({}))) as { message?: string };
-          return { ok: false, error: d.message ?? "Couldn't send the reset email." };
+          return {
+            ok: false,
+            error: httpFailure(
+              res.status,
+              d.message,
+              "Couldn't send the reset email. Check the address and try again.",
+            ),
+          };
         }
         return { ok: true };
       } catch (e) {
-        return { ok: false, error: errMsg(e) };
+        return { ok: false, error: cloudFailure(e) };
       }
     },
   );
@@ -537,16 +660,24 @@ export function registerCloudIpc(): void {
       try {
         const res = await fetch(`${API_BASE}/api/auth/send-verification-email`, {
           method: "POST",
+          signal: timeout(),
           headers: { "content-type": "application/json", Origin: ORIGIN },
           body: JSON.stringify({ email, callbackURL: "/verified" }),
         });
         if (!res.ok) {
           const d = (await res.json().catch(() => ({}))) as { message?: string };
-          return { ok: false, error: d.message ?? "Couldn't resend the email." };
+          return {
+            ok: false,
+            error: httpFailure(
+              res.status,
+              d.message,
+              "Couldn't resend the email. Wait a minute, then try again.",
+            ),
+          };
         }
         return { ok: true };
       } catch (e) {
-        return { ok: false, error: errMsg(e) };
+        return { ok: false, error: cloudFailure(e) };
       }
     },
   );

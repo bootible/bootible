@@ -1,6 +1,6 @@
 import { capabilitiesFor } from "@bootible/core/browser";
 import { DeviceReach } from "../../components/DeviceReach";
-import { fill } from "../../lib/dom";
+import { currentAdapter } from "../../lib/device-adapter";
 import { session } from "../../lib/session";
 
 /** The "Verify existing device" screen: deep-verify a device bootible set up
@@ -10,18 +10,22 @@ export function hydrateVerifyExisting(): void {
   const host = document.querySelector<HTMLElement>(".verify-existing");
   if (!host) return;
   const mode = capabilitiesFor(session.deviceId)?.verify;
-  fill("verify-eyebrow", `Verify existing device · ${session.deviceName}`);
   if (!mode) {
     host.replaceChildren();
     location.hash = "home";
     return;
   }
+  // What the app already knows about this device is filled in: the user
+  // corrects it, not retypes it.
+  const known = currentAdapter()?.reach();
   host.replaceChildren(
     DeviceReach({
+      user: known?.user,
+      address: known?.address,
       onVerify: (ip, user) =>
         window.bootible?.verifyDevice?.(ip, user, mode) ??
         Promise.resolve({ reachable: false, output: "unavailable" }),
-      userPlaceholder: mode === "linux" ? "account, e.g. deck" : "account from OOBE",
+      userPlaceholder: known?.userPlaceholder,
     }),
   );
 }

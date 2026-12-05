@@ -98,3 +98,234 @@ describe("GroupedPicker", () => {
     expect(onToggleOpen).toHaveBeenCalledWith("tools", true);
   });
 });
+
+describe("GroupedPicker: names, counts and tags", () => {
+  it("names each group's select-all checkbox (finding 76)", () => {
+    const root = GroupedPicker({ groups, onToggleItem: vi.fn(), onToggleGroup: vi.fn() });
+    expect(
+      all<HTMLInputElement>(root, ".app-group-check").map((c) => c.getAttribute("aria-label")),
+    ).toEqual(["Select all Media", "Select all Tools"]);
+  });
+
+  it("every item is a label, so its text ticks the box", () => {
+    const onToggleItem = vi.fn();
+    const root = GroupedPicker({ groups, onToggleItem });
+    document.body.append(root);
+    const row = get<HTMLElement>(root, '[data-item="spotify"]').closest("label");
+    expect(row).not.toBeNull();
+    get<HTMLElement>(row as Element, ".app-name").click();
+    expect(onToggleItem).toHaveBeenCalledWith("media", "spotify", true);
+    root.remove();
+  });
+
+  it("keeps a live selected count when asked", () => {
+    const root = GroupedPicker({ groups, onToggleItem: vi.fn(), selectedCount: true });
+    const status = get<HTMLElement>(root, ".picker-status");
+    expect(status.getAttribute("aria-live")).toBe("polite");
+    expect(status.textContent).toBe("1 selected");
+    const spotify = get<HTMLInputElement>(root, '[data-item="spotify"]');
+    spotify.checked = true;
+    fire(spotify, "change");
+    expect(status.textContent).toBe("2 selected");
+    const head = get<HTMLInputElement>(root, '[data-group="media"] .app-group-check');
+    head.checked = false;
+    fire(head, "change");
+    expect(status.textContent).toBe("0 selected");
+  });
+
+  it("words the count with the caller's function, and hides the line when unused", () => {
+    const worded = GroupedPicker({
+      groups,
+      onToggleItem: vi.fn(),
+      selectedCount: (n) => `${n} to remove`,
+    });
+    expect(get(worded, ".picker-status").textContent).toBe("1 to remove");
+    const plain = GroupedPicker({ groups, onToggleItem: vi.fn() });
+    expect(get<HTMLElement>(plain, ".picker-status").hidden).toBe(true);
+  });
+
+  it("shows an item tag and a group's actions", () => {
+    const action = document.createElement("button");
+    const root = GroupedPicker({
+      groups: [
+        {
+          id: "g",
+          label: "G",
+          actions: [action],
+          items: [{ id: "a", label: "A", checked: false, tag: "Recommended" }],
+        },
+      ],
+      onToggleItem: vi.fn(),
+    });
+    expect(get(root, ".app-name .row-tag").textContent).toBe("Recommended");
+    expect(get(root, ".picker-actions").contains(action)).toBe(true);
+  });
+});
+
+describe("GroupedPicker: search", () => {
+  const mount = (onToggleOpen = vi.fn()) => {
+    const root = GroupedPicker({
+      groups,
+      onToggleItem: vi.fn(),
+      onToggleOpen,
+      search: { label: "Search apps", placeholder: "Name or id" },
+      selectedCount: true,
+    });
+    const input = get<HTMLInputElement>(root, "[data-field=search]");
+    const type = (text: string) => {
+      input.value = text;
+      fire(input, "input");
+    };
+    const hidden = (id: string) =>
+      (get<HTMLInputElement>(root, `[data-item="${id}"]`).closest(".app-row") as HTMLElement)
+        .hidden;
+    return { root, input, type, hidden, onToggleOpen };
+  };
+
+  it("has a labelled search input", () => {
+    const { root, input } = mount();
+    expect(input.type).toBe("search");
+    expect(get<HTMLLabelElement>(root, "label.form-field-label").htmlFor).toBe(input.id);
+    expect(get(root, "label.form-field-label").textContent).toBe("Search apps");
+  });
+
+  it("filters items across groups by name and sublabel, opening the groups that match", () => {
+    const { root, type, hidden } = mount();
+    type("zip");
+    expect(hidden("7zip")).toBe(false);
+    expect(hidden("vlc")).toBe(true);
+    expect(hidden("spotify")).toBe(true);
+    expect(get<HTMLDetailsElement>(root, '[data-group="media"]').hidden).toBe(true);
+    const tools = get<HTMLDetailsElement>(root, '[data-group="tools"]');
+    expect(tools.hidden).toBe(false);
+    expect(tools.open).toBe(true);
+    type("VIDEOLAN");
+    expect(hidden("vlc")).toBe(false);
+    expect(hidden("7zip")).toBe(true);
+  });
+
+  it("announces the number of matches with the selected count", () => {
+    const { root, type } = mount();
+    type("spot");
+    expect(get(root, ".picker-status").textContent).toBe("1 match · 1 selected");
+    type("i"); // Spotify, org.videolan.VLC, 7-Zip
+    expect(get(root, ".picker-status").textContent).toBe("3 matches · 1 selected");
+  });
+
+  it("shows “No matches” with the query when nothing matches", () => {
+    const { root, type } = mount();
+    type("zzz");
+    expect(get(root, ".picker-empty .status-empty").textContent).toBe("No matches for “zzz”");
+    expect(get(root, ".picker-status").textContent).toBe("No matches for “zzz” · 1 selected");
+    expect(get<HTMLElement>(root, ".picker-list").hidden).toBe(true);
+  });
+
+  it("clearing the search restores every item and each group's own open state", () => {
+    const { root, type, hidden, onToggleOpen } = mount();
+    type("zip");
+    const tools = get<HTMLDetailsElement>(root, '[data-group="tools"]');
+    fire(tools, "toggle"); // the browser reports the search opening it
+    type("");
+    expect(hidden("vlc")).toBe(false);
+    expect(get<HTMLDetailsElement>(root, '[data-group="media"]').hidden).toBe(false);
+    expect(get<HTMLDetailsElement>(root, '[data-group="media"]').open).toBe(true);
+    expect(tools.open).toBe(false);
+    fire(tools, "toggle");
+    // Opening for a search is not the user's choice: it is never persisted.
+    expect(onToggleOpen).not.toHaveBeenCalled();
+    expect(get<HTMLElement>(root, ".picker-empty").hidden).toBe(true);
+  });
+
+  it("matches an item's keywords", () => {
+    const root = GroupedPicker({
+      items: [
+        { id: "a", label: "CSS Loader", checked: false, keywords: "themes styling" },
+        { id: "b", label: "PowerTools", checked: false },
+      ],
+      onToggleItem: vi.fn(),
+      search: { label: "Search plugins" },
+    });
+    const input = get<HTMLInputElement>(root, "[data-field=search]");
+    input.value = "theme";
+    fire(input, "input");
+    expect(all<HTMLElement>(root, ".app-row").map((r) => r.hidden)).toEqual([false, true]);
+  });
+});
+
+describe("GroupedPicker: flat mode and details", () => {
+  it("renders one ungrouped list and reports toggles with an empty group id", () => {
+    const onToggleItem = vi.fn();
+    const root = GroupedPicker({
+      items: [
+        { id: "bw", label: "Bitwarden", checked: true },
+        { id: "kp", label: "KeePassXC", checked: false },
+      ],
+      onToggleItem,
+    });
+    expect(root.querySelector("details.app-group")).toBeNull();
+    expect(all(root, ".picker-flat .app-row")).toHaveLength(2);
+    const kp = get<HTMLInputElement>(root, '[data-item="kp"]');
+    kp.checked = true;
+    fire(kp, "change");
+    expect(onToggleItem).toHaveBeenCalledWith("", "kp", true);
+  });
+
+  it("puts an item's details in a native disclosure, built the first time it opens", () => {
+    const build = vi.fn(() => {
+      const p = document.createElement("p");
+      p.textContent = "Loads custom themes.";
+      return p;
+    });
+    const root = GroupedPicker({
+      items: [{ id: "css", label: "CSS Loader", checked: false, detail: build }],
+      onToggleItem: vi.fn(),
+    });
+    const more = get<HTMLDetailsElement>(root, "details.picker-detail");
+    expect(get(more, "summary").textContent).toBe("Details for CSS Loader");
+    expect(build).not.toHaveBeenCalled();
+    more.open = true;
+    fire(more, "toggle");
+    expect(get(more, ".picker-detail-body").textContent).toBe("Loads custom themes.");
+    more.open = false;
+    fire(more, "toggle");
+    more.open = true;
+    fire(more, "toggle");
+    expect(build).toHaveBeenCalledOnce();
+    // The checkbox row is still a label of its own: the disclosure sits beside it.
+    expect(get(root, ".picker-item > label.app-row")).not.toBeNull();
+  });
+});
+
+describe("GroupedPicker: async states", () => {
+  it("shows loading in place of the list", () => {
+    const root = GroupedPicker({
+      status: { kind: "loading", message: "Loading apps…" },
+      onToggleItem: vi.fn(),
+    });
+    expect(get(root, ".status-loading").textContent).toBe("Loading apps…");
+    expect(root.querySelector(".picker-list")).toBeNull();
+  });
+
+  it("shows an error with Retry, never an empty list", () => {
+    const onRetry = vi.fn();
+    const root = GroupedPicker({
+      status: { kind: "error", message: "Couldn't load the app list.", onRetry },
+      onToggleItem: vi.fn(),
+    });
+    expect(get(root, ".status-error").textContent).toContain("Couldn't load the app list.");
+    get<HTMLButtonElement>(root, ".status-retry").click();
+    expect(onRetry).toHaveBeenCalledOnce();
+  });
+
+  it("shows an empty state when there is nothing to choose from", () => {
+    expect(
+      get(GroupedPicker({ groups: [], onToggleItem: vi.fn() }), ".status-empty").textContent,
+    ).toBe("Nothing to choose from.");
+    expect(
+      get(
+        GroupedPicker({ items: [], emptyMessage: "No plugins.", onToggleItem: vi.fn() }),
+        ".status-empty",
+      ).textContent,
+    ).toBe("No plugins.");
+  });
+});

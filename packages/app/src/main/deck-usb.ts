@@ -1,21 +1,29 @@
-import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import {
   type BundleFile,
   buildDeckBundle,
-  CHANNELS,
+  type CancelWriteResult,
   DECK_IMAGE_INDEX,
   type DeckConfig,
   type DeckImage,
   type DeckProvisionUsbRequest,
+  type DeckReimageUsbRequest,
   resolveDeckImage,
+  type UsbProgress,
+  type WriteStartResult,
+  windowsComputerName,
 } from "@bootible/core";
 import { app, type WebContents } from "electron";
-import { lastBuild, sanitizeHostname } from "./build-state";
+import { lastBuild, rememberBuild } from "./build-state";
+import { diskLabel } from "./disk-target";
+import { registerWriteCancel, runElevatedWriter, sendProgress } from "./elevated-writer";
+import { explain } from "./errors";
+import { jobs } from "./jobs";
 import { prepareDeckUsbScript } from "./paths";
-import { formatUsbDrive, psQuote, tailUsbProgress, validDiskNumber } from "./usb";
+import { confirmTarget, formatUsbDrive, psQuote, validDiskNumber, WRITER_QUIT_NOTE } from "./usb";
 
 // ── Steam Deck / SteamOS carrier (Path A: provision-only USB) ────────────────
 
@@ -26,67 +34,157 @@ import { formatUsbDrive, psQuote, tailUsbProgress, validDiskNumber } from "./usb
  * install), then runs provision.sh from the stick. No image flash — far simpler
  * and lower risk than the full reimage path, and it works on an already-set-up
  * Deck too. Progress streams on the same `usb:progress` channel the writer uses.
+ *
+ * Returns once the write has STARTED (or been refused, with the reason); the
+ * format and copy then run in the background and report on usb:progress.
+ *
+ * Cancel: honoured before the format and between files during the copy. The
+ * format itself runs elevated and can't be stopped; a cancel asked for during it
+ * takes effect as soon as it finishes.
  */
-export function writeDeckProvisionUsb(
+export async function writeDeckProvisionUsb(
   sender: WebContents,
   req: DeckProvisionUsbRequest,
-): { started: boolean } {
+): Promise<WriteStartResult> {
   const letter = (req.driveLetter.replace(/[:\\]/g, "")[0] ?? "").toUpperCase();
-  const emit = (pct: number, message: string, status = "running"): void => {
-    if (!sender.isDestroyed()) sender.send(CHANNELS.usbProgress, { pct, message, status });
-  };
   if (!/^[A-Z]$/.test(letter)) {
-    emit(0, "Pick a USB drive first.", "error");
-    return { started: false };
+    return { started: false, error: { message: "Choose a USB drive first." } };
   }
+
+  let phase: "prepare" | "format" | "copy" = "prepare";
+  let cancelled = false;
+  let pct = 0;
+  const emit = (event: Omit<UsbProgress, "writer">): void => {
+    pct = event.pct;
+    sendProgress(sender, { ...event, writer: "deck-provision" });
+  };
+  const stopNote = (): string =>
+    phase === "prepare"
+      ? "Stopping. Nothing on the USB drive has been changed yet."
+      : phase === "format"
+        ? "Stopping as soon as the format finishes. A format can't be stopped part-way."
+        : "Stopping. The USB drive has been formatted, so it won't be usable until you write it again.";
+  const cancel = async (): Promise<CancelWriteResult> => {
+    if (job.ended) return { ok: false, message: "Nothing is being written." };
+    cancelled = true;
+    const message = stopNote();
+    emit({ pct, status: "cancelling", message });
+    return { ok: true, message };
+  };
+
+  const begun = jobs.begin({
+    kind: "deck-provision",
+    label: "Writing the Steam Deck USB drive",
+    cancel,
+    quitNote:
+      "Quitting stops it before the next step. If the drive has already been formatted, it won't be usable until you write it again.",
+    notify: true,
+  });
+  if (!begun.ok) return { started: false, error: { message: begun.reason } };
+  const job = begun.job;
+  const refuse = (error: WriteStartResult["error"]): WriteStartResult => {
+    job.end("failed", error?.message);
+    return { started: false, error };
+  };
+
+  const target = await confirmTarget({ letter }, req.expect);
+  if (!target.ok) return refuse(target.error);
+  job.relabel(`Writing the Steam Deck USB drive (${diskLabel(target.disk)})`);
 
   // Generate the payload up front so a config error never touches the stick.
   let files: BundleFile[];
   try {
-    emit(5, "Building the bootible payload");
     // A build token so the Deck's end-of-provision beacon is recognised as "mine"
     // on the desktop's Watch screen (the device reports back when provision.sh ends).
-    lastBuild.id = randomBytes(6).toString("hex");
-    lastBuild.username = "deck"; // SteamOS' default account — for Verify-over-SSH
-    lastBuild.hostname = sanitizeHostname(req.config.hostname);
-    lastBuild.identity = "";
+    rememberDeckBuild(req.config);
     files = buildDeckBundle({ ...req.config, buildId: lastBuild.id });
   } catch (error) {
-    emit(0, `Couldn't build the payload: ${(error as Error).message}`, "error");
-    return { started: false };
+    return refuse({
+      message:
+        "Couldn't build your setup files, so nothing was written. Check your Deck settings and try again.",
+      detail: (error as Error).message,
+    });
   }
 
-  emit(20, "Formatting the USB as exFAT (BOOTIBLE) — one admin prompt");
-  if (!formatUsbDrive(letter).ok) {
-    emit(0, "Formatting the USB failed (was the admin prompt declined?).", "error");
-    return { started: false };
-  }
+  registerWriteCancel(job, cancel);
+  const finish = (
+    outcome: "done" | "failed" | "cancelled",
+    event: Omit<UsbProgress, "writer">,
+  ): void => {
+    emit(event);
+    job.end(outcome, event.message);
+  };
+  const stopped = (message: string): void =>
+    finish("cancelled", { pct, status: "cancelled", message });
 
-  try {
-    emit(70, "Copying the payload onto the USB");
-    const root = `${letter}:\\`;
-    for (const file of files) {
-      const dest = join(root, file.path);
-      mkdirSync(dirname(dest), { recursive: true });
-      // Plain UTF-8, no BOM: provision.sh is a bash script run on SteamOS, so a
-      // BOM would break the shebang. buildDeckBundle emits LF line endings.
-      writeFileSync(dest, file.content, "utf8");
+  void (async () => {
+    if (cancelled) return stopped("Cancelled. The USB drive was not changed.");
+    phase = "format";
+    job.progress(20);
+    emit({
+      pct: 20,
+      status: "running",
+      message: "Formatting the USB drive. Windows will ask for permission: choose Yes.",
+    });
+    const formatted = await formatUsbDrive(letter);
+    if (!formatted.ok) {
+      if (cancelled) {
+        return stopped(
+          "Cancelled. The format didn't finish, so check the drive before you use it.",
+        );
+      }
+      return finish("failed", {
+        pct: 20,
+        status: "error",
+        ...(formatted.error ?? explain("format", "")),
+      });
     }
-  } catch (error) {
-    emit(0, `Copying the payload failed: ${(error as Error).message}`, "error");
-    return { started: false };
-  }
+    phase = "copy";
+    const unfinished =
+      "Cancelled. The USB drive was formatted but your setup was not copied to it, so write it again before you use it.";
+    if (cancelled) return stopped(unfinished);
 
-  emit(
-    100,
-    "Done. Plug it into the Deck while it's awake, then in Desktop Mode open the BOOTIBLE drive and run bootible/provision.sh — then follow README.txt.",
-    "done",
-  );
+    job.progress(70);
+    emit({ pct: 70, status: "running", message: "Copying your setup onto the USB drive" });
+    try {
+      const root = `${letter}:\\`;
+      for (const [i, file] of files.entries()) {
+        if (cancelled) return stopped(unfinished);
+        const dest = join(root, file.path);
+        await mkdir(dirname(dest), { recursive: true });
+        // Plain UTF-8, no BOM: provision.sh is a bash script run on SteamOS, so a
+        // BOM would break the shebang. buildDeckBundle emits LF line endings.
+        await writeFile(dest, file.content, "utf8");
+        job.progress(70 + Math.round(((i + 1) / files.length) * 29));
+      }
+    } catch (error) {
+      return finish("failed", { pct: 70, status: "error", ...explain("deck-write", error) });
+    }
+    job.progress(100);
+    finish("done", { pct: 100, status: "done", message: "Done. The USB drive is ready." });
+  })().catch((error: unknown) => {
+    // Nothing above should throw, but a job must never be left running.
+    if (!job.ended) finish("failed", { pct, status: "error", ...explain("deck-write", error) });
+  });
+
   return { started: true };
 }
 
 /** Stage the Deck payload (buildDeckBundle) into a temp dir for the reimage
  *  writer to copy from. Plain UTF-8/LF so provision.sh stays bash-safe. */
+/** A build token so the Deck's end-of-provision beacon is recognised as "mine"
+ *  on the Watch screen, plus what Verify needs to reach that Deck afterwards. */
+function rememberDeckBuild(config: Partial<DeckConfig>): void {
+  rememberBuild({
+    id: randomBytes(6).toString("hex"),
+    username: "deck", // SteamOS' default account
+    identity: "",
+    hostname: windowsComputerName(config.hostname),
+    os: "linux",
+    staticIp: config.staticIp?.ip,
+  });
+}
+
 function stageDeckBundle(config: Partial<DeckConfig>): string {
   const staging = join(app.getPath("temp"), "bootible-deck-bundle");
   rmSync(staging, { recursive: true, force: true });
@@ -113,72 +211,88 @@ export async function resolveDeckImageUrl(): Promise<DeckImage | null> {
  * Path B — full reimage. Resolve the newest recovery image, then run
  * prepare-deck-usb.ps1 elevated (one UAC, hidden): it downloads the .img.zip,
  * unzips it natively, raw-flashes the disk, appends the exFAT BOOTIBLE payload
- * partition and copies the staged bundle. Progress streams on usb:progress.
+ * partition and copies the staged bundle. Watched to the end by
+ * runElevatedWriter; progress streams on usb:progress.
  */
 export async function writeDeckReimageUsb(
   sender: WebContents,
-  req: { diskNumber: number; config: Partial<DeckConfig> },
-): Promise<{ started: boolean }> {
-  const progressFile = join(app.getPath("temp"), "bootible-deck-progress.ndjson");
-  writeFileSync(progressFile, "");
-  const emit = (pct: number, message: string, status = "running"): void => {
-    if (!sender.isDestroyed()) sender.send(CHANNELS.usbProgress, { pct, message, status });
+  req: DeckReimageUsbRequest,
+): Promise<WriteStartResult> {
+  const diskNumber = validDiskNumber(req.diskNumber);
+  if (diskNumber === null) {
+    return { started: false, error: { message: "Choose a USB drive first." } };
+  }
+  let cancel: () => Promise<unknown> = async () => {};
+  const begun = jobs.begin({
+    kind: "deck-reimage",
+    label: "Writing the SteamOS USB drive",
+    cancel: () => cancel(),
+    quitNote: WRITER_QUIT_NOTE,
+    notify: true,
+  });
+  if (!begun.ok) return { started: false, error: { message: begun.reason } };
+  const job = begun.job;
+  const refuse = (error: WriteStartResult["error"]): WriteStartResult => {
+    job.end("failed", error?.message);
+    return { started: false, error };
   };
 
-  if (validDiskNumber(req.diskNumber) === null) {
-    emit(0, "Invalid disk selection.", "error");
-    return { started: false };
-  }
+  const target = await confirmTarget({ number: diskNumber }, req.expect);
+  if (!target.ok) return refuse(target.error);
+  job.relabel(`Writing the SteamOS USB drive (${diskLabel(target.disk)})`);
 
-  emit(0, "Finding the latest SteamOS image…");
+  sendProgress(sender, {
+    pct: 0,
+    status: "running",
+    message: "Finding the latest SteamOS image",
+    writer: "deck-reimage",
+  });
   const img = await resolveDeckImageUrl();
   if (!img) {
-    emit(0, "Couldn't resolve the SteamOS image from the CDN. Check your connection.", "error");
-    return { started: false };
+    return refuse({
+      message:
+        "Couldn't find the SteamOS image, so nothing was written. Check your internet connection, then press Write again.",
+    });
   }
 
   let staging: string;
   try {
     // Same build token as Path A — the reimaged Deck's beacon is matched as "mine".
-    lastBuild.id = randomBytes(6).toString("hex");
-    lastBuild.username = "deck";
-    lastBuild.hostname = sanitizeHostname(req.config.hostname);
-    lastBuild.identity = "";
+    rememberDeckBuild(req.config);
     staging = stageDeckBundle({ ...req.config, buildId: lastBuild.id });
   } catch (error) {
-    emit(0, `Couldn't build the payload: ${(error as Error).message}`, "error");
-    return { started: false };
+    return refuse({
+      message:
+        "Couldn't build your setup files, so nothing was written. Check your Deck settings and try again.",
+      detail: (error as Error).message,
+    });
   }
 
-  // Bake values in (PowerShell-quoted) + run a generated runner elevated, exactly
-  // like the Windows writer — the only arg across the RunAs boundary is a -File
-  // path with no spaces, and a try/catch reports failures to the progress file.
-  const callParts = [
+  // Values are baked in (PowerShell-quoted) and run by a generated runner, exactly
+  // like the Windows writer (see writer-monitor.ts buildRunnerScript).
+  const call = [
     psQuote(prepareDeckUsbScript),
     `-ImageUrl ${psQuote(img.url)}`,
-    `-DiskNumber ${req.diskNumber}`,
+    `-DiskNumber ${diskNumber}`,
     `-BundleDir ${psQuote(staging)}`,
     "-Force",
     "-Confirm:$false",
-    `-ProgressFile ${psQuote(progressFile)}`,
-  ];
-  const runner = [
-    "$ErrorActionPreference = 'Stop'",
-    "try {",
-    `  & ${callParts.join(" ")}`,
-    "} catch {",
-    "  $msg = @{ pct = 0; message = $_.Exception.Message; status = 'error' } | ConvertTo-Json -Compress",
-    `  [System.IO.File]::AppendAllText(${psQuote(progressFile)}, $msg + [Environment]::NewLine)`,
-    "}",
-  ].join("\r\n");
-  const runnerPath = join(app.getPath("temp"), "bootible-deck-run.ps1");
-  writeFileSync(runnerPath, `﻿${runner}`, "utf8");
+  ].join(" ");
 
-  emit(1, `Image: ${img.name}`);
-  const launcher = `Start-Process -FilePath 'powershell' -Verb RunAs -WindowStyle Hidden -ArgumentList '-NoProfile -ExecutionPolicy Bypass -File "${runnerPath}"'`;
-  spawn("powershell", ["-NoProfile", "-NonInteractive", "-Command", launcher], {
-    windowsHide: true,
-  });
-  tailUsbProgress(sender, progressFile);
+  try {
+    const run = await runElevatedWriter({
+      sender,
+      writer: "deck-reimage",
+      context: "deck-write",
+      // prepare-deck-usb.ps1 reports 47 as it starts clearing the disk.
+      eraseFromPct: 47,
+      call,
+      job,
+    });
+    cancel = run.cancel;
+    registerWriteCancel(job, run.cancel);
+  } catch (error) {
+    return refuse(explain("deck-write", error));
+  }
   return { started: true };
 }

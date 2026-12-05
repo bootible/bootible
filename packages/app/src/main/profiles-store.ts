@@ -14,6 +14,7 @@ import {
   migrateProfile,
   type PersistedProfile,
   type Profile,
+  type ProfileSaveResult,
   type ProfileSummary,
 } from "@bootible/core";
 import { app, safeStorage } from "electron";
@@ -89,7 +90,20 @@ export function listProfiles(): ProfileSummary[] {
     }));
 }
 
-export function saveProfile(p: Profile): { ok: boolean; name: string } {
+const SAVE_FAILED =
+  "This computer wouldn't write the file. Check its disk has room, then try again.";
+
+/** Save a profile. A failure comes back as `{ ok: false, error }` with the
+ *  reason in plain words, never as a thrown error the screen can't explain. */
+export function saveProfile(p: Profile): ProfileSaveResult {
+  try {
+    return store(p);
+  } catch {
+    return { ok: false, name: p.name, error: SAVE_FAILED };
+  }
+}
+
+function store(p: Profile): ProfileSaveResult {
   const prev = byName(p.name);
   write({
     id: prev?.id ?? p.name,

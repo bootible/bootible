@@ -1,26 +1,37 @@
 import { el } from "../lib/dom";
+import { withIcon } from "../lib/icons";
 
-/** A full-width "Choose X (N) →" row that opens a picker screen. Shared by the ROG
- *  customise screen (which sets `data-picker` = a picker mode) and the Deck setup
- *  screen (which sets `data-go` = a route); a delegated click handler acts on it. */
-export function PickerRow(
-  label: string,
-  desc: string,
-  count: number,
-  nav: { picker?: string; go?: string },
-): HTMLElement {
-  const row = el("div", "cz-row cz-picker");
-  const text = el("div", "cz-text");
-  text.append(el("div", "cz-name", label), el("div", "cz-desc", desc));
-  const pick = el(
-    "button",
-    "cz-applink",
-    `Choose ${label.toLowerCase()} (${count}) →`,
-  ) as HTMLButtonElement;
+export interface PickerRowOptions {
+  label: string;
+  desc: string;
+  count: number;
+  /** Open the picker this row stands for. */
+  onOpen(): void;
+}
+
+export interface PickerRowElement extends HTMLElement {
+  /** Update the "(N)" in the button after the selection changed. */
+  setCount(count: number): void;
+}
+
+/** A full-width "Choose X (N)" row that opens the shared picker screen on one
+ *  list. The same row on every device; the count describes that list only. */
+export function PickerRow(o: PickerRowOptions): PickerRowElement {
+  const row = el("div", "option-row picker-row");
+  const text = el("div", "option-text");
+  text.append(el("div", "option-name", o.label), el("div", "option-desc", o.desc));
+  const pick = el("button", "link-button");
   pick.type = "button";
-  if (nav.picker) pick.dataset.picker = nav.picker;
-  if (nav.go) pick.dataset.go = nav.go;
+  pick.dataset.action = "open-picker";
+  const caption = el("span", "");
+  pick.append(caption);
+  withIcon(pick, "arrow-right", "after");
+  pick.addEventListener("click", () => o.onOpen());
+  const setCount = (count: number): void => {
+    caption.textContent = `Choose ${o.label.toLowerCase()} (${count})`;
+  };
+  setCount(o.count);
   text.append(pick);
   row.append(text);
-  return row;
+  return Object.assign(row, { setCount });
 }

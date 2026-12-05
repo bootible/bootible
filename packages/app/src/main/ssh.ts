@@ -18,31 +18,13 @@ import {
   summarizeChecks,
   verifyPlan,
 } from "@bootible/core";
-import { lastBuild } from "./build-state";
+import { isLastBuild, lastBuild } from "./build-state";
 import { splitProbe, sshReachable, verifyProbe } from "./verify-probe";
 
 // ── host SSH integration (the key-picker replaces paste-a-key) ───────────────
 
 function sshDir(): string {
   return join(homedir(), ".ssh");
-}
-
-/** Fetch a user's public SSH keys from github.com/<user>.keys (the ssh-import-id
- *  endpoint). Username sanitised to GitHub's charset; returns the key lines. */
-export async function fetchGithubKeys(user: string): Promise<string[]> {
-  const u = (user ?? "").trim().replace(/[^A-Za-z0-9-]/g, "");
-  if (!u) return [];
-  try {
-    const res = await fetch(`https://github.com/${u}.keys`);
-    if (!res.ok) return [];
-    const text = await res.text();
-    return text
-      .split("\n")
-      .map((l) => l.trim())
-      .filter((l) => /^(ssh-|ecdsa-|sk-)/.test(l));
-  } catch {
-    return [];
-  }
 }
 
 function readPubKey(dir: string, file: string): HostSshKey | null {
@@ -99,7 +81,7 @@ export function generateHostSshKey(comment: string): HostSshKey | null {
 /** Write/replace a delimited bootible-managed Host block in ~/.ssh/config so
  *  `ssh <hostname>` needs no username, password, IP, or key path. Idempotent;
  *  never touches the user's other entries. */
-function writeSshAlias(hostname: string, ip: string): void {
+function writeSshAlias(hostname: string, ip: string, username: string): void {
   const dir = sshDir();
   mkdirSync(dir, { recursive: true });
   // A reprovisioned device gets a NEW SSH host key at the same name/IP, so a
@@ -120,7 +102,7 @@ function writeSshAlias(hostname: string, ip: string): void {
     begin,
     `Host ${hostname}`,
     `  HostName ${ip}`,
-    `  User ${lastBuild.username || "ally"}`,
+    `  User ${username}`,
     ...(lastBuild.identity ? [`  IdentityFile ${lastBuild.identity}`, "  IdentitiesOnly yes"] : []),
     "  StrictHostKeyChecking accept-new",
     end,
@@ -192,7 +174,18 @@ export async function verifyDevice(
   username?: string,
   os: "windows" | "linux" = "windows",
 ): Promise<DeviceVerifyResult> {
-  const target = `${username || lastBuild.username || "ally"}@${ip}`;
+  // The last build's account, key and `ssh <hostname>` alias belong to the
+  // device it was for. A different device (another address, account or OS) is
+  // reached with what was typed and the user's own SSH keys, and gets no alias.
+  const mine = isLastBuild(ip, username, os);
+  const user = username || (mine ? lastBuild.username : "");
+  if (!user) {
+    return {
+      reachable: false,
+      output: "Enter the account the device signs in as, then verify again.",
+    };
+  }
+  const target = `${user}@${ip}`;
   const opts = [
     "-o",
     "BatchMode=yes",
@@ -205,7 +198,7 @@ export async function verifyDevice(
     "UserKnownHostsFile=NUL",
     "-o",
     "ConnectTimeout=8",
-    ...(lastBuild.identity ? ["-i", lastBuild.identity, "-o", "IdentitiesOnly=yes"] : []),
+    ...(mine && lastBuild.identity ? ["-i", lastBuild.identity, "-o", "IdentitiesOnly=yes"] : []),
   ];
   const r = await runTool("ssh", [...opts, target, verifyProbe(os)], "", 20000);
   if (!sshReachable(r.status)) {
@@ -214,9 +207,9 @@ export async function verifyDevice(
   // Reachable → write the `ssh <hostname>` alias so the user can reach it
   // prompt-free from now on.
   let alias: string | undefined;
-  if (lastBuild.hostname) {
+  if (mine && lastBuild.hostname) {
     try {
-      writeSshAlias(lastBuild.hostname, ip);
+      writeSshAlias(lastBuild.hostname, ip, user);
       alias = lastBuild.hostname;
     } catch {}
   }

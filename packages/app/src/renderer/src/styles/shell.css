@@ -1,0 +1,398 @@
+/* The app shell and the account screens: the header's account menu, the
+   sign-out dialog, the launch "Connecting…" panel, and the labelled fields and
+   messages of welcome / sync passphrase / two-factor. Tokens come from
+   styles.css :root; no raw colour appears here. */
+
+/* A heading focused by the router on a screen change is a reading position,
+   not a control: it takes focus without drawing the ring. */
+h1[tabindex="-1"]:focus,
+h1[tabindex="-1"]:focus-visible,
+.auth-wait-title:focus,
+.auth-wait-title:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+/* Inline icons in shell and account markup take the text size and colour
+   (.icon itself, and .visually-hidden, are defined in components.css). */
+:is(.pw-eye, .acct-btn, .arrow, .auth-wait-body) > .icon {
+  width: 1em;
+  height: 1em;
+  flex: none;
+}
+.arrow {
+  display: inline-flex;
+  align-items: center;
+}
+.auth-wait-body > .icon {
+  display: inline-block;
+  vertical-align: -0.125em;
+}
+
+/* The reveal button shows an open eye while the text is hidden and a struck
+   eye while it is shown; the icon follows the input's own type. */
+.pw-eye > .icon {
+  width: 18px;
+  height: 18px;
+}
+.pw-wrap:has(input[type="password"]) .icon-eye-off,
+.pw-wrap:has(input:not([type="password"])) .icon-eye {
+  display: none;
+}
+
+/* ── Header: the account menu ─────────────────────────────────────────────── */
+.shell-note {
+  max-width: 360px;
+  font-size: var(--text-xs);
+  line-height: var(--leading-body);
+  color: var(--warning);
+  text-align: right;
+}
+.shell-note:empty {
+  display: none;
+}
+
+.acct-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-sm);
+  max-width: 280px;
+  padding: 0 var(--space-3);
+  background: transparent;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  color: var(--dim);
+  font: inherit;
+  font-size: var(--text-xs);
+  cursor: pointer;
+  anchor-name: --account-btn;
+  transition:
+    border-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+.acct-btn-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (hover: hover) and (pointer: fine) {
+  .acct-btn:hover {
+    border-color: var(--dim);
+    color: var(--ink);
+  }
+}
+.acct-btn[aria-expanded="true"] {
+  color: var(--ink);
+  background: var(--raised);
+}
+/* The sign-in screens are themselves the way in; the menu would only repeat them. */
+body:is([data-view="welcome"], [data-view="verifymail"], [data-view="twofa"]) .acct-btn {
+  display: none;
+}
+
+.acct-menu {
+  position: fixed;
+  position-anchor: --account-btn;
+  inset: auto;
+  top: calc(anchor(bottom) + var(--space-2));
+  right: anchor(right);
+  margin: 0;
+  min-width: 220px;
+  padding: var(--space-1);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  color: var(--ink);
+}
+.acct-menu:popover-open {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.acct-item {
+  display: flex;
+  align-items: center;
+  min-height: var(--control-sm);
+  padding: 0 var(--space-3);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: left;
+  cursor: pointer;
+}
+@media (hover: hover) and (pointer: fine) {
+  .acct-item:hover {
+    background: var(--raised);
+  }
+}
+
+/* ── Danger button: an action that takes protection or access away ────────── */
+.btn-danger {
+  color: var(--danger);
+  border-color: var(--danger);
+}
+@media (hover: hover) and (pointer: fine) {
+  .btn-danger:hover {
+    color: var(--danger);
+    border-color: var(--danger);
+    background: var(--danger-soft);
+  }
+}
+
+/* ── Sign-out confirmation ────────────────────────────────────────────────── */
+.shell-dialog {
+  width: min(440px, calc(100vw - var(--space-8)));
+  margin: auto;
+  padding: var(--space-6);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-lg);
+  color: var(--ink);
+}
+.shell-dialog::backdrop {
+  background: color-mix(in srgb, var(--bg) 72%, transparent);
+}
+.shell-dialog-title {
+  font-size: var(--text-2xl);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-tight);
+}
+.shell-dialog-body {
+  margin-top: var(--space-3);
+  color: var(--dim);
+  font-size: var(--text-md);
+  line-height: var(--leading-body);
+}
+.shell-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-6);
+}
+.shell-dialog-actions .btn-ghost {
+  min-height: var(--control-md);
+}
+
+/* ── Launch: the session check is taking a while ──────────────────────────── */
+.boot-wait {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: var(--space-3);
+  padding: var(--space-6);
+  text-align: center;
+}
+.boot-wait-text {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  font-size: var(--text-xl);
+  font-weight: var(--weight-medium);
+  color: var(--ink);
+}
+.boot-wait-sub {
+  max-width: 380px;
+  margin-bottom: var(--space-2);
+  color: var(--dim);
+  font-size: var(--text-md);
+  line-height: var(--leading-body);
+}
+.boot-spinner {
+  width: 16px;
+  height: 16px;
+  border-radius: var(--radius-full);
+  border: 2px solid color-mix(in srgb, var(--ink) 25%, transparent);
+  border-top-color: var(--ink);
+  animation: btn-spin var(--dur-spin) linear infinite;
+}
+
+/* ── Account screens: labelled fields, help, errors, messages ─────────────── */
+.auth-fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-inline-size: 0;
+  border: 0;
+}
+.welcome-email {
+  gap: var(--space-3);
+}
+
+.auth-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  text-align: left;
+}
+.auth-label {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  color: var(--ink);
+}
+.auth-help {
+  font-size: var(--text-xs);
+  line-height: var(--leading-body);
+  color: var(--dim);
+}
+.auth-field-error {
+  font-size: var(--text-sm);
+  line-height: var(--leading-body);
+  color: var(--danger);
+}
+.welcome-input[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+.welcome-input:read-only {
+  font-family: var(--font-mono);
+}
+
+.auth-msg {
+  position: relative;
+  padding: var(--space-2) var(--space-3) var(--space-2) calc(var(--space-3) + 16px + var(--space-2));
+  border-left: 3px solid;
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+  line-height: var(--leading-body);
+  text-align: left;
+  color: var(--ink);
+}
+/* A cross or a tick beside the text: red and green tints look alike to
+   red-green colour-blind people, so the two kinds differ in shape too. */
+.auth-msg::before {
+  content: "";
+  position: absolute;
+  left: var(--space-3);
+  top: calc(var(--space-2) + 2px);
+  width: 16px;
+  height: 16px;
+  background: var(--danger);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 6l12 12M18 6 6 18'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.auth-msg--ok::before {
+  background: var(--success);
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12.5 4.5 4.5L19 7.5'/%3E%3C/svg%3E");
+}
+.auth-msg--error {
+  border-color: var(--danger);
+  background: var(--danger-soft);
+}
+.auth-msg--ok {
+  border-color: var(--success);
+  background: var(--success-soft);
+}
+
+/* A locked form reads as locked, not broken. */
+:is(.auth-fieldset, .synckey-form)[aria-busy="true"] :is(input, button):disabled:not(.busy) {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+/* Social sign-in is finished in the browser; this panel waits for it. */
+.auth-wait {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-5);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+}
+.auth-wait-title {
+  font-size: var(--text-xl);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-body);
+}
+.auth-wait-body {
+  color: var(--dim);
+  font-size: var(--text-md);
+  line-height: var(--leading-body);
+}
+
+/* The authenticator key is long: smaller than a recovery code, and it wraps
+   between its groups of four. */
+.twofa-secret {
+  font-size: var(--text-md);
+  letter-spacing: 0.06em;
+  text-align: center;
+  word-break: normal;
+  overflow-wrap: anywhere;
+}
+#twofa-backup {
+  font-size: var(--text-md);
+  line-height: 1.9;
+  word-break: normal;
+}
+
+@media (max-width: 760px) {
+  .shell-note {
+    max-width: 200px;
+  }
+  .acct-btn {
+    max-width: 180px;
+  }
+}
+
+@media (forced-colors: active) {
+  .auth-msg::before {
+    background: CanvasText;
+  }
+  h1[tabindex="-1"]:focus-visible,
+  .auth-wait-title:focus-visible {
+    outline: none;
+  }
+  .auth-msg,
+  .acct-menu,
+  .shell-dialog {
+    border-color: CanvasText;
+  }
+  /* The open account button and the item under the pointer or keyboard are
+     otherwise marked by a tint alone. */
+  .acct-btn[aria-expanded="true"] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+  .acct-item:is(:hover, :focus-visible) {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+  .acct-item:disabled {
+    color: GrayText;
+  }
+}
+
+/* Minimum 32px hit area for the small text controls (DESIGN.md › Interaction). */
+.brand,
+.welcome-link,
+.media-confirm {
+  min-height: var(--control-sm);
+}
+
+.welcome-link {
+  display: inline-flex;
+  align-items: center;
+}
+
+.media-confirm {
+  align-items: center;
+}
+
+/* Group select-all checkboxes: keep the 18px box, widen the hit area to 32px. */
+.app-group-check {
+  outline-offset: 2px;
+  margin: 7px;
+}
+
+/* On a very short window (200% display scaling) the footer gives its space to the page. */
+@media (max-height: 520px) {
+  .baseline {
+    display: none;
+  }
+}

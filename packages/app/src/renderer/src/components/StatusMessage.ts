@@ -1,20 +1,52 @@
 import { el } from "../lib/dom";
+import { type IconName, icon } from "../lib/icons";
 
 export type AsyncStatus =
   | { kind: "loading"; message?: string }
-  | { kind: "empty"; message: string }
+  | { kind: "empty" | "success" | "info"; message: string }
+  /** A warning can carry the one action that resolves it ("Go to Access"). */
+  | { kind: "warning"; message: string; actionLabel?: string; onAction?: () => void }
   | { kind: "error"; message: string; retryLabel?: string; onRetry?: () => void };
 
+export type StatusKind = AsyncStatus["kind"];
+
+export interface StatusMessageOptions {
+  /** Announce the message to screen readers when it appears: `role="status"`
+   *  (polite), or `role="alert"` for an error. Loading and error messages are
+   *  live unless this is false; the others only when it is true. */
+  live?: boolean;
+}
+
+const ICONS: Record<Exclude<StatusKind, "loading">, IconName> = {
+  empty: "info",
+  info: "info",
+  success: "check",
+  warning: "warning",
+  error: "x",
+};
+
 /**
- * The shared loading / empty / error-with-retry surface (ui-ux standard §4: every
- * async surface has four states — "populated" is the caller's own content; this
- * owns the other three). A failure is never rendered as an empty success: an error
- * shows its message plus an optional Retry. Used by DiskPicker, the app picker, and
- * any data-backed section, so the three states look and behave the same everywhere.
+ * The shared message surface: loading / empty / error-with-retry (ui-ux
+ * standard §4: every async surface has four states; "populated" is the
+ * caller's own content) plus success, warning and info for the outcome of an
+ * action. Every kind is an icon and text, never colour alone. A failure is
+ * never rendered as an empty success: an error shows its message plus an
+ * optional Retry, and a warning can carry the action that resolves it.
  */
-export function StatusMessage(status: AsyncStatus): HTMLElement {
+export function StatusMessage(
+  status: AsyncStatus,
+  options: StatusMessageOptions = {},
+): HTMLElement {
   const root = el("div", `status-msg status-${status.kind}`);
-  root.setAttribute("role", "status");
+  const live = options.live ?? (status.kind === "loading" || status.kind === "error");
+  if (live) {
+    if (status.kind === "error") {
+      root.setAttribute("role", "alert");
+    } else {
+      root.setAttribute("role", "status");
+      root.setAttribute("aria-live", "polite");
+    }
+  }
 
   if (status.kind === "loading") {
     root.append(
@@ -24,18 +56,50 @@ export function StatusMessage(status: AsyncStatus): HTMLElement {
     return root;
   }
 
-  root.append(el("span", "status-text", status.message));
+  const mark = el("span", "status-icon");
+  mark.append(icon(ICONS[status.kind]));
+  root.append(mark, el("span", "status-text", status.message));
 
   if (status.kind === "error" && status.onRetry) {
-    const btn = el(
-      "button",
-      "btn-ghost status-retry",
-      status.retryLabel ?? "Retry",
-    ) as HTMLButtonElement;
+    const btn = el("button", "btn-ghost status-retry", status.retryLabel ?? "Retry");
     btn.type = "button";
     btn.addEventListener("click", () => status.onRetry?.());
     root.append(btn);
   }
+  if (status.kind === "warning" && status.actionLabel && status.onAction) {
+    const btn = el("button", "btn-ghost status-action", status.actionLabel);
+    btn.type = "button";
+    btn.addEventListener("click", () => status.onAction?.());
+    root.append(btn);
+  }
 
   return root;
+}
+
+export interface StatusLine {
+  /** Show a message, replacing the last one. Null (or an empty message) clears it. */
+  set(status: AsyncStatus | null): void;
+  clear(): void;
+}
+
+/**
+ * Turn an element into an operation's status line: a polite live region that
+ * shows one StatusMessage at a time ("Copying…", then "Copied" or what went
+ * wrong). Features use this instead of writing text into a bare `<p>`.
+ */
+export function statusLine(host: HTMLElement): StatusLine {
+  host.classList.add("status-line");
+  host.setAttribute("role", "status");
+  host.setAttribute("aria-live", "polite");
+  const set = (status: AsyncStatus | null): void => {
+    if (!status || (status.kind !== "loading" && !status.message)) {
+      host.replaceChildren();
+      delete host.dataset.state;
+      return;
+    }
+    host.dataset.state = status.kind;
+    // The line itself is the live region; a nested one would be read twice.
+    host.replaceChildren(StatusMessage(status, { live: false }));
+  };
+  return { set, clear: () => set(null) };
 }

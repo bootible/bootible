@@ -1,0 +1,253 @@
+import { capabilitiesFor, windowsComputerName } from "@bootible/core/browser";
+import type { Capabilities } from "../../lib/capabilities";
+import type { SummaryRow } from "../../lib/device-adapter";
+import { rog } from "../../lib/rog-state";
+import { session } from "../../lib/session";
+import { rogProfile } from "./profile";
+import { isCleanInstall } from "./request";
+
+// What the access screen shows for a Windows handheld: name, account, edition,
+// network (with Wi-Fi), streaming, remote access, SSH, default browser, images.
+
+/** Load what access needs: this PC's SSH keys (all pre-selected the first
+ *  time) and its subnet, so the network editor can infer the rest. Neither is
+ *  required: without them the editor simply offers less. */
+export async function prepareRogAccess(): Promise<void> {
+  const api = window.bootible;
+  if (api?.getHostSshKeys) {
+    try {
+      rog.hostSshKeys = await api.getHostSshKeys();
+    } catch {
+      rog.hostSshKeys = [];
+    }
+    if (!rog.sshHydrated) {
+      for (const k of rog.hostSshKeys) rog.selectedKeyIds.add(k.id);
+      rog.sshHydrated = true;
+    }
+  }
+  if (!rog.netSuggestion && api?.suggestNetwork) {
+    try {
+      rog.netSuggestion = await api.suggestNetwork();
+    } catch {}
+  }
+}
+
+export function rogAccess(): Partial<Capabilities> {
+  const cap = capabilitiesFor(session.deviceId);
+  const clean = isCleanInstall();
+  const pro = rog.edition === "pro";
+  const out: Partial<Capabilities> = {
+    deviceName: {
+      value: rog.hostname,
+      set: (v) => {
+        rog.hostname = v;
+      },
+      placeholder: "my-handheld",
+      help: "Its computer name on your network, and the name you SSH to.",
+      resulting: windowsComputerName,
+      limitNote: "Windows names are 15 characters at most: letters, numbers and hyphens.",
+    },
+    images: {
+      title: "Personalise",
+      items: [
+        {
+          label: "Choose wallpaper…",
+          path: rog.wallpaperPath,
+          set: (p) => {
+            rog.wallpaperPath = p;
+          },
+        },
+        {
+          label: "Choose lock screen…",
+          path: rog.lockscreenPath,
+          set: (p) => {
+            rog.lockscreenPath = p;
+          },
+        },
+      ],
+    },
+    defaultBrowser: {
+      selectedApps: [...rog.selectedApps],
+      value: rog.defaultBrowser,
+      set: (id) => {
+        rog.defaultBrowser = id;
+      },
+    },
+    profileSave: rogProfile,
+  };
+
+  // A clean install creates the account and picks the edition; a restored
+  // factory image already has both.
+  if (clean) {
+    out.account = {
+      modes: [
+        {
+          id: "local",
+          title: "Local account",
+          description: "Fully hands-off, with no sign-in prompts. Add a Microsoft account later.",
+          tag: "zero-touch",
+        },
+        {
+          id: "microsoft",
+          title: "Microsoft account",
+          description: "Setup pauses once for your sign-in, then carries on by itself.",
+          tag: "one prompt",
+        },
+      ],
+      mode: rog.accountMode,
+      setMode: (id) => {
+        rog.accountMode = id === "microsoft" ? "microsoft" : "local";
+      },
+      local:
+        rog.accountMode === "local"
+          ? {
+              user: rog.acctUser,
+              setUser: (v) => {
+                rog.acctUser = v;
+              },
+              pass: rog.acctPass,
+              setPass: (v) => {
+                rog.acctPass = v;
+              },
+            }
+          : undefined,
+      note: "Stored only in the answer file on your USB.",
+    };
+    out.edition = {
+      title: "Windows edition",
+      options: [
+        { id: "home", title: "Home", description: "What most handhelds ship with." },
+        { id: "pro", title: "Pro", description: "Adds Remote Desktop hosting." },
+      ],
+      selected: rog.edition,
+      onChange: (id) => {
+        rog.edition = id === "pro" ? "pro" : "home";
+        // Home can't host Remote Desktop.
+        if (rog.edition !== "pro") rog.rdp = false;
+      },
+    };
+  }
+
+  if (cap?.network.staticIp ?? true) {
+    const guess = rog.netSuggestion;
+    out.network = {
+      value: rog.staticIp,
+      set: (next) => {
+        rog.staticIp = next;
+      },
+      interfaces: cap?.network.interfaces ?? ["wifi", "ethernet"],
+      infer:
+        guess && (cap?.network.inferFromHost ?? true)
+          ? { prefix: guess.prefix, gateway: guess.gateway, dns: guess.gateway }
+          : undefined,
+      // Wi-Fi is pre-seeded into a clean install's answer file only.
+      wifi: clean
+        ? {
+            ssid: rog.wifiSsid,
+            pass: rog.wifiPass,
+            set: (ssid, pass) => {
+              rog.wifiSsid = ssid;
+              rog.wifiPass = pass;
+            },
+          }
+        : undefined,
+    };
+  }
+
+  if (cap?.streaming ?? true) {
+    out.streaming = {
+      showHost: true,
+      value: () => ({
+        sunshineEnabled: rog.sunshineEnabled,
+        sunshineUser: rog.sunshineUser || undefined,
+        sunshinePass: rog.sunshinePromptPass ? undefined : rog.sunshinePass || undefined,
+        sunshinePromptPass: rog.sunshinePromptPass,
+        sunshineHost: rog.sunshineHost,
+        moonlight: rog.moonlight,
+        moonlightHost: rog.moonlightHost,
+      }),
+      set: (next) => {
+        rog.sunshineEnabled = next.sunshineEnabled;
+        rog.sunshineUser = next.sunshineUser ?? "";
+        rog.sunshinePromptPass = Boolean(next.sunshinePromptPass);
+        rog.sunshinePass = next.sunshinePromptPass ? "" : (next.sunshinePass ?? "");
+        rog.sunshineHost = Boolean(next.sunshineHost);
+        rog.moonlight = next.moonlight;
+        rog.moonlightHost = Boolean(next.moonlightHost);
+      },
+    };
+  }
+
+  out.remoteAccess = {
+    options: () => [
+      {
+        id: "rdp",
+        label: "Windows Remote Desktop",
+        desc: "The full Windows desktop via mstsc, from another machine.",
+        enabled: rog.rdp && pro,
+        disabled: !pro,
+        note: pro ? undefined : "Needs Windows Pro.",
+      },
+    ],
+    toggle: (_id, on) => {
+      rog.rdp = on;
+    },
+  };
+
+  if (cap?.ssh ?? true) {
+    out.ssh = {
+      hostKeys: rog.hostSshKeys,
+      showPort: false,
+      value: () => ({
+        hostKeyIds: [...rog.selectedKeyIds],
+        pastedKeys: rog.pastedKeys,
+        githubUser: rog.githubUser || undefined,
+      }),
+      set: (next) => {
+        rog.selectedKeyIds.clear();
+        for (const id of next.hostKeyIds) rog.selectedKeyIds.add(id);
+        rog.pastedKeys = next.pastedKeys;
+        rog.githubUser = next.githubUser ?? "";
+      },
+      github: rog.github,
+      generateKey: async () => {
+        const created = await window.bootible?.generateHostSshKey?.(
+          `${session.deviceName} via bootible`,
+        );
+        if (!created) return false;
+        if (!rog.hostSshKeys.some((k) => k.id === created.id)) rog.hostSshKeys.push(created);
+        rog.selectedKeyIds.add(created.id);
+        return true;
+      },
+    };
+  }
+  return out;
+}
+
+/** What is chosen on the access screen, for the summary rail. */
+export function rogAccessSummary(): SummaryRow[] {
+  const keys = rog.selectedKeyIds.size + rog.pastedKeys.length + rog.github.keys.length;
+  const streaming = [rog.sunshineEnabled && "Sunshine", rog.moonlight && "Moonlight"].filter(
+    Boolean,
+  );
+  const rows: SummaryRow[] = [
+    { key: "name", value: windowsComputerName(rog.hostname) || "Windows picks one" },
+  ];
+  if (isCleanInstall()) {
+    rows.push({
+      key: "account",
+      value:
+        rog.accountMode === "local"
+          ? rog.acctUser.trim() || "username needed"
+          : "Microsoft sign-in",
+    });
+    rows.push({ key: "edition", value: rog.edition === "pro" ? "Pro" : "Home", detail: true });
+    rows.push({ key: "wi-fi", value: rog.wifiSsid.trim() || "not pre-seeded", detail: true });
+  }
+  rows.push(
+    { key: "address", value: rog.staticIp?.ip || "automatic (DHCP)" },
+    { key: "streaming", value: streaming.join(", ") || "off", detail: true },
+    { key: "ssh keys", value: String(keys) },
+  );
+  return rows;
+}

@@ -2,8 +2,8 @@
 // switching, and the device-pick guard; features register a handler per view via
 // registerRoute() and reach navigation via syncFromHash() — so the router imports
 // no feature, and a feature (auth, ROG, …) can import the router without a cycle.
-import { needsDevicePick } from "./nav";
-import { session } from "./session";
+import { RETIRED_VIEWS, resolveView } from "./nav";
+import { accountSkipped, session } from "./session";
 
 export const VIEWS = [
   "welcome",
@@ -14,45 +14,66 @@ export const VIEWS = [
   "platform",
   "devices",
   "home",
-  "base",
-  "customise",
+  "configure",
   "apps",
-  "build",
-  "bundles",
-  "setup",
-  "account",
-  "wifi",
-  "review",
-  "android",
-  "deck",
-  "decksetup",
-  "deckapps",
-  "deckemu",
-  "deckplugins",
-  "deckpm",
-  "deckbuild",
+  "access",
+  "media",
   "watch",
   "verify",
-  "connect",
-  "provision",
   "done",
-  "empty",
-  "failed",
 ] as const;
 export type View = (typeof VIEWS)[number];
 
-function isView(value: string): value is View {
-  return (VIEWS as readonly string[]).includes(value);
+const APP_NAME = "bootible";
+
+function viewEl(view: View): HTMLElement | null {
+  return document.querySelector<HTMLElement>(`.view[data-view="${view}"]`);
 }
 
-/** Show a view by name, falling back to home for anything unknown. */
-function show(view: string): void {
-  const next: View = isView(view) ? view : "home";
-  document.body.dataset.view = next;
+/** The window title for a screen: its `data-title`, else its heading. */
+function titleFor(view: View): string {
+  const root = viewEl(view);
+  const name = (root?.dataset.title ?? root?.querySelector("h1")?.textContent ?? "")
+    .replace(/\s+/g, " ")
+    .trim();
+  return name ? `${name} — ${APP_NAME}` : APP_NAME;
+}
+
+// Headings are often filled in after the screen is shown (the device's name, a
+// result), so the window title follows the heading for as long as it is current.
+let titleWatch: MutationObserver | null = null;
+function followTitle(view: View): void {
+  titleWatch?.disconnect();
+  titleWatch = null;
+  document.title = titleFor(view);
+  const heading = viewEl(view)?.querySelector("h1");
+  if (!heading || typeof MutationObserver === "undefined") return;
+  titleWatch = new MutationObserver(() => {
+    document.title = titleFor(view);
+  });
+  titleWatch.observe(heading, { childList: true, characterData: true, subtree: true });
+}
+
+/** Move keyboard and screen-reader focus to the new screen's heading, so the
+ *  next Tab starts at the top of the screen, not at a button that is now hidden. */
+function focusHeading(view: View): void {
+  const heading = viewEl(view)?.querySelector<HTMLElement>("h1");
+  if (!heading) return;
+  heading.tabIndex = -1;
+  heading.focus({ preventScroll: true });
+}
+
+let shown: View | null = null;
+
+function show(view: View): void {
+  const changed = shown !== view;
+  shown = view;
+  document.body.dataset.view = view;
+  if (!changed) return;
   // Always land at the top of the new screen (Continue used to drop you mid-page).
   requestAnimationFrame(() => {
     document.querySelector(".views")?.scrollTo({ top: 0 });
-    document.querySelector<HTMLElement>(`.view[data-view="${next}"]`)?.scrollTo({ top: 0 });
+    viewEl(view)?.scrollTo({ top: 0 });
     window.scrollTo({ top: 0 });
   });
 }
@@ -68,16 +89,26 @@ export function registerRoute(view: View, handler: () => void): void {
 
 /** Drive the active view from the URL hash so screens are deep-linkable. */
 export function syncFromHash(): void {
-  const view = location.hash.replace(/^#/, "") || "welcome";
-  // Device-dependent screens reached by deep link / reload have lost session.deviceId
-  // (and the desktop builder can't auto-detect a handheld) — send the user to pick a
-  // device first so customise is never device-less. See needsDevicePick.
-  if (needsDevicePick(view, session.deviceId)) {
-    location.hash = "platform";
-    return;
-  }
+  const requested = location.hash.replace(/^#/, "");
+  // A device screen reached by deep link or reload has lost its device, and an
+  // unknown hash names no screen: resolveView picks where to go instead.
+  const view = resolveView(requested, VIEWS, {
+    deviceId: session.deviceId,
+    platformId: session.platformId,
+    pastWelcome: session.signedIn || accountSkipped(),
+  }) as View;
+  // An old picker route says which list it meant; the picker screen reads it.
+  const picker = RETIRED_VIEWS[requested]?.picker;
+  if (picker) session.pickerKind = picker;
+  // Correct the address in place so Back doesn't return to the bad entry.
+  if (requested && view !== requested) history.replaceState(null, "", `#${view}`);
+  const changed = shown !== view;
   show(view);
-  if (isView(view)) routes.get(view)?.();
+  routes.get(view)?.();
+  if (changed) {
+    followTitle(view);
+    focusHeading(view);
+  }
 }
 
 window.addEventListener("hashchange", syncFromHash);

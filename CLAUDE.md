@@ -24,3 +24,7 @@ Steam Deck (`deck.sh`) and ROG Ally (`ally.ps1`) should have feature parity:
 - Automatic log push to private repo
 - Dry run by default via curl, real run via local command
 - Handle all edge cases gracefully (missing networks, check mode, etc.)
+
+## UI and design
+
+Before building or changing UI, read `DESIGN.md` (how it looks) and `docs/v2/standards/ui-ux-standards.md` (how it behaves).

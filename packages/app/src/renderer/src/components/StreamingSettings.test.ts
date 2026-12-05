@@ -85,3 +85,66 @@ describe("StreamingSettings", () => {
     );
   });
 });
+
+describe("StreamingSettings: labelled by role, not product (ui-ux standard §3)", () => {
+  const on = { sunshineEnabled: true, moonlight: true };
+  const labelOf = (root: Element, toggle: string) =>
+    get(root, `[data-toggle=${toggle}]`).closest("label")?.querySelector(".option-name")
+      ?.textContent;
+
+  it("names the two device roles by what they do", () => {
+    const root = StreamingSettings({ value: on, onChange: vi.fn() });
+    expect(labelOf(root, "sunshine")).toBe("Stream from this device");
+    expect(labelOf(root, "moonlight")).toBe("Play streams on this device");
+    // The product is still named, in the description.
+    expect(get(root, "[data-toggle=sunshine]").closest("label")?.textContent).toContain("Sunshine");
+    expect(get(root, "[data-toggle=moonlight]").closest("label")?.textContent).toContain(
+      "Moonlight",
+    );
+  });
+
+  it("puts the Sunshine sign-in beneath its toggle, with labelled fields", () => {
+    const root = StreamingSettings({ value: on, onChange: vi.fn() });
+    const creds = get(root, ".streaming-credentials");
+    const sunshine = get(root, "[data-toggle=sunshine]").closest(".option-row") as Element;
+    const moonlight = get(root, "[data-toggle=moonlight]").closest(".option-row") as Element;
+    expect(sunshine.nextElementSibling).toBe(creds);
+    expect(creds.nextElementSibling).toBe(moonlight);
+    const user = get<HTMLInputElement>(creds, "[data-field=sunshine-user]");
+    const pass = get<HTMLInputElement>(creds, "[data-field=password]");
+    expect(creds.querySelector(`label[for="${user.id}"]`)?.textContent).toBe(
+      "Sunshine username (optional)",
+    );
+    expect(creds.querySelector(`label[for="${pass.id}"]`)?.textContent).toBe(
+      "Sunshine password (optional)",
+    );
+  });
+
+  it("groups the host options under “Also install on this computer”", () => {
+    const root = StreamingSettings({ value: on, showHost: true, onChange: vi.fn() });
+    const group = get(root, "fieldset.streaming-host");
+    expect(get(group, "legend").textContent).toBe("Also install on this computer");
+    expect(group.contains(get(root, "[data-toggle=sunshine-host]"))).toBe(true);
+    expect(group.contains(get(root, "[data-toggle=moonlight-host]"))).toBe(true);
+    expect(labelOf(root, "sunshine-host")).toBe("Sunshine");
+    expect(labelOf(root, "moonlight-host")).toBe("Moonlight");
+  });
+
+  it("has no host group when neither service is on", () => {
+    const root = StreamingSettings({ value: base, showHost: true, onChange: vi.fn() });
+    expect(root.querySelector(".streaming-host")).toBeNull();
+  });
+
+  it("keeps the data shape unchanged", () => {
+    const onChange = vi.fn();
+    const root = StreamingSettings({ value: on, showHost: true, onChange });
+    const host = get<HTMLInputElement>(root, "[data-toggle=moonlight-host]");
+    host.checked = true;
+    fire(host, "change");
+    expect(onChange).toHaveBeenLastCalledWith({
+      sunshineEnabled: true,
+      moonlight: true,
+      moonlightHost: true,
+    });
+  });
+});
