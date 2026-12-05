@@ -1,8 +1,10 @@
-import { redactSecrets } from "./config";
+import { redactSecrets } from "./bootible-config";
 
-/** Single-quote a value for PowerShell (literal; doubles embedded quotes). */
+/** Single-quote a value for PowerShell (literal; doubles embedded quotes).
+ *  PowerShell also ends a single-quoted string at the curly quotes a phone
+ *  keyboard types (U+2018, U+2019, U+201A, U+201B), so those are doubled too. */
 export function psQuote(value: string): string {
-  return `'${value.replace(/'/g, "''")}'`;
+  return `'${value.replace(/['‘’‚‛]/g, "$&$&")}'`;
 }
 
 /** Quote one argument the way Windows programs split their command line

@@ -17,11 +17,7 @@ Press ++win+x++ and select **Terminal (Admin)** or **PowerShell (Admin)**.
 
 ### 2. Run Bootible
 
-```powershell
-irm https://bootible.dev/rog | iex
-```
-
-This runs a **dry run** first, showing what would change. Then run `bootible` to apply.
+*(This step used a one-line setup command that has been retired. bootible is now an app: see [Getting Started](../getting-started/index.md).)*
 
 ---
 
@@ -350,8 +346,6 @@ cd $env:USERPROFILE\bootible\config\rog-ally
 
 There is no skip flag — to skip a module, either pass `-Tags` with every module
 you *do* want, or disable it in config (e.g. `install_debloat: false`).
-
-See the [CLI Reference](cli.md) for all parameters and the full tag list.
 
 ---
 

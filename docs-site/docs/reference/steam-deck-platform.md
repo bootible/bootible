@@ -25,11 +25,7 @@ passwd
 
 ### 3. Run Bootible
 
-```bash
-curl -fsSL https://bootible.dev/deck | bash
-```
-
-This runs a **dry run** first, showing what would change. Then run `bootible` to apply.
+*(This step used a one-line setup command that has been retired. bootible is now an app: see [Getting Started](../getting-started/index.md).)*
 
 ---
 

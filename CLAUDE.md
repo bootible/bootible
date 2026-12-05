@@ -2,28 +2,21 @@
 
 ## Core Design Principle
 
-**CRITICAL**: The purpose of this project is to minimize typing on devices with on-screen keyboards (Steam Deck, ROG Ally).
+**CRITICAL**: The purpose of this project is to minimise typing on devices with on-screen keyboards (Steam Deck, ROG Ally).
 
-The user experience MUST be:
-1. One command to dry run (e.g., `curl -fsSL https://bootible.dev/deck | bash`)
-2. One command to apply: `bootible`
+bootible is an app (`packages/app`, built on `packages/core`). The person chooses what they want in the app and it sets the device up. Nothing a person does should need:
 
-**NO exceptions. NO extra steps:**
-- NO sourcing terminals
-- NO setting environment variables
-- NO typing full paths
-- NO additional flags or parameters
-- The script MUST handle everything automatically
+- A repository of their own
+- A hand-edited config file
+- Environment variables, full paths, flags or parameters typed on the device
 
-If any change requires the user to type more than `bootible` for the real run, the implementation is wrong. Fix the script, not the instructions.
+If a change makes the person type on the handheld, the implementation is wrong. Fix the app, not the instructions.
 
-## Platform Parity
+## The v1 one-line commands are retired
 
-Steam Deck (`deck.sh`) and ROG Ally (`ally.ps1`) should have feature parity:
-- GitHub Device Flow authentication with QR code
-- Automatic log push to private repo
-- Dry run by default via curl, real run via local command
-- Handle all edge cases gracefully (missing networks, check mode, etc.)
+`bootible.dev/deck`, `/rog` and `/android` (and their `-beta` forms) used to serve setup scripts that cloned this repository and a private config repository. They now return a short notice from `cloudflare/_worker.js`, and `targets/deck.sh` is the same notice for Decks set up the old way. Do not bring back the private-repo setup, the GitHub device-code sign-in or the log push.
+
+`config/rog-ally`, `config/steamdeck` and `config/android` hold the v1 on-device install logic. Nothing runs them at present; they are kept as the reference for the v2 runners and still read the old private-repo layout.
 
 ## UI and design
 

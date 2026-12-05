@@ -1,0 +1,43 @@
+/* The page on bootible.dev: the few rules the desktop app does not need.
+   Tokens come from styles.css :root; no raw colour appears here. */
+
+/* A phone's address bar comes and goes; the shell follows the visible height. */
+body.web .device {
+  height: 100dvh;
+}
+
+/* The line under the platform picker saying where Android is set up. */
+.setup-note {
+  margin: 0;
+  max-width: 62ch;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+/* What the script will do, set exactly as the script prints it. */
+.plan-lines {
+  margin: 0;
+  padding: var(--space-4);
+  max-height: 22rem;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  line-height: 1.6;
+  white-space: pre;
+}
+
+.plan-note {
+  margin: 0;
+  max-width: 62ch;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+/* The checksum is one long word: let it wrap inside its row. */
+body.web .receipt .rval {
+  overflow-wrap: anywhere;
+}

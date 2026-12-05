@@ -5,7 +5,7 @@ description: The drift detection contract — exactly what is probed, where the 
 
 # How Drift Detection Works
 
-This is the contract page for Bootible's drift detection on the ROG Ally (Windows). For the friendly walkthrough — what a drift report looks like and when you'll see one — read [Re-running & Drift](../post-install/re-running.md) first. This page documents the exact probes, paths, and semantics, verified against the source: `config/rog-ally/lib/state-snapshot.ps1` and the drift blocks in `config/rog-ally/Run.ps1`.
+This is the contract page for Bootible's drift detection on the ROG Ally (Windows). This page documents the exact probes, paths, and semantics, verified against the source: `config/rog-ally/lib/state-snapshot.ps1` and the drift blocks in `config/rog-ally/Run.ps1`.
 
 Drift detection is currently a ROG Ally (Windows) feature. The Steam Deck path relies on Ansible's idempotency instead — re-running converges state but does not keep a baseline.
 
@@ -86,6 +86,5 @@ The receipt only ever claims a repair that was verified against the post-run pro
 
 ## Related pages
 
-- [Re-running & Drift](../post-install/re-running.md) — when you'll see a drift report and what to do with it
 - [It Finished — Now What](../post-install/index.md) — the receipt, where the `Repaired drift:` lines land
 - [ROG Ally Modules](rog-ally-modules.md) — what each module re-applies

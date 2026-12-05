@@ -7,8 +7,6 @@ description: What to do after Bootible finishes — reading your receipt, health
 
 The run is done. This page walks you through what Bootible left behind, what to check, and the handful of sign-ins only you can do before your first game.
 
-Coming back later because something broke or you changed your config? Go straight to [Re-running & Drift](re-running.md).
-
 ---
 
 ## Your receipt: `Bootible - Read Me.md`
@@ -20,7 +18,7 @@ Open it with any text or Markdown viewer. Top to bottom, it contains:
 **The header** — which configuration ran, which Bootible version, and when:
 
 - **Configuration:** your device instance name (or `default` if you ran without a config repo)
-- **bootible version:** a version number on the stable channel, or `main` on beta — see [Updates & Channels](channels.md)
+- **bootible version:** a version number on the stable channel, or `main` on beta
 - **Run completed:** date and time
 
 Right under the header is the most important line in the file:
@@ -97,7 +95,5 @@ Then install a game and play. You're done.
 
 ## Where next
 
-- Something reverted after a Windows update, or you changed your config → [Re-running & Drift](re-running.md)
 - What Bootible deliberately leaves to you → [What Stays Manual](manual-steps.md)
-- Stable vs beta, and how to check which you're on → [Updates & Channels](channels.md)
 - Something actually broken → [Troubleshooting](troubleshooting.md)

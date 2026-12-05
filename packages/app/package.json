@@ -11,6 +11,9 @@
     "dev": "electron-vite dev",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "build:app": "electron-vite build",
+    "build:web": "vite build --config vite.web.config.ts",
+    "dev:web": "vite --config vite.web.config.ts",
+    "refresh:decky": "tsx scripts/refresh-decky.mts",
     "preview": "electron-vite preview",
     "dist": "electron-vite build && electron-builder --win portable"
   },

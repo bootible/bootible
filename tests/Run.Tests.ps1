@@ -156,10 +156,4 @@ Describe "PowerShell Script Syntax" {
         }
     }
 
-    It "ally.ps1 has valid syntax" {
-        $script = "$PSScriptRoot/../targets/ally.ps1"
-        $errors = $null
-        $null = [System.Management.Automation.Language.Parser]::ParseFile($script, [ref]$null, [ref]$errors)
-        $errors.Count | Should -Be 0
-    }
 }

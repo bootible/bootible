@@ -1,8 +1,8 @@
 import { type AccountMode, generateAutounattend, generateWifiProfileXml } from "./autounattend";
 import { generateBeaconScript } from "./beacon";
+import { type BootibleConfig, serializeConfig, withoutSecrets } from "./bootible-config";
 import { generateBootstrapScript } from "./bootstrap";
 import { manifestEdition } from "./build-manifest";
-import { type BootibleConfig, serializeConfig, withoutSecrets } from "./config";
 import type { Executor } from "./orchestrator";
 import type { DeviceEntry } from "./registry";
 import type { Exec } from "./secrets";

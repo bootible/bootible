@@ -2,6 +2,8 @@ import { capabilitiesFor } from "@bootible/core/browser";
 import type { Capabilities, ToggleSpec } from "../../lib/capabilities";
 import { type DeviceAdapter, registerAdapter, type SummaryRow } from "../../lib/device-adapter";
 import { session } from "../../lib/session";
+import { surface } from "../../lib/surface";
+import { deckDownload } from "../../web/download";
 import { deckProfile, deckState } from "./config";
 import { deckMedia } from "./media";
 import { deckPickers, loadDeckApps } from "./pickers";
@@ -27,7 +29,8 @@ function toggle(
 
 function configure(): Partial<Capabilities> {
   return {
-    profileLoad: deckProfile,
+    // Profiles are kept by the desktop app; a web page has nowhere to keep them.
+    profileLoad: surface.web ? undefined : deckProfile,
     pickers: {
       title: "Apps and plugins",
       rows: [
@@ -180,7 +183,7 @@ function access(): Partial<Capabilities> {
         deckState.defaultBrowser = id;
       },
     },
-    profileSave: deckProfile,
+    profileSave: surface.web ? undefined : deckProfile,
   };
 
   if (cap?.network.staticIp ?? true) {
@@ -270,15 +273,29 @@ function summary(step: string): SummaryRow[] {
 }
 
 const steamOsAdapter: DeviceAdapter = {
-  home: {
-    flow: "your setup, on the SteamOS you have or a fresh install",
-    firstStep: "choose your setup",
+  get home() {
+    return {
+      flow: surface.web
+        ? "your setup, on the SteamOS you have"
+        : "your setup, on the SteamOS you have or a fresh install",
+      firstStep: "choose your setup",
+    };
   },
-  copy: {
-    configure:
-      "Pick what bootible sets up. You choose later whether it runs on the SteamOS you have or on a fresh install.",
-    access: "Name it, choose how you'll reach it, and set up game streaming.",
-    media: "Choose how to apply your setup.",
+  get copy() {
+    return {
+      configure: surface.web
+        ? "Pick what the script sets up on the SteamOS you have. Your games stay as they are."
+        : "Pick what bootible sets up. You choose later whether it runs on the SteamOS you have or on a fresh install.",
+      access: "Name it, choose how you'll reach it, and set up game streaming.",
+      media: surface.web
+        ? "Check the list, then download your script."
+        : "Choose how to apply your setup.",
+    };
+  },
+  get steps() {
+    return surface.web
+      ? { media: { label: "Download", title: "Download your script" } }
+      : undefined;
   },
   // The picker counts need the Flatpak catalog (it says which ids are emulators).
   prepareConfigure: async () => {
@@ -287,7 +304,7 @@ const steamOsAdapter: DeviceAdapter = {
   configure,
   configureIncomplete: () => "",
   access,
-  media: deckMedia,
+  media: () => (surface.web ? [deckDownload()] : deckMedia()),
   pickers: () =>
     deckState.decky.enabled
       ? deckPickers

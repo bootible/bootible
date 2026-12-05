@@ -2,88 +2,38 @@
  * Bootible - Cloudflare Pages Function
  *
  * Routes:
- *   /rog        -> targets/ally.ps1 (ROG Ally / Windows)
- *   /deck       -> targets/deck.sh  (Steam Deck / SteamOS)
- *   /rog-beta, /deck-beta, /android-beta -> same scripts, beta channel
+ *   /rog, /deck, /android (and their -beta forms)
+ *               -> Retirement notice for the old one-line setup commands
  *   /docs       -> Redirect to docs.bootible.dev
- *   /           -> Coming-soon page (browser) or redirect to /deck (CLI)
+ *   /           -> Coming-soon page (browser) or plain-text help (CLI)
  *   /preview    -> The new site, until it replaces the coming-soon page
  *   /*.png      -> Static assets (served by Pages)
- *
- * Channels:
- *   Stable routes serve STABLE_REF (a release tag, pinned at deploy time).
- *   '-beta' routes always serve main.
  */
 
-const GITHUB_RAW_BASE = 'https://raw.githubusercontent.com/bootible/bootible';
+const NOTICE_LINES = [
+  'The bootible one-line setup commands have been retired.',
+  'bootible is now an app: there is no config repository to set up.',
+  'Get it from https://bootible.dev',
+];
 
 /**
- * Script routes with SHA256 checksums for integrity verification.
- *   sha256       - beta channel (main); auto-updated by the Update Checksums workflow
- *   sha256Stable - stable channel (STABLE_REF); pinned by the release process
- * Field order matters: CI extracts the beta hash as the first sha256 after the route key.
+ * The old commands pipe the response straight into a shell
+ * (curl ... | bash, irm ... | iex), so each retired route answers 200 with a
+ * short script in that shell which prints the notice and stops. An error
+ * status would leave curl -f with nothing to show.
  */
-const ROUTES = {
-  '/rog': {
-    path: '/targets/ally.ps1',
-    description: 'ROG Ally (Windows)',
-    sha256: '587eb38c48bb8a93ee1bbc5855736964f099668ccfc806892ff033b6400e6df3',
-    sha256Stable: '587eb38c48bb8a93ee1bbc5855736964f099668ccfc806892ff033b6400e6df3',
-  },
-  '/deck': {
-    path: '/targets/deck.sh',
-    description: 'Steam Deck (SteamOS)',
-    sha256: 'c23f103215486331469565e3448281c1c0edb6e0735554a60b975951de4f1183',
-    sha256Stable: 'c23f103215486331469565e3448281c1c0edb6e0735554a60b975951de4f1183',
-  },
-  '/android': {
-    path: '/targets/android.sh',
-    description: 'Android (Wireless ADB)',
-    sha256: '650742bfccdfa0e9a19b68a0e5980aa28a7912b1781bc221895033e3253d6088',
-    sha256Stable: '650742bfccdfa0e9a19b68a0e5980aa28a7912b1781bc221895033e3253d6088',
-  },
+const RETIRED_ROUTES = {
+  '/rog': 'powershell',
+  '/deck': 'bash',
+  '/android': 'bash',
 };
 
-// Cache settings
-const SCRIPT_CACHE_TTL = 300; // 5 minutes - how long to serve cached scripts
-const STALE_CACHE_TTL = 86400; // 24 hours - how long to keep stale cache as fallback
-const FETCH_TIMEOUT_MS = 10000; // 10 second timeout for upstream fetches
-
-// Release channel settings
-// Updated by the release process: set to the tag (e.g. 'v1.0.0') in the same
-// commit that pins each route's sha256Stable. 'main' means no release yet.
-const STABLE_REF = 'main';
-
-/**
- * Fetch with timeout using AbortController
- * @param {string} url - URL to fetch
- * @param {RequestInit} options - Fetch options
- * @param {number} timeoutMs - Timeout in milliseconds
- */
-async function fetchWithTimeout(url, options = {}, timeoutMs = FETCH_TIMEOUT_MS) {
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
-
-  try {
-    const response = await fetch(url, {
-      ...options,
-      signal: controller.signal,
-    });
-    return response;
-  } finally {
-    clearTimeout(timeoutId);
+function retirementScript(shell) {
+  const lines = ['', ...NOTICE_LINES, ''];
+  if (shell === 'powershell') {
+    return `${lines.map(line => `Write-Host '${line}'`).join('\n')}\n`;
   }
-}
-
-/**
- * Compute SHA256 hash of content using Web Crypto API
- */
-async function sha256(content) {
-  const encoder = new TextEncoder();
-  const data = encoder.encode(content);
-  const hashBuffer = await crypto.subtle.digest('SHA-256', data);
-  const hashArray = Array.from(new Uint8Array(hashBuffer));
-  return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+  return `#!/bin/bash\n${lines.map(line => `echo '${line}'`).join('\n')}\nexit 1\n`;
 }
 
 /**
@@ -96,44 +46,12 @@ function isBrowser(request) {
 }
 
 /**
- * Escape HTML special characters to prevent XSS
- */
-function escapeHtml(text) {
-  return text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
-
-/**
- * Sanitize URL to prevent javascript: and data: XSS attacks
- */
-function sanitizeUrl(url) {
-  const trimmed = url.trim().toLowerCase();
-  if (trimmed.startsWith('javascript:') || trimmed.startsWith('data:') || trimmed.startsWith('vbscript:')) {
-    return '#blocked';
-  }
-  return escapeHtml(url);
-}
-
-/**
  * Generate plain text help for CLI clients
  */
 function getPlainTextHelp() {
-  return `Bootible - One-liner setup for gaming handhelds
+  return `Bootible - setup for gaming handhelds
 
-Usage:
-
-  Steam Deck:
-    curl -fsSL https://bootible.dev/deck | bash
-
-  ROG Ally X:
-    irm https://bootible.dev/rog | iex
-
-  Android (from host with ADB):
-    curl -fsSL https://bootible.dev/android | bash
+${NOTICE_LINES.join('\n')}
 
 More info: https://github.com/bootible/bootible
 `;
@@ -715,7 +633,7 @@ export default {
     const url = new URL(request.url);
     const path = url.pathname;
 
-    // Handle root path - landing page for browsers, redirect CLI to /deck
+    // Handle root path - landing page for browsers, help text for CLI
     if (path === '/' || path === '') {
       if (isBrowser(request)) {
         // To launch the new site, serve getNewSitePage() here and drop its noindex tag.
@@ -726,8 +644,9 @@ export default {
           },
         });
       }
-      // CLI request (curl, wget) - redirect to /deck for convenience
-      return Response.redirect(`${url.origin}/deck`, 302);
+      return new Response(getPlainTextHelp(), {
+        headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+      });
     }
 
     // The new site, kept out of search results until it replaces the page above
@@ -745,117 +664,16 @@ export default {
       return Response.redirect('https://docs.bootible.dev', 301);
     }
 
-    // Handle script routes (proxy from GitHub with caching and integrity verification)
-    // '-beta' aliases (e.g. /rog-beta) serve the same script from main;
-    // stable routes serve the deploy-time pinned STABLE_REF
-    const isBeta = path.endsWith('-beta');
-    const routeKey = isBeta ? path.slice(0, -'-beta'.length) : path;
-    const route = ROUTES[routeKey];
-    if (route) {
-      // ALL assets for this request come from this ref, and the integrity
-      // checksum is selected by the ref actually being served
-      const ref = isBeta ? 'main' : STABLE_REF;
-      const expectedSha256 = ref === 'main' ? route.sha256 : route.sha256Stable;
-
-      const cache = caches.default;
-      // Include ref and query string in cache key so channels stay distinct and ?v=X can bust cache
-      const cacheKey = new Request(`https://bootible.dev/cache/${ref}${route.path}${url.search}`, request);
-
-      // Try to get from cache first
-      let cachedResponse = await cache.match(cacheKey);
-      const cacheAge = cachedResponse
-        ? parseInt(cachedResponse.headers.get('X-Bootible-Cached-At') || '0')
-        : 0;
-      const cacheIsStale = Date.now() - cacheAge > SCRIPT_CACHE_TTL * 1000;
-
-      // If cache is fresh, serve it directly
-      if (cachedResponse && !cacheIsStale) {
-        const headers = new Headers(cachedResponse.headers);
-        headers.set('X-Bootible-Cache', 'HIT');
-        return new Response(cachedResponse.body, {
-          status: cachedResponse.status,
-          headers,
-        });
-      }
-
-      // Try to fetch fresh from GitHub
-      let script = null;
-      let fetchError = null;
-
-      try {
-        const cacheBuster = Date.now();
-        const scriptUrl = `${GITHUB_RAW_BASE}/${ref}${route.path}?cb=${cacheBuster}`;
-
-        const response = await fetchWithTimeout(scriptUrl, {
-          headers: { 'Cache-Control': 'no-cache' },
-        });
-
-        if (response.ok) {
-          script = await response.text();
-
-          // Verify script integrity against the checksum for the ref being served
-          const computedHash = await sha256(script);
-          if (computedHash !== expectedSha256) {
-            console.error(`Integrity check failed for ${route.path}@${ref}: expected ${expectedSha256}, got ${computedHash}`);
-            script = null; // Don't use tampered script
-            fetchError = `Integrity verification failed (expected ${expectedSha256.slice(0, 8)}..., got ${computedHash.slice(0, 8)}...)`;
-          }
-        } else {
-          fetchError = `GitHub returned ${response.status}`;
-        }
-      } catch (error) {
-        fetchError = `Fetch failed: ${error.message || error}`;
-      }
-
-      // If we got a valid script, cache it and serve
-      if (script) {
-        const responseHeaders = {
+    // Retired one-line setup commands, including the old '-beta' aliases
+    const routeKey = path.endsWith('-beta') ? path.slice(0, -'-beta'.length) : path;
+    const shell = RETIRED_ROUTES[routeKey];
+    if (shell) {
+      return new Response(retirementScript(shell), {
+        headers: {
           'Content-Type': 'text/plain; charset=utf-8',
           'Cache-Control': 'no-cache, no-store, must-revalidate',
-          'X-Bootible-Device': route.description,
-          'X-Bootible-Ref': ref,
-          'X-Bootible-Integrity': `sha256-${expectedSha256}`,
-          'X-Bootible-Cache': cachedResponse ? 'REFRESH' : 'MISS',
-          'X-Bootible-Cached-At': String(Date.now()),
-        };
-
-        const freshResponse = new Response(script, { headers: responseHeaders });
-
-        // Cache the response (clone because body can only be read once)
-        const cacheResponse = new Response(script, {
-          headers: {
-            ...responseHeaders,
-            'Cache-Control': `public, max-age=${STALE_CACHE_TTL}`,
-          },
-        });
-        await cache.put(cacheKey, cacheResponse);
-
-        return freshResponse;
-      }
-
-      // GitHub failed - try stale cache as fallback
-      if (cachedResponse) {
-        console.warn(`GitHub unavailable, serving stale cache for ${route.path}: ${fetchError}`);
-        const headers = new Headers(cachedResponse.headers);
-        headers.set('X-Bootible-Cache', 'STALE');
-        headers.set('X-Bootible-Stale-Reason', fetchError);
-        return new Response(cachedResponse.body, {
-          status: cachedResponse.status,
-          headers,
-        });
-      }
-
-      // No cache and GitHub failed
-      return new Response(
-        `Failed to fetch script and no cached version available.\n` +
-        `Error: ${fetchError}\n\n` +
-        `GitHub may be temporarily unavailable. Please try again in a few minutes.\n` +
-        `If the problem persists, report at https://github.com/bootible/bootible/issues`,
-        {
-          status: 502,
-          headers: { 'Content-Type': 'text/plain' },
-        }
-      );
+        },
+      });
     }
 
     // Static assets - let Pages serve them
