@@ -126,8 +126,8 @@ Before either:
 
 1. [ ] On the Ally, open `https://bootible.dev/setup/` in Edge. Choose Windows handheld, then ROG Ally.
 2. [ ] Pick a base, tick three or four apps, tick one removal, and turn on streaming (Sunshine) with a user name. The list on the page names everything you chose.
-3. [ ] Download. A file named `bootible-setup.ps1` lands in Downloads. Note whether Edge or Windows warns about it, and the exact words.
-4. [ ] Right-click the file and choose "Run with PowerShell". Note whether Windows blocks it, asks a question, or closes the window at once.
+3. [ ] Download. A file named `bootible-setup.cmd` lands in Downloads. Note whether the browser warns about it, and the exact words. (The first run on a real Ally used a `.ps1`; Chrome warned that the file type can harm the device.)
+4. [ ] Double-click the file. Note whether Windows blocks it, asks a question, or closes the window at once. (The `.ps1` closed at once: a default Windows 11 has scripts turned off, so "Run with PowerShell" refused it before it ran.)
 5. [ ] The window shows a heading that starts "bootible setup for" and names the device, then a list. The list matches the list on the page, line for line.
 6. [ ] Press N (any key but Y). The window says nothing changed. Check that `C:\bootible` does not exist and none of the apps were installed.
 7. [ ] Run the file again and press Y. Windows asks for permission once. Say yes. A second window opens and the first one waits.

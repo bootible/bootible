@@ -80,12 +80,36 @@ export function buildWindowsSetup(
   });
   const script = generateStripScript(config, standaloneFor(device, madeOn));
   return {
-    filename: "bootible-setup.ps1",
-    // Windows PowerShell 5.1 reads a file without a byte-order mark as ANSI.
-    content: `﻿${script.replace(/\r?\n/g, "\r\n")}`,
+    filename: "bootible-setup.cmd",
+    content: `${WINDOWS_STARTER}\n${script}`.replace(/\r?\n/g, "\r\n"),
     plan: describeWindowsPlan(config),
   };
 }
+
+/** Where the PowerShell begins inside the .cmd. The starter builds this text
+ *  from two halves, so the first place the whole of it appears is this line. */
+const POWERSHELL_MARK = "#bootible-powershell";
+
+/**
+ * The first lines of the Windows file. A default Windows 11 has scripts turned
+ * off, so "Run with PowerShell" on a .ps1 is refused before a line of it runs
+ * and the window just closes (seen on a real ROG Ally). A .cmd runs on a
+ * double-click; this one copies the PowerShell below it to the temp folder,
+ * with the byte-order mark Windows PowerShell 5.1 needs to read it as UTF-8,
+ * and runs that copy with scripts allowed for this one run. cmd.exe reads only
+ * as far as `exit /b`, so everything above the mark stays plain ASCII.
+ */
+const WINDOWS_STARTER = [
+  "@echo off",
+  "rem bootible setup, made on bootible.dev for one device. Double-click it: it",
+  "rem shows what it will do and waits for one key. Nothing on the device changes",
+  "rem before that key.",
+  'set "BOOTIBLE_CMD=%~f0"',
+  `powershell -NoProfile -ExecutionPolicy Bypass -Command "try { $t = [IO.File]::ReadAllText($env:BOOTIBLE_CMD); $p = Join-Path $env:TEMP 'bootible-setup.ps1'; [IO.File]::WriteAllText($p, $t.Substring($t.IndexOf('${POWERSHELL_MARK.slice(0, 9)}' + '${POWERSHELL_MARK.slice(9)}')), (New-Object Text.UTF8Encoding $true)) } catch { Write-Host 'bootible setup could not start:' $_; exit 9 }; & $p; exit $LASTEXITCODE"`,
+  "if %ERRORLEVEL%==9 pause",
+  "exit /b %ERRORLEVEL%",
+  POWERSHELL_MARK,
+].join("\n");
 
 /** The setup script for a Steam Deck (or another SteamOS handheld). */
 export function buildDeckSetup(config: DeckConfig, device: DeviceEntry, madeOn: string): SetupFile {

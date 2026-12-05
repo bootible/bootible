@@ -120,13 +120,13 @@ function download(
   };
 }
 
-/** A Windows handheld: one PowerShell file. */
+/** A Windows handheld: one file to double-click. */
 export function windowsDownload(): MediaActionMethod {
   return download(
     windowsFile,
-    "Makes one PowerShell script from your choices, here in your browser. Nothing is uploaded. Run it on the handheld: it shows what it will do and waits for you before it changes anything.",
+    "Makes one script from your choices, here in your browser. Nothing is uploaded. Run it on the handheld: it shows what it will do and waits for you before it changes anything.",
     (name) =>
-      `Get bootible-setup.ps1 onto your ${name}, then right-click it and choose Run with PowerShell. It lists what it will do and waits for you to press Y; Windows then asks for permission once.`,
+      `Get bootible-setup.cmd onto your ${name}, then double-click it. Windows may ask if you want to run it. It lists what it will do and waits for you to press Y; Windows then asks for permission once.`,
   );
 }
 

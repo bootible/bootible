@@ -171,7 +171,11 @@ describe("a Windows script with pasted keys and curly quotes", () => {
       "today",
     );
     const path = join(mkdtempSync(join(tmpdir(), "bootible-quotes-")), "setup.ps1");
-    writeFileSync(path, file.content);
+    // What PowerShell is given: the part of the .cmd below the mark, which the
+    // file's first lines save with a byte-order mark before running it.
+    const mark = file.content.indexOf("#bootible-powershell");
+    expect(mark).toBeGreaterThan(0);
+    writeFileSync(path, `﻿${file.content.slice(mark)}`);
     let out: string;
     try {
       out = execFileSync(

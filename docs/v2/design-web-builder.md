@@ -162,7 +162,7 @@ Press Y to set up this device, or any other key to stop.
 - This replaces v1's two commands (one to dry run, `bootible` to apply) with one run and one keypress. *(My call; less typing than v1.)*
 - Logs and the receipt stay on the device (`C:\bootible`, `~/.bootible`). Nothing is sent anywhere.
 
-**Windows (`bootible-setup.ps1`).** Built on `generateStripScript`, which already targets an installed Windows: restore point, the base's modules, opt-in removals, apps, device name, static address, SSH, streaming.
+**Windows (`bootible-setup.cmd`).** Built on `generateStripScript`, which already targets an installed Windows: restore point, the base's modules, opt-in removals, apps, device name, static address, SSH, streaming.
 
 - Two bases are offered: "Tune Windows" and "Tune Windows and start in Steam Big Picture". Each resolves to a module list through `resolveModules`, as the app's "Run on device" does. The third ("Full ROG stripped") is left out: on an installed Windows it resolves to the same steps as the first, so its card would be a duplicate. See "As built".
 - One file must do what the kit's `.bat` and `.ps1` do between them. It starts without administrator rights, shows the preview, and on Y runs the administrator part in an elevated copy of itself (one Windows prompt), waits, then finishes the per-user app installs in the original window.
@@ -223,7 +223,7 @@ Today bootible.dev serves three fixed scripts and checks each against a SHA256 i
 
 - **The base branch.** The choosing screens must be committed before this work can start from them. Either the uncommitted work in the main checkout is committed to `docs/v2` and this branch is rebased on it, or the build happens in the main checkout after the session working there has finished. Gavin decides which.
 - **The device-check branch.** The committed-bundle check in CI, the content security policy pattern, and the rate limit and logging rule for an anonymous endpoint all come from `feat/device-check`, which is ahead of `docs/v2` and not merged. Slice one can copy the pattern from that branch. Slice two should start after it is merged, so both anonymous endpoints share one rule.
-- **One to confirm: the Windows file type.** Gavin asked for PowerShell. A `.ps1` is run by pressing and holding it and choosing "Run with PowerShell"; a double-tap opens an editor. A `.cmd` file holding the same PowerShell runs on a double-tap and is still one file. This design ships `.ps1` as asked; switching is a small change to the last step and the file's first lines.
+- **One to confirm: the Windows file type.** Gavin asked for PowerShell. A `.ps1` is run by pressing and holding it and choosing "Run with PowerShell"; a double-tap opens an editor. A `.cmd` file holding the same PowerShell runs on a double-tap and is still one file. This design shipped `.ps1` as asked. **Settled 6 December 2026 on a real ROG Ally: the file is a `.cmd`.** A default Windows 11 has scripts turned off and its "Run with PowerShell" does not lift that, so the `.ps1` window closed before a line ran. The `.cmd` copies its PowerShell to the temp folder and runs it with scripts allowed for that one run.
 
 ## The Windows bases on an installed system
 
@@ -243,7 +243,7 @@ The wording is declared with the base data, not written into the screen, so the 
 
 - **Decky plugin list.** Settled: the store sends no CORS header, so a page cannot read it. The page carries a saved copy of the list (`packages/app/src/renderer/src/web/decky-plugins.json`, refreshed with `npm run refresh:decky -w @bootible/app`), loaded when the picker opens. The script still looks each plugin up in the live store on the Deck.
 - **GitHub username for SSH keys.** Settled: the page reads them from `api.github.com/users/<user>/keys`, which does answer web pages, and bakes them into the script; the script also fetches `github.com/<user>.keys` on the device as a fallback.
-- **Downloaded-file behaviour on Windows.** What a default Windows 11 does with a downloaded `.ps1` run by "Run with PowerShell", and the exact words for the run instructions, are settled on a real ROG Ally.
+- **Downloaded-file behaviour on Windows.** A downloaded `.ps1` run by "Run with PowerShell" is refused (see the file type above). What a default Windows 11 does with the downloaded `.cmd` on a double-click, and the exact words for the run instructions, are settled on a real ROG Ally.
 - **`yaml`, `ajv` and `hash-wasm` in the bundle.** The generators' graph includes them. Confirm they bundle for a browser and a worker, or cut them from the graph.
 - **The rate limit and the logging rule** for the new endpoint follow whatever the device-check endpoint settled on.
 - **How "where the UI is running" is declared** in the capability data, within the rule above.

@@ -1,3 +1,7 @@
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { catalogApp } from "./catalog";
 import { DEFAULT_DECK_CONFIG } from "./deck-config";
@@ -32,11 +36,42 @@ const request: WebWindowsRequest = {
 describe("buildWindowsSetup", () => {
   const file = buildWindowsSetup(request, ally, "5 December 2026");
 
-  it("makes a PowerShell file Windows PowerShell 5.1 reads correctly", () => {
-    expect(file.filename).toBe("bootible-setup.ps1");
-    expect(file.content.charCodeAt(0)).toBe(0xfeff);
+  it("makes a file a default Windows 11 runs on a double-click", () => {
+    // "Run with PowerShell" on a .ps1 is refused where scripts are disabled, which
+    // is the default; the window closes before a line runs. A .cmd starts
+    // PowerShell itself, allowed for that one run.
+    expect(file.filename).toBe("bootible-setup.cmd");
+    expect(file.content.startsWith("@echo off\r\n")).toBe(true);
     expect(file.content.replace(/\r\n/g, "")).not.toMatch(/[\r\n]/);
+    const [starter, script] = file.content.split("#bootible-powershell\r\n");
+    // cmd.exe reads its part in the console's code page, so that part is plain ASCII.
+    expect(starter).toMatch(/^[\x20-\x7e\r\n]+$/);
+    expect(starter).toContain("-ExecutionPolicy Bypass");
+    expect(script).toContain("param([switch]$Apply)");
   });
+
+  it.skipIf(process.platform !== "win32")(
+    "runs on a double-click with scripts disabled, and stops at the wrong device",
+    () => {
+      const dir = mkdtempSync(join(tmpdir(), "bootible-cmd-"));
+      try {
+        const path = join(dir, "bootible-setup.cmd");
+        writeFileSync(path, file.content, "utf8");
+        const out = spawnSync("cmd.exe", ["/d", "/c", path], {
+          encoding: "utf8",
+          input: "",
+          env: { ...process.env, TEMP: dir, TMP: dir, PSExecutionPolicyPreference: "Restricted" },
+          timeout: 60_000,
+        });
+        expect(out.stdout).toContain("bootible setup for ROG Ally");
+        expect(out.stdout).toContain("This script was made for a ROG Ally.");
+        expect(out.stdout + out.stderr).not.toContain("running scripts is disabled");
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    },
+    90_000,
+  );
 
   it("previews exactly what was chosen", () => {
     const clipchamp = REMOVAL_CATALOG.find((r) => r.id === "clipchamp")?.name ?? "";

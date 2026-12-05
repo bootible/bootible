@@ -136,12 +136,12 @@ describe("a Windows handheld on the web", () => {
     const result = await method.run();
     expect(result.kind).toBe("done");
     if (result.kind !== "done") return;
-    expect(saved.map((s) => s.name)).toEqual(["bootible-setup.ps1"]);
+    expect(saved.map((s) => s.name)).toEqual(["bootible-setup.cmd"]);
     expect(result.receipt.artifactPath).toBeUndefined();
     const rows = Object.fromEntries(result.receipt.rows);
-    expect(rows.file).toBe("bootible-setup.ps1");
+    expect(rows.file).toBe("bootible-setup.cmd");
     expect(rows["sha-256"]).toMatch(/^[0-9a-f]{64}$/);
-    expect(result.receipt.sub).toContain("Run with PowerShell");
+    expect(result.receipt.sub).toContain("double-click it");
     expect(result.receipt.sub).toContain("Nothing on the device has changed yet.");
   });
 });
