@@ -97,6 +97,16 @@ describe("MediaBuilder: choosing the outcome (findings 27, 48)", () => {
     expect(m.panel("export").hidden).toBe(true);
   });
 
+  it("with one outcome, shows no tab to press: it would look like a button that does nothing", () => {
+    const m = mount([actionMethod("download", "Download", async () => ({ kind: "cancelled" }))]);
+    expect((m.builder.root.querySelector("[role=tablist]") as HTMLElement).hidden).toBe(true);
+    expect(m.panel("download").hidden).toBe(false);
+    const pressable = [...m.builder.root.querySelectorAll<HTMLElement>("button")].filter(
+      (b) => !b.closest("[hidden]"),
+    );
+    expect(pressable.map((b) => b.textContent)).toEqual(["Download"]);
+  });
+
   it("shows one primary button at a time: the selected outcome's", () => {
     const m = mount([
       writeMethod(),

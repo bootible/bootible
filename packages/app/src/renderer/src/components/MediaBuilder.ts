@@ -256,6 +256,9 @@ export function MediaBuilder(o: MediaBuilderOptions): MediaBuilderHandle {
             : actionPanel(method),
     })),
   });
+  // One outcome leaves nothing to choose, and a lone tab reads as a button
+  // that does nothing when pressed.
+  tabs.tablist.hidden = o.methods.length < 2;
   root.append(tabs.root, note);
 
   return {
