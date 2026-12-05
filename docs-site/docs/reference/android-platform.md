@@ -36,11 +36,9 @@ Bootible provisions Android gaming handhelds via **Wireless ADB** from a host ma
 
 ### 2. Run Bootible from Your Computer
 
-```bash
-curl -fsSL https://bootible.dev/android | bash
-```
+*(This step used a one-line setup command that has been retired. bootible is now an app: see [Getting Started](../getting-started/index.md).)*
 
-This runs a **dry run** first, showing what would be installed. The script will guide you through:
+The script guided you through:
 
 1. Pairing with your Android device (first time only)
 2. Connecting via ADB
