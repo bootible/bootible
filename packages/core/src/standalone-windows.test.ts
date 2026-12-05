@@ -75,6 +75,21 @@ describe("generateStripScript, standalone", () => {
     expect(script).toContain('Write-Strip "  already installed"');
   });
 
+  // Seen on the second real run: nearly five silent minutes updating App
+  // Installer on a device whose Store source already worked.
+  it("asks the Store source for a chosen app before it updates App Installer", () => {
+    const store = buildConfig({
+      device: "rog-ally",
+      modules: ["apps"],
+      settings: { selected_apps: ["applemusic"] },
+    });
+    expect(generateStripScript(store, ally)).toContain(
+      "winget search --id '9PFHDD62MXS1' --source msstore",
+    );
+    expect(generateStripScript(store)).not.toContain("winget search");
+    expect(generateStripScript(store)).toContain("aka.ms/getwinget");
+  });
+
   it.skipIf(process.platform !== "win32")(
     "writes a log any editor reads, and carries an older run's log over",
     () => {
