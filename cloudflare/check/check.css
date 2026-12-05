@@ -1,0 +1,531 @@
+/* The device check page. Tokens mirror packages/app/src/renderer/src/styles.css
+   (DESIGN.md is the spec); no raw colour value appears outside the two token
+   blocks. Fonts are served from ./fonts, never fetched from a third party. */
+
+@font-face {
+  font-family: "Archivo";
+  src: url("./fonts/archivo-latin-400-normal.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Archivo";
+  src: url("./fonts/archivo-latin-600-normal.woff2") format("woff2");
+  font-weight: 600;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Archivo";
+  src: url("./fonts/archivo-latin-800-normal.woff2") format("woff2");
+  font-weight: 800;
+  font-display: swap;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("./fonts/jetbrains-mono-latin-400-normal.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+
+:root {
+  /* Colour */
+  --bg: #0d0e12;
+  --surface: #15171d;
+  --raised: #1d2028;
+  --line: #2c303a;
+  --line-strong: #6b7280;
+  --ink: #eeecf3;
+  --dim: #a3a8b4;
+  --muted: #858b98;
+  --brand: #f5c400;
+  --on-brand: #15130a;
+  --brand-line: var(--brand);
+  --success: #3fca6f;
+  --warning: #ff8a3d;
+  --danger: #ff6b6b;
+  --info: #6f94ff;
+  --success-soft: color-mix(in srgb, var(--success) 16%, var(--surface));
+  --warning-soft: color-mix(in srgb, var(--warning) 16%, var(--surface));
+  --danger-soft: color-mix(in srgb, var(--danger) 16%, var(--surface));
+  --info-soft: color-mix(in srgb, var(--info) 16%, var(--surface));
+
+  /* Type */
+  --font-sans: "Archivo", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", monospace;
+  --text-2xs: 10px;
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-md: 14px;
+  --text-lg: 15px;
+  --text-xl: 17px;
+  --text-2xl: 22px;
+  --text-title: clamp(30px, 4vw, 44px);
+  --weight-regular: 400;
+  --weight-medium: 600;
+  --weight-bold: 800;
+  --leading-tight: 1;
+  --leading-body: 1.45;
+  --tracking-eyebrow: 0.22em;
+  --tracking-tight: -0.04em;
+
+  /* Space */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-14: 56px;
+  --page-pad: 64px;
+  --measure: 720px;
+
+  /* Radius and control heights */
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --control-lg: 46px;
+
+  /* Focus: a 2px gap in the background colour, then 2px of brand. */
+  --focus-ring: 0 0 0 2px var(--bg), 0 0 0 4px var(--brand-line);
+
+  /* Motion */
+  --dur-fast: 120ms;
+  --dur-base: 160ms;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+
+  color-scheme: dark;
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    --bg: #f2f3f6;
+    --surface: #ffffff;
+    --raised: #e8eaef;
+    --line: #d5d8e0;
+    --line-strong: #6b7280;
+    --ink: #15171d;
+    --dim: #474c57;
+    --muted: #5c626e;
+    --brand-line: #7a5a00;
+    --success: #17703a;
+    --warning: #a04600;
+    --danger: #bd2630;
+    --info: #2450c8;
+    color-scheme: light;
+  }
+}
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+body {
+  font-family: var(--font-sans);
+  font-size: var(--text-lg);
+  line-height: var(--leading-body);
+  background: var(--bg);
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+}
+
+b,
+strong {
+  font-weight: var(--weight-medium);
+}
+
+.muted {
+  color: var(--dim);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ── Header ── */
+.bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-5) var(--page-pad);
+  border-bottom: 1px solid var(--line);
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+/* The 32px drawing at its own size, so it stays sharp. */
+.brand-mark {
+  display: block;
+  width: 32px;
+  height: 32px;
+}
+
+.wordmark {
+  font-weight: var(--weight-bold);
+  font-size: var(--text-xl);
+  letter-spacing: var(--tracking-tight);
+}
+
+.eyebrow {
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  letter-spacing: var(--tracking-eyebrow);
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+/* ── Layout ── */
+.page {
+  max-width: calc(var(--measure) + 2 * var(--page-pad));
+  margin: 0 auto;
+  padding: var(--space-10) var(--page-pad) var(--space-14);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.stack-sm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.title {
+  font-size: var(--text-title);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-tight);
+  letter-spacing: var(--tracking-tight);
+}
+
+.heading {
+  font-size: var(--text-xl);
+  font-weight: var(--weight-medium);
+}
+
+.heading-lg {
+  font-size: var(--text-2xl);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-tight);
+}
+
+/* Focus is moved to a state's heading so screen readers announce it; the
+   heading is not a control, so it draws no ring. */
+.heading-lg:focus,
+.heading-lg:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+.lead {
+  font-size: var(--text-xl);
+  color: var(--dim);
+}
+
+.lead strong {
+  color: var(--ink);
+}
+
+/* ── The panel with a mono label set into its top border ── */
+.panel {
+  position: relative;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  padding: var(--space-6);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.panel::before {
+  content: attr(data-label);
+  position: absolute;
+  top: calc(var(--space-2) * -1);
+  left: var(--space-5);
+  padding: 0 var(--space-2);
+  background: var(--surface);
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  letter-spacing: var(--tracking-eyebrow);
+  color: var(--muted);
+}
+
+.fields {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  color: var(--dim);
+}
+
+.field-name {
+  display: inline-block;
+  min-width: 96px;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  color: var(--ink);
+}
+
+.howto {
+  padding-left: var(--space-6);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  color: var(--dim);
+}
+
+.howto b {
+  color: var(--ink);
+}
+
+/* ── Read-out ── */
+.readout {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--space-3) var(--space-6);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  font-feature-settings: "zero";
+}
+
+.readout dt {
+  color: var(--muted);
+}
+
+.readout dd {
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.readout .not-reported,
+.readout .aside {
+  color: var(--muted);
+}
+
+.readout .aside {
+  margin-left: var(--space-3);
+  font-family: var(--font-sans);
+}
+
+.payload {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  font-feature-settings: "zero";
+  background: var(--raised);
+  border-radius: var(--radius-md);
+  padding: var(--space-4);
+  overflow-x: auto;
+}
+
+/* ── Progress steps ── */
+.steps {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.step {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.step .icon {
+  flex: none;
+  color: var(--line-strong);
+}
+
+.step.is-active .icon {
+  color: var(--brand-line);
+}
+
+.step.is-done .icon {
+  color: var(--success);
+}
+
+.step-state {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+/* ── Buttons ── */
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.btn-primary,
+.btn-ghost {
+  font-family: inherit;
+  font-weight: var(--weight-medium);
+  font-size: var(--text-lg);
+  min-height: var(--control-lg);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  transition:
+    transform var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    background-color var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out);
+}
+
+.btn-primary {
+  color: var(--on-brand);
+  background: var(--brand);
+  border: 1px solid var(--brand-line);
+  padding: 0 var(--space-6);
+  box-shadow: 0 12px 30px -14px var(--brand);
+}
+
+.btn-ghost {
+  color: var(--ink);
+  background: transparent;
+  border: 1px solid var(--line-strong);
+  padding: 0 var(--space-5);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .btn-primary:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 18px 38px -14px var(--brand);
+  }
+  .btn-ghost:hover {
+    border-color: var(--dim);
+    background: var(--raised);
+  }
+}
+
+.btn-primary:active,
+.btn-ghost:active {
+  transform: scale(0.97);
+}
+
+.btn-primary:disabled,
+.btn-ghost:disabled {
+  color: var(--muted);
+  background: var(--raised);
+  border-color: var(--line);
+  box-shadow: none;
+  transform: none;
+  cursor: not-allowed;
+}
+
+.btn-ghost:disabled {
+  background: transparent;
+}
+
+/* ── Status messages: an icon and words, never colour alone ── */
+.status {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  border: 1px solid currentColor;
+}
+
+.status span {
+  color: var(--ink);
+}
+
+.status .icon {
+  flex: none;
+  margin-top: 3px;
+}
+
+.status.is-success {
+  color: var(--success);
+  background: var(--success-soft);
+}
+
+.status.is-warning {
+  color: var(--warning);
+  background: var(--warning-soft);
+}
+
+.status.is-danger {
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+
+.status.is-info {
+  color: var(--info);
+  background: var(--info-soft);
+}
+
+.icon {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* ── Focus: one ring everywhere ── */
+:where(a, button, [tabindex]):focus-visible {
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  box-shadow: var(--focus-ring);
+}
+
+.btn-primary:focus-visible {
+  box-shadow: var(--focus-ring);
+}
+
+/* ── Narrow windows ── */
+@media (max-width: 760px) {
+  :root {
+    --page-pad: var(--space-6);
+  }
+  .readout {
+    grid-template-columns: 1fr;
+    gap: var(--space-1);
+  }
+  .readout dd {
+    margin-bottom: var(--space-2);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
+  .btn-primary:active,
+  .btn-ghost:active,
+  .btn-primary:hover {
+    transform: none;
+  }
+}

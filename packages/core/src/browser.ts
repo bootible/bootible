@@ -19,6 +19,15 @@ export {
   DUAL_SCREEN_APPS,
   normalizeAndroidConfig,
 } from "./android-config";
+export type { AndroidFacts } from "./android-device";
+export {
+  ANDROID_VENDORS,
+  identifyAndroidDevice,
+  parseAndroidFacts,
+  parseGetprop,
+  parsePackages,
+  parsePhysicalSize,
+} from "./android-device";
 // What the web builder needs to list choices and make a script (design-web-builder.md).
 export { deviceSummary } from "./app-view";
 export { APP_GROUPS } from "./apps";
@@ -55,6 +64,8 @@ export { PLATFORMS, platformForOs, ROADMAP_DEVICES } from "./platforms";
 export { deviceProfile, usesDeckCarrier } from "./profiles";
 export { buildSettings, resolveModules } from "./provisioning-plan";
 export { REMOVAL_CATALOG } from "./removals";
+export type { Sighting, SightingResult } from "./sighting";
+export { buildSighting, parseSighting } from "./sighting";
 export { generateStripScript } from "./strip";
 export type { SetupFile, WebWindowsRequest } from "./web-setup";
 export { buildDeckSetup, buildWindowsSetup } from "./web-setup";

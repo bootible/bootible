@@ -14,6 +14,7 @@ on:
       - "vitest.config.ts"
       - "biome.json"
       - ".github/workflows/v2-ci.yml"
+      - "cloudflare/check/**"
   pull_request:
     paths:
       - "packages/**"
@@ -27,6 +28,7 @@ on:
       - "vitest.config.ts"
       - "biome.json"
       - ".github/workflows/v2-ci.yml"
+      - "cloudflare/check/**"
 
 jobs:
   ci:
@@ -43,6 +45,8 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+      - name: Device check bundle is up to date
+        run: test -z "$(git status --porcelain -- cloudflare/check)"
       - name: Browser setup page bundle is up to date
         run: |
           npm run build:web -w @bootible/app
