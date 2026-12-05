@@ -10,6 +10,7 @@ import {
   parseGetprop,
   parsePhysicalSize,
 } from "@bootible/core/android-device";
+import { knownHandheld } from "@bootible/core/known-handhelds";
 import { buildSighting, type SightingResult } from "@bootible/core/sighting";
 
 /** Commands the check runs, in order. All read-only. */
@@ -40,6 +41,8 @@ export interface ReadOut {
   androidVersion: string;
   sdk: number;
   soc: string;
+  /** ro.board.platform: the chip platform's name, which makers also reuse as the device ID. */
+  platform: string;
   abis: string[];
   /** ro.build.display.id, then " (" + ro.build.version.incremental + ")" when present. */
   firmware: string;
@@ -59,7 +62,7 @@ export interface RegistryDevice {
 }
 
 /** Whether a sighting carries screen sizes. Off until the second display read is
- *  confirmed on a Thor, so a sighting is make, model and device only. */
+ *  confirmed on a Thor, so a sighting is make, model, device, chip and platform only. */
 export const SEND_SCREENS = false;
 
 function facts(outputs: Outputs): AndroidFacts {
@@ -87,6 +90,7 @@ export function buildReadOut(outputs: Outputs): ReadOut {
     androidVersion: f.androidVersion,
     sdk: f.sdk,
     soc: f.soc,
+    platform: props["ro.board.platform"] ?? "",
     abis: f.abis,
     firmware: firmware(props),
     ...(vendorApp ? { vendorApp } : {}),
@@ -104,7 +108,13 @@ export function recognise(
   return match ? { id: match.id, name: match.name } : null;
 }
 
-/** The sighting to send: make, model and device, plus screens only when SEND_SCREENS. */
+/** The name of a handheld bootible can name but does not set up yet, or null. */
+export function knownName(outputs: Outputs): string | null {
+  const f = facts(outputs);
+  return knownHandheld(f.manufacturer, f.model)?.name ?? null;
+}
+
+/** The sighting to send: make, model, device, chip and platform, plus screens only when SEND_SCREENS. */
 export function sightingFor(outputs: Outputs): SightingResult {
   return buildSighting(parseGetprop(outputs.getprop ?? ""), buildReadOut(outputs).screens, {
     sendScreens: SEND_SCREENS,

@@ -8,6 +8,7 @@
     ".": "./src/index.ts",
     "./android-device": "./src/android-device.ts",
     "./browser": "./src/browser.ts",
+    "./known-handhelds": "./src/known-handhelds.ts",
     "./sighting": "./src/sighting.ts"
   },
   "scripts": {

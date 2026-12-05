@@ -45,7 +45,7 @@ async function bump(
 /**
  * Record one sighting. `today` is "YYYY-MM-DD" (UTC). "full" means a new
  * make/model/device combination was refused by the daily ceiling; a full
- * screens table never turns a recorded sighting into "full".
+ * chips or screens table never turns a recorded sighting into "full".
  */
 export async function recordSighting(db: D1Like, s: Sighting, today: string): Promise<Outcome> {
   const outcome = await bump(
@@ -55,7 +55,17 @@ export async function recordSighting(db: D1Like, s: Sighting, today: string): Pr
     [s.make, s.model, s.device],
     today,
   );
-  if (outcome === "full" || s.screens.length === 0) return outcome;
+  if (outcome === "full") return outcome;
+  if (s.soc || s.platform) {
+    await bump(
+      db,
+      "registry_sighting_chip",
+      ["make", "model", "device", "soc", "platform"],
+      [s.make, s.model, s.device, s.soc, s.platform],
+      today,
+    );
+  }
+  if (s.screens.length === 0) return outcome;
   await bump(
     db,
     "registry_sighting_screens",

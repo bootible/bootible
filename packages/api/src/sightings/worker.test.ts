@@ -6,7 +6,10 @@ import app, { originAllowed, type SightingsBindings } from "./worker";
 
 const env = (over: Partial<SightingsBindings> = {}) =>
   ({
-    DATABASE: freshDb("0003_registry_sightings.sql") as unknown as D1Database,
+    DATABASE: freshDb(
+      "0003_registry_sightings.sql",
+      "0004_registry_sighting_chip.sql",
+    ) as unknown as D1Database,
     SIGHTINGS_LIMIT: { limit: async () => ({ success: true }) },
     ALLOWED_ORIGINS: "https://bootible.dev,https://*.bootible-a2h.pages.dev",
     ...over,
@@ -147,6 +150,18 @@ describe("POST /api/registry/sightings", () => {
       expect(all.length).toBe(1);
       expect(JSON.stringify(all)).not.toContain(ip);
     }
+  });
+
+  it("stores the chip and its platform, and nothing about the sender", async () => {
+    const e = env();
+    const ip = "203.0.113.78";
+    const res = await post({ ...thor, soc: "SM8550", platform: "kalama" }, e, {
+      "CF-Connecting-IP": ip,
+    });
+    expect(res.status).toBe(204);
+    const chips = await rows(e, "registry_sighting_chip");
+    expect(chips).toMatchObject([{ model: "AYN Thor", soc: "SM8550", platform: "kalama" }]);
+    expect(JSON.stringify(chips)).not.toContain(ip);
   });
 
   it("answers 500 without logging when the database throws", async () => {
