@@ -126,7 +126,7 @@ export function windowsDownload(): MediaActionMethod {
     windowsFile,
     "Makes one script from your choices, here in your browser. Nothing is uploaded. Run it on the handheld: it shows what it will do and waits for you before it changes anything.",
     (name) =>
-      `Get bootible-setup.cmd onto your ${name}, then double-click it. Windows may ask if you want to run it. It lists what it will do and waits for you to type the letter Y on the keyboard; Windows then asks for permission once.`,
+      `Your browser may say bootible-setup.cmd could harm your device, as it does for any script: choose Keep. Get the file onto your ${name}, then double-click it. Windows may ask if you want to run it. It lists what it will do and waits for you to type the letter Y on the keyboard; Windows then asks for permission once.`,
   );
 }
 

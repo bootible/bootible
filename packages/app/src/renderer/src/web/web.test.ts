@@ -142,6 +142,10 @@ describe("a Windows handheld on the web", () => {
     expect(rows.file).toBe("bootible-setup.cmd");
     expect(rows["sha-256"]).toMatch(/^[0-9a-f]{64}$/);
     expect(result.receipt.sub).toContain("double-click it");
+    // Chrome says this of every .cmd file; with no word here there is no reason to keep it.
+    expect(result.receipt.sub).toContain(
+      "could harm your device, as it does for any script: choose Keep.",
+    );
     expect(result.receipt.sub).toContain("Nothing on the device has changed yet.");
   });
 });

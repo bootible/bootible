@@ -56,7 +56,11 @@ export function stripModuleIds(config: BootibleConfig): string[] {
  *  the user's app-picker apps, SSH, EmuDeck, …) in CATALOG order so dependencies
  *  hold (e.g. sunshine before sunshine-creds). With no modules in the config it
  *  defaults to the universal floor — the standalone manual-strip behaviour. */
-function moduleLines(config: BootibleConfig, pick: (id: string) => boolean = () => true): string {
+function moduleLines(
+  config: BootibleConfig,
+  pick: (id: string) => boolean = () => true,
+  waitNote: (cmd: string[]) => string | undefined = () => undefined,
+): string {
   const ids = new Set(stripModuleIds(config).filter(pick));
   const commands: string[][] = [];
   const rec: Exec = (cmd) => {
@@ -75,7 +79,21 @@ function moduleLines(config: BootibleConfig, pick: (id: string) => boolean = () 
     if (ids.has(mod.id) && !handledSeparately.has(mod.id)) mod.apply({ device, config }, rec);
   }
   const secrets = secretValues(config);
-  return commands.map((cmd) => psStep(cmd, "Write-Strip", secrets)).join("\n");
+  return commands
+    .map((cmd) => {
+      const note = waitNote(cmd);
+      const step = psStep(cmd, "Write-Strip", secrets);
+      return note ? `Write-Strip ${psQuote(note)}\n${step}` : step;
+    })
+    .join("\n");
+}
+
+/** Said before a step that can sit silent for minutes, so the window does not
+ *  look stuck. Seen on a real Ally: turning Recall off took 2 min 40 s. */
+function slowStepNote(cmd: string[]): string | undefined {
+  return cmd.some((part) => part.includes("-FeatureName Recall"))
+    ? "Turning Recall off. This can take a few minutes..."
+    : undefined;
 }
 
 /** A double-tappable launcher for the strip script. `.bat` RUNS on double-click
@@ -530,7 +548,7 @@ try {
  *  by the password typed there. */
 function standaloneModules(config: BootibleConfig): string {
   const chosen = new Set(stripModuleIds(config));
-  const blocks = [moduleLines(config, (id) => id !== "remote-desktop")];
+  const blocks = [moduleLines(config, (id) => id !== "remote-desktop", slowStepNote)];
   if (wantsSunshinePrompt(config)) {
     const user = psQuote(String(config.settings?.sunshine_user));
     blocks.push(`if ($bootSunPass) {
