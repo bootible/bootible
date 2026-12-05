@@ -156,10 +156,23 @@ strong {
 /* ── Header ── */
 .bar {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: var(--space-4);
   padding: var(--space-5) var(--page-pad);
   border-bottom: 1px solid var(--line);
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+/* The 32px drawing at its own size, so it stays sharp. */
+.brand-mark {
+  display: block;
+  width: 32px;
+  height: 32px;
 }
 
 .wordmark {

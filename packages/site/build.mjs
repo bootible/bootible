@@ -61,6 +61,7 @@ await build({
 
 await copyText("index.html");
 await copyText("check.css");
+await copyText("mark.svg");
 for (const font of FONTS) {
   const file = require.resolve(font);
   await copyFile(file, path.join(out, "fonts", path.basename(file)));
