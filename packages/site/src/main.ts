@@ -50,6 +50,8 @@ const ui = {
   reading: byId("reading"),
   readingTitle: byId("reading-title"),
   steps: byId<HTMLOListElement>("steps"),
+  allowHelp: byId("allow-help"),
+  stopWaiting: byId<HTMLButtonElement>("stop-waiting"),
   result: byId("result"),
   resultTitle: byId("result-title"),
   readout: byId<HTMLDListElement>("readout"),
@@ -76,6 +78,8 @@ let device: Device | undefined;
 let outputs: Outputs | undefined;
 /** Add to the registry: made when a check finishes, gone when the next one starts. */
 let sendButton: HTMLButtonElement | undefined;
+/** Ends the wait for Allow; there only while a check is connecting. */
+let waiting: AbortController | undefined;
 
 /** One primary button per screen: Add to the registry while it is there, else Check this device. */
 function setPrimary(): void {
@@ -163,11 +167,15 @@ function addStep(label: string): HTMLLIElement {
   return li;
 }
 
-function markStep(li: HTMLLIElement, kind: keyof typeof STEP_WORDS): void {
+function markStep(
+  li: HTMLLIElement,
+  kind: keyof typeof STEP_WORDS,
+  word: string = STEP_WORDS[kind],
+): void {
   li.className = `step is-${kind}`;
   li.firstElementChild?.replaceWith(icon(kind));
   const state = li.lastElementChild;
-  if (state) state.textContent = STEP_WORDS[kind];
+  if (state) state.textContent = word;
 }
 
 function showReading(): void {
@@ -261,12 +269,15 @@ async function check(): Promise<void> {
   ui.steps.replaceChildren();
   let allow: HTMLLIElement | undefined;
   let phase: Phase = "connect";
+  waiting = new AbortController();
   try {
     const opened = await connect(() => {
       showReading();
       allow ??= addStep("Tap Allow on your device");
-      markStep(allow, "active");
-    });
+      markStep(allow, "active", STEP_WORDS.waiting);
+      ui.allowHelp.hidden = false;
+    }, waiting.signal);
+    ui.allowHelp.hidden = true;
     device = opened;
     phase = "read";
     if (allow) markStep(allow, "done");
@@ -289,7 +300,11 @@ async function check(): Promise<void> {
     ui.checkAgain.hidden = outputs === undefined;
     setState(outputs ? "result" : "before");
     say(ui.checkError, failureCopy(e, phase));
+    ui.check.disabled = false;
+    ui.check.focus();
   } finally {
+    waiting = undefined;
+    ui.allowHelp.hidden = true;
     ui.check.disabled = false;
   }
 }
@@ -357,6 +372,7 @@ if (webUsbAvailable()) {
 if (matchMedia("(pointer: coarse) and (max-width: 760px)").matches) {
   ui.onHandheld.hidden = false;
 }
+ui.stopWaiting.addEventListener("click", () => waiting?.abort());
 ui.saveReport.addEventListener("click", () => void saveReport());
 window.addEventListener("pagehide", () => void release());
 setState("before");

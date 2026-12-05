@@ -3,7 +3,13 @@
  * each. Pure, so every decision here is tested without a device or a network.
  */
 
-export type CheckFailure = "unsupported" | "none-picked" | "busy" | "not-allowed" | "unplugged";
+export type CheckFailure =
+  | "unsupported"
+  | "none-picked"
+  | "busy"
+  | "not-allowed"
+  | "stopped"
+  | "unplugged";
 
 export class CheckError extends Error {
   constructor(readonly code: CheckFailure) {
@@ -47,7 +53,9 @@ const CHECK_FAILURE_COPY: Record<CheckFailure, string> = {
     "This page needs Chrome or Edge on a computer. It reads your device over USB, which other browsers cannot do.",
   "none-picked": "No device was chosen. Plug it in, check USB debugging is on, and try again.",
   "not-allowed":
-    "The device did not allow this computer. Unlock it, tap Allow on the prompt, and try again.",
+    "The device did not allow this computer. Unlock it, tap Allow on the prompt, and try again. If no prompt appears, unplug the device and plug it back in.",
+  stopped:
+    "Stopped waiting for the device. Try again and tap Allow on its prompt. If no prompt appears, unplug the device and plug it back in.",
   busy: "Something else on this computer is using the device. Close the bootible app, Android Studio and any adb window, then try again.",
   unplugged: "The device was disconnected. Plug it back in and try again.",
 };

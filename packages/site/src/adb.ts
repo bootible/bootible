@@ -54,6 +54,7 @@ function notifyingPublicKey(onWaiting: () => void): AdbAuthenticator {
 async function authenticate(
   device: AdbDaemonWebUsbDevice,
   onWaiting: () => void,
+  stop: AbortSignal,
 ): Promise<AdbDaemonTransport> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
@@ -64,6 +65,10 @@ async function authenticate(
     const timeout = new Promise<never>((_, reject) => {
       timer = setTimeout(() => reject(new CheckError("not-allowed")), ALLOW_TIMEOUT_MS);
     });
+    // A refusal on the device sends nothing back, so the owner can also stop the wait.
+    const stopped = new Promise<never>((_, reject) => {
+      stop.addEventListener("abort", () => reject(new CheckError("stopped")), { once: true });
+    });
     return await Promise.race([
       AdbDaemonTransport.authenticate({
         serial: device.serial,
@@ -72,6 +77,7 @@ async function authenticate(
         authenticators: [AdbSignatureAuthenticator, notifyingPublicKey(onWaiting)],
       }),
       timeout,
+      stopped,
     ]);
   } catch (e) {
     // A failed claim or authenticate leaves the device open; release it so the
@@ -84,8 +90,8 @@ async function authenticate(
 }
 
 /** Opens the browser's device picker, connects and authenticates. onWaiting fires
- *  when the device is asking its owner to tap Allow. */
-export async function connect(onWaiting: () => void): Promise<Device> {
+ *  when the device is asking its owner to tap Allow; aborting stop ends that wait. */
+export async function connect(onWaiting: () => void, stop: AbortSignal): Promise<Device> {
   const manager = AdbDaemonWebUsbDeviceManager.BROWSER;
   if (!manager) throw new CheckError("unsupported");
 
@@ -93,7 +99,7 @@ export async function connect(onWaiting: () => void): Promise<Device> {
   try {
     const picked = await manager.requestDevice();
     if (!picked) throw new CheckError("none-picked");
-    adb = new Adb(await authenticate(picked, onWaiting));
+    adb = new Adb(await authenticate(picked, onWaiting, stop));
   } catch (e) {
     throw named(e, "connect");
   }

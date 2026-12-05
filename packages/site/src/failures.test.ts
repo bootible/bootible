@@ -52,7 +52,10 @@ describe("checkFailureCopy", () => {
       "No device was chosen. Plug it in, check USB debugging is on, and try again.",
     );
     expect(checkFailureCopy("not-allowed")).toBe(
-      "The device did not allow this computer. Unlock it, tap Allow on the prompt, and try again.",
+      "The device did not allow this computer. Unlock it, tap Allow on the prompt, and try again. If no prompt appears, unplug the device and plug it back in.",
+    );
+    expect(checkFailureCopy("stopped")).toBe(
+      "Stopped waiting for the device. Try again and tap Allow on its prompt. If no prompt appears, unplug the device and plug it back in.",
     );
     expect(checkFailureCopy("busy")).toBe(
       "Something else on this computer is using the device. Close the bootible app, Android Studio and any adb window, then try again.",

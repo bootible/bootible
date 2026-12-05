@@ -335,13 +335,13 @@ strong {
 }
 
 .step {
-  display: grid;
-  grid-template-columns: var(--space-5) 1fr max-content;
+  display: flex;
   align-items: center;
   gap: var(--space-3);
 }
 
 .step .icon {
+  flex: none;
   color: var(--line-strong);
 }
 
@@ -354,6 +354,7 @@ strong {
 }
 
 .step-state {
+  flex: none;
   font-family: var(--font-mono);
   font-size: var(--text-xs);
   color: var(--muted);

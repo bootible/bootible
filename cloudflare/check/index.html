@@ -62,6 +62,15 @@
       <section id="reading" class="stack" aria-labelledby="reading-title" hidden>
         <h2 id="reading-title" class="heading-lg" tabindex="-1">Reading your device</h2>
         <ol id="steps" class="steps" aria-live="polite"></ol>
+        <div id="allow-help" class="stack-sm" hidden>
+          <p class="muted">
+            The check waits up to a minute for you to tap Allow. A device cannot tell this page
+            that you tapped Cancel, so if you did, stop waiting and try again.
+          </p>
+          <div class="actions">
+            <button id="stop-waiting" type="button" class="btn-ghost">Stop waiting</button>
+          </div>
+        </div>
       </section>
 
       <section id="result" class="stack" aria-labelledby="result-title" hidden>
