@@ -18,10 +18,10 @@ import {
 import {
   buildReadOut,
   CHECK_COMMANDS,
+  knownName,
   type Outputs,
   REPORT_COMMANDS,
   type ReadOut,
-  knownName,
   recognise,
   sightingFor,
 } from "./readout";
