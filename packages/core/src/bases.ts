@@ -19,6 +19,11 @@ export interface Base {
   software: string[];
   tag?: string;
   recommended?: boolean;
+  /** How the base reads on a Windows that is already installed and is being set
+   *  up in place (the web builder's script). Nothing is reinstalled there, so
+   *  the wording describes what the script does. A base with no entry gives the
+   *  same steps as another one in that setting and is not offered. */
+  installed?: { label: string; description: string };
 }
 
 /**
@@ -39,6 +44,11 @@ export const BASES: Base[] = [
     shell: null,
     software: [],
     tag: "minimal",
+    installed: {
+      label: "Tune Windows",
+      description:
+        "Debloats and tunes the Windows already on your handheld. Nothing is reinstalled and no software is added unless you pick it.",
+    },
   },
   {
     id: "steam-bp",
@@ -49,6 +59,11 @@ export const BASES: Base[] = [
     software: ["steam"],
     tag: "steam",
     recommended: true,
+    installed: {
+      label: "Tune Windows and start in Steam Big Picture",
+      description:
+        "The same tuning, plus Steam. The handheld opens Steam Big Picture when you sign in.",
+    },
   },
   {
     id: "full-rog",

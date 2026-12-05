@@ -3,6 +3,7 @@ import type { Capabilities } from "../../lib/capabilities";
 import type { SummaryRow } from "../../lib/device-adapter";
 import { rog } from "../../lib/rog-state";
 import { session } from "../../lib/session";
+import { surface } from "../../lib/surface";
 import { rogProfile } from "./profile";
 import { isCleanInstall } from "./request";
 
@@ -35,7 +36,9 @@ export async function prepareRogAccess(): Promise<void> {
 export function rogAccess(): Partial<Capabilities> {
   const cap = capabilitiesFor(session.deviceId);
   const clean = isCleanInstall();
-  const pro = rog.edition === "pro";
+  // A downloaded script finds the edition out on the device (and skips Remote
+  // Desktop on Home), so the page does not ask for it.
+  const pro = surface.web || rog.edition === "pro";
   const out: Partial<Capabilities> = {
     deviceName: {
       value: rog.hostname,
@@ -47,25 +50,28 @@ export function rogAccess(): Partial<Capabilities> {
       resulting: windowsComputerName,
       limitNote: "Windows names are 15 characters at most: letters, numbers and hyphens.",
     },
-    images: {
-      title: "Personalise",
-      items: [
-        {
-          label: "Choose wallpaper…",
-          path: rog.wallpaperPath,
-          set: (p) => {
-            rog.wallpaperPath = p;
-          },
+    // A single downloaded file carries no images and saves no profile.
+    images: surface.web
+      ? undefined
+      : {
+          title: "Personalise",
+          items: [
+            {
+              label: "Choose wallpaper…",
+              path: rog.wallpaperPath,
+              set: (p) => {
+                rog.wallpaperPath = p;
+              },
+            },
+            {
+              label: "Choose lock screen…",
+              path: rog.lockscreenPath,
+              set: (p) => {
+                rog.lockscreenPath = p;
+              },
+            },
+          ],
         },
-        {
-          label: "Choose lock screen…",
-          path: rog.lockscreenPath,
-          set: (p) => {
-            rog.lockscreenPath = p;
-          },
-        },
-      ],
-    },
     defaultBrowser: {
       selectedApps: [...rog.selectedApps],
       value: rog.defaultBrowser,
@@ -73,7 +79,7 @@ export function rogAccess(): Partial<Capabilities> {
         rog.defaultBrowser = id;
       },
     },
-    profileSave: rogProfile,
+    profileSave: surface.web ? undefined : rogProfile,
   };
 
   // A clean install creates the account and picks the edition; a restored
@@ -137,7 +143,7 @@ export function rogAccess(): Partial<Capabilities> {
       },
       interfaces: cap?.network.interfaces ?? ["wifi", "ethernet"],
       infer:
-        guess && (cap?.network.inferFromHost ?? true)
+        !surface.web && guess && (cap?.network.inferFromHost ?? true)
           ? { prefix: guess.prefix, gateway: guess.gateway, dns: guess.gateway }
           : undefined,
       // Wi-Fi is pre-seeded into a clean install's answer file only.
@@ -156,7 +162,8 @@ export function rogAccess(): Partial<Capabilities> {
 
   if (cap?.streaming ?? true) {
     out.streaming = {
-      showHost: true,
+      // "Also on this computer" installs through the desktop app.
+      showHost: !surface.web,
       value: () => ({
         sunshineEnabled: rog.sunshineEnabled,
         sunshineUser: rog.sunshineUser || undefined,
@@ -186,7 +193,11 @@ export function rogAccess(): Partial<Capabilities> {
         desc: "The full Windows desktop via mstsc, from another machine.",
         enabled: rog.rdp && pro,
         disabled: !pro,
-        note: pro ? undefined : "Needs Windows Pro.",
+        note: surface.web
+          ? "Needs Windows Pro. Skipped on Windows Home."
+          : pro
+            ? undefined
+            : "Needs Windows Pro.",
       },
     ],
     toggle: (_id, on) => {
@@ -210,15 +221,17 @@ export function rogAccess(): Partial<Capabilities> {
         rog.githubUser = next.githubUser ?? "";
       },
       github: rog.github,
-      generateKey: async () => {
-        const created = await window.bootible?.generateHostSshKey?.(
-          `${session.deviceName} via bootible`,
-        );
-        if (!created) return false;
-        if (!rog.hostSshKeys.some((k) => k.id === created.id)) rog.hostSshKeys.push(created);
-        rog.selectedKeyIds.add(created.id);
-        return true;
-      },
+      generateKey: surface.web
+        ? undefined
+        : async () => {
+            const created = await window.bootible?.generateHostSshKey?.(
+              `${session.deviceName} via bootible`,
+            );
+            if (!created) return false;
+            if (!rog.hostSshKeys.some((k) => k.id === created.id)) rog.hostSshKeys.push(created);
+            rog.selectedKeyIds.add(created.id);
+            return true;
+          },
     };
   }
   return out;

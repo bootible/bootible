@@ -4,6 +4,7 @@
 // no feature, and a feature (auth, ROG, …) can import the router without a cycle.
 import { RETIRED_VIEWS, resolveView } from "./nav";
 import { accountSkipped, session } from "./session";
+import { surface } from "./surface";
 
 export const VIEWS = [
   "welcome",
@@ -95,7 +96,8 @@ export function syncFromHash(): void {
   const view = resolveView(requested, VIEWS, {
     deviceId: session.deviceId,
     platformId: session.platformId,
-    pastWelcome: session.signedIn || accountSkipped(),
+    // The page on bootible.dev has no accounts, so no welcome screen either.
+    pastWelcome: surface.web || session.signedIn || accountSkipped(),
   }) as View;
   // An old picker route says which list it meant; the picker screen reads it.
   const picker = RETIRED_VIEWS[requested]?.picker;

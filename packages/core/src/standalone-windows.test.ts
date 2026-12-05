@@ -1,0 +1,241 @@
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { type BootibleConfig, buildConfig } from "./bootible-config";
+import { describeWindowsPlan, planLines } from "./plan-description";
+import { NOTHING_CHANGED, NOTHING_YET, PRESS_Y, type StandaloneOptions } from "./standalone";
+import { generateStripScript } from "./strip";
+
+const sha = (s: string): string => createHash("sha256").update(s).digest("hex");
+
+const bare: BootibleConfig = { schema: 2, device: "rog-ally" };
+
+const full: BootibleConfig = buildConfig({
+  device: "rog-ally",
+  modules: ["power", "display", "steam", "apps", "ssh-key", "remote-desktop", "sunshine"],
+  settings: {
+    build_id: "fixture",
+    computer_name: "VENGEANCE",
+    selected_apps: ["discord", "firefox", "spotify"],
+    default_browser: "firefox",
+    strip_removals: ["clipchamp", "solitaire"],
+    ssh_public_keys: ["ssh-ed25519 AAAA one"],
+  },
+});
+
+const ally: StandaloneOptions = {
+  deviceName: "ROG Ally",
+  detect: { manufacturer: "ASUSTeK", models: ["RC71L", "RC72LA", "ROG Ally"] },
+  madeOn: "5 December 2026",
+};
+
+/** The part that runs before anything is confirmed: from the top to the elevation. */
+function beforeYes(script: string): string {
+  const end = script.indexOf("-Verb RunAs");
+  expect(end).toBeGreaterThan(0);
+  return script.slice(0, end);
+}
+
+describe("generateStripScript without the standalone option", () => {
+  it("is unchanged by the standalone work", () => {
+    expect(sha(generateStripScript(bare))).toBe(
+      "2c6ce43221c5590622b2372bb246591562d7871b2ea25650299107aae466812b",
+    );
+    expect(sha(generateStripScript(full))).toBe(
+      "b0925d44207c844230ad01ff5f4ef9e49887e304e281e97597ea9d29e41b3eae",
+    );
+  });
+});
+
+describe("generateStripScript, standalone", () => {
+  const script = generateStripScript(full, ally);
+
+  it("previews exactly the plan, then asks once", () => {
+    const head = beforeYes(script);
+    const lines = planLines(describeWindowsPlan(full));
+    expect(lines.length).toBeGreaterThan(3);
+    for (const line of lines) expect(head, line).toContain(`'${line.replace(/'/g, "''")}'`);
+    expect(head).toContain(NOTHING_YET);
+    expect(head).toContain(PRESS_Y);
+    expect(head).toContain("Made on bootible.dev, 5 December 2026");
+    expect(script).toContain(NOTHING_CHANGED);
+  });
+
+  it("changes nothing before the Y", () => {
+    const head = beforeYes(script);
+    for (const writer of [
+      "New-Item",
+      "Tee-Object",
+      "Set-Content",
+      "Add-Content",
+      "Checkpoint-Computer",
+      "winget",
+      "reg add",
+      "Rename-Computer",
+      "Remove-AppxPackage",
+    ]) {
+      expect(head, writer).not.toContain(writer);
+    }
+  });
+
+  it("stops with Nothing was changed when the key is not Y or the prompt is declined", () => {
+    const head = beforeYes(script);
+    expect(head).toMatch(/-ne 'y'\) \{[^}]*Nothing was changed\./);
+    const afterElevation = script.slice(script.indexOf("-Verb RunAs"));
+    const declined = afterElevation.indexOf(NOTHING_CHANGED);
+    const userInstalls = afterElevation.indexOf("user-installs.ps1");
+    expect(declined).toBeGreaterThan(0);
+    expect(declined).toBeLessThan(userInstalls);
+    expect(afterElevation.slice(declined, userInstalls)).toContain("exit 0");
+  });
+
+  it("asks nothing else on the device and sends nothing out", () => {
+    expect(script).not.toContain("Read-Host 'GitHub username");
+    expect(script).not.toContain("beacon");
+    expect(script).not.toContain("send them back");
+    expect(script).not.toContain("wallpapers");
+    expect(script).not.toContain("bootible.bat");
+  });
+
+  it("checks the hardware against the registry and stops on anything else", () => {
+    const head = beforeYes(script);
+    expect(head).toContain("'*ASUSTeK*'");
+    expect(head).toContain("'rc71l', 'rc72la', 'rogally'");
+    expect(head).toContain("This script was made for a ROG Ally. This does not look like one.");
+    expect(head).toMatch(/does not look like one\.'[\s\S]{0,200}exit 1/);
+    expect(head.indexOf("does not look like one")).toBeLessThan(head.indexOf(PRESS_Y));
+  });
+
+  it("skips the hardware check when the registry has nothing to check against", () => {
+    const s = generateStripScript(full, { ...ally, detect: undefined });
+    expect(s).not.toContain("does not look like one");
+    expect(s).toContain(PRESS_Y);
+  });
+
+  it("keeps a hostile device name literal", () => {
+    const name = "Kieran's $HOME `Ally`";
+    const hostile = buildConfig({
+      device: "rog-ally",
+      modules: ["power"],
+      settings: { computer_name: name },
+    });
+    const s = generateStripScript(hostile, { ...ally, deviceName: name });
+    expect(s).toContain("'  Change     Device name: Kieran''s $HOME `Ally`'");
+    expect(s).toContain("$bootName = 'Kieran''s $HOME `Ally`'");
+    expect(s).toContain("'This script was made for a Kieran''s $HOME `Ally`.");
+  });
+
+  it("decides Remote Desktop on the device, by edition", () => {
+    expect(script).toMatch(/EditionID[\s\S]*Core\*[\s\S]*fDenyTSConnections/);
+    expect(script).toContain("Remote Desktop skipped: this is Windows Home");
+  });
+
+  it("uses the GitHub user from the page, and adds to pasted keys", () => {
+    const s = generateStripScript(
+      buildConfig({
+        device: "rog-ally",
+        modules: ["ssh-key"],
+        settings: { ssh_public_keys: ["ssh-ed25519 AAAA one"], ssh_github_user: "octocat" },
+      }),
+      ally,
+    );
+    expect(s).toContain("$ghUser = 'octocat'");
+    expect(s).toMatch(/Get-Content \$akf[\s\S]*Select-Object -Unique/);
+  });
+
+  it("drops a GitHub user that is not a GitHub user name", () => {
+    const s = generateStripScript(
+      buildConfig({
+        device: "rog-ally",
+        modules: ["ssh-key"],
+        settings: { ssh_github_user: "x'; calc; '" },
+      }),
+      ally,
+    );
+    expect(s).toContain("$ghUser = ''");
+    expect(s).not.toContain("$ghUser = 'x");
+  });
+
+  it("asks for the Sunshine password on the device when the page did not take one", () => {
+    const s = generateStripScript(
+      buildConfig({
+        device: "rog-ally",
+        modules: ["sunshine", "sunshine-creds"],
+        settings: { sunshine_user: "gavin", sunshine_prompt_pass: true },
+      }),
+      ally,
+    );
+    expect(s).toContain("Read-Host 'Choose a Sunshine password' -AsSecureString");
+    expect(s).toMatch(/--creds 'gavin' \$bootSunPass/);
+    expect(beforeYes(s)).not.toContain("Sunshine password");
+    expect(s).not.toContain("Remove-Item -LiteralPath $bootSelf");
+  });
+
+  it("removes itself afterwards when it carries a password", () => {
+    const s = generateStripScript(
+      buildConfig({
+        device: "rog-ally",
+        modules: ["sunshine", "sunshine-creds"],
+        settings: { sunshine_user: "gavin", sunshine_pass: "hunter2hunter2" },
+      }),
+      ally,
+    );
+    expect(s).toContain("Remove-Item -LiteralPath $bootSelf");
+    expect(beforeYes(s)).not.toContain("hunter2hunter2");
+  });
+
+  it("removes only what was chosen", () => {
+    const none = generateStripScript(buildConfig({ device: "rog-ally", modules: ["power"] }), ally);
+    expect(none).toContain("$stripAppx = @()");
+    expect(none).toContain("$stripWin32 = @()");
+  });
+});
+
+function powershell(): string | null {
+  try {
+    execFileSync("powershell", ["-NoProfile", "-Command", "exit 0"], { stdio: "ignore" });
+    return "powershell";
+  } catch {
+    return null;
+  }
+}
+const PS = powershell();
+
+// Skipped where Windows PowerShell is absent: there is nothing to parse with.
+describe.skipIf(!PS)("generateStripScript, standalone (parsed by PowerShell)", () => {
+  it("has no syntax errors", () => {
+    const dir = mkdtempSync(join(tmpdir(), "bootible-standalone-"));
+    for (const [name, config] of [
+      ["full", full],
+      ["bare", buildConfig({ device: "rog-ally", modules: ["power"] })],
+      [
+        "hostile",
+        buildConfig({
+          device: "rog-ally",
+          modules: ["power", "sunshine", "sunshine-creds", "remote-desktop"],
+          settings: {
+            computer_name: "Kieran's $HOME `Ally`",
+            sunshine_user: 'it\'s "me" $x',
+            sunshine_prompt_pass: true,
+          },
+        }),
+      ],
+    ] as const) {
+      const file = join(dir, `${name}.ps1`);
+      writeFileSync(file, `﻿${generateStripScript(config, ally)}`);
+      const out = execFileSync(
+        PS as string,
+        [
+          "-NoProfile",
+          "-Command",
+          "$e = $null; [void][System.Management.Automation.Language.Parser]::ParseFile($env:BOOTIBLE_PARSE, [ref]$null, [ref]$e); $e | ForEach-Object { $_.ToString() }; exit $e.Count",
+        ],
+        { encoding: "utf8", env: { ...process.env, BOOTIBLE_PARSE: file } },
+      );
+      expect(out.trim(), name).toBe("");
+    }
+  }, 60_000);
+});
