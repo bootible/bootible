@@ -62,16 +62,22 @@ These would make the page a failure even if it worked.
 | Make | `ro.product.manufacturer` | yes | **yes** |
 | Model | `ro.product.model` | yes | **yes** |
 | Device ID | `ro.product.device` | yes | **yes** |
+| Chip | `ro.soc.model` | yes | **yes** (added 5 Dec 2026, see below) |
+| Platform | `ro.board.platform` | yes | **yes** (added 5 Dec 2026, see below) |
 | Screen sizes | `wm size` for each display | yes | **yes** (see below) |
 | Brand, product name | `ro.product.brand`, `ro.product.name` | yes | no |
 | Android version, API level | `ro.build.version.release`, `.sdk` | yes | no |
-| Chip, processor types | `ro.soc.model` or `ro.board.platform`, `ro.product.cpu.abilist` | yes | no |
+| Processor types | `ro.product.cpu.abilist` | yes | no |
 | Firmware build | `ro.build.display.id`, `ro.build.version.incremental` | yes | no |
 | Vendor settings app | presence of `com.odin.settings`, `com.rp.settings` | yes | no |
 | Serial number | `ro.serialno` | yes, on the owner's screen only | **never** |
 | All properties, packages, displays, settings | `getprop`, `pm list packages`, `dumpsys display`, `settings list` | in the saved file only | **never** |
 
 **Screen sizes are sent as well as the three fields Gavin named.** This was Claude's proposal; Gavin approved the design with it in and did not rule on it separately, so it is the one item to confirm before the page copy is written. The registry already uses resolution to separate devices that report the same model, and the Thor's codename is reportedly shared with the Odin 2 line. A screen size identifies a model, not a unit. Screens live in their own table, so dropping them later means removing one field and one table, with no change to the main rows.
+
+**The chip and its platform are sent too.** Gavin asked for this on 5 December 2026, after reading how Project Barry's PB-OS Installer recognises handhelds. The device ID turned out not to name a model: makers reuse the chip platform's name for it, so a Retroid Pocket Nova reports device `kalama`, the Snapdragon 8 Gen 2 platform, and other handhelds on that chip can report the same. Two editions of one model can also carry different chips under the same model name (the KONKR Pocket FIT has a Snapdragon 8 Gen 3 and an 8 Elite edition). Both values are the same on every unit of an edition and identify nobody. Both are optional: Android before 12 has no `ro.soc.model`, and a value of `unknown` is left out. They live in their own table, like screens.
+
+**Handhelds bootible can name but not set up.** `packages/core/src/known-handhelds.ts` lists the maker and model strings of handhelds that have no registry entry yet (Retroid Pocket 6, Nova and Duo, KONKR Pocket FIT, AYN Odin 2, Portal and Mini), taken from Project Barry's list. The page uses it to say "bootible recognises this as Retroid Pocket 6. It cannot set this handheld up yet." A registry entry would unlock applying a setup, so these stay out of the registry until bootible has a setup for them.
 
 **The saved file** is written by the browser to the owner's PC. Values that identify one unit (serial, Android ID, Bluetooth and Wi-Fi addresses, IMEI properties, device and account names in `settings`) are replaced with `[removed]` before the file is written, because people attach such files to public issues. *(My call.)*
 
@@ -120,7 +126,7 @@ Parsing reuses `packages/core`: the property and `wm size` parsing in `android-d
 `POST https://api.bootible.dev/api/registry/sightings`, no credentials.
 
 ```json
-{ "make": "AYN", "model": "AYN Thor", "device": "odin2thor", "screens": ["1920x1080", "1240x1080"] }
+{ "make": "AYN", "model": "AYN Thor", "device": "odin2thor", "soc": "SM8550", "platform": "kalama", "screens": ["1920x1080", "1240x1080"] }
 ```
 
 *(Example values; the real strings are unconfirmed until a Thor is read.)*
@@ -128,6 +134,7 @@ Parsing reuses `packages/core`: the property and `wm size` parsing in `android-d
 The API:
 - accepts only these keys and rejects a body with any other;
 - limits each string to 64 printable characters, and `screens` to four entries matching `<digits>x<digits>`;
+- treats `soc` and `platform` as optional, so a page from before they were added still sends;
 - normalises (trim, sort screens) and upserts one row per distinct combination, adding one to its count;
 - allows the `bootible.dev` origins only;
 - is rate limited per client by a mechanism that keeps no address in bootible's own storage;
@@ -144,6 +151,8 @@ One new D1 table, added by a new migration in `packages/api/migrations`.
 | `first_seen`, `last_seen` | Dates, to the day |
 
 If screen sizes are sent, they go in a second table keyed by `make`, `model`, `device`, `screens`, with its own count. Screens are kept out of the main key so that a later fix to how the second display is read does not split one model across two rows. *(My call.)*
+
+The chip and platform go in a third table keyed by `make`, `model`, `device`, `soc`, `platform`, with its own count (migration `0004`), for the same reason: a firmware that renames its chip must not split one model across two rows.
 
 No row records who sent it or when, beyond the day on the combination as a whole.
 

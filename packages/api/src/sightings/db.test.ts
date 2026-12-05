@@ -3,10 +3,25 @@ import type { D1Like } from "../db";
 import { freshDb } from "../test-d1";
 import { NEW_ROWS_PER_DAY, recordSighting } from "./db";
 
-const thor = { make: "AYN", model: "AYN Thor", device: "thor", screens: [] };
+const thor = {
+  make: "AYN",
+  model: "AYN Thor",
+  device: "thor",
+  soc: "",
+  platform: "",
+  screens: [],
+};
+const nova = {
+  make: "Moorechip",
+  model: "Retroid Pocket Nova",
+  device: "kalama",
+  soc: "QCS8550",
+  platform: "kalama",
+  screens: [],
+};
 let db: D1Like;
 beforeEach(() => {
-  db = freshDb("0003_registry_sightings.sql");
+  db = freshDb("0003_registry_sightings.sql", "0004_registry_sighting_chip.sql");
 });
 const rows = (t: string) =>
   db
@@ -52,6 +67,28 @@ describe("recordSighting", () => {
     expect(await rows("registry_sighting_screens")).toEqual([]);
   });
 
+  it("stores the chip in its own table, not in the main key", async () => {
+    await recordSighting(db, nova, "2026-12-05");
+    await recordSighting(db, { ...nova, soc: "SM8550" }, "2026-12-05");
+    await recordSighting(db, nova, "2026-12-06");
+    expect(await rows("registry_sighting")).toMatchObject([{ count: 3 }]);
+    const chips = await rows("registry_sighting_chip");
+    expect(chips.map((r) => [r.soc, r.platform, r.count]).sort()).toEqual([
+      ["QCS8550", "kalama", 2],
+      ["SM8550", "kalama", 1],
+    ]);
+  });
+
+  it("writes a chip row when only the platform was reported", async () => {
+    await recordSighting(db, { ...thor, platform: "kalama" }, "2026-12-05");
+    expect(await rows("registry_sighting_chip")).toMatchObject([{ soc: "", platform: "kalama" }]);
+  });
+
+  it("writes no chip row when neither was reported", async () => {
+    await recordSighting(db, thor, "2026-12-05");
+    expect(await rows("registry_sighting_chip")).toEqual([]);
+  });
+
   it("refuses new combinations at the daily ceiling but still counts known ones", async () => {
     for (let i = 0; i < NEW_ROWS_PER_DAY; i++) {
       await recordSighting(db, { ...thor, device: `d${i}` }, "2026-12-05");
@@ -81,6 +118,22 @@ describe("recordSighting", () => {
       "make",
       "model",
       "device",
+      "count",
+      "first_seen",
+      "last_seen",
+    ]);
+  });
+
+  it("has no column that could hold a sender in the chip table", async () => {
+    const cols = await db
+      .prepare(`SELECT name FROM pragma_table_info('registry_sighting_chip')`)
+      .all<{ name: string }>();
+    expect(cols.results.map((c) => c.name)).toEqual([
+      "make",
+      "model",
+      "device",
+      "soc",
+      "platform",
       "count",
       "first_seen",
       "last_seen",

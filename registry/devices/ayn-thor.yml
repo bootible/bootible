@@ -12,7 +12,10 @@ os: android
 # Recognised over ADB by model and the AYN settings app. The model aliases and
 # the top screen's size come from Handheld Toolkit's device catalogue
 # (docs/v2/research-handheld-toolkit.md), not a Thor bootible has read: confirm
-# `getprop ro.product.model` and `wm size` on a device.
+# `getprop ro.product.model` and `wm size` on a device. Project Barry's PB-OS
+# Installer, which has read a Thor, matches on maker `AYN`, model `AYN Thor` and
+# chip `SM8550` (packages/core/src/known-handhelds.ts has the other handhelds
+# from the same list).
 adb_detect:
   models:
     - AYN Thor

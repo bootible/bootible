@@ -11,9 +11,35 @@ describe("parseSighting", () => {
         make: "AYN",
         model: "AYN Thor",
         device: "thor",
+        soc: "",
+        platform: "",
         screens: ["1080x1240", "1080x1920"],
       },
     });
+  });
+
+  it("keeps the chip and its platform when they are sent", () => {
+    expect(parseSighting({ ...ok, soc: " QCS8550 ", platform: "kalama" })).toMatchObject({
+      ok: true,
+      sighting: { soc: "QCS8550", platform: "kalama" },
+    });
+  });
+
+  it("treats a blank chip or platform as not reported", () => {
+    expect(parseSighting({ ...ok, soc: "", platform: "   " })).toMatchObject({
+      ok: true,
+      sighting: { soc: "", platform: "" },
+    });
+  });
+
+  it.each([
+    ["a non-string chip", { ...ok, soc: 8550 }],
+    ["a null platform", { ...ok, platform: null }],
+    ["a chip of 65 characters", { ...ok, soc: "x".repeat(65) }],
+    ["a control character in the platform", { ...ok, platform: "kal\nama" }],
+    ["a zero-width space in the chip", { ...ok, soc: "SM\u200B8550" }],
+  ])("rejects %s", (_name, body) => {
+    expect(parseSighting(body).ok).toBe(false);
   });
 
   it("defaults screens to an empty list", () => {
@@ -77,7 +103,42 @@ describe("buildSighting", () => {
     };
     expect(buildSighting(props, ["1080x1920"], { sendScreens: false })).toEqual({
       ok: true,
-      sighting: { make: "AYN", model: "AYN Thor", device: "thor", screens: [] },
+      sighting: {
+        make: "AYN",
+        model: "AYN Thor",
+        device: "thor",
+        soc: "",
+        platform: "",
+        screens: [],
+      },
+    });
+  });
+
+  it("reads the chip and its platform from the properties", () => {
+    const props = {
+      "ro.product.manufacturer": "Moorechip",
+      "ro.product.model": "Retroid Pocket Nova",
+      "ro.product.device": "kalama",
+      "ro.soc.model": "QCS8550",
+      "ro.board.platform": "kalama",
+    };
+    expect(buildSighting(props, [], { sendScreens: false })).toMatchObject({
+      ok: true,
+      sighting: { device: "kalama", soc: "QCS8550", platform: "kalama" },
+    });
+  });
+
+  it("leaves out a chip the device calls unknown", () => {
+    const props = {
+      "ro.product.manufacturer": "AYN",
+      "ro.product.model": "AYN Thor",
+      "ro.product.device": "thor",
+      "ro.soc.model": "Unknown",
+      "ro.board.platform": "kalama",
+    };
+    expect(buildSighting(props, [], { sendScreens: false })).toMatchObject({
+      ok: true,
+      sighting: { soc: "", platform: "kalama" },
     });
   });
 

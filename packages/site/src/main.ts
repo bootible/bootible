@@ -18,6 +18,7 @@ import {
 import {
   buildReadOut,
   CHECK_COMMANDS,
+  knownName,
   type Outputs,
   REPORT_COMMANDS,
   type ReadOut,
@@ -226,15 +227,21 @@ function showResult(read: Outputs): void {
   row("Screens", r.screens.join(", "));
   row("Android version", androidVersion(r));
   row("Chip", chip(r));
+  row("Platform", r.platform);
   row("Firmware", r.firmware);
   row("Vendor settings app", r.vendorApp ?? "None found");
   row("Serial", r.serial, "shown only to you");
 
-  const known = recognise(__REGISTRY__, read);
-  if (known) {
+  const supported = recognise(__REGISTRY__, read)?.name;
+  const named = supported ?? knownName(read);
+  if (named) {
     const name = document.createElement("strong");
-    name.textContent = known.name;
-    ui.recognised.replaceChildren("bootible recognises this as ", name, ".");
+    name.textContent = named;
+    ui.recognised.replaceChildren(
+      "bootible recognises this as ",
+      name,
+      supported ? "." : ". It cannot set this handheld up yet.",
+    );
   } else {
     ui.recognised.textContent = "bootible does not know this device yet.";
   }

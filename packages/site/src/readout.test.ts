@@ -1,6 +1,6 @@
 import { ANDROID_VENDORS } from "@bootible/core/android-device";
 import { describe, expect, it } from "vitest";
-import { buildReadOut, type Outputs, recognise, sightingFor } from "./readout";
+import { buildReadOut, knownName, type Outputs, recognise, sightingFor } from "./readout";
 
 const getprop = [
   "[ro.product.manufacturer]: [AYN]",
@@ -11,6 +11,7 @@ const getprop = [
   "[ro.build.version.release]: [13]",
   "[ro.build.version.sdk]: [33]",
   "[ro.soc.model]: [SM8550]",
+  "[ro.board.platform]: [kalama]",
   "[ro.product.cpu.abilist]: [arm64-v8a,armeabi-v7a]",
   "[ro.build.display.id]: [Thor-1.0.0.377]",
   "[ro.build.version.incremental]: [20260208]",
@@ -51,6 +52,7 @@ describe("buildReadOut", () => {
       androidVersion: "13",
       sdk: 33,
       soc: "SM8550",
+      platform: "kalama",
       abis: ["arm64-v8a", "armeabi-v7a"],
       firmware: "Thor-1.0.0.377 (20260208)",
       vendorApp: ayn?.name,
@@ -69,6 +71,7 @@ describe("buildReadOut", () => {
       androidVersion: "",
       sdk: 0,
       soc: "",
+      platform: "",
       abis: [],
       firmware: "",
       screens: [],
@@ -104,12 +107,36 @@ describe("recognise", () => {
   });
 });
 
+describe("knownName", () => {
+  const nova = [
+    "[ro.product.manufacturer]: [Moorechip]",
+    "[ro.product.model]: [Retroid Pocket Nova]",
+    "[ro.product.device]: [kalama]",
+  ].join("\n");
+
+  it("names a handheld bootible knows but does not set up", () => {
+    expect(knownName({ getprop: nova })).toBe("Retroid Pocket Nova");
+  });
+
+  it("returns null for a device it has never heard of", () => {
+    expect(knownName(outputs)).toBeNull();
+    expect(knownName({})).toBeNull();
+  });
+});
+
 describe("sightingFor", () => {
   it("builds the sighting without screens or the serial", () => {
     const result = sightingFor(outputs);
     expect(result).toEqual({
       ok: true,
-      sighting: { make: "AYN", model: "AYN Thor", device: "thor", screens: [] },
+      sighting: {
+        make: "AYN",
+        model: "AYN Thor",
+        device: "thor",
+        soc: "SM8550",
+        platform: "kalama",
+        screens: [],
+      },
     });
     expect(JSON.stringify(result)).not.toContain("AB12CD34EF");
   });
