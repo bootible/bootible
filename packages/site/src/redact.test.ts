@@ -146,6 +146,23 @@ describe("redactReport: values", () => {
     expect(report).not.toContain("Kitchen Handheld");
   });
 
+  it("leaves service states alone, and does not hunt for plain lowercase words", () => {
+    const report = redactReport({
+      getprop: [
+        "[init.svc.sn]: [running]",
+        "[init.svc.adbd]: [running]",
+        "[debug.log.running]: [0]",
+        "[net.hostname]: [android]",
+        "[ro.com.android.dateformat]: [MM-dd-yyyy]",
+      ].join("\n"),
+    });
+    expect(report).toContain("[init.svc.sn]: [running]");
+    expect(report).toContain("[init.svc.adbd]: [running]");
+    expect(report).toContain("[debug.log.running]: [0]");
+    expect(report).toContain(`[net.hostname]: [${REMOVED}]`);
+    expect(report).toContain("[ro.com.android.dateformat]: [MM-dd-yyyy]");
+  });
+
   it("does not spread trivially common removed values", () => {
     const report = redactReport({
       getprop: "[ro.runtime.firstboot]: [1234567]\n[ro.boot.mac]: [true]",

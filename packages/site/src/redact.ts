@@ -19,7 +19,11 @@ const IDENTIFYING_KEYS: readonly RegExp[] = [
   /^net\.dns/i,
 ];
 
-const identifying = (key: string) => IDENTIFYING_KEYS.some((pattern) => pattern.test(key));
+/** Service states ("running", "stopped") say nothing about the unit, whatever the service is called. */
+const SERVICE_STATE = /^init\.svc\./;
+
+const identifying = (key: string) =>
+  !SERVICE_STATE.test(key) && IDENTIFYING_KEYS.some((pattern) => pattern.test(key));
 
 /** Colon and dash separated MACs, and a bare run of twelve hex digits with a letter and a digit in it. */
 const MAC_ADDRESS =
@@ -27,8 +31,10 @@ const MAC_ADDRESS =
 
 /** Values shorter than this are not hunted for elsewhere in the report. */
 const MIN_VALUE_LENGTH = 6;
-/** Removed values too common to hunt for: short numbers and booleans. */
+/** Removed values too common to hunt for: short numbers, booleans, and plain lowercase
+ *  words ("android", "running"), which would otherwise be cut out of key names too. */
 const COMMON_VALUE = /^(\d{1,7}|true|false|null)$/i;
+const PLAIN_WORD = /^[a-z]+$/;
 
 /** The first line of a getprop entry; the entry ends on the line that closes with "]". */
 const GETPROP_START = /^\[([^\]]+)\]: \[/;
@@ -167,7 +173,7 @@ export function redactReport(outputs: Outputs): string {
     ...serialValues(outputs.getprop ?? ""),
     ...byKeyed
       .flatMap(({ redacted }) => redacted?.removed ?? [])
-      .filter((v) => v.length >= MIN_VALUE_LENGTH && !COMMON_VALUE.test(v)),
+      .filter((v) => v.length >= MIN_VALUE_LENGTH && !COMMON_VALUE.test(v) && !PLAIN_WORD.test(v)),
   ]);
   const scrub = (text: string) => {
     const out = hunted ? text.replace(hunted, REMOVED) : text;
