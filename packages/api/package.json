@@ -13,7 +13,9 @@
     "migrate:staging": "wrangler d1 migrations apply bootible-staging --remote --env staging",
     "migrate:production": "wrangler d1 migrations apply bootible --remote --env production",
     "deploy:staging": "wrangler deploy --env staging",
-    "deploy:production": "wrangler deploy --env production"
+    "deploy:production": "wrangler deploy --env production",
+    "deploy:sightings:staging": "wrangler deploy -c wrangler.sightings.jsonc --env staging",
+    "deploy:sightings:production": "wrangler deploy -c wrangler.sightings.jsonc --env production"
   },
   "devDependencies": {
     "@better-auth/cli": "^1.4.21",
@@ -23,6 +25,7 @@
     "wrangler": "^4.105.0"
   },
   "dependencies": {
+    "@bootible/core": "*",
     "better-auth": "^1.6.22",
     "better-auth-cloudflare": "^0.3.0",
     "hono": "^4.12.27"

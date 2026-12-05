@@ -4,8 +4,8 @@ Before building or changing UI, read this file. Behaviour rules (shared componen
 
 ## Context
 
-- **Product:** bootible sets up a gaming handheld (Windows, SteamOS, Android) from a PC.
-- **Users and setting:** people setting up their own handheld, usually once per device, ranging from non-technical to tinkerers.
+- **Product:** bootible sets up the device you game on (handhelds and gaming PCs; Windows, SteamOS, Android), from a PC or on the device itself.
+- **Users and setting:** people setting up their own gaming device, usually once per device, ranging from non-technical to tinkerers.
 - **Platform and input:** Electron on Windows 11 first, with mouse and keyboard. macOS follows, then Linux and Android so the app can run on the handheld itself with touch and a controller. Nothing built now may rule that out: sizes, focus and layout must extend to a 7-inch touch screen, and screens must not assume Windows.
 - **Feel:** confident, plain, a little retro.
 - **Not:** an RGB "gamer" launcher such as Armoury Crate. No neon, no glow stacks, no gradients.

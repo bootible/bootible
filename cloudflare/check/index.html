@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en-NZ">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; connect-src https://api.bootible.dev https://api.staging.bootible.dev; img-src 'self' data:; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'"
+    />
+    <meta name="referrer" content="no-referrer" />
+    <title>Check your device · bootible</title>
+    <link rel="icon" type="image/svg+xml" href="./mark.svg" />
+    <link rel="stylesheet" href="./check.css" />
+    <script type="module" src="./check.js"></script>
+  </head>
+  <body data-state="before">
+    <header class="bar">
+      <span class="brand">
+        <img class="brand-mark" src="./mark.svg" width="32" height="32" alt="" />
+        <span class="wordmark">bootible</span>
+      </span>
+      <span class="eyebrow">Device check</span>
+    </header>
+
+    <main class="page">
+      <section id="before" class="stack" aria-labelledby="before-title">
+        <h1 id="before-title" class="title">Check your device</h1>
+        <p class="lead">
+          Plug an Android handheld into this computer and this page reads what the device calls
+          itself, and whether bootible already knows it. Nothing leaves this page when you check.
+          You choose afterwards whether to add the device to bootible's registry.
+        </p>
+
+        <section class="panel" data-label="WHAT GETS SENT" aria-labelledby="sent-title">
+          <h2 id="sent-title" class="visually-hidden">What gets sent</h2>
+          <p>If you choose to add your device, bootible receives these and nothing else:</p>
+          <ul class="fields">
+            <li><span class="field-name">Make</span> the company that made it</li>
+            <li><span class="field-name">Model</span> the model name it reports</li>
+            <li>
+              <span class="field-name">Device ID</span> the product codename, the same on every
+              unit of this model
+            </li>
+          </ul>
+          <p class="muted">Your serial number is shown to you and never sent.</p>
+        </section>
+
+        <section class="stack-sm" aria-labelledby="steps-title">
+          <h2 id="steps-title" class="heading">Before you start: turn on USB debugging</h2>
+          <ol class="howto">
+            <li>
+              On the device, open <b>Settings</b>, then <b>About phone</b> (or <b>About tablet</b>),
+              and tap <b>Build number</b> seven times.
+            </li>
+            <li>
+              Go back to <b>Settings</b> and open <b>Developer options</b>. On many devices it is
+              under <b>System</b>.
+            </li>
+            <li>Turn on <b>USB debugging</b>.</li>
+            <li>Plug the device into this computer with a USB cable.</li>
+            <li>When the device asks <b>Allow USB debugging?</b>, tap <b>Allow</b>.</li>
+          </ol>
+        </section>
+      </section>
+
+      <section id="reading" class="stack" aria-labelledby="reading-title" hidden>
+        <h2 id="reading-title" class="heading-lg" tabindex="-1">Reading your device</h2>
+        <ol id="steps" class="steps" aria-live="polite"></ol>
+        <div id="allow-help" class="stack-sm" hidden>
+          <p class="muted">
+            The check waits up to a minute for you to tap Allow. A device cannot tell this page
+            that you tapped Cancel, so if you did, stop waiting and try again.
+          </p>
+          <div class="actions">
+            <button id="stop-waiting" type="button" class="btn-ghost">Stop waiting</button>
+          </div>
+        </div>
+      </section>
+
+      <section id="result" class="stack" aria-labelledby="result-title" hidden>
+        <h2 id="result-title" class="heading-lg" tabindex="-1">Your device</h2>
+        <div class="panel" data-label="READ-OUT">
+          <dl id="readout" class="readout"></dl>
+        </div>
+        <p id="recognised" class="lead"></p>
+        <div id="report-actions" class="actions">
+          <button id="save-report" type="button" class="btn-ghost">Save full report</button>
+          <p class="muted">
+            A text file of all system properties, the list of installed apps, display details and
+            settings, with serial numbers, addresses and device names removed. It is saved to this
+            computer and not sent anywhere.
+          </p>
+        </div>
+
+        <section class="panel" data-label="WHAT GETS SENT" aria-labelledby="send-title">
+          <h3 id="send-title" class="visually-hidden">What gets sent</h3>
+          <div id="sendable" class="stack-sm">
+            <p>Adding your device sends exactly this to bootible:</p>
+            <pre id="payload" class="payload"></pre>
+            <div id="send-actions" class="actions" hidden></div>
+            <p id="check-again" class="muted" hidden>Check the device again to add it.</p>
+            <p id="send-done" class="status is-success" role="status" hidden>
+              <svg class="icon" viewBox="0 0 16 16" aria-hidden="true">
+                <path d="m3 8.5 3 3 7-7" />
+              </svg>
+              <span>Added. Thank you.</span>
+            </p>
+          </div>
+          <p id="unsendable" class="status is-warning" hidden>
+            <svg class="icon" viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M8 2 1.5 13.5h13L8 2Z" />
+              <path d="M8 6.5v3.5M8 12v.01" />
+            </svg>
+            <span></span>
+          </p>
+          <p id="send-error" class="status is-danger" role="alert" hidden>
+            <svg class="icon" viewBox="0 0 16 16" aria-hidden="true">
+              <circle cx="8" cy="8" r="6.5" />
+              <path d="M8 4.5V9M8 11.5v.01" />
+            </svg>
+            <span></span>
+          </p>
+        </section>
+      </section>
+
+      <div id="check-actions" class="stack-sm">
+        <div class="actions">
+          <button id="check" type="button" class="btn-primary">Check this device</button>
+        </div>
+        <p id="unsupported" class="status is-info" hidden>
+          <svg class="icon" viewBox="0 0 16 16" aria-hidden="true">
+            <circle cx="8" cy="8" r="6.5" />
+            <path d="M8 7v4.5M8 4.5v.01" />
+          </svg>
+          <span></span>
+        </p>
+        <p id="on-handheld" class="status is-info" hidden>
+          <svg class="icon" viewBox="0 0 16 16" aria-hidden="true">
+            <circle cx="8" cy="8" r="6.5" />
+            <path d="M8 7v4.5M8 4.5v.01" />
+          </svg>
+          <span>Open this page on a computer and plug your device into it.</span>
+        </p>
+        <p id="check-error" class="status is-danger" role="alert" hidden>
+          <svg class="icon" viewBox="0 0 16 16" aria-hidden="true">
+            <circle cx="8" cy="8" r="6.5" />
+            <path d="M8 4.5V9M8 11.5v.01" />
+          </svg>
+          <span></span>
+        </p>
+      </div>
+    </main>
+  </body>
+</html>

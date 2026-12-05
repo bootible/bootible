@@ -106,13 +106,47 @@ These are on disk only and not deployed.
 
 - [ ] Build the docs site locally and open it: new logo and yellow accent in the header, yellow favicon in the tab, in light and dark.
 - [ ] Landing page (`npx wrangler pages dev cloudflare --compatibility-date 2026-07-01`, then open the address it prints): the app's dark palette, yellow B in the header, Archivo type, no purple gradient, glow or emoji. Switch the system to light and it follows.
-- [ ] The front page is the Coming Soon screen: "bootible is getting its firmware upgraded", and a firmware-update panel. It shows no commands.
+- [ ] The front page is the Coming Soon screen: "bootible is getting its firmware updated", and a firmware-update panel. It shows no commands.
 - [ ] `/preview` shows the new site: a full-screen dark hero with the headline "Unbox it. Play it.", a "Download bootible" button and a "Set up in your browser" button, and a "Choose your device" row (ROG Ally, Steam Deck, AYN Thor). Below it: four promises (you choose, see it first, no account, open source), a card for each device with its picture and its ways in, three numbered steps beside an app screen, an "On the way" section, and a closing download button. It says an account is optional and that only a clean install from a USB stick erases the device. No commands appear anywhere. It matches `docs/v2/personas.md`. It is marked not to appear in search results.
 - [ ] On `/preview` the hero picture changes between the three devices every few seconds, and a yellow bar fills along the button of the device on show. Pointing at or clicking a device button shows that device and stops the changing. With reduced motion turned on, the picture does not change by itself. Pointing at or clicking one of the three steps changes the app screen beside them.
 - [ ] Docs, GitHub and Ko-fi links work on both pages.
 - [ ] On a phone-width window nothing scrolls sideways on either page.
-- [ ] The commands still work from a terminal: `irm https://bootible.dev/rog | iex` starts the dry run.
-- [ ] `curl.exe -I https://bootible.dev/` from PowerShell still redirects to `/deck` once this is live.
+- [ ] The old one-line commands are retired: `irm https://bootible.dev/rog | iex` in PowerShell prints three lines saying bootible is now an app, and changes nothing.
+- [ ] On `/preview`, pointing at step 3 ("See the list, then say yes") shows the app's "Apply your setup" screen with the Summary panel.
+
+## 12. Browser setup on a real device
+
+The page at `bootible.dev/setup` makes one file to run on the device. It has only been run on a PC that is neither device, where it correctly refuses. These runs are the first on real hardware. Do the ROG Ally list and the Steam Deck list; each stands alone.
+
+Before either:
+
+- [ ] On a PC, open `https://bootible.dev/setup` and `https://bootible.dev/setup/` (with and without the last slash). Both show the "Set up in your browser" page, with no console errors.
+
+### ROG Ally (Windows)
+
+1. [ ] On the Ally, open `https://bootible.dev/setup/` in Edge. Choose Windows handheld, then ROG Ally.
+2. [ ] Pick a base, tick three or four apps, tick one removal, and turn on streaming (Sunshine) with a user name. The list on the page names everything you chose.
+3. [ ] Download. A file named `bootible-setup.ps1` lands in Downloads. Note whether Edge or Windows warns about it, and the exact words.
+4. [ ] Right-click the file and choose "Run with PowerShell". Note whether Windows blocks it, asks a question, or closes the window at once.
+5. [ ] The window shows a heading that starts "bootible setup for" and names the device, then a list. The list matches the list on the page, line for line.
+6. [ ] Press N (any key but Y). The window says nothing changed. Check that `C:\bootible` does not exist and none of the apps were installed.
+7. [ ] Run the file again and press Y. Windows asks for permission once. Say yes. A second window opens and the first one waits.
+8. [ ] The second window asks for the Sunshine password. Type one. It then runs to the end with no other question.
+9. [ ] When it finishes: the apps you ticked are installed, the removal is gone, a restore point named for bootible exists (search Windows for "Create a restore point", then System Restore), and `C:\bootible\strip.log` exists and ends without an error.
+10. [ ] Restart the Ally. It starts the way the base you picked says it should (the desktop, or Steam Big Picture), and Sunshine accepts the user name and password you set.
+
+### Steam Deck (SteamOS)
+
+1. [ ] On the Deck, switch to Desktop Mode and open `https://bootible.dev/setup/` in the browser. Choose Linux handheld, then Steam Deck. Tick three or four apps and turn on streaming (Sunshine) with a user name. The list on the page names everything you chose.
+2. [ ] Download. A file named `bootible-setup.sh` lands in Downloads.
+3. [ ] Open Konsole and run `bash ~/Downloads/bootible-setup.sh`. It shows a heading that starts "bootible setup for" and names the device, then a list that matches the page. Press N: it says nothing changed, and `~/.bootible` does not exist.
+4. [ ] Run it again and press Y. If no sudo password is set, it tells you to run `passwd` first and stops. Otherwise it asks for the sudo password once.
+5. [ ] It asks for the Sunshine password (note when: straight after Y, or part-way through), then runs to the end.
+6. [ ] When it finishes: the apps you ticked are in the application menu, `~/.bootible/provision.log` ends without an error and `~/.bootible/receipt` has no WARN lines, and after returning to Gaming Mode the Deck still starts and plays a game.
+
+### What to send back
+
+For any step that does not match: the step number, what the screen said (a photo is fine), and the log file (`C:\bootible\strip.log` or the newest file in `~/.bootible`). Both logs can hold the device name and network address, so send them privately.
 
 ## Not covered here
 

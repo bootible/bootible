@@ -213,14 +213,14 @@ function pageShell({ title, description, indexable, main }) {
 function getComingSoonPage() {
   return pageShell({
     title: 'bootible: coming soon',
-    description: 'bootible is getting its firmware upgraded. A new app and a new bootible.dev are on the way.',
+    description: 'bootible is getting its firmware updated. A new app and a new bootible.dev are on the way.',
     indexable: true,
     main: `
       <section class="soon">
         <div>
           <img class="mark" src="/app-icon.svg" alt="" width="96" height="96">
           <p class="eyebrow">Coming soon</p>
-          <h1>bootible is getting its firmware upgraded.</h1>
+          <h1>bootible is getting its firmware updated.</h1>
           <p class="sub">A new bootible is on the way: an app for your PC or your handheld, and a way to build your setup right here in the browser. Please don't unplug anything.</p>
         </div>
         <div class="panel flash" role="img" aria-label="Firmware update in progress, from version 1 to version 2">
@@ -535,13 +535,13 @@ ${NEW_SITE_STYLES}
         <ol class="steps">
           <li><button type="button" class="on" data-shot="platform" aria-pressed="true"><strong>Pick your device</strong><span>bootible knows what each one needs.</span></button></li>
           <li><button type="button" data-shot="apps" aria-pressed="false"><strong>Tick what you want</strong><span>Apps, game launchers, emulators, streaming, password managers, remote access and clean-up.</span></button></li>
-          <li><button type="button" data-shot="configure" aria-pressed="false"><strong>See the list, then say yes</strong><span>Nothing changes on your device until you confirm.</span></button></li>
+          <li><button type="button" data-shot="media" aria-pressed="false"><strong>See the list, then say yes</strong><span>Nothing changes on your device until you confirm.</span></button></li>
         </ol>
       </div>
       <div class="shot" aria-hidden="true">
         <img class="on" data-shot="platform" src="/app-platform-dark.webp" alt="" width="1440" height="912" loading="lazy">
         <img data-shot="apps" src="/app-apps-dark.webp" alt="" width="1440" height="912" loading="lazy">
-        <img data-shot="configure" src="/app-configure-dark.webp" alt="" width="1440" height="912" loading="lazy">
+        <img data-shot="media" src="/app-media-dark.webp" alt="" width="1440" height="912" loading="lazy">
       </div>
     </section>
 
