@@ -1,14 +1,9 @@
 # Bootible Configuration - Android
 # =================================
 # Default settings for Android gaming handheld setup.
-# Override in private/device/android/<DeviceName>/config.yml
 #
-# Usage:
-#   # Preview what will happen (dry run - default):
-#   curl -fsSL https://bootible.dev/android | bash
-#
-#   # Run for real after reviewing:
-#   bootible-android
+# v1 reference: nothing reads this at present. The one-line command that used
+# it (bootible.dev/android) is retired; the bootible app sets up Android now.
 
 ---
 # =============================================================================

@@ -54,6 +54,9 @@ export interface ExecutorDeps {
   readReceipt: (deviceId: string) => ReceiptEntry[];
   writeReceipt: (deviceId: string, entries: ReceiptEntry[]) => void;
   emit: (event: AndroidStepEvent) => void;
+  /** True once the user has asked to stop. Checked before each step: the steps
+   *  not yet started are skipped, and what already ran stays (with its undo). */
+  cancelled?: () => boolean;
 }
 
 /** Read everything the plan needs. Probes are read-only (see ANDROID_PROBES). */
@@ -184,6 +187,12 @@ export async function applyAndroid(
   const receipt = deps.readReceipt(plan.facts.deviceId);
   for (const step of plan.steps) {
     const base = { id: step.id, label: step.label };
+    if (deps.cancelled?.()) {
+      deps.emit({ ...base, status: "skipped", detail: "Cancelled before this step ran" });
+      result.skipped++;
+      result.cancelled = true;
+      continue;
+    }
     if (step.status !== "todo") {
       deps.emit({ ...base, status: "skipped", detail: step.reason });
       result.skipped++;
@@ -212,6 +221,11 @@ export async function applyAndroid(
       error = outcome;
     } catch (e) {
       error = (e as Error).message;
+    }
+    // A step cut short by the cancel reads as cancelled, not as a device fault.
+    if (error && deps.cancelled?.()) {
+      error = "Cancelled part-way through this step";
+      result.cancelled = true;
     }
     if (error) {
       deps.emit({ ...base, status: "failed", detail: error });

@@ -1,285 +1,260 @@
-import type { DeckyStorePlugin, FlatpakApp, PasswordManager } from "@bootible/core";
+import type { DeckyStorePlugin, FlatpakApp } from "@bootible/core";
 import { missingDeckyPlugins } from "@bootible/core/browser";
+import { Field } from "../../components/Field";
 import { GroupedPicker } from "../../components/GroupedPicker";
 import { MissingPluginsNotice } from "../../components/MissingPluginsNotice";
+import { Section } from "../../components/Section";
+import { ToggleRow } from "../../components/ToggleRow";
 import { countSelectedInView } from "../../lib/app-selection";
+import type { PickerKind } from "../../lib/capabilities";
+import type { PickerBinding } from "../../lib/device-adapter";
 import { el } from "../../lib/dom";
-import { deckCheck, deckState } from "./config";
-import { deckItemRow, formatDownloads, setDeckPickCount } from "./setup";
+import { deckState } from "./config";
 
-// ── Apps picker screen (collapsible category groups, like ROG) ──
-export async function hydrateDeckApps(): Promise<void> {
-  const box = document.querySelector<HTMLElement>("#deckapps-body");
-  if (!box) return;
-  box.replaceChildren(el("p", "muted", "Loading apps…"));
-  let apps: FlatpakApp[] = [];
-  try {
-    apps = (await window.bootible?.getDeckApps?.()) ?? [];
-  } catch {
-    box.replaceChildren(el("p", "muted", "Couldn't load the app list."));
-    return;
-  }
-  // Emulators have their own picker; Moonlight pairs with Sunshine on the
-  // Device-setup screen. Every other streaming client (Chiaki, Greenlight, …) lives
-  // here in Apps, like ROG.
-  const visible = apps.filter((a) => a.category !== "Emulator" && a.id !== "moonlight");
-  renderDeckApps(box, visible);
-  // Count only apps visible on THIS screen — not emulators/streaming selected elsewhere.
-  setDeckPickCount("deckapps", countSelectedInView(visible, deckState.flatpakApps), "app");
+// The Steam Deck's lists for the shared picker screen: apps, emulators, Decky
+// plugins and password managers. Each count describes only its own list.
+
+const EMULATOR = "Emulator";
+// Moonlight pairs with Sunshine on the access screen, so it is not in Apps.
+const STREAMING_CLIENT = "moonlight";
+
+// The Flatpak catalog, loaded once: it says which ids are emulators.
+let catalog: FlatpakApp[] | null = null;
+
+/** Load the Flatpak catalog once. Rejects when it can't be read. */
+export async function loadDeckApps(): Promise<FlatpakApp[]> {
+  if (catalog) return catalog;
+  const api = window.bootible;
+  if (!api?.getDeckApps) throw new Error("no bridge");
+  catalog = await api.getDeckApps();
+  return catalog;
 }
 
-// ── Emulators picker screen (EmuDeck manager + standalone emulators) ──
-export async function hydrateDeckEmulators(): Promise<void> {
-  const box = document.querySelector<HTMLElement>("#deckemu-body");
-  if (!box) return;
-  box.replaceChildren(el("p", "muted", "Loading emulators…"));
-  let apps: FlatpakApp[] = [];
-  try {
-    apps = (await window.bootible?.getDeckApps?.()) ?? [];
-  } catch {
-    box.replaceChildren(el("p", "muted", "Couldn't load the emulator list."));
-    return;
-  }
-  const emus = apps.filter((a) => a.category === "Emulator");
-  const update = (): void =>
-    setDeckPickCount(
-      "deckemu",
-      emus.filter((a) => deckState.flatpakApps.includes(a.id)).length + (deckState.emudeck ? 1 : 0),
-      "emulator",
-    );
-  const emudeck = deckCheck(
-    "EmuDeck",
-    deckState.emudeck,
-    (v) => {
-      deckState.emudeck = v;
-      update();
-    },
-    "Sets up emulators + the Emulation folder tree for you. The wizard finishes on-device.",
-    "stages EmuDeck; run its wizard once",
-  );
-  emudeck.classList.add("cz-span");
-  const applyToggle = (id: string, on: boolean): void => {
-    const set = new Set(deckState.flatpakApps);
-    if (on) set.add(id);
-    else set.delete(id);
-    deckState.flatpakApps = [...set];
-  };
-  // Standalone emulators go in one GroupedPicker group so they get a select-all
-  // header (matching the ROG + the Deck Apps picker) instead of ticking each by
-  // hand. EmuDeck is a manager, not a per-system emulator, so it stays its own card.
-  const picker = GroupedPicker({
-    groups: [
-      {
-        id: "emulators",
-        label: "Standalone emulators",
-        open: true,
-        items: emus.map((a) => ({
-          id: a.id,
-          label: a.name,
-          checked: deckState.flatpakApps.includes(a.id),
+const inApps = (a: FlatpakApp): boolean => a.category !== EMULATOR && a.id !== STREAMING_CLIENT;
+const inEmulators = (a: FlatpakApp): boolean => a.category === EMULATOR;
+
+function setFlatpak(id: string, on: boolean): void {
+  const set = new Set(deckState.flatpakApps);
+  if (on) set.add(id);
+  else set.delete(id);
+  deckState.flatpakApps = [...set];
+}
+
+/** 1234567 → "1.2M", 34000 → "34K", 999 → "999". */
+function formatDownloads(n: number): string {
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
+  if (n >= 1_000) return `${Math.round(n / 1_000)}K`;
+  return String(n);
+}
+
+const apps: PickerBinding = {
+  title: "Choose apps",
+  sub: "Tick a category to select all, or expand it and pick individual apps. Each becomes a Flatpak install.",
+  noun: "app",
+  loading: "Loading apps…",
+  failed: "Couldn't load the app list.",
+  count: () => countSelectedInView((catalog ?? []).filter(inApps), deckState.flatpakApps),
+  async load(changed) {
+    const visible = (await loadDeckApps()).filter(inApps);
+    const byCat = new Map<string, FlatpakApp[]>();
+    for (const app of visible) {
+      const list = byCat.get(app.category);
+      if (list) list.push(app);
+      else byCat.set(app.category, [app]);
+    }
+    return [
+      GroupedPicker({
+        groups: [...byCat].map(([cat, list]) => ({
+          id: cat,
+          label: cat,
+          items: list.map((a) => ({
+            id: a.id,
+            label: a.name,
+            checked: deckState.flatpakApps.includes(a.id),
+          })),
         })),
-      },
-    ],
-    onToggleItem: (_g, id, on) => {
-      applyToggle(id, on);
-      update();
-    },
-    onToggleGroup: (_g, on) => {
-      for (const a of emus) applyToggle(a.id, on);
-      update();
-    },
-  });
-  box.replaceChildren(emudeck, picker);
-  update();
-}
+        onToggleItem: (_group, id, on) => {
+          setFlatpak(id, on);
+          changed();
+        },
+        onToggleGroup: (group, on) => {
+          for (const a of byCat.get(group) ?? []) setFlatpak(a.id, on);
+          changed();
+        },
+      }),
+    ];
+  },
+};
 
-function renderDeckApps(box: HTMLElement, apps: FlatpakApp[]): void {
-  const byCat = new Map<string, FlatpakApp[]>();
-  for (const app of apps) {
-    const l = byCat.get(app.category);
-    if (l) l.push(app);
-    else byCat.set(app.category, [app]);
-  }
-  const refreshCount = (): void =>
-    setDeckPickCount("deckapps", countSelectedInView(apps, deckState.flatpakApps), "app");
-  const applyToggle = (id: string, on: boolean): void => {
-    const set = new Set(deckState.flatpakApps);
-    if (on) set.add(id);
-    else set.delete(id);
-    deckState.flatpakApps = [...set];
-  };
-  box.replaceChildren(
-    GroupedPicker({
-      groups: [...byCat].map(([cat, list]) => ({
-        id: cat,
-        label: cat,
-        items: list.map((a) => ({
-          id: a.id,
-          label: a.name,
-          checked: deckState.flatpakApps.includes(a.id),
-        })),
-      })),
-      onToggleItem: (_groupId, id, on) => {
-        applyToggle(id, on);
-        refreshCount();
+const emulators: PickerBinding = {
+  title: "Choose emulators",
+  sub: "EmuDeck sets emulators up for you, or pick standalone ones. Bring your own legally owned backups.",
+  noun: "emulator",
+  loading: "Loading emulators…",
+  failed: "Couldn't load the emulator list.",
+  count: () =>
+    countSelectedInView((catalog ?? []).filter(inEmulators), deckState.flatpakApps) +
+    (deckState.emudeck ? 1 : 0),
+  async load(changed) {
+    const emus = (await loadDeckApps()).filter(inEmulators);
+    // EmuDeck is a manager, not a per-system emulator, so it is its own row.
+    const emudeck = ToggleRow({
+      label: "EmuDeck",
+      checked: deckState.emudeck,
+      desc: "Sets up emulators and the Emulation folder tree for you. The wizard finishes on the device.",
+      changes: "stages EmuDeck; run its wizard once",
+      className: "span-all",
+      onChange: (on) => {
+        deckState.emudeck = on;
+        changed();
       },
-      onToggleGroup: (groupId, on) => {
-        for (const a of byCat.get(groupId) ?? []) applyToggle(a.id, on);
-        refreshCount();
-      },
-    }),
-  );
-  refreshCount();
-}
-
-// ── Decky plugins picker screen (flat list, most-installed first) ──
-export async function hydrateDeckPlugins(): Promise<void> {
-  const box = document.querySelector<HTMLElement>("#deckplugins-body");
-  if (!box) return;
-  box.replaceChildren(el("p", "muted", "Loading the plugin store…"));
-  let list: DeckyStorePlugin[] = [];
-  try {
-    list = (await window.bootible?.getDeckyPlugins?.()) ?? [];
-  } catch {
-    box.replaceChildren(
-      el("p", "muted", "Couldn't reach the Decky store — defaults will be used."),
-    );
-    return;
-  }
-  renderDeckPlugins(box, list);
-  setDeckPickCount("deckplugins", deckState.decky.plugins.length, "plugin");
-}
-
-function renderDeckPlugins(box: HTMLElement, list: DeckyStorePlugin[]): void {
-  if (list.length === 0) {
-    box.replaceChildren(el("p", "muted", "No plugins returned — the defaults will be used."));
-    return;
-  }
-  // The list is long, so offer a live filter over name / description / tags / author.
-  const search = el("input", "deck-search") as HTMLInputElement;
-  search.type = "search";
-  search.placeholder = `Search ${list.length} plugins…`;
-  const listEl = el("div", "plugin-list");
-  // fetchDeckyPlugins returns them sorted by downloads (most-installed first).
-  const cards: { el: HTMLElement; hay: string }[] = list.map((p) => {
-    const card = el("div", "plugin-card");
-    // A div, not a label — clicking the bar expands details (below); only the
-    // checkbox toggles selection.
-    const row = el("div", "app-row plugin-row");
-    const cb = el("input", "app-check") as HTMLInputElement;
-    cb.type = "checkbox";
-    cb.checked = deckState.decky.plugins.includes(p.name);
-    cb.addEventListener("change", () => {
-      const set = new Set(deckState.decky.plugins);
-      if (cb.checked) set.add(p.name);
-      else set.delete(p.name);
-      deckState.decky.plugins = [...set];
-      setDeckPickCount("deckplugins", deckState.decky.plugins.length, "plugin");
     });
-    cb.addEventListener("click", (e) => e.stopPropagation()); // tick only, don't expand
-    const meta = el("span", "app-meta");
-    meta.append(el("span", "app-name", p.name));
-    meta.append(
-      el("span", "app-id", `${formatDownloads(p.downloads)} installs · ${p.author || "unknown"}`),
-    );
-    row.append(cb, meta);
-    // "Details" expands the full store info (no public per-plugin page exists, so
-    // we show what the store API already returns — description, tags, version, icon).
-    const info = el("button", "plugin-info-btn") as HTMLButtonElement;
-    info.type = "button";
-    info.textContent = "Details";
-    info.setAttribute("aria-expanded", "false");
-    const detail = el("div", "plugin-detail");
-    detail.hidden = true;
-    if (p.imageUrl) {
-      const img = el("img", "plugin-img") as HTMLImageElement;
-      img.src = p.imageUrl;
-      img.alt = "";
-      img.loading = "lazy";
-      detail.append(img);
-    }
-    detail.append(el("p", "plugin-desc", p.description || "No description provided."));
-    if (p.tags.length) {
-      const tags = el("div", "plugin-tags");
-      for (const t of p.tags) tags.append(el("span", "plugin-tag", t));
-      detail.append(tags);
-    }
-    if (p.version) detail.append(el("p", "plugin-ver", `v${p.version}`));
-    const toggleDetail = (): void => {
-      const open = detail.hidden;
-      detail.hidden = !open;
-      info.setAttribute("aria-expanded", String(open));
-      info.textContent = open ? "Hide" : "Details";
-    };
-    info.addEventListener("click", toggleDetail);
-    row.addEventListener("click", toggleDetail); // click the bar's empty space to expand
-    const head = el("div", "plugin-head");
-    head.append(row, info);
-    card.append(head, detail);
-    listEl.append(card);
-    return {
-      el: card,
-      hay: `${p.name} ${p.description} ${p.tags.join(" ")} ${p.author}`.toLowerCase(),
-    };
-  });
-  search.addEventListener("input", () => {
-    const q = search.value.trim().toLowerCase();
-    for (const c of cards) c.el.hidden = q !== "" && !c.hay.includes(q);
-  });
-  const missing = missingDeckyPlugins(deckState.decky.plugins, list);
-  const notice = missing.length
-    ? [
-        MissingPluginsNotice(missing, () => {
-          deckState.decky.plugins = deckState.decky.plugins.filter((n) => !missing.includes(n));
-          setDeckPickCount("deckplugins", deckState.decky.plugins.length, "plugin");
-        }),
-      ]
-    : [];
-  box.replaceChildren(...notice, search, listEl);
+    return [
+      emudeck,
+      GroupedPicker({
+        groups: [
+          {
+            id: "emulators",
+            label: "Standalone emulators",
+            open: true,
+            items: emus.map((a) => ({
+              id: a.id,
+              label: a.name,
+              checked: deckState.flatpakApps.includes(a.id),
+            })),
+          },
+        ],
+        onToggleItem: (_group, id, on) => {
+          setFlatpak(id, on);
+          changed();
+        },
+        onToggleGroup: (_group, on) => {
+          for (const a of emus) setFlatpak(a.id, on);
+          changed();
+        },
+      }),
+    ];
+  },
+};
+
+/** What the store says about a plugin, for its "Details" disclosure (there is
+ *  no public per-plugin page, so this is what the store API returns). */
+function pluginDetail(p: DeckyStorePlugin): HTMLElement {
+  const detail = el("div", "plugin-detail-body");
+  if (p.imageUrl) {
+    const img = el("img", "plugin-img");
+    img.src = p.imageUrl;
+    img.alt = "";
+    img.loading = "lazy";
+    detail.append(img);
+  }
+  detail.append(el("p", "plugin-desc", p.description || "No description provided."));
+  if (p.tags.length) {
+    const tags = el("div", "plugin-tags");
+    for (const t of p.tags) tags.append(el("span", "plugin-tag", t));
+    detail.append(tags);
+  }
+  if (p.version) detail.append(el("p", "plugin-ver", `v${p.version}`));
+  return detail;
 }
 
-// ── Password managers picker screen ──
-export async function hydrateDeckPm(): Promise<void> {
-  const box = document.querySelector<HTMLElement>("#deckpm-body");
-  if (!box) return;
-  box.replaceChildren(el("p", "muted", "Loading…"));
-  let list: PasswordManager[] = [];
-  try {
-    list = (await window.bootible?.getDeckPasswordManagers?.()) ?? [];
-  } catch {
-    box.replaceChildren(el("p", "muted", "Couldn't load password managers."));
-    return;
-  }
-  renderDeckPasswordManagers(box, list);
-  setDeckPickCount("deckpm", deckState.passwordManagers.managers.length, "manager");
-}
+const plugins: PickerBinding = {
+  title: "Choose Decky plugins",
+  sub: "Sorted by installs, the most popular first. Each is installed from the official Decky store.",
+  noun: "plugin",
+  loading: "Loading the plugin store…",
+  failed: "Couldn't reach the Decky store. If you carry on, the default plugins are used.",
+  count: () => deckState.decky.plugins.length,
+  async load(changed) {
+    const api = window.bootible;
+    if (!api?.getDeckyPlugins) throw new Error("no bridge");
+    const list = await api.getDeckyPlugins();
+    // Flat (the store returns them most-installed first), with a search over
+    // name, description, tags and author, and the store details per plugin.
+    const picker = GroupedPicker({
+      items: list.map((p) => ({
+        id: p.name,
+        label: p.name,
+        sublabel: `${formatDownloads(p.downloads)} installs · ${p.author || "unknown"}`,
+        keywords: `${p.description} ${p.tags.join(" ")} ${p.author}`,
+        checked: deckState.decky.plugins.includes(p.name),
+        detail: () => pluginDetail(p),
+      })),
+      search: { label: "Search plugins", placeholder: `Search ${list.length} plugins` },
+      selectedCount: (n) => `${n} plugin${n === 1 ? "" : "s"} selected`,
+      emptyMessage: "The Decky store returned no plugins. The default plugins will be used.",
+      onToggleItem: (_group, name, on) => {
+        const set = new Set(deckState.decky.plugins);
+        if (on) set.add(name);
+        else set.delete(name);
+        deckState.decky.plugins = [...set];
+        changed();
+      },
+    });
+    const missing = missingDeckyPlugins(deckState.decky.plugins, list);
+    if (!missing.length) return [picker];
+    return [
+      MissingPluginsNotice(missing, () => {
+        deckState.decky.plugins = deckState.decky.plugins.filter((n) => !missing.includes(n));
+        changed();
+      }),
+      picker,
+    ];
+  },
+};
 
-function renderDeckPasswordManagers(box: HTMLElement, list: PasswordManager[]): void {
-  const rows = list.map((pm) =>
-    deckItemRow(pm.name, "", deckState.passwordManagers.managers.includes(pm.id), (v) => {
-      const set = new Set(deckState.passwordManagers.managers);
-      if (v) set.add(pm.id);
-      else set.delete(pm.id);
-      deckState.passwordManagers.managers = [...set];
-      setDeckPickCount("deckpm", deckState.passwordManagers.managers.length, "manager");
-    }),
-  );
-  const methodWrap = el("div", "cz-sec");
-  methodWrap.append(el("div", "cz-sec-h", "Install method"));
-  const method = el("select", "uw-select") as HTMLSelectElement;
-  for (const [value, label] of [
-    ["flatpak", "Flatpak (simpler)"],
-    ["distrobox", "Distrobox (system auth + SSH agent)"],
-  ] as const) {
-    const opt = document.createElement("option");
-    opt.value = value;
-    opt.textContent = label;
-    method.append(opt);
-  }
-  method.value = deckState.passwordManagers.method;
-  method.addEventListener("change", () => {
-    deckState.passwordManagers.method = method.value === "distrobox" ? "distrobox" : "flatpak";
-  });
-  methodWrap.append(method);
-  box.replaceChildren(...rows, methodWrap);
-}
+const passwordManagers: PickerBinding = {
+  title: "Choose password managers",
+  sub: "Pick any you use, then choose how they are installed. Flatpak is simpler; Distrobox adds system sign-in and the SSH agent.",
+  noun: "manager",
+  loading: "Loading password managers…",
+  failed: "Couldn't load the password managers.",
+  count: () => deckState.passwordManagers.managers.length,
+  async load(changed) {
+    const api = window.bootible;
+    if (!api?.getDeckPasswordManagers) throw new Error("no bridge");
+    const list = await api.getDeckPasswordManagers();
+    const picker = GroupedPicker({
+      items: list.map((pm) => ({
+        id: pm.id,
+        label: pm.name,
+        checked: deckState.passwordManagers.managers.includes(pm.id),
+      })),
+      emptyMessage: "No password managers are available for this device.",
+      onToggleItem: (_group, id, on) => {
+        const set = new Set(deckState.passwordManagers.managers);
+        if (on) set.add(id);
+        else set.delete(id);
+        deckState.passwordManagers.managers = [...set];
+        changed();
+      },
+    });
+    const method = el("select", "form-control");
+    for (const [value, label] of [
+      ["flatpak", "Flatpak (simpler)"],
+      ["distrobox", "Distrobox (system sign-in and SSH agent)"],
+    ] as const) {
+      const opt = document.createElement("option");
+      opt.value = value;
+      opt.textContent = label;
+      method.append(opt);
+    }
+    method.value = deckState.passwordManagers.method;
+    method.addEventListener("change", () => {
+      deckState.passwordManagers.method = method.value === "distrobox" ? "distrobox" : "flatpak";
+    });
+    const methodField = Field({
+      label: "How to install them",
+      control: method,
+      className: "span-all",
+    });
+    return [picker, Section("Install method", [methodField.root])];
+  },
+};
+
+export const deckPickers: Partial<Record<PickerKind, PickerBinding>> = {
+  apps,
+  emulators,
+  plugins,
+  "password-managers": passwordManagers,
+};

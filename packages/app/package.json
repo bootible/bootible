@@ -11,11 +11,15 @@
     "dev": "electron-vite dev",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "build:app": "electron-vite build",
+    "build:web": "vite build --config vite.web.config.ts",
+    "dev:web": "vite --config vite.web.config.ts",
+    "refresh:decky": "tsx scripts/refresh-decky.mts",
     "preview": "electron-vite preview",
     "dist": "electron-vite build && electron-builder --win portable"
   },
   "devDependencies": {
     "@bootible/core": "*",
+    "@fontsource/archivo": "^5.3.0",
     "@types/qrcode": "^1.5.6",
     "electron": "^42.4.1",
     "electron-builder": "^25.1.8",

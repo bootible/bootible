@@ -3,7 +3,6 @@ import { join } from "node:path";
 import {
   BASES,
   type Base,
-  type Bundle,
   baseById,
   baseModuleIds,
   type DeviceEntry,
@@ -12,16 +11,12 @@ import {
   type DeviceSummary,
   deviceProfile,
   deviceSummary,
-  type GroupSummary,
-  groupCatalog,
   loadRegistry,
   type PickStatus,
   PLATFORMS,
   type PlanModule,
   type PlatformOption,
-  type ProvisioningMethod,
   platformForOs,
-  provisioningMethods,
   ROADMAP_DEVICES,
   selectDevice,
   UNIVERSAL_FLOOR,
@@ -159,17 +154,6 @@ export function getDevice(): DeviceSummary | null {
   }
 }
 
-/** The target device's module catalog, grouped for the setup screen. */
-export function getCatalog(): GroupSummary[] {
-  const profile = profileFor(targetDevice());
-  return profile ? groupCatalog(profile.catalog) : [];
-}
-
-/** The target device's recommended bundles (the "set it up for me" path). */
-export function getBundles(): Bundle[] {
-  return profileFor(targetDevice())?.bundles ?? [];
-}
-
 /** The base catalog (page after device summary) — the experience the handheld
  *  boots into. Projects just what the renderer needs. */
 export function getBases(): Array<
@@ -182,11 +166,4 @@ export function getBases(): Array<
     tag: b.tag,
     recommended: b.recommended,
   }));
-}
-
-/** Provisioning methods for the target device — derived from its registry
- *  provisioning_models, so the method screen supports any device type. */
-export function getMethods(): ProvisioningMethod[] {
-  const device = targetDevice();
-  return device ? provisioningMethods(device) : [];
 }

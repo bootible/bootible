@@ -27,4 +27,30 @@ describe("MissingPluginsNotice", () => {
     expect(onRemove).toHaveBeenCalledOnce();
     expect(host.contains(root)).toBe(false);
   });
+
+  it("is a warning with an icon, not colour alone", () => {
+    const root = MissingPluginsNotice(["Gone One"], () => {});
+    expect(root.querySelector(".icon-warning")).not.toBeNull();
+  });
+
+  it("hands focus to the next control before it goes, so focus isn't lost", () => {
+    const before = document.createElement("button");
+    const search = document.createElement("input");
+    const root = MissingPluginsNotice(["Gone One"], () => {});
+    document.body.append(before, root, search);
+    const remove = root.querySelector(".missing-plugins-remove") as HTMLButtonElement;
+    remove.focus();
+    remove.click();
+    expect(document.activeElement).toBe(search);
+    document.body.replaceChildren();
+  });
+
+  it("falls back to the control before it when nothing follows", () => {
+    const before = document.createElement("button");
+    const root = MissingPluginsNotice(["Gone One"], () => {});
+    document.body.append(before, root);
+    (root.querySelector(".missing-plugins-remove") as HTMLButtonElement).click();
+    expect(document.activeElement).toBe(before);
+    document.body.replaceChildren();
+  });
 });

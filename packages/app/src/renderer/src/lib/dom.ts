@@ -19,8 +19,3 @@ export function fill(field: string, value: string): void {
     node.textContent = value;
   }
 }
-
-/** "1 step" / "3 steps" — pluralise a step count. */
-export function steps(n: number): string {
-  return `${n} step${n === 1 ? "" : "s"}`;
-}

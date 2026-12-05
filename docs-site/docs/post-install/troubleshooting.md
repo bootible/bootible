@@ -152,7 +152,7 @@ Flatpak apps and your config survive updates.
 ## ROG Ally Issues
 
 !!! tip "Setup reverted after a Windows Update?"
-    Battery draining in sleep again, Game Bar back, settings undone — that's drift, not breakage, and the fix is one command. See [Re-running & Drift](re-running.md).
+    Battery draining in sleep again, Game Bar back, settings undone — that's drift, not breakage. See [How Drift Detection Works](../reference/drift.md).
 
 ### Winget Not Working
 
@@ -182,9 +182,7 @@ Flatpak apps and your config survive updates.
 **Solutions:**
 
 1. **Run a fresh preview to validate:**
-   ```powershell
-   irm https://bootible.dev/rog | iex
-   ```
+   *(This step used a one-line setup command that has been retired. bootible is now an app: see [Getting Started](../getting-started/index.md).)*
 
 2. **Try manual install:**
    ```powershell

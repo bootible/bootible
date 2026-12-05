@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="Choose what your handheld gets, then download one script that sets it up. It shows what it will do and waits for you before it changes anything." />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://api.github.com; base-uri 'none'; form-action 'none'" />
+    <title>Set up your handheld — bootible</title>
+    <link rel="icon" id="favicon" href="data:," />
+    <script type="module" crossorigin src="/setup/assets/setup.js"></script>
+    <link rel="stylesheet" crossorigin href="/setup/assets/index.css">
+  </head>
+  <body data-view="platform" class="web">
+    <div class="device">
+      <header class="sysbar">
+        <button class="brand" type="button" id="brand-home" title="Choose a device" aria-label="bootible: choose a device"><img class="brand-mark" id="brand-mark" alt="" /><span class="wordmark">bootible<span class="dot"></span></span></button>
+        <span class="sysbar-right">
+          <span class="shell-note" id="shell-note" role="status"></span>
+        </span>
+      </header>
+
+      <div class="views">
+
+        <!-- ───────────────────── PLATFORM (page 1: device type) ───────────────────── -->
+        <main class="view setup" data-view="platform">
+          <div class="setup-head">
+            <p class="eyebrow">Platform</p>
+            <h1 class="setup-title">What are you setting up?</h1>
+            <p class="setup-sub">Pick the platform your handheld runs.</p>
+          </div>
+          <div class="method-list platform-list"></div>
+          <p class="setup-note">Android handhelds are set up from the bootible desktop app, over a USB cable.</p>
+        </main>
+
+        <!-- ───────────────────── DEVICES (page 2: model) ───────────────────── -->
+        <main class="view setup" data-view="devices">
+          <div class="setup-head">
+            <p class="eyebrow">Device</p>
+            <h1 class="setup-title">Which model?</h1>
+            <p class="setup-sub">Pick your exact device.</p>
+          </div>
+          <div class="method-list device-list"></div>
+          <div class="bundle-back">
+            <button class="btn-ghost" type="button" data-back>Back</button>
+          </div>
+        </main>
+
+        <!-- ───────────────────── HOME / SUMMARY ───────────────────── -->
+        <main class="view stage" data-view="home">
+          <div class="lede">
+            <p class="eyebrow">Ready to set up</p>
+            <h1 class="device-name" data-field="name"></h1>
+            <p class="device-sub" data-field="device-sub"></p>
+
+            <div class="actions">
+              <button class="btn-primary has-icon" type="button" data-go="configure">
+                Set up this device <svg class="icon icon-arrow-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12h14" /><path d="m13 6 6 6-6 6" /></svg>
+              </button>
+              <button class="btn-ghost" type="button" data-go="platform">Change device</button>
+            </div>
+          </div>
+
+          <aside class="readout" aria-label="Device status">
+            <div class="rline"><span class="mark"></span><span class="rkey">device</span><span class="rval" data-field="name"></span></div>
+            <div class="rline"><span class="mark"></span><span class="rkey">system</span><span class="rval" data-field="system"></span></div>
+            <div class="rline"><span class="mark"></span><span class="rkey">bootible</span><span class="rval" data-field="flow"></span></div>
+            <div class="rline"><span class="mark"></span><span class="rkey">next</span><span class="rval muted"><span data-field="next-step"></span><span class="cursor"></span></span></div>
+            <p class="readout-foot">Nothing on your device changes until you confirm.</p>
+          </aside>
+        </main>
+
+        <!-- Configure: assembled from the selected device's capabilities
+             (features/wizard/screens.ts). The same screen for every device. -->
+        <main class="view setup wizard" data-view="configure">
+          <div class="setup-head">
+            <p class="eyebrow" data-field="configure-eyebrow">Configure</p>
+            <h1 class="setup-title" data-field="configure-title">Choose what gets set up</h1>
+            <p class="setup-sub" data-field="configure-sub"></p>
+          </div>
+          <div class="wizard-body">
+            <div class="wizard-main" id="configure-main"></div>
+            <aside class="summary-rail" id="configure-rail" aria-label="Summary"></aside>
+          </div>
+          <div class="wizard-foot" id="configure-foot"></div>
+        </main>
+
+        <!-- The one picker screen. Which list it shows (apps, emulators, plugins,
+             password managers) is state, not a route. It is part of the configure
+             step, so it has the same summary rail; Done goes back. -->
+        <main class="view setup wizard" data-view="apps">
+          <div class="setup-head">
+            <p class="eyebrow" data-field="apps-eyebrow">Configure</p>
+            <h1 class="setup-title" data-field="apps-title">Choose apps</h1>
+            <p class="setup-sub" data-field="apps-sub"></p>
+            <p class="picker-count" id="apps-count" role="status" aria-live="polite"></p>
+          </div>
+          <div class="wizard-body">
+            <div class="wizard-main picker-body" id="apps-body"></div>
+            <aside class="summary-rail" id="apps-rail" aria-label="Summary"></aside>
+          </div>
+          <div class="wizard-foot">
+            <div class="wizard-actions">
+              <button class="btn-primary" type="button" data-back>Done</button>
+            </div>
+          </div>
+        </main>
+
+        <!-- Access: assembled from the selected device's capabilities
+             (features/wizard/screens.ts). The same screen for every device. -->
+        <main class="view setup wizard" data-view="access">
+          <div class="setup-head">
+            <p class="eyebrow" data-field="access-eyebrow">Access</p>
+            <h1 class="setup-title" data-field="access-title">Name it and choose how you reach it</h1>
+            <p class="setup-sub" data-field="access-sub"></p>
+          </div>
+          <div class="wizard-body">
+            <div class="wizard-main" id="access-main"></div>
+            <aside class="summary-rail" id="access-rail" aria-label="Summary"></aside>
+          </div>
+          <div class="wizard-foot" id="access-foot"></div>
+        </main>
+
+        <!-- Build media: assembled from the selected device's capabilities
+             (features/wizard/screens.ts). The same screen for every device. -->
+        <main class="view setup wizard" data-view="media">
+          <div class="setup-head">
+            <p class="eyebrow" data-field="media-eyebrow">Build media</p>
+            <h1 class="setup-title" data-field="media-title">Apply your setup</h1>
+            <p class="setup-sub" data-field="media-sub"></p>
+          </div>
+          <div class="wizard-body">
+            <div class="wizard-main" id="media-main"></div>
+            <aside class="summary-rail" id="media-rail" aria-label="Summary"></aside>
+          </div>
+          <div class="wizard-foot" id="media-foot"></div>
+        </main>
+
+        <!-- ───────────────────── DONE ───────────────────── -->
+        <main class="view done" data-view="done">
+          <div class="done-inner">
+            <span class="done-badge" aria-hidden="true"><svg class="icon icon-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg></span>
+            <!-- Filled by lib/done.ts from the flow that finished (always a success). -->
+            <p class="eyebrow" data-field="done-eyebrow"></p>
+            <h1 class="done-title" data-field="done-title"></h1>
+            <p class="done-sub" data-field="done-sub"></p>
+
+            <aside class="receipt" aria-label="Receipt"></aside>
+
+            <div class="done-actions">
+              <button class="btn-primary" type="button" data-go="home">Done</button>
+            </div>
+          </div>
+        </main>
+      </div>
+
+      <footer class="baseline">
+        <span class="baseline-left">The missing first hour for your handheld.</span>
+        <span class="baseline-right" id="app-version"></span>
+      </footer>
+    </div>
+  </body>
+</html>

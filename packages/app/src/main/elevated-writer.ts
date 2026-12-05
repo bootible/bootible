@@ -1,0 +1,170 @@
+/**
+ * Runs a media-writer script elevated and watches it to the end. The glue between
+ * the real world (a launcher process, a progress file, the clock) and the pure
+ * state machine in writer-monitor.ts, shared by the Windows-install writer
+ * (usb.ts) and the SteamOS reimage writer (deck-usb.ts).
+ *
+ * How it knows what happened, given the elevated process can't be read or killed
+ * from here:
+ * - The launcher (`Start-Process -Verb RunAs -Wait`) is a normal child. It exits
+ *   non-zero straight away if the admin prompt is declined, and otherwise only
+ *   when the elevated runner has finished. So there is no time limit: the write
+ *   is tailed until the writer reports a result or the launcher exits.
+ * - Cancel is cooperative: a flag file the runner checks before it starts and the
+ *   writer script checks at its safe points.
+ * - Every run has its own files, so a late-approved prompt from a cancelled run
+ *   (its flag file is left in place) or a second copy of the app can't collide.
+ */
+import { type ChildProcess, spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { readFile, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import {
+  type CancelWriteResult,
+  CHANNELS,
+  type UsbProgress,
+  type UsbWriterKind,
+} from "@bootible/core";
+import { app, type WebContents } from "electron";
+import type { ErrorContext } from "./errors";
+import type { JobHandle } from "./jobs";
+import {
+  buildLauncherCommand,
+  buildRunnerScript,
+  createWriterMonitor,
+  psQuote,
+} from "./writer-monitor";
+
+export interface ElevatedRun {
+  cancel(): Promise<CancelWriteResult>;
+}
+
+export interface ElevatedWriterOptions {
+  sender: WebContents;
+  writer: UsbWriterKind;
+  context: ErrorContext;
+  /** The percentage at which the script starts erasing the drive. */
+  eraseFromPct: number;
+  /** The writer invocation, already PowerShell-quoted, without -ProgressFile or
+   *  -CancelFile (both are added here). */
+  call: string;
+  job: JobHandle;
+}
+
+/** Send one progress event to the renderer, if its window is still there. */
+export function sendProgress(sender: WebContents, event: UsbProgress): void {
+  if (!sender.isDestroyed()) sender.send(CHANNELS.usbProgress, event);
+}
+
+// The running media write's cancel, for the usb:cancel channel. One at a time:
+// the job registry refuses a second disk job.
+let active: { job: JobHandle; cancel: () => Promise<CancelWriteResult> } | null = null;
+
+/** Make a running write cancellable from the renderer until its job ends. */
+export function registerWriteCancel(
+  job: JobHandle,
+  cancel: () => Promise<CancelWriteResult>,
+): void {
+  active = { job, cancel };
+}
+
+/** Ask the running media write to stop. */
+export async function cancelActiveWrite(): Promise<CancelWriteResult> {
+  if (!active || active.job.ended) return { ok: false, message: "Nothing is being written." };
+  return active.cancel();
+}
+
+const POLL_MS = 500;
+/** After the launcher exits, give the last progress line time to land on disk. */
+const SETTLE_MS = 750;
+
+export async function runElevatedWriter(o: ElevatedWriterOptions): Promise<ElevatedRun> {
+  const base = join(app.getPath("temp"), `bootible-run-${randomBytes(6).toString("hex")}`);
+  const progressFile = `${base}.ndjson`;
+  const cancelFile = `${base}.cancel`;
+  const runnerPath = `${base}.ps1`;
+
+  await writeFile(progressFile, "");
+  const runner = buildRunnerScript({
+    call: `${o.call} -ProgressFile ${psQuote(progressFile)}`,
+    progressFile,
+    cancelFile,
+  });
+  // BOM so Windows PowerShell 5.1 reads the file as UTF-8 (paths can be non-ASCII).
+  await writeFile(runnerPath, `\uFEFF${runner}`, "utf8");
+
+  let timer: NodeJS.Timeout | undefined;
+  let child: ChildProcess | undefined;
+
+  const monitor = createWriterMonitor({
+    writer: o.writer,
+    context: o.context,
+    eraseFromPct: o.eraseFromPct,
+    now: Date.now,
+    emit: (event) => sendProgress(o.sender, event),
+    onProgress: (pct) => o.job.progress(pct),
+    onEnd: (outcome, message) => {
+      if (timer) clearInterval(timer);
+      o.job.end(outcome, message);
+      // Keep the cancel flag of a run that never started: if its admin prompt is
+      // still open and gets a Yes later, the runner must find the flag and stop.
+      const leftovers = monitor.started
+        ? [runnerPath, progressFile, cancelFile]
+        : [runnerPath, progressFile];
+      for (const file of leftovers) void rm(file, { force: true }).catch(() => {});
+    },
+  });
+
+  let offset = 0;
+  let reading = false;
+  const poll = async (): Promise<void> => {
+    if (reading) return;
+    reading = true;
+    try {
+      const content = await readFile(progressFile, "utf8");
+      if (content.length > offset) {
+        const fresh = content.slice(offset);
+        offset = content.length;
+        monitor.feed(fresh);
+      }
+    } catch {
+      // The file is briefly locked while the writer appends; read it next time.
+    } finally {
+      reading = false;
+    }
+    monitor.tick();
+  };
+
+  let stderr = "";
+  child = spawn(
+    "powershell",
+    ["-NoProfile", "-NonInteractive", "-Command", buildLauncherCommand(runnerPath)],
+    { windowsHide: true, stdio: ["ignore", "ignore", "pipe"] },
+  );
+  child.stderr?.on("data", (chunk: Buffer) => {
+    if (stderr.length < 8000) stderr += chunk.toString("utf8");
+  });
+  const finish = (code: number | null, extra = ""): void => {
+    setTimeout(() => {
+      void poll().then(() => monitor.launcherExited(code, stderr + extra));
+    }, SETTLE_MS);
+  };
+  child.once("error", (error) => finish(1, error.message));
+  child.once("exit", (code) => finish(code));
+
+  timer = setInterval(() => void poll(), POLL_MS);
+
+  return {
+    async cancel() {
+      if (monitor.ended) return monitor.requestCancel();
+      // Flag first: whatever happens next, the runner and the script will see it.
+      await writeFile(cancelFile, "");
+      const wasStarted = monitor.started;
+      const result = monitor.requestCancel();
+      // Still at the admin prompt: stop waiting on it. (If the prompt is answered
+      // Yes afterwards, the runner finds the flag and exits without writing.)
+      if (!wasStarted) child?.kill();
+      return result;
+    },
+  };
+}

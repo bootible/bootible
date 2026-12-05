@@ -63,8 +63,8 @@ export const DEVICE_BRAND: Record<string, string> = {
   "ayn-odin": "ayn",
   "ayn-thor": "ayn",
 };
-/** Logos that are black/dark/low-contrast — render white so they read on the dark UI. */
-export const FORCE_WHITE = new Set([
+/** Logos that are black/dark/low-contrast: drawn white on the dark theme. */
+const DARK_LOGOS = new Set([
   "7zip",
   "ea",
   "ubisoft",
@@ -74,6 +74,29 @@ export const FORCE_WHITE = new Set([
   "obs",
   "epic",
   "gog",
+  "amazon",
+  "analogue",
+  "ayaneo",
+  "steamos",
 ]);
+/** Logos that are all white: drawn black on the light theme. */
+const WHITE_LOGOS = new Set([
+  "1password",
+  "8bitdo",
+  "chatgpt",
+  "curseforge",
+  "emudeck",
+  "apple",
+  "github",
+  "ayn",
+  "legion-go",
+]);
+/** The class that keeps a single-colour logo visible on both themes ("" for a
+ *  full-colour one). `id` is the logo's file name without the extension. */
+export function logoTone(id: string): string {
+  if (DARK_LOGOS.has(id)) return " logo-dark";
+  if (WHITE_LOGOS.has(id)) return " logo-white";
+  return "";
+}
 /** Logos that read small (heavy internal padding) — scale up a touch. */
 export const LOGO_SCALE = new Set(["handheldcompanion"]);

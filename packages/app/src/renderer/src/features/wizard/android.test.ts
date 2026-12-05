@@ -1,0 +1,370 @@
+// @vitest-environment jsdom
+import type {
+  AdbDeviceScan,
+  AndroidAppOption,
+  AndroidPlanResult,
+  AndroidStepEvent,
+  Profile,
+} from "@bootible/core";
+import { DEFAULT_ANDROID_CONFIG } from "@bootible/core/browser";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { currentAdapter } from "../../lib/device-adapter";
+import { session } from "../../lib/session";
+import "../android/adapter";
+import { androidProfile, androidState } from "../android/state";
+import "../deck/adapter";
+import { enterAccess, enterApps, enterConfigure, enterMedia } from "./screens";
+
+// Android goes through the same wizard as every other device: configure,
+// then a step to save, then its setup over a USB cable. Nothing here runs adb.
+
+const tick = () => new Promise((r) => setTimeout(r, 0));
+
+const apps: AndroidAppOption[] = [
+  { id: "obtainium", name: "Obtainium", category: "Utility", source: "github", recommended: true },
+  { id: "firefox", name: "Firefox", category: "Browser", source: "play" },
+  { id: "droiddeck", name: "DroidDeck", category: "Launcher", source: "github" },
+  {
+    id: "neostation",
+    name: "NeoStation",
+    category: "Launcher",
+    source: "byo",
+    page: "https://example.test/neostation",
+  },
+  { id: "retroarch", name: "RetroArch", category: "Emulator", source: "github" },
+  { id: "melonds", name: "melonDS (Nintendo DS)", category: "Emulator", source: "github" },
+];
+
+const thorPlan: AndroidPlanResult = {
+  facts: {
+    serial: "THOR1",
+    deviceId: "THOR1",
+    model: "AYN Thor",
+    manufacturer: "AYN",
+    androidVersion: "13",
+    sdk: 33,
+    soc: "SM8550",
+    abis: ["arm64-v8a"],
+    packages: [],
+    settings: {},
+  },
+  device: { id: "ayn-thor", name: "AYN Thor" },
+  steps: [{ id: "app:retroarch", label: "Install RetroArch", kind: "install", status: "todo" }],
+};
+
+function wizardView(step: string): string {
+  return `<main class="view" data-view="${step}">
+    <p data-field="${step}-eyebrow"></p>
+    <h1 data-field="${step}-title"></h1>
+    <p data-field="${step}-sub"></p>
+    <div id="${step}-main"></div>
+    <aside id="${step}-rail"></aside>
+    <div id="${step}-foot"></div>
+  </main>`;
+}
+
+const saved: Profile[] = [];
+let scan: AdbDeviceScan;
+function stubApi() {
+  const android = {
+    devices: vi.fn(async () => scan),
+    installAdb: vi.fn(async () => ({ found: true })),
+    browseApk: vi.fn(async () => "C:\\Downloads\\neostation.apk"),
+    plan: vi.fn(async () => thorPlan),
+    apply: vi.fn(async () => ({ ok: 1, failed: 0, skipped: 0, dryRun: false, changed: [] })),
+    undo: vi.fn(async () => ({ ok: 0, failed: 0, skipped: 0, dryRun: false, changed: [] })),
+    cancel: vi.fn(async () => ({ ok: true })),
+    onStep: vi.fn((_cb: (event: AndroidStepEvent) => void) => () => {}),
+  };
+  const api = {
+    getAndroidApps: vi.fn(async () => apps),
+    getDeckApps: vi.fn(async () => []),
+    android,
+    openPath: vi.fn(async () => ""),
+    groupProfiles: vi.fn(async () => ({ model: saved.map((p) => ({ name: p.name })), family: [] })),
+    saveProfile: vi.fn(async (p: Profile) => {
+      saved.push(p);
+      return { ok: true, name: p.name };
+    }),
+    loadProfile: vi.fn(async (name: string) => saved.find((p) => p.name === name) ?? null),
+  };
+  (window as unknown as { bootible: unknown }).bootible = api;
+  return api;
+}
+
+const main = (step: string) => document.querySelector(`#${step}-main`) as HTMLElement;
+const rail = (step: string) => document.querySelector(`#${step}-rail`) as HTMLElement;
+const foot = (step: string) => document.querySelector(`#${step}-foot`) as HTMLElement;
+const section = (step: string, capability: string) =>
+  main(step).querySelector<HTMLElement>(`[data-capability="${capability}"]`);
+const field = (name: string) => document.querySelector(`[data-field="${name}"]`)?.textContent;
+const railText = (step: string, key: string) =>
+  [...rail(step).querySelectorAll(".rail-key")].find((k) => k.textContent === key)
+    ?.nextElementSibling?.textContent;
+const railSteps = (step: string) =>
+  [...rail(step).querySelectorAll(".rail-step-name")].map((n) => n.textContent);
+
+let api: ReturnType<typeof stubApi>;
+beforeEach(() => {
+  document.body.innerHTML =
+    wizardView("configure") +
+    wizardView("access") +
+    wizardView("media") +
+    '<main class="view" data-view="apps"><p data-field="apps-eyebrow"></p>' +
+    '<h1 data-field="apps-title"></h1><p data-field="apps-sub"></p><p id="apps-count"></p>' +
+    '<div id="apps-body"></div><aside id="apps-rail"></aside></main>';
+  saved.length = 0;
+  Object.assign(androidState, structuredClone(DEFAULT_ANDROID_CONFIG), {
+    apps: ["obtainium"],
+    apkFiles: {},
+  });
+  androidProfile.state.loadedName = "";
+  androidProfile.state.status = "";
+  androidProfile.state.baseline = null;
+  session.deviceId = "ayn-thor";
+  session.deviceName = "AYN Thor";
+  session.deviceOs = "android";
+  scan = { state: "ok", devices: [] };
+  history.replaceState(null, "", "#configure");
+  api = stubApi();
+});
+
+describe("Android configure: the shared sections, not its own page (findings 26, 40)", () => {
+  it("is assembled from capabilities, in the shared order", async () => {
+    await enterConfigure();
+    expect(
+      [...main("configure").children].map((node) => (node as HTMLElement).dataset.capability),
+    ).toEqual(["profileLoad", "pickers", "files", "options", "selects"]);
+    // One profile bar here (load); the save bar is on its own step.
+    expect(main("configure").querySelectorAll(".profile-bar")).toHaveLength(1);
+    // No device connection, plan or apply on configure: those are the last step.
+    expect(main("configure").textContent).not.toMatch(/Set it up|Dry run|Find devices|ADB/);
+  });
+
+  it("has no performance or fan setting: they changed nothing (finding 42)", async () => {
+    await enterConfigure();
+    expect(main("configure").textContent).not.toMatch(/Performance mode|Fan mode/i);
+    const selects = section("configure", "selects")?.querySelectorAll("select");
+    expect(selects).toHaveLength(1);
+    expect(section("configure", "selects")?.querySelector("label")?.textContent).toBe(
+      "Controller style",
+    );
+  });
+
+  it("the controller style is a labelled select bound to the state and the rail", async () => {
+    await enterConfigure();
+    const select = section("configure", "selects")?.querySelector("select") as HTMLSelectElement;
+    expect(select.value).toBe("unchanged");
+    expect(railText("configure", "controller")).toBe("Leave as is");
+    select.value = "nintendo";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(androidState.ayn.controllerStyle).toBe("nintendo");
+    expect(railText("configure", "controller")).toBe("Nintendo layout (A on the right)");
+  });
+
+  it("toggles change the state in place", async () => {
+    await enterConfigure();
+    const row = [...main("configure").querySelectorAll<HTMLElement>(".toggle-row")].find((r) =>
+      r.textContent?.includes("Let games run many processes"),
+    ) as HTMLElement;
+    expect(row.textContent).toContain("DroidDeck needs this");
+    row.querySelector("input")?.click();
+    expect(androidState.liftChildProcessLimit).toBe(true);
+    expect(row.isConnected).toBe(true);
+    expect(railText("configure", "many processes")).toBe("on");
+  });
+
+  it("apps and emulators open the one picker screen, each with its own list and count", async () => {
+    androidState.apps = ["obtainium", "retroarch"];
+    await enterConfigure();
+    const rows = [...main("configure").querySelectorAll<HTMLElement>("[data-picker]")];
+    expect(rows.map((r) => r.dataset.picker)).toEqual(["apps", "emulators"]);
+    expect(rows[1]?.textContent).toContain("Choose emulators (1)");
+    rows[1]?.querySelector<HTMLButtonElement>("[data-action=open-picker]")?.click();
+    expect(location.hash).toBe("#apps");
+    expect(session.pickerKind).toBe("emulators");
+
+    await enterApps();
+    expect(field("apps-title")).toBe("Choose emulators");
+    const body = document.querySelector("#apps-body") as HTMLElement;
+    expect(body.textContent).toContain("RetroArch");
+    expect(body.textContent).not.toContain("Firefox");
+    expect(document.querySelector("#apps-count")?.textContent).toBe("1 emulator selected");
+    body.querySelector<HTMLInputElement>('[data-item="melonds"]')?.click();
+    expect(androidState.apps).toContain("melonds");
+    expect(document.querySelector("#apps-count")?.textContent).toBe("2 emulators selected");
+    // The picker carries the summary rail, kept in step with every tick.
+    expect(railSteps("apps")).toEqual(["Configure", "Save", "Set up"]);
+    expect(railText("apps", "emulators")).toBe("2");
+  });
+
+  it("the apps list says where each app comes from, and picking DroidDeck lifts the limit", async () => {
+    session.pickerKind = "apps";
+    await enterApps();
+    const body = document.querySelector("#apps-body") as HTMLElement;
+    expect(body.textContent).not.toContain("RetroArch");
+    expect(body.textContent).toContain("Play Store: you tap Install on the device");
+    expect(body.textContent).toContain("Your own APK: choose the file on the configure screen");
+    expect(androidState.liftChildProcessLimit).toBe(false);
+    body.querySelector<HTMLInputElement>('[data-item="droiddeck"]')?.click();
+    expect(androidState.apps).toContain("droiddeck");
+    expect(androidState.liftChildProcessLimit).toBe(true);
+  });
+
+  it("bring-your-own APKs: get it, choose the file (which picks the app), clear it", async () => {
+    await enterConfigure();
+    const row = section("configure", "files")?.querySelector<HTMLElement>(
+      '[data-file="neostation"]',
+    ) as HTMLElement;
+    const status = () => row.querySelector(".file-pick-status")?.textContent;
+    expect(status()).toBe("Not picked. Choosing its APK adds NeoStation to your apps.");
+    const choose = row.querySelector<HTMLButtonElement>("[data-action=choose-file]");
+    expect(choose?.textContent).toBe("Choose APK…");
+    expect(row.querySelector<HTMLElement>("[data-action=clear-file]")?.hidden).toBe(true);
+
+    row.querySelector<HTMLButtonElement>("[data-action=get-file]")?.click();
+    expect(api.openPath).toHaveBeenCalledWith("https://example.test/neostation");
+
+    choose?.click();
+    await tick();
+    expect(api.android.browseApk).toHaveBeenCalledWith("NeoStation");
+    expect(androidState.apkFiles.neostation).toBe("C:\\Downloads\\neostation.apk");
+    expect(androidState.apps).toContain("neostation");
+    expect(status()).toBe("C:\\Downloads\\neostation.apk");
+    expect(choose?.textContent).toBe("Choose another…");
+    expect(railText("configure", "own APKs")).toBe("1 of 1 chosen");
+    // The app it picked is counted on the Apps row straight away.
+    expect(main("configure").querySelector('[data-picker="apps"]')?.textContent).toContain(
+      "Choose apps (2)",
+    );
+
+    row.querySelector<HTMLButtonElement>("[data-action=clear-file]")?.click();
+    expect(androidState.apkFiles.neostation).toBeUndefined();
+    // The app is still picked, so the line says what happens without its file.
+    expect(status()).toBe("No file chosen yet, so bootible skips NeoStation.");
+    expect(railText("configure", "own APKs")).toBe("0 of 1 chosen");
+  });
+});
+
+describe("Android steps: only what it has (finding 40)", () => {
+  it("the save step holds the profile save and nothing else", async () => {
+    await enterAccess();
+    await tick();
+    expect(
+      [...main("access").children].map((node) => (node as HTMLElement).dataset.capability),
+    ).toEqual(["profileSave"]);
+    // The step is named for what it is here, not "Access".
+    expect(field("access-eyebrow")).toBe("Save");
+    expect(field("access-title")).toBe("Save your choices");
+    expect(railSteps("access")).toEqual(["Configure", "Save", "Set up"]);
+    expect(
+      foot("access").querySelector<HTMLButtonElement>("[data-action=continue]")?.textContent,
+    ).toBe("Continue to set up");
+  });
+
+  it("a profile round-trips every choice, and one saved with old settings still loads", async () => {
+    androidState.apps = ["retroarch"];
+    androidState.ayn.controllerStyle = "xbox";
+    await enterAccess();
+    await tick();
+    const bar = section("access", "profileSave") as HTMLElement;
+    const name = bar.querySelector("[data-field=name]") as HTMLInputElement;
+    name.value = "Thor";
+    name.dispatchEvent(new Event("input", { bubbles: true }));
+    bar.querySelector<HTMLButtonElement>("[data-action=save-new]")?.click();
+    await tick();
+    await tick();
+    expect(saved[0]?.deviceModel).toBe("ayn-thor");
+    expect(saved[0]?.ui).toMatchObject({ apps: ["retroarch"], ayn: { controllerStyle: "xbox" } });
+
+    // A profile from before the performance and fan selects were removed.
+    androidProfile.apply({
+      name: "Old",
+      ui: {
+        apps: ["melonds"],
+        ayn: { performance: "high", fan: "quiet", controllerStyle: "nintendo" },
+      },
+      secrets: {},
+    });
+    expect(androidState.apps).toEqual(["melonds"]);
+    expect(androidState.ayn).toEqual({
+      performance: "high",
+      fan: "quiet",
+      controllerStyle: "nintendo",
+    });
+    // Saving it again keeps what it held.
+    expect(androidProfile.capture("Old").ui).toMatchObject({ ayn: { performance: "high" } });
+  });
+
+  it("the last step is set up over USB, in the shared shell", async () => {
+    scan = {
+      state: "ok",
+      devices: [{ serial: "THOR1", state: "device", model: "AYN Thor", wireless: false }],
+    };
+    await enterMedia();
+    await tick();
+    expect(field("media-eyebrow")).toBe("Set up");
+    expect(field("media-title")).toBe("Set up your device");
+    const tabs = [...main("media").querySelectorAll("[role=tab]")].map((t) => t.textContent);
+    expect(tabs).toEqual(["Set up over USB"]);
+    expect(main("media").querySelector(".media-intro")?.textContent).toContain("USB cable");
+    expect(main("media").textContent).not.toMatch(/wi-?fi/i);
+    // The device was looked for on arrival, and its plan checked without a click.
+    expect(api.android.devices).toHaveBeenCalledOnce();
+    expect(api.android.plan).toHaveBeenCalledWith(
+      "THOR1",
+      expect.objectContaining({ apps: ["obtainium"] }),
+    );
+    expect(main("media").textContent).toContain("AYN Thor connected");
+    const setup = main("media").querySelector<HTMLButtonElement>("[data-action=setup]");
+    expect(setup?.disabled).toBe(false);
+    expect(main("media").querySelectorAll(".btn-primary")).toHaveLength(1);
+    // It is the last step: Back, and no Continue.
+    expect(foot("media").querySelector("[data-action=continue]")).toBeNull();
+  });
+
+  it("coming back to the last step looks for the device again (finding 41)", async () => {
+    scan = {
+      state: "ok",
+      devices: [{ serial: "THOR1", state: "device", model: "AYN Thor", wireless: false }],
+    };
+    await enterMedia();
+    await tick();
+    expect(main("media").textContent).toContain("AYN Thor connected");
+    scan = { state: "ok", devices: [] };
+    await enterMedia();
+    await tick();
+    expect(api.android.devices).toHaveBeenCalledTimes(2);
+    expect(main("media").textContent).not.toContain("AYN Thor connected");
+    expect(main("media").textContent).toContain("No device found");
+    const setup = main("media").querySelector<HTMLButtonElement>("[data-action=setup]");
+    expect(setup?.disabled).toBe(true);
+    // The reason is on screen, not left to be guessed.
+    expect(main("media").querySelector(".media-blocked")?.textContent).toBe(
+      "Connect your AYN Thor with a USB cable first.",
+    );
+  });
+});
+
+describe("home copy is true for each device", () => {
+  it("Android says what it does today: no 'coming', no Wi-Fi promise (findings 9, 43)", () => {
+    const adapter = currentAdapter();
+    const copy = [
+      adapter?.home.flow,
+      adapter?.home.firstStep,
+      ...Object.values(adapter?.copy ?? {}),
+    ];
+    for (const line of copy) {
+      expect(line).not.toMatch(/coming|wi-?fi|soon/i);
+    }
+    expect(adapter?.home.flow).toContain("USB cable");
+    expect(adapter?.home.firstStep).toBe("choose your apps");
+  });
+
+  it.each(["android", "steamos"])("%s has no Windows wording on its home read-out", (os) => {
+    session.deviceOs = os;
+    const home = currentAdapter()?.home;
+    expect(home?.flow).toBeTruthy();
+    expect(`${home?.flow} ${home?.firstStep}`).not.toMatch(/windows|wipe/i);
+  });
+});

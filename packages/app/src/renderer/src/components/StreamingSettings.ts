@@ -1,5 +1,8 @@
 import { el } from "../lib/dom";
+import { surface } from "../lib/surface";
+import { Field, textInput } from "./Field";
 import { PasswordField } from "./PasswordField";
+import { ToggleRow } from "./ToggleRow";
 
 export interface StreamingValue {
   sunshineEnabled: boolean;
@@ -16,38 +19,20 @@ export interface StreamingValue {
 
 export interface StreamingSettingsOptions {
   value: StreamingValue;
-  /** Show "also set up X on this PC (host)" toggles (the ROG runs on the host PC,
-   *  so it can install the host counterpart too; the Deck's host is a separate PC). */
+  /** Offer "also install on this computer" (the ROG is set up from the computer
+   *  it will stream with; the Deck's other end is a separate machine). */
   showHost?: boolean;
   onChange(next: StreamingValue): void;
 }
 
-/** A labelled checkbox row (name + description). */
-function toggleRow(
-  toggle: string,
-  label: string,
-  desc: string,
-  checked: boolean,
-  onToggle: (on: boolean) => void,
-): HTMLElement {
-  const row = el("label", `cz-row cz-span${checked ? "" : " is-off"}`);
-  const cb = el("input", "cz-check") as HTMLInputElement;
-  cb.type = "checkbox";
-  cb.dataset.toggle = toggle;
-  cb.checked = checked;
-  cb.addEventListener("change", () => onToggle(cb.checked));
-  const meta = el("span", "cz-text");
-  meta.append(el("span", "cz-name", label), el("span", "cz-desc", desc));
-  row.append(cb, meta);
-  return row;
-}
-
 /**
- * Game-streaming settings shared across devices (cohesion): Sunshine host (with
- * credentials) + Moonlight client. The Sunshine password uses PasswordField, so the
- * plaintext-on-USB warning + "set it on the device instead" choice are consistent
- * everywhere. The device wires what "on the device" means (Deck prompts in
- * provision.sh; ROG sets it on first run).
+ * Game-streaming settings shared across devices, organised by what the user
+ * wants to do rather than by product (ui-ux standard §3): "Stream from this
+ * device" (Sunshine, with its sign-in beneath), "Play streams on this device"
+ * (Moonlight), and "Also install on this computer". The Sunshine password uses
+ * PasswordField, so the plaintext-on-USB warning and the "set it on the device
+ * instead" choice are the same everywhere. The device wires what "on the
+ * device" means (Deck prompts in provision.sh; ROG sets it on first run).
  */
 export function StreamingSettings(o: StreamingSettingsOptions): HTMLElement {
   // Track the live value in a mutable object so one control's change doesn't clobber
@@ -60,75 +45,89 @@ export function StreamingSettings(o: StreamingSettingsOptions): HTMLElement {
   const root = el("div", "streaming-settings");
 
   root.append(
-    toggleRow(
-      "sunshine",
-      "Sunshine (host)",
-      "Stream games FROM this device to a Moonlight client on another screen.",
-      v.sunshineEnabled,
-      (on) => emit({ sunshineEnabled: on }),
-    ),
+    ToggleRow({
+      label: "Stream from this device",
+      desc: "Installs Sunshine, so this device's games can be played on another screen with Moonlight.",
+      checked: v.sunshineEnabled,
+      data: { toggle: "sunshine" },
+      className: "span-all",
+      onChange: (on) => emit({ sunshineEnabled: on }),
+    }),
   );
 
   if (v.sunshineEnabled) {
-    const creds = el("div", "cz-span deck-field");
-    creds.append(
-      el("div", "cz-desc", "Optional Sunshine login — pre-configured so there's nothing to type."),
-    );
-    const user = el("input", "uw-select") as HTMLInputElement;
-    user.type = "text";
+    const creds = el("div", "span-all field-stack streaming-credentials");
+    const user = textInput();
     user.dataset.field = "sunshine-user";
-    user.placeholder = "Sunshine username";
     user.value = v.sunshineUser ?? "";
     user.addEventListener("input", () => emit({ sunshineUser: user.value.trim() || undefined }));
-    creds.append(user);
     creds.append(
-      PasswordField({
-        value: v.sunshinePass ?? "",
-        placeholder: "Sunshine password",
-        deferred: Boolean(v.sunshinePromptPass),
-        deferLabel: "Set the Sunshine password on the device during setup instead",
-        onChange: (val) => emit({ sunshinePass: val || undefined }),
-        onDeferChange: (deferred) =>
-          emit({
-            sunshinePromptPass: deferred,
-            sunshinePass: deferred ? undefined : v.sunshinePass,
-          }),
-      }),
+      Field({
+        label: "Sunshine username (optional)",
+        control: user,
+        help: surface.web
+          ? "The script asks you to choose the password on the device."
+          : "Set a sign-in now and there is nothing to type on the device.",
+      }).root,
     );
-    root.append(creds);
-    if (o.showHost) {
-      root.append(
-        toggleRow(
-          "sunshine-host",
-          "Also set up Sunshine on this PC (host)",
-          "Install the Sunshine host on this desktop too, so it can stream to the device.",
-          Boolean(v.sunshineHost),
-          (on) => emit({ sunshineHost: on }),
-        ),
+    // A password typed on a web page would sit in the downloaded file in plain
+    // text, so the page never takes one.
+    if (!surface.web) {
+      creds.append(
+        PasswordField({
+          label: "Sunshine password (optional)",
+          value: v.sunshinePass ?? "",
+          deferred: Boolean(v.sunshinePromptPass),
+          deferLabel: "Set the Sunshine password on the device during setup instead",
+          onChange: (val) => emit({ sunshinePass: val || undefined }),
+          onDeferChange: (deferred) =>
+            emit({
+              sunshinePromptPass: deferred,
+              sunshinePass: deferred ? undefined : v.sunshinePass,
+            }),
+        }),
       );
     }
+    root.append(creds);
   }
 
   root.append(
-    toggleRow(
-      "moonlight",
-      "Moonlight (client)",
-      "Play games streamed FROM another PC (running Sunshine / GeForce Experience).",
-      v.moonlight,
-      (on) => emit({ moonlight: on }),
-    ),
+    ToggleRow({
+      label: "Play streams on this device",
+      desc: "Installs Moonlight, to play games streamed from a computer running Sunshine.",
+      checked: v.moonlight,
+      data: { toggle: "moonlight" },
+      className: "span-all",
+      onChange: (on) => emit({ moonlight: on }),
+    }),
   );
 
-  if (o.showHost && v.moonlight) {
-    root.append(
-      toggleRow(
-        "moonlight-host",
-        "Also set up Moonlight on this PC (host)",
-        "Install the Moonlight client on this desktop too.",
-        Boolean(v.moonlightHost),
-        (on) => emit({ moonlightHost: on }),
-      ),
-    );
+  if (o.showHost && (v.sunshineEnabled || v.moonlight)) {
+    const host = el("fieldset", "span-all streaming-host");
+    host.append(el("legend", "streaming-host-legend", "Also install on this computer"));
+    if (v.sunshineEnabled) {
+      host.append(
+        ToggleRow({
+          label: "Sunshine",
+          desc: "So this computer can stream its games to the device.",
+          checked: Boolean(v.sunshineHost),
+          data: { toggle: "sunshine-host" },
+          onChange: (on) => emit({ sunshineHost: on }),
+        }),
+      );
+    }
+    if (v.moonlight) {
+      host.append(
+        ToggleRow({
+          label: "Moonlight",
+          desc: "So this computer can play streams from the device.",
+          checked: Boolean(v.moonlightHost),
+          data: { toggle: "moonlight-host" },
+          onChange: (on) => emit({ moonlightHost: on }),
+        }),
+      );
+    }
+    root.append(host);
   }
 
   return root;

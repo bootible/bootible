@@ -43,6 +43,8 @@ param(
     [int]$DiskNumber = -1,
     [string]$BundleDir = $PSScriptRoot,
     [string]$ProgressFile,
+    # When this file appears, stop at the next safe point (see Stop-IfCancelled).
+    [string]$CancelFile,
     [switch]$Force
 )
 
@@ -65,8 +67,29 @@ function Send-Progress {
     }
 }
 
+# Cooperative cancel. The bootible app can't stop this elevated process itself, so
+# it creates the -CancelFile; this checks for it ONLY at points where stopping
+# leaves nothing half-done (between steps, and on each download tick) -- never in
+# the middle of a format, a copy or a raw write. It throws a sentinel that the
+# handler below reports as "cancelled" instead of "error".
+$script:DriveErased = $false
+function Stop-IfCancelled {
+    if ($CancelFile -and (Test-Path -LiteralPath $CancelFile)) { throw "BOOTIBLE_CANCELLED" }
+}
+function Send-Cancelled {
+    if ($script:DriveErased) {
+        Send-Progress 0 "Cancelled. The USB drive was erased and is not finished, so write it again before you use it." "cancelled"
+    } else {
+        Send-Progress 0 "Cancelled. The USB drive was not changed." "cancelled"
+    }
+}
+
 trap {
-    Send-Progress 100 "Failed: $($_.Exception.Message)" "error"
+    if ($_.Exception.Message -eq "BOOTIBLE_CANCELLED") {
+        Send-Cancelled
+    } else {
+        Send-Progress 100 "Failed: $($_.Exception.Message)" "error"
+    }
     break
 }
 
@@ -78,6 +101,7 @@ if (-not $ImagePath) {
     $job = Start-BitsTransfer -Source $ImageUrl -Destination $zip -Asynchronous -DisplayName "bootible-deck-img"
     try {
         while ($job.JobState -eq "Connecting" -or $job.JobState -eq "Transferring") {
+            Stop-IfCancelled
             $total = [double]$job.BytesTotal
             if ($total -gt 0) {
                 $done = [double]$job.BytesTransferred
@@ -91,6 +115,7 @@ if (-not $ImagePath) {
     }
     catch { Remove-BitsTransfer -BitsJob $job -ErrorAction SilentlyContinue; throw }
 
+    Stop-IfCancelled
     Send-Progress 39 "Decompressing the image (zip)..."
     $imgDir = Join-Path $env:TEMP "bootible-steamos-img"
     Remove-Item $imgDir -Recurse -Force -ErrorAction SilentlyContinue
@@ -125,6 +150,11 @@ if (-not $Force -and -not $PSCmdlet.ShouldProcess("Disk $DiskNumber ($($disk.Fri
 }
 
 # --- 2. Flash the recovery image (raw, block-level) ----------------------------
+# Last chance to stop with the drive untouched. From here to the end of the GPT
+# update there is no cancel check: a half-flashed disk left offline is worse than
+# finishing the step.
+Stop-IfCancelled
+$script:DriveErased = $true
 Send-Progress 47 "Preparing disk $DiskNumber ($($disk.FriendlyName), $sizeGb GB)"
 # Clear any existing layout so no volume locks the raw handle while we write the
 # image's own partition table over it. Clear-Disk removes the partitions (and thus
@@ -182,6 +212,7 @@ finally {
 # removable media it was a no-op, so tolerate the "Not Supported" here too.
 Set-Disk -Number $DiskNumber -IsOffline $false -ErrorAction SilentlyContinue
 Update-Disk -Number $DiskNumber
+Stop-IfCancelled
 Send-Progress 86 "Formatting the BOOTIBLE payload partition (exFAT)"
 $offset = [uint64]$plan.PartitionStartLba * $sectorSize
 $part = $null
@@ -199,6 +230,7 @@ if (-not $part.DriveLetter -or $part.DriveLetter -eq [char]0) {
 $drive = "$($part.DriveLetter):"
 
 # --- 5. Copy the payload bundle ------------------------------------------------
+Stop-IfCancelled
 Send-Progress 92 "Copying the bootible payload"
 $payload = if (Test-Path (Join-Path $BundleDir "bootible")) { $BundleDir } else { $BundleDir }
 Copy-Item -Path (Join-Path $payload "*") -Destination "$drive\" -Recurse -Force

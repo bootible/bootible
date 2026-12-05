@@ -14,8 +14,6 @@ export type { AndroidConfig, AynSettings } from "./android-config";
 export {
   ANDROID_GROUP_NOTES,
   AYN_CONTROLLER_STYLES,
-  AYN_FAN_MODES,
-  AYN_PERFORMANCE_MODES,
   CHILD_PROCESS_APPS,
   DEFAULT_ANDROID_CONFIG,
   DUAL_SCREEN_APPS,
@@ -30,10 +28,28 @@ export {
   parsePackages,
   parsePhysicalSize,
 } from "./android-device";
+// What the web builder needs to list choices and make a script (design-web-builder.md).
+export { deviceSummary } from "./app-view";
+export { APP_GROUPS } from "./apps";
+export { BASES, baseById, baseModuleIds, UNIVERSAL_FLOOR } from "./bases";
+export { buildConfig } from "./bootible-config";
 export type { AppCategory, CatalogApp } from "./catalog";
-export { browserApps, CATEGORY_META, CATEGORY_ORDER, catalogApp } from "./catalog";
-export { missingDeckyPlugins, RECOMMENDED_DECKY_PLUGINS } from "./deck-apps";
+export {
+  androidCatalog,
+  browserApps,
+  CATEGORY_META,
+  CATEGORY_ORDER,
+  catalogApp,
+} from "./catalog";
+export {
+  FLATPAK_APPS,
+  fetchDeckyPlugins,
+  missingDeckyPlugins,
+  PASSWORD_MANAGERS,
+  RECOMMENDED_DECKY_PLUGINS,
+} from "./deck-apps";
 export { DEFAULT_DECK_CONFIG } from "./deck-config";
+export { generateDeckProvision } from "./deck-provision";
 export type {
   DeviceCapabilities,
   MediaMode,
@@ -41,5 +57,15 @@ export type {
   VerifyMode,
 } from "./device-capabilities";
 export { capabilitiesFor, devicesWithCapabilities } from "./device-capabilities";
+export { windowsComputerName } from "./hostname";
+export type { PlanHeading, PlanSection } from "./plan-description";
+export { describeDeckPlan, describeWindowsPlan, planLines } from "./plan-description";
+export { PLATFORMS, platformForOs, ROADMAP_DEVICES } from "./platforms";
+export { deviceProfile, usesDeckCarrier } from "./profiles";
+export { buildSettings, resolveModules } from "./provisioning-plan";
+export { REMOVAL_CATALOG } from "./removals";
 export type { Sighting, SightingResult } from "./sighting";
 export { buildSighting, parseSighting } from "./sighting";
+export { generateStripScript } from "./strip";
+export type { SetupFile, WebWindowsRequest } from "./web-setup";
+export { buildDeckSetup, buildWindowsSetup } from "./web-setup";

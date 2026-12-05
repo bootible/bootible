@@ -1,4 +1,4 @@
-import type { BootibleConfig } from "./config";
+import type { BootibleConfig } from "./bootible-config";
 import type { StepListener } from "./modules";
 import type { Executor } from "./orchestrator";
 import type { DeviceEntry } from "./registry";

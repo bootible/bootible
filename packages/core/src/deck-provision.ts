@@ -5,6 +5,16 @@ import { toB64 } from "./cloud-crypto";
 import { flatpakRefs, passwordManagers } from "./deck-apps";
 import type { DeckConfig } from "./deck-config";
 import { normalizeDeckConfig } from "./deck-config";
+import { normaliseModel } from "./device-match";
+import { describeDeckPlan, planLines } from "./plan-description";
+import {
+  madeOnLine,
+  NOTHING_CHANGED,
+  NOTHING_YET,
+  PRESS_Y,
+  type StandaloneOptions,
+  wrongDevice,
+} from "./standalone";
 
 /**
  * Generate the on-device `provision.sh` for a Steam Deck, ported from the proven
@@ -131,7 +141,19 @@ ${refs.map(fpInstall).join("\n")}
 ok "flatpak apps done"`;
 }
 
-function sshBlock(cfg: DeckConfig): string {
+/** Adds the keys on stdin to the device's key file, leaving the ones already
+ *  there. For a script run on a device that is already in use. */
+export const KEEP_EXISTING_KEYS = `bootible_add_keys() {
+  local f="$HOME/.ssh/authorized_keys" k
+  touch "$f"
+  [ -z "$(tail -c1 "$f")" ] || printf '\\n' >> "$f"
+  while IFS= read -r k || [ -n "$k" ]; do
+    case "$k" in ''|'#'*) continue ;; esac
+    grep -qxF -- "$k" "$f" || printf '%s\\n' "$k" >> "$f"
+  done
+}`;
+
+function sshBlock(cfg: DeckConfig, keepExisting = false): string {
   if (!cfg.ssh.enabled) return "";
   const lines = [`say "Enabling SSH"`, `sudo systemctl enable --now sshd`];
 
@@ -154,7 +176,21 @@ function sshBlock(cfg: DeckConfig): string {
   const ghUser = cfg.ssh.githubUser;
   if (cfg.ssh.authorizedKeys.length > 0 || ghUser) {
     lines.push(`install -d -m 700 "$HOME/.ssh"`);
-    if (cfg.ssh.authorizedKeys.length > 0) {
+    if (keepExisting) {
+      lines.push(KEEP_EXISTING_KEYS);
+      if (cfg.ssh.authorizedKeys.length > 0) {
+        lines.push(
+          `say "Authorising ${cfg.ssh.authorizedKeys.length} SSH key(s)"`,
+          `bootible_add_keys <<'BOOTIBLE_KEYS'\n${cfg.ssh.authorizedKeys.join("\n")}\nBOOTIBLE_KEYS`,
+        );
+      }
+      if (ghUser) {
+        lines.push(
+          `say "Fetching SSH keys from github.com/${ghUser}"`,
+          `if BOOTIBLE_GH_KEYS="$(curl -fsSL "https://github.com/${ghUser}.keys" 2>/dev/null)"; then printf '%s\\n' "$BOOTIBLE_GH_KEYS" | bootible_add_keys; ok "added github.com/${ghUser} keys"; else warn "couldn't fetch github.com/${ghUser}.keys"; fi`,
+        );
+      }
+    } else if (cfg.ssh.authorizedKeys.length > 0) {
       const keys = cfg.ssh.authorizedKeys.join("\n");
       lines.push(
         `say "Authorising ${cfg.ssh.authorizedKeys.length} SSH key(s)"`,
@@ -167,7 +203,7 @@ BOOTIBLE_KEYS`,
       // Start the file fresh so a re-run stays idempotent before appending below.
       lines.push(`printf '# Managed by bootible\\n' > "$HOME/.ssh/authorized_keys"`);
     }
-    if (ghUser) {
+    if (ghUser && !keepExisting) {
       // Fetch the user's public keys on-device (same mechanism as the ROG flow).
       lines.push(
         `say "Fetching SSH keys from github.com/${ghUser}"`,
@@ -612,13 +648,72 @@ for m in x-scheme-handler/http x-scheme-handler/https text/html; do xdg-mime def
 ok ${shq(`default browser: ${app.name}`)}`;
 }
 
-export function generateDeckProvision(input: Partial<DeckConfig>): string {
+const STRICT = "set -euo pipefail\n";
+
+/** What a script made on bootible.dev does before anything else: check it is on
+ *  the device, show the plan, and wait for one key typed at the terminal. */
+function standalonePreamble(input: Partial<DeckConfig>, standalone: StandaloneOptions): string {
+  const line = (text: string, indent = "") => `${indent}printf '%s\\n' ${shq(text)}`;
+  const models = (standalone.detect?.models ?? []).map(normaliseModel).filter(Boolean);
+  const plan = planLines(describeDeckPlan(input));
+  const modelCheck =
+    models.length > 0
+      ? `BOOTIBLE_MODEL="$(cat /sys/class/dmi/id/product_name 2>/dev/null | tr -cd '[:alnum:]' | tr '[:upper:]' '[:lower:]' || true)"
+BOOTIBLE_MODEL_HIT=0
+for BOOTIBLE_ALIAS in ${models.map(shq).join(" ")}; do
+  case "$BOOTIBLE_MODEL" in *"$BOOTIBLE_ALIAS"*) BOOTIBLE_MODEL_HIT=1 ;; esac
+done
+[ "$BOOTIBLE_MODEL_HIT" = 1 ] || BOOTIBLE_IS_DEVICE=0
+`
+      : "";
+  return `# Made on bootible.dev for one device. Run it as it is: it shows what it will do
+# and waits for one key. Nothing on the device changes before that key.
+BOOTIBLE_SELF="$(realpath -- "\${BASH_SOURCE[0]:-}" 2>/dev/null || true)"
+printf '\\n'
+${line(`bootible setup for ${standalone.deviceName}`)}
+${line(madeOnLine(standalone.madeOn))}
+printf '\\n'
+BOOTIBLE_IS_DEVICE=1
+grep -qi '^ID=steamos' /etc/os-release 2>/dev/null || BOOTIBLE_IS_DEVICE=0
+${modelCheck}if [ "$BOOTIBLE_IS_DEVICE" != 1 ]; then
+${line(wrongDevice(standalone.deviceName), "  ")}
+${line(NOTHING_CHANGED, "  ")}
+  exit 1
+fi
+if ! { : < /dev/tty; } 2>/dev/null; then
+${line("Run this in a terminal window (Konsole), so it can ask before it starts.", "  ")}
+${line(NOTHING_CHANGED, "  ")}
+  exit 1
+fi
+${plan.length > 0 ? [line("This script will:"), ...plan.map((l) => line(l))].join("\n") : line("This script has nothing to do: nothing was chosen.")}
+printf '\\n'
+${line(NOTHING_YET)}
+${line(PRESS_Y)}
+BOOTIBLE_KEY=''
+IFS= read -r -s -n 1 BOOTIBLE_KEY < /dev/tty || true
+case "$BOOTIBLE_KEY" in
+  y|Y) ;;
+  *)
+${line(NOTHING_CHANGED, "    ")}
+    exit 0
+    ;;
+esac
+
+`;
+}
+
+export function generateDeckProvision(
+  input: Partial<DeckConfig>,
+  standalone?: StandaloneOptions,
+): string {
   const cfg = normalizeDeckConfig(input);
   // Saved first so a verify can still compare against it if a later step aborts.
   // Base64 keeps every config value out of the script text entirely.
   const manifest = toB64(new TextEncoder().encode(deckManifestJson(input)));
   const blocks: string[] = [
-    HEADER,
+    standalone
+      ? HEADER.replace(STRICT, `${STRICT}\n${standalonePreamble(input, standalone)}`)
+      : HEADER,
     `printf '%s' '${manifest}' | base64 -d > "$BOOTIBLE_DIR/build.json"`,
   ];
 
@@ -640,11 +735,13 @@ sudo hostnamectl set-hostname ${shq(cfg.hostname)}`);
     streamingBlock(cfg),
     tailscaleBlock(cfg),
     networkBlock(cfg),
-    sshBlock(cfg),
+    sshBlock(cfg, !!standalone),
     passwordManagerBlock(cfg),
     stickdeckBlock(cfg),
     waydroidBlock(cfg),
-    beaconBlock(cfg),
+    // The beacon tells the desktop app the device is ready; a script made on
+    // the web has no app listening.
+    standalone ? "" : beaconBlock(cfg),
   ]) {
     if (block) blocks.push(block);
   }
@@ -657,5 +754,15 @@ else
   ok "all steps completed cleanly"
 fi
 say "Done. Restart to Gaming Mode to see your apps + Decky."`);
+  if (standalone) {
+    blocks.push(`${
+      cfg.sunshine.pass
+        ? `# This file holds a password typed on bootible.dev, so it does not stay behind.
+if [ -f "$BOOTIBLE_SELF" ]; then rm -f -- "$BOOTIBLE_SELF"; printf '%s\\n' 'This script held a password, so it has removed itself.'; fi
+`
+        : ""
+    }printf '\\n%s\\n' 'Press any key to close.'
+IFS= read -r -s -n 1 BOOTIBLE_KEY < /dev/tty || true`);
+  }
   return `${blocks.join("\n\n")}\n`;
 }

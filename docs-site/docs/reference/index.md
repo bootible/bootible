@@ -11,14 +11,6 @@ Lookup material and contract pages — what Bootible guarantees and how the mach
 
 <div class="grid cards" markdown>
 
--   :material-code-tags:{ .lg .middle } **CLI Reference**
-
-    ---
-
-    Command-line options, flags, and what the bootstrap does step by step.
-
-    [:octicons-arrow-right-24: CLI Reference](cli.md)
-
 -   :material-help-circle:{ .lg .middle } **FAQ**
 
     ---
@@ -34,14 +26,6 @@ Lookup material and contract pages — what Bootible guarantees and how the mach
     The contract: exactly what is probed, where the baseline lives, and how repairs are verified.
 
     [:octicons-arrow-right-24: Drift Detection](drift.md)
-
--   :material-shield-check:{ .lg .middle } **Release Channels & Integrity**
-
-    ---
-
-    How the worker pins releases and verifies checksums — and where the trust boundaries honestly are.
-
-    [:octicons-arrow-right-24: Channels & Integrity](integrity.md)
 
 </div>
 

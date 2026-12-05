@@ -35,6 +35,7 @@ export {
   vendorApkCandidates,
 } from "./android-sources";
 export type {
+  AdbDeviceScan,
   AdbStatus,
   AndroidApplyRequest,
   AndroidApplyResult,
@@ -44,23 +45,33 @@ export type {
   AndroidStepEvent,
   BaseOption,
   BasePlan,
+  CancelWriteResult,
   DeckProvisionUsbRequest,
   DeckReimageUsbRequest,
   DeviceOption,
   DeviceVerifyResult,
   DiscoveredDevice,
+  DiscoveryStartResult,
+  DiskIdentity,
+  GithubKeysResult,
+  HostInstallResult,
   HostSshKey,
-  IsoOption,
   LanguageOption,
+  OpResult,
   PickStatus,
   PlanModule,
   PlatformOption,
+  ProfileSaveResult,
   ProvisionResult,
   RegionOption,
+  SaveResult,
   UsbBuildRequest,
   UsbDisk,
   UsbProgress,
   UsbWriteRequest,
+  UsbWriterKind,
+  UserError,
+  WriteStartResult,
 } from "./app-ipc";
 export { CHANNELS } from "./app-ipc";
 export type { DeviceSummary, SystemInfo } from "./app-view";
@@ -182,6 +193,7 @@ export { matchModel, normaliseModel, normaliseResolution } from "./device-match"
 export { getDisplayTweakCommands } from "./display";
 export type { GithubReleaseApp } from "./github-install";
 export { generateGithubReleaseInstall } from "./github-install";
+export { windowsComputerName } from "./hostname";
 export type { DisplayLanguage, KeyboardRegion } from "./languages";
 export {
   DEFAULT_DISPLAY_LANGUAGE_ID,

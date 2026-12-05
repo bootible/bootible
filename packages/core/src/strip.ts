@@ -12,172 +12,34 @@ import { allyCatalog } from "./ally-modules";
 import { getSelectedAppCommands, getSelectedGithubReleases } from "./apps";
 import { UNIVERSAL_FLOOR } from "./bases";
 import { BEACON_PORT } from "./beacon";
+import { type BootibleConfig, secretValues } from "./bootible-config";
 import { writeWindowsManifestPs } from "./build-manifest";
 import { catalogApp } from "./catalog";
-import { type BootibleConfig, secretValues } from "./config";
 import { generateGithubReleaseInstall } from "./github-install";
 import type { ApplyContext } from "./orchestrator";
+import { describeWindowsPlan, planLines } from "./plan-description";
 import { generateNoQuickEdit, psQuote, psStep } from "./ps-command";
+import { KEEP_GUARD, resolveRemovals } from "./removals";
 import { generateCheckpoint } from "./restore-points";
 import type { Exec } from "./secrets";
+import {
+  githubUser,
+  madeOnLine,
+  NOTHING_CHANGED,
+  NOTHING_YET,
+  PRESS_Y,
+  type StandaloneOptions,
+  windowsDeviceCheck,
+  wrongDevice,
+} from "./standalone";
 import {
   generateAppInstallerUpdate,
   generateTwoPassInstall,
   generateWingetSourceRepair,
 } from "./winget";
 
-/** One removable app/bundle the user can opt into stripping. `appx` patterns
- *  match Get-AppxPackage -AllUsers names; `win32` patterns match Uninstall
- *  DisplayNames. `recommended` is the default-suggested set (still opt-in in the
- *  UI, and the default the standalone striprog.ps1 strips when nothing's chosen). */
-export interface RemovalEntry {
-  id: string;
-  name: string;
-  appx?: string[];
-  win32?: string[];
-  recommended?: boolean;
-  note?: string;
-}
-
-/** The opt-in removal catalog, built from the real Xbox Ally factory inventory. */
-export const REMOVAL_CATALOG: RemovalEntry[] = [
-  {
-    id: "mcafee",
-    name: "McAfee (trialware)",
-    appx: ["*McAfee*"],
-    win32: ["McAfee"],
-    recommended: true,
-  },
-  {
-    id: "norton",
-    name: "Norton (trialware)",
-    appx: ["*Norton*"],
-    win32: ["Norton"],
-    recommended: true,
-  },
-  {
-    id: "glidex",
-    name: "ASUS GlideX",
-    appx: ["*Glidex*"],
-    win32: ["GlideX"],
-    recommended: true,
-    note: "Multi-device screen share — useless on a handheld.",
-  },
-  {
-    id: "copilot",
-    name: "Copilot (Win32 leftover)",
-    win32: ["Copilot"],
-    recommended: true,
-    note: "The Copilot app is removed by the floor; this clears the Win32 stub too.",
-  },
-  {
-    id: "office-hub",
-    name: "Office hub, Lens + stubs",
-    appx: [
-      "Microsoft.MicrosoftOfficeHub",
-      "Microsoft.OfficeLens",
-      "Microsoft.Office.ActionsServer",
-      "Microsoft.OfficePushNotificationUtility",
-    ],
-    recommended: true,
-  },
-  {
-    id: "microsoft-365",
-    name: "Microsoft 365 (Office)",
-    win32: ["Microsoft 365"],
-    recommended: true,
-  },
-  {
-    id: "solitaire",
-    name: "Solitaire Collection",
-    appx: ["Microsoft.MicrosoftSolitaireCollection"],
-    recommended: true,
-  },
-  { id: "clipchamp", name: "Clipchamp", appx: ["Clipchamp.Clipchamp"], recommended: true },
-  { id: "todos", name: "Microsoft To Do", appx: ["Microsoft.Todos"], recommended: true },
-  { id: "bing-news", name: "Bing News", appx: ["Microsoft.BingNews"], recommended: true },
-  { id: "bing-weather", name: "Bing Weather", appx: ["Microsoft.BingWeather"], recommended: true },
-  { id: "groove", name: "Groove Music", appx: ["Microsoft.ZuneMusic"], recommended: true },
-  { id: "whiteboard", name: "Whiteboard", appx: ["Microsoft.Whiteboard"], recommended: true },
-  { id: "get-help", name: "Get Help", appx: ["Microsoft.GetHelp"], recommended: true },
-  {
-    id: "feedback-hub",
-    name: "Feedback Hub",
-    appx: ["Microsoft.WindowsFeedbackHub"],
-    recommended: true,
-  },
-  {
-    id: "mixed-reality",
-    name: "Mixed Reality Link",
-    appx: ["Microsoft.MixedRealityLink"],
-    recommended: true,
-  },
-  { id: "dev-home", name: "Dev Home", appx: ["Microsoft.Windows.DevHome"], recommended: true },
-  { id: "outlook", name: "New Outlook", appx: ["Microsoft.OutlookForWindows"], recommended: true },
-  { id: "teams", name: "Teams (personal)", appx: ["MSTeams"], recommended: true },
-  {
-    id: "power-automate",
-    name: "Power Automate",
-    appx: ["Microsoft.PowerAutomateDesktop"],
-    recommended: true,
-  },
-  {
-    id: "onedrive",
-    name: "OneDrive",
-    appx: ["Microsoft.OneDriveSync"],
-    win32: ["OneDrive"],
-    recommended: true,
-  },
-  { id: "linkedin", name: "LinkedIn", appx: ["*LinkedInforWindows*"], recommended: true },
-  {
-    id: "phone-link",
-    name: "Phone Link",
-    appx: ["Microsoft.YourPhone"],
-    recommended: false,
-    note: "Handy for calls/notifications — kept unless you tick it.",
-  },
-];
-
-/** Resolve a removal selection (ids) to {appx, win32} pattern arrays. With no
- *  selection (standalone striprog.ps1) it defaults to every recommended entry. */
-export function resolveRemovals(ids?: string[]): { appx: string[]; win32: string[] } {
-  const chosen = ids?.length
-    ? REMOVAL_CATALOG.filter((e) => ids.includes(e.id))
-    : REMOVAL_CATALOG.filter((e) => e.recommended);
-  const appx: string[] = [];
-  const win32: string[] = [];
-  for (const e of chosen) {
-    if (e.appx) appx.push(...e.appx);
-    if (e.win32) win32.push(...e.win32);
-  }
-  return { appx, win32 };
-}
-
-/** Never uninstall these, even if a strip pattern would match — the ROG/Full-ROG
- *  essentials and Armoury Crate's own dependencies. */
-export const KEEP_GUARD = [
-  // ASUS essentials (Appx names are space-less, e.g. B9ECED6F.ArmouryCrateSE)
-  "Armoury Crate",
-  "ArmouryCrate",
-  "ASUS System Control",
-  "ASUSCommandCenter",
-  "ASUSPCAssistant",
-  "AmbientHAL",
-  "MyASUS",
-  "Dolby",
-  "Aura",
-  "GameSDK",
-  "ASUS Framework",
-  "Aac",
-  "ASUSACCI",
-  // Gaming substrate — it's a gaming handheld; never strip Xbox.
-  "Xbox",
-  "GamingApp",
-  "GamingServices",
-  // Hardware control
-  "Radeon",
-  "Realtek",
-];
+export type { RemovalEntry } from "./removals";
+export { KEEP_GUARD, REMOVAL_CATALOG, resolveRemovals } from "./removals";
 
 function psArray(items: string[]): string {
   return `@(${items.map(psQuote).join(", ")})`;
@@ -194,8 +56,8 @@ export function stripModuleIds(config: BootibleConfig): string[] {
  *  the user's app-picker apps, SSH, EmuDeck, …) in CATALOG order so dependencies
  *  hold (e.g. sunshine before sunshine-creds). With no modules in the config it
  *  defaults to the universal floor — the standalone manual-strip behaviour. */
-function moduleLines(config: BootibleConfig): string {
-  const ids = new Set(stripModuleIds(config));
+function moduleLines(config: BootibleConfig, pick: (id: string) => boolean = () => true): string {
+  const ids = new Set(stripModuleIds(config).filter(pick));
   const commands: string[][] = [];
   const rec: Exec = (cmd) => {
     commands.push(cmd);
@@ -299,8 +161,15 @@ export function generateStripReadme(): string {
 }
 
 /** The standalone strip/tune script for a factory-restored ROG. */
-export function generateStripScript(config: BootibleConfig): string {
-  const removals = resolveRemovals(config.settings?.strip_removals as string[] | undefined);
+export function generateStripScript(
+  config: BootibleConfig,
+  standalone?: StandaloneOptions,
+): string {
+  const removalIds = config.settings?.strip_removals as string[] | undefined;
+  // Made on the web, a setup removes what was ticked and nothing else: its
+  // preview lists the removals, so there is no unlisted default.
+  const removals =
+    standalone && !removalIds?.length ? { appx: [], win32: [] } : resolveRemovals(removalIds);
   const buildId = String(config.settings?.build_id ?? "bootible-strip").replace(/'/g, "''");
   // If the app already baked SSH keys (ssh-key module), the runtime GitHub-keys
   // prompt is redundant — skip it. Only the standalone manual strip prompts.
@@ -346,27 +215,12 @@ if ($env:COMPUTERNAME -ne $bootName) {
   ]
     .filter(Boolean)
     .join("\n\n");
-  return `# bootible strip-rog — run ONCE on a factory-restored ROG Ally.
-# Applies bootible's floor + a conservative debloat, keeping the ROG essentials.
-# Generated, self-contained PowerShell — no runtime/CLI needed. Run elevated.
-param([switch]$FromLauncher)
-$ErrorActionPreference = 'Continue'
-
-# Self-elevate: if not already Administrator, relaunch this same script elevated
-# (one UAC prompt), so "Run with PowerShell" just works without a flash-and-close.
-if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltinRole]::Administrator)) {
-  try {
-    Start-Process powershell -Verb RunAs -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + $PSCommandPath + '"')
-  } catch { Write-Host 'Could not elevate. Right-click -> Run with PowerShell, or run from an admin terminal.' -ForegroundColor Red; Read-Host 'Press Enter to close' }
-  exit
-}
-
-$Root = "$env:SystemDrive\\bootible"
+  return `${standalone ? standaloneHeader(config, standalone) : LEGACY_HEADER}$Root = "$env:SystemDrive\\bootible"
 $Log = "$Root\\strip.log"
 New-Item -ItemType Directory -Force -Path $Root | Out-Null
 function Write-Strip($m) { "[$(Get-Date -Format o)] $m" | Tee-Object -FilePath $Log -Append }
 ${generateNoQuickEdit()}
-try { ${writeWindowsManifestPs({ schema: 1, os: "windows", path: "strip", buildId: config.settings?.build_id as string | undefined, hostname: computerName, config }, "$Root")} } catch { Write-Strip "build.json failed: $_" }
+${standalone ? `${STALE_CLEANUP}\n${sunshinePrompt(config)}` : ""}try { ${writeWindowsManifestPs({ schema: 1, os: "windows", path: "strip", buildId: config.settings?.build_id as string | undefined, hostname: computerName, config }, "$Root")} } catch { Write-Strip "build.json failed: $_" }
 ${renameBlock}
 
 # Remember the desktop shortcuts that exist BEFORE installs, so we only sweep the
@@ -383,9 +237,11 @@ function Clear-NewDesktopShortcuts {
 }
 
 ${
-  bakedSsh
-    ? "# SSH keys are baked in by bootible (the ssh-key module sets up OpenSSH below).\n$ghUser = ''"
-    : `# Optional headless SSH: type a GitHub username to pull your public keys from
+  standalone
+    ? `$ghUser = ${psQuote(githubUser(config.settings?.ssh_github_user))}`
+    : bakedSsh
+      ? "# SSH keys are baked in by bootible (the ssh-key module sets up OpenSSH below).\n$ghUser = ''"
+      : `# Optional headless SSH: type a GitHub username to pull your public keys from
 # github.com/<user>.keys and set up OpenSSH so you can ssh in afterwards.
 $ghUser = Read-Host 'GitHub username for SSH access (or press Enter to skip)'`
 }
@@ -417,38 +273,9 @@ $env:PATH = "$env:LOCALAPPDATA\\Microsoft\\WindowsApps;$env:PATH"
 ${generateWingetSourceRepair("Write-Strip")}
 
 # ── FLOOR + selected modules (tuning, debloat, and any apps you picked) ──
-${moduleLines(config)}
+${standalone ? standaloneModules(config) : moduleLines(config)}
 
-# ── Wallpaper / lock screen: copy any images staged next to this script into the
-#    user's Pictures and point Windows at them there (not C:\\bootible) ──
-$pics = "$env:USERPROFILE\\Pictures"
-foreach ($img in @(@('background','Desktop'), @('lockscreen','LockScreen'))) {
-  $src = Get-ChildItem (Join-Path $PSScriptRoot "wallpapers\\$($img[0]).*") -ErrorAction SilentlyContinue | Select-Object -First 1
-  if ($src) {
-    New-Item -ItemType Directory -Force -Path $pics | Out-Null
-    $dest = Join-Path $pics $src.Name
-    Copy-Item $src.FullName $dest -Force
-    $k = 'HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\PersonalizationCSP'
-    & reg add $k /v "$($img[1])ImagePath" /t REG_SZ /d $dest /f | Out-Null
-    & reg add $k /v "$($img[1])ImageUrl" /t REG_SZ /d $dest /f | Out-Null
-    & reg add $k /v "$($img[1])ImageStatus" /t REG_DWORD /d 1 /f | Out-Null
-    if ($img[0] -eq 'background') {
-      # The CSP lock screen applies, but the desktop wallpaper usually needs a
-      # logon — also set it per-user and push it to the live session now.
-      Set-ItemProperty 'HKCU:\\Control Panel\\Desktop' -Name WallPaper -Value $dest -Force
-      Set-ItemProperty 'HKCU:\\Control Panel\\Desktop' -Name WallpaperStyle -Value '10' -Force
-      try {
-        if (-not ('W.BootWP' -as [type])) {
-          Add-Type -Name BootWP -Namespace W -MemberDefinition '[DllImport("user32.dll", SetLastError=true)] public static extern bool SystemParametersInfo(int a, int u, string p, int w);'
-        }
-        [void][W.BootWP]::SystemParametersInfo(20, 0, $dest, 3)
-      } catch {}
-    }
-    Write-Strip "$($img[0]) -> $dest"
-  }
-}
-
-${appBlock}
+${standalone ? "" : WALLPAPER_BLOCK}${appBlock}
 
 # Sweep desktop icons the installers just dumped (the elevated pass).
 Clear-NewDesktopShortcuts
@@ -518,7 +345,7 @@ if ($ghUser) {
       New-NetFirewallRule -Name bootible-sshd -DisplayName 'OpenSSH Server (bootible)' -Enabled True -Direction Inbound -Protocol TCP -Action Allow -LocalPort 22 | Out-Null
     }
     $akf = "$env:ProgramData\\ssh\\administrators_authorized_keys"
-    Set-Content -Path $akf -Value $keys -Encoding ascii
+${standalone ? "    $keys = @(@(Get-Content $akf -ErrorAction SilentlyContinue) + $keys | Where-Object { $_ } | Select-Object -Unique)\n" : ""}    Set-Content -Path $akf -Value $keys -Encoding ascii
     icacls $akf /inheritance:r /grant 'Administrators:F' /grant 'SYSTEM:F' | Out-Null
     Write-Strip "SSH ready — authorised $($keys.Count) key(s) from github.com/$ghUser.keys (ssh $env:USERNAME@<this-ip>)"
   } else { Write-Strip "  no public keys found at github.com/$ghUser.keys" }
@@ -527,13 +354,246 @@ if ($ghUser) {
 Write-Strip 'bootible strip complete'
 if ($bootRenamed) {
   Write-Strip "Restart the device to finish: its new name, $bootName, takes effect then."
-  # bootible.bat shows this in its own window, which stays open after this one closes.
-  $bootName | Set-Content "$Root\\restart-needed.txt"
+${standalone ? "" : "  # bootible.bat shows this in its own window, which stays open after this one closes.\n"}  $bootName | Set-Content "$Root\\restart-needed.txt"
 }
 "bootible stripped $(Get-Date -Format o)" | Set-Content "$Root\\receipt.txt"
 'done' | Set-Content "$Root\\status.txt"
 
-# ── Beacon: announce this device on the LAN for ~10 min so bootible can discover
+${standalone ? "" : beaconBlock(buildId)}${
+  defaultBrowserName
+    ? `# Default browser: Windows blocks setting it programmatically (hash-protected
+# UserChoice), so queue a ONE-TAP prompt for the user-scope phase. The resolver
+# deep-links Default apps straight to THIS browser's page (Apps > Default apps >
+# <browser>, one "Set default" button) — resolving the RegisteredApplications name
+# + HKLM/HKCU scope at runtime, since Firefox's carries a per-install hash.
+$ubs = "$Root\\user-installs.ps1"
+Add-Content -Path $ubs -Value 'Write-Host ""'
+Add-Content -Path $ubs -Value 'Write-Host "Almost done: set ${defaultBrowserName} as your DEFAULT BROWSER -- click Set default in the window that opens." -ForegroundColor Yellow'
+Add-Content -Path $ubs -Value '$n=$null; foreach($rk in "HKLM:\\SOFTWARE\\RegisteredApplications","HKCU:\\SOFTWARE\\RegisteredApplications"){$m=(Get-ItemProperty $rk -ErrorAction SilentlyContinue).PSObject.Properties|Where-Object{$_.Name -match "${defaultBrowserName}"}|Select-Object -First 1; if($m){$s=if($rk -like "HKCU*"){"registeredAppUser"}else{"registeredAppMachine"}; $n="$s=$($m.Name)"; break}}; if($n){Start-Process "ms-settings:defaultapps?$n"}else{Start-Process "ms-settings:defaultapps"}'
+Write-Strip 'queued default-browser prompt (${defaultBrowserName})'`
+    : ""
+}
+${standalone ? STANDALONE_TAIL : LEGACY_TAIL}`;
+}
+
+const IS_ADMIN =
+  "([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltinRole]::Administrator)";
+
+/** How a script made on bootible.dev starts. Run plainly it checks the device,
+ *  shows the plan and waits for one key; only then does it ask Windows for
+ *  permission and run itself again with -Apply, which is the part that works. */
+function standaloneHeader(config: BootibleConfig, standalone: StandaloneOptions): string {
+  const say = (text: string, colour?: string) =>
+    `  Write-Host ${psQuote(text)}${colour ? ` -ForegroundColor ${colour}` : ""}`;
+  const check = windowsDeviceCheck(standalone.detect);
+  const plan = planLines(describeWindowsPlan(config));
+  const carriesSecret = secretValues(config).length > 0;
+  return `# bootible setup, made on bootible.dev for one device.
+# Run it as it is: it shows what it will do and waits for one key. Nothing on
+# the device changes before that key.
+param([switch]$Apply)
+$ErrorActionPreference = 'Continue'
+$Root = "$env:SystemDrive\\bootible"
+$bootSelf = $PSCommandPath
+function Wait-BootibleClose {
+  Write-Host ''
+  Write-Host 'Press any key to close.'
+  try { [void][Console]::ReadKey($true) } catch { try { [void](Read-Host) } catch { } }
+}
+
+if (-not $Apply) {
+  Write-Host ''
+${say(`bootible setup for ${standalone.deviceName}`, "Yellow")}
+${say(madeOnLine(standalone.madeOn))}
+  Write-Host ''
+  if (-not $bootSelf) {
+    Write-Host 'Save this script as a file, then run that file.'
+    Wait-BootibleClose
+    exit 1
+  }
+${
+  check
+    ? `${check
+        .split("\n")
+        .map((line) => `  ${line}`)
+        .join("\n")}
+  if (-not $bootIsDevice) {
+${say(wrongDevice(standalone.deviceName), "Yellow")}
+${say(NOTHING_CHANGED)}
+    Wait-BootibleClose
+    exit 1
+  }
+`
+    : ""
+}${plan.length > 0 ? `${say("This script will:")}\n${plan.map((line) => say(line)).join("\n")}` : say("This script has nothing to do: nothing was chosen.")}
+  Write-Host ''
+${say(NOTHING_YET)}
+${say(PRESS_Y)}
+  $bootKey = ''
+  try { $bootKey = [string][Console]::ReadKey($true).KeyChar } catch { $bootKey = [string](Read-Host) }
+  if ($bootKey -ne 'y') { Write-Host ${psQuote(NOTHING_CHANGED)}; Wait-BootibleClose; exit 0 }
+
+  Write-Host ''
+  Write-Host 'Windows will now ask for permission. The work happens in a second window; leave this one open.'
+  $bootStarted = Get-Date
+  $bootProc = $null
+  try {
+    $bootProc = Start-Process powershell -Verb RunAs -PassThru -ErrorAction Stop -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + $bootSelf + '"'), '-Apply'
+  } catch {
+    Write-Host ${psQuote(NOTHING_CHANGED)}
+    Wait-BootibleClose
+    exit 0
+  }
+  # Waiting on a process across the permission prompt is not dependable, so the
+  # second window also leaves a marker when it has finished.
+  function Test-BootibleDone { $d = Get-Item "$Root\\strip.done" -ErrorAction SilentlyContinue; return ($d -and $d.LastWriteTime -ge $bootStarted) }
+  try { $bootProc.WaitForExit() } catch {
+    for ($i = 0; $i -lt 900 -and -not (Test-BootibleDone); $i++) { Start-Sleep -Seconds 5 }
+  }
+  if (-not (Test-BootibleDone)) {
+    Write-Host ''
+    Write-Host "Setup stopped before it finished. What it did is in $Root\\strip.log." -ForegroundColor Yellow
+    Wait-BootibleClose
+    exit 1
+  }
+  if (Test-Path "$Root\\user-installs.ps1") {
+    Write-Host ''
+    Write-Host 'Finishing the apps that install for your account...'
+    & powershell -NoProfile -ExecutionPolicy Bypass -File "$Root\\user-installs.ps1"
+  }
+  Write-Host ''
+  if (Test-Path "$Root\\restart-needed.txt") {
+    Write-Host 'Setup is done. Restart the device to finish: it gets its new name then.' -ForegroundColor Green
+  } else {
+    Write-Host 'Setup is done.' -ForegroundColor Green
+  }
+  Write-Host "What it did is in $Root\\strip.log."
+${
+  carriesSecret
+    ? `  # This file holds a password you typed on bootible.dev, so it does not stay behind.
+  Remove-Item -LiteralPath $bootSelf -Force -ErrorAction SilentlyContinue
+  Write-Host 'This script held a password, so it has removed itself.'
+`
+    : ""
+}  Wait-BootibleClose
+  exit 0
+}
+
+# From here on: the second window, with permission.
+if (-not ${IS_ADMIN}) {
+  Write-Host 'Run this script as it is, without -Apply.'
+  exit 1
+}
+
+`;
+}
+
+/** Leftovers of an earlier run would be taken for this run's. */
+const STALE_CLEANUP = `Remove-Item "$Root\\user-installs.ps1", "$Root\\strip.done", "$Root\\restart-needed.txt" -Force -ErrorAction SilentlyContinue`;
+
+const wantsSunshinePrompt = (config: BootibleConfig): boolean =>
+  !!config.modules?.includes("sunshine-creds") &&
+  !!config.settings?.sunshine_user &&
+  !config.settings?.sunshine_pass &&
+  config.settings?.sunshine_prompt_pass === true;
+
+/** The Sunshine password, asked for on the device when the page was not given
+ *  one. Asked first, so the rest runs without anyone watching. */
+function sunshinePrompt(config: BootibleConfig): string {
+  if (!wantsSunshinePrompt(config)) return "";
+  return `$bootSunPass = ''
+try {
+  $bootSec = Read-Host 'Choose a Sunshine password' -AsSecureString
+  $bootSunPass = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($bootSec))
+} catch {}
+`;
+}
+
+/** The chosen modules for a standalone script. Two are decided on the device:
+ *  Remote Desktop by the Windows edition found there, and the Sunshine sign-in
+ *  by the password typed there. */
+function standaloneModules(config: BootibleConfig): string {
+  const chosen = new Set(stripModuleIds(config));
+  const blocks = [moduleLines(config, (id) => id !== "remote-desktop")];
+  if (wantsSunshinePrompt(config)) {
+    const user = psQuote(String(config.settings?.sunshine_user));
+    blocks.push(`if ($bootSunPass) {
+  try {
+    & 'C:\\Program Files\\Sunshine\\sunshine.exe' --creds ${user} $bootSunPass | Out-Null
+    Restart-Service SunshineService -ErrorAction SilentlyContinue
+    Write-Strip 'Sunshine sign-in set'
+  } catch { Write-Strip "  Sunshine sign-in failed: $_" }
+} else { Write-Strip 'Sunshine sign-in skipped: no password was given' }`);
+  }
+  if (chosen.has("remote-desktop")) {
+    blocks.push(`# Remote Desktop needs Windows Pro; Home has no server for it.
+if (((Get-ItemProperty 'HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion').EditionID) -like 'Core*') {
+  Write-Strip 'Remote Desktop skipped: this is Windows Home'
+} else {
+${moduleLines(config, (id) => id === "remote-desktop")}
+}`);
+  }
+  return blocks.join("\n");
+}
+
+/** The second window ends by leaving the marker the first one waits for. */
+const STANDALONE_TAIL = `'done' | Set-Content "$Root\\strip.done"
+Write-Host ''
+Write-Host 'This window can close now. The first window finishes up.'
+Start-Sleep -Seconds 4
+`;
+
+/** How the kit's script starts: it raises itself, and bootible.bat runs it. */
+const LEGACY_HEADER = `# bootible strip-rog — run ONCE on a factory-restored ROG Ally.
+# Applies bootible's floor + a conservative debloat, keeping the ROG essentials.
+# Generated, self-contained PowerShell — no runtime/CLI needed. Run elevated.
+param([switch]$FromLauncher)
+$ErrorActionPreference = 'Continue'
+
+# Self-elevate: if not already Administrator, relaunch this same script elevated
+# (one UAC prompt), so "Run with PowerShell" just works without a flash-and-close.
+if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltinRole]::Administrator)) {
+  try {
+    Start-Process powershell -Verb RunAs -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + $PSCommandPath + '"')
+  } catch { Write-Host 'Could not elevate. Right-click -> Run with PowerShell, or run from an admin terminal.' -ForegroundColor Red; Read-Host 'Press Enter to close' }
+  exit
+}
+
+`;
+
+const WALLPAPER_BLOCK = `# ── Wallpaper / lock screen: copy any images staged next to this script into the
+#    user's Pictures and point Windows at them there (not C:\\bootible) ──
+$pics = "$env:USERPROFILE\\Pictures"
+foreach ($img in @(@('background','Desktop'), @('lockscreen','LockScreen'))) {
+  $src = Get-ChildItem (Join-Path $PSScriptRoot "wallpapers\\$($img[0]).*") -ErrorAction SilentlyContinue | Select-Object -First 1
+  if ($src) {
+    New-Item -ItemType Directory -Force -Path $pics | Out-Null
+    $dest = Join-Path $pics $src.Name
+    Copy-Item $src.FullName $dest -Force
+    $k = 'HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\PersonalizationCSP'
+    & reg add $k /v "$($img[1])ImagePath" /t REG_SZ /d $dest /f | Out-Null
+    & reg add $k /v "$($img[1])ImageUrl" /t REG_SZ /d $dest /f | Out-Null
+    & reg add $k /v "$($img[1])ImageStatus" /t REG_DWORD /d 1 /f | Out-Null
+    if ($img[0] -eq 'background') {
+      # The CSP lock screen applies, but the desktop wallpaper usually needs a
+      # logon — also set it per-user and push it to the live session now.
+      Set-ItemProperty 'HKCU:\\Control Panel\\Desktop' -Name WallPaper -Value $dest -Force
+      Set-ItemProperty 'HKCU:\\Control Panel\\Desktop' -Name WallpaperStyle -Value '10' -Force
+      try {
+        if (-not ('W.BootWP' -as [type])) {
+          Add-Type -Name BootWP -Namespace W -MemberDefinition '[DllImport("user32.dll", SetLastError=true)] public static extern bool SystemParametersInfo(int a, int u, string p, int w);'
+        }
+        [void][W.BootWP]::SystemParametersInfo(20, 0, $dest, 3)
+      } catch {}
+    }
+    Write-Strip "$($img[0]) -> $dest"
+  }
+}
+
+`;
+
+function beaconBlock(buildId: string): string {
+  return `# ── Beacon: announce this device on the LAN for ~10 min so bootible can discover
 #    it with no IP/Tailscale to type — just open "Find my device" on the desktop.
 #    Runs detached in the background; bounded, so it isn't a permanent agent. ──
 $beaconBody = @'
@@ -560,21 +620,10 @@ try {
 } catch { Write-Strip "  beacon failed: $_" }
 
 Write-Strip 'Review C:\\bootible\\inventory-*.txt and send them back so we can tighten the strip list.'
-${
-  defaultBrowserName
-    ? `# Default browser: Windows blocks setting it programmatically (hash-protected
-# UserChoice), so queue a ONE-TAP prompt for the user-scope phase. The resolver
-# deep-links Default apps straight to THIS browser's page (Apps > Default apps >
-# <browser>, one "Set default" button) — resolving the RegisteredApplications name
-# + HKLM/HKCU scope at runtime, since Firefox's carries a per-install hash.
-$ubs = "$Root\\user-installs.ps1"
-Add-Content -Path $ubs -Value 'Write-Host ""'
-Add-Content -Path $ubs -Value 'Write-Host "Almost done: set ${defaultBrowserName} as your DEFAULT BROWSER -- click Set default in the window that opens." -ForegroundColor Yellow'
-Add-Content -Path $ubs -Value '$n=$null; foreach($rk in "HKLM:\\SOFTWARE\\RegisteredApplications","HKCU:\\SOFTWARE\\RegisteredApplications"){$m=(Get-ItemProperty $rk -ErrorAction SilentlyContinue).PSObject.Properties|Where-Object{$_.Name -match "${defaultBrowserName}"}|Select-Object -First 1; if($m){$s=if($rk -like "HKCU*"){"registeredAppUser"}else{"registeredAppMachine"}; $n="$s=$($m.Name)"; break}}; if($n){Start-Process "ms-settings:defaultapps?$n"}else{Start-Process "ms-settings:defaultapps"}'
-Write-Strip 'queued default-browser prompt (${defaultBrowserName})'`
-    : ""
+`;
 }
-# Completion marker — bootible.bat waits for THIS before running the user-scope
+
+const LEGACY_TAIL = `# Completion marker — bootible.bat waits for THIS before running the user-scope
 # installs. Start-Process -Verb RunAs -Wait doesn't reliably wait across the UAC
 # boundary (it can return immediately), so the launcher polls for this file instead
 # of racing 'if exist user-installs.ps1'. Written last, after all work is done.
@@ -593,4 +642,3 @@ if (-not $FromLauncher) {
   Read-Host 'Done. Press Enter to close this window'
 }
 `;
-}

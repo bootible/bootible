@@ -1,5 +1,5 @@
 import { parse as parseYaml } from "yaml";
-import { type BootibleConfig, withoutSecrets } from "./config";
+import { type BootibleConfig, withoutSecrets } from "./bootible-config";
 import { type DeckConfig, normalizeDeckConfig } from "./deck-config";
 
 /**

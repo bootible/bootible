@@ -1,6 +1,6 @@
+import type { BootibleConfig } from "./bootible-config";
 import { psq, type WindowsBuildManifest } from "./build-manifest";
 import { catalogApp } from "./catalog";
-import type { BootibleConfig } from "./config";
 import { deviceProfile } from "./profiles";
 import type { DeviceEntry } from "./registry";
 import { DEFERRED_RESTORE_TASK } from "./restore-points";

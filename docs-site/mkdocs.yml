@@ -3,7 +3,7 @@
 
 site_name: Bootible
 site_url: https://docs.bootible.dev
-site_description: One-liner setup for gaming handhelds - Steam Deck, ROG Ally, and more
+site_description: Setup for gaming handhelds - Steam Deck, ROG Ally, and more
 site_author: Gavin McFall
 repo_url: https://github.com/bootible/bootible
 repo_name: bootible/bootible
@@ -14,7 +14,7 @@ copyright: Copyright &copy; 2024-2025 Gavin McFall · <a href="https://bootible.
 theme:
   name: material
   custom_dir: overrides
-  logo: assets/logo.png
+  logo: assets/logo.svg
   favicon: assets/favicon.png
 
   features:
@@ -42,14 +42,14 @@ theme:
     # Dark mode (default for gaming)
     - scheme: slate
       primary: custom
-      accent: blue
+      accent: custom
       toggle:
         icon: material/brightness-4
         name: Switch to light mode
     # Light mode
     - scheme: default
       primary: custom
-      accent: blue
+      accent: custom
       toggle:
         icon: material/brightness-7
         name: Switch to dark mode
@@ -106,9 +106,9 @@ plugins:
   - redirects:
       redirect_maps:
         # Getting Started restructure
-        'getting-started/private-config.md': 'getting-started/config-repo.md'
+        'getting-started/private-config.md': 'getting-started/index.md'
         # configuration/* → getting-started/ or configure/
-        'configuration/index.md': 'getting-started/config-basics.md'
+        'configuration/index.md': 'getting-started/index.md'
         'configuration/rog-ally.md': 'configure/rog-ally.md'
         'configuration/steam-deck.md': 'configure/steam-deck.md'
         'configuration/android.md': 'configure/android.md'
@@ -125,9 +125,18 @@ plugins:
         'platforms/steam-deck/index.md': 'reference/steam-deck-platform.md'
         'platforms/steam-deck/roles.md': 'reference/steam-deck-roles.md'
         'platforms/android/index.md': 'reference/android-platform.md'
-        # getting-started/quick-start + first-run → install/ (content merged)
-        'getting-started/quick-start.md': 'install/index.md'
-        'getting-started/first-run.md': 'install/index.md'
+        # The v1 one-line setup flow is retired; its pages land on Getting Started
+        'getting-started/quick-start.md': 'getting-started/index.md'
+        'getting-started/first-run.md': 'getting-started/index.md'
+        'getting-started/quick-try.md': 'getting-started/index.md'
+        'getting-started/config-repo.md': 'getting-started/index.md'
+        'getting-started/config-basics.md': 'getting-started/index.md'
+        'getting-started/multi-device.md': 'getting-started/index.md'
+        'install/index.md': 'getting-started/index.md'
+        'post-install/re-running.md': 'getting-started/index.md'
+        'post-install/channels.md': 'getting-started/index.md'
+        'reference/cli.md': 'getting-started/index.md'
+        'reference/integrity.md': 'getting-started/index.md'
         # reference/* → post-install/* (receipt FAQ load-bearing redirect)
         'reference/troubleshooting.md': 'post-install/troubleshooting.md'
 
@@ -180,10 +189,6 @@ nav:
 
   - Getting Started:
     - getting-started/index.md
-    - Try It in 5 Minutes: getting-started/quick-try.md
-    - Your Config Repo: getting-started/config-repo.md
-    - Config Basics: getting-started/config-basics.md
-    - Multi-Device: getting-started/multi-device.md
 
   - Configure Your Device:
     - configure/index.md
@@ -197,22 +202,15 @@ nav:
       - configure/features/remote-access.md
       - configure/features/decky.md
 
-  - Install & Run:
-    - install/index.md
-
   - Post Install:
     - post-install/index.md
-    - Re-running & Drift: post-install/re-running.md
     - What Stays Manual: post-install/manual-steps.md
-    - Updates & Channels: post-install/channels.md
     - Troubleshooting: post-install/troubleshooting.md
 
   - Reference:
     - reference/index.md
-    - CLI: reference/cli.md
     - FAQ: reference/faq.md
     - How Drift Detection Works: reference/drift.md
-    - Release Channels & Integrity: reference/integrity.md
     - Platform Internals:
       - ROG Ally Modules: reference/rog-ally-modules.md
       - Steam Deck Roles: reference/steam-deck-roles.md

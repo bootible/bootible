@@ -1,0 +1,48 @@
+import type { UsbDisk } from "@bootible/core";
+import { describe, expect, it } from "vitest";
+import { checkTarget, diskLabel, lettersOf } from "./disk-target";
+
+const disks: UsbDisk[] = [
+  { number: 2, name: "SanDisk Ultra", sizeGb: 28.7, letters: "E:", label: "BOOTIBLE" },
+  { number: 3, name: "Kingston DT", sizeGb: 57.8, letters: "F: G:", label: "" },
+];
+
+describe("checkTarget", () => {
+  it("finds a disk by number or by any of its drive letters", () => {
+    expect(checkTarget(disks, { number: 3 })).toEqual({ ok: true, disk: disks[1] });
+    expect(checkTarget(disks, { letter: "g" })).toEqual({ ok: true, disk: disks[1] });
+  });
+
+  it("refuses a disk that is no longer in the USB list", () => {
+    const r = checkTarget(disks, { number: 0 });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error.message).toMatch(/no longer connected/);
+    expect(checkTarget(disks, { letter: "C" }).ok).toBe(false);
+  });
+
+  it("refuses when the disk at that number is a different stick", () => {
+    const r = checkTarget(disks, { number: 2 }, { name: "Kingston DT", sizeGb: 57.8 });
+    expect(r.ok).toBe(false);
+    if (!r.ok) {
+      expect(r.error.message).toMatch(/not the one you chose/);
+      expect(r.error.detail).toContain("SanDisk Ultra");
+    }
+    expect(checkTarget(disks, { number: 2 }, { name: "SanDisk Ultra", sizeGb: 14.3 }).ok).toBe(
+      false,
+    );
+  });
+
+  it("accepts a matching identity", () => {
+    expect(checkTarget(disks, { letter: "E" }, { name: "SanDisk Ultra", sizeGb: 28.7 }).ok).toBe(
+      true,
+    );
+  });
+});
+
+describe("helpers", () => {
+  it("reads drive letters and names a disk", () => {
+    expect(lettersOf({ letters: "f: G:" })).toEqual(["F", "G"]);
+    expect(lettersOf({ letters: "" })).toEqual([]);
+    expect(diskLabel(disks[0] as UsbDisk)).toBe("SanDisk Ultra 28.7 GB");
+  });
+});

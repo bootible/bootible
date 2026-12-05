@@ -1,24 +1,190 @@
 import type { UsbProgress } from "@bootible/core";
+import { el } from "../lib/dom";
+
+/** What the panel is showing. "idle" is hidden. */
+export type ProgressState =
+  | "idle"
+  | "running"
+  | "stalled"
+  | "cancelling"
+  | "failed"
+  | "cancelled"
+  | "done";
+
+export interface ProgressPanelOptions {
+  /** The user pressed Cancel. The panel shows "Stopping…" until an event says
+   *  what happened; the caller asks main to stop. Omit for work that can't be
+   *  stopped part-way (a short file copy): no Cancel is offered. */
+  onCancel?(): void;
+  /** The user pressed "Try again" after a failure. */
+  onRetry(): void;
+  /** Accessible name for the bar, e.g. "Writing the USB drive". */
+  label?: string;
+}
+
+export interface ProgressPanelHandle {
+  root: HTMLElement;
+  /** Show a progress event (see UsbProgress for the statuses). */
+  update(event: UsbProgress): void;
+  /** Hide the panel and forget what it showed. */
+  reset(): void;
+  readonly state: ProgressState;
+}
+
+const KEEP_OPEN = "Keep bootible open until this finishes.";
+
+/** Split "Downloading the image -- 1.2 / 5.6 GB" into the step and its running
+ *  count, so the announced line only changes when the step does (a download
+ *  reports every two seconds; reading each one out would be noise). */
+export function splitCount(message: string): { step: string; count: string } {
+  const m = message.match(/^(.*?)\s*(?:--|—|–|:)?\s*([\d.]+\s*\/\s*[\d.]+\s*GB)\s*$/);
+  return m?.[1] && m[2] ? { step: m[1], count: m[2] } : { step: message, count: "" };
+}
 
 /**
- * Update a write-progress panel from a UsbProgress event. The three media writers
- * (ROG USB install, Deck provision, Deck reimage) each own a static panel with the
- * same shape — `#<prefix>-msg`, `#<prefix>-fill`, `#<prefix>-pct` — so this shared
- * updater renders all of them; only the id prefix, the "done" line, and the
- * post-completion action differ (handled by the caller).
+ * The shared progress panel for a long write (ui-ux standard §2): the current
+ * step, a real `<progress>` bar with the percentage, Cancel, and the end states.
+ * It owns its DOM and takes events; it does not know which writer it is showing.
+ *
+ * - running: step + bar + Cancel.
+ * - stalled: still running; a warning line says no progress has arrived.
+ * - cancelling: Cancel is disabled and the line says when it will stop.
+ * - failed: the message (what went wrong and what to do), the raw text behind
+ *   "Show details", and "Try again".
+ * - cancelled / done: the closing message.
  */
-export function renderProgress(prefix: string, event: UsbProgress, doneText: string): void {
-  const msg = document.querySelector(`#${prefix}-msg`);
-  const fill = document.querySelector<HTMLElement>(`#${prefix}-fill`);
-  const pct = document.querySelector(`#${prefix}-pct`);
-  if (msg) msg.textContent = event.message;
-  if (fill) fill.style.width = `${event.pct}%`;
-  if (pct) {
-    pct.textContent =
-      event.status === "error"
-        ? "Failed — see the message above."
-        : event.status === "done"
-          ? doneText
-          : `${event.pct}% — keep the app open.`;
-  }
+export function ProgressPanel(o: ProgressPanelOptions): ProgressPanelHandle {
+  const root = el("section", "media-progress");
+  root.hidden = true;
+  root.dataset.state = "idle";
+
+  // The one live region: the step, or the closing message.
+  const msg = el("p", "media-progress-msg");
+  msg.setAttribute("role", "status");
+  msg.setAttribute("aria-live", "polite");
+
+  const barRow = el("div", "media-progress-bar");
+  const bar = el("progress", "media-progress-meter");
+  bar.max = 100;
+  bar.setAttribute("aria-label", o.label ?? "Progress");
+  const pct = el("span", "media-progress-pct");
+  const count = el("span", "media-progress-count");
+  barRow.append(bar, pct, count);
+
+  const note = el("p", "media-progress-note");
+  note.setAttribute("role", "status");
+  note.setAttribute("aria-live", "polite");
+
+  const details = el("details", "media-progress-details");
+  const raw = el("pre", "media-progress-raw");
+  details.append(el("summary", "", "Show details"), raw);
+  details.hidden = true;
+
+  const actions = el("div", "media-progress-actions");
+  const cancel = el("button", "btn-ghost media-progress-cancel", "Cancel");
+  cancel.type = "button";
+  const retry = el("button", "btn-ghost media-progress-retry", "Try again");
+  retry.type = "button";
+  retry.hidden = true;
+  actions.append(cancel, retry);
+
+  root.append(msg, barRow, note, details, actions);
+
+  let state: ProgressState = "idle";
+  const setText = (node: HTMLElement, text: string): void => {
+    // Only touch a live region when its text really changes.
+    if (node.textContent !== text) node.textContent = text;
+  };
+  const setBar = (value: number): void => {
+    const clamped = Math.min(100, Math.max(0, Math.round(value)));
+    // No value = an indeterminate bar, for "started, nothing measured yet".
+    if (clamped <= 0) bar.removeAttribute("value");
+    else bar.value = clamped;
+    setText(pct, clamped > 0 ? `${clamped}%` : "");
+  };
+  const setState = (next: ProgressState): void => {
+    state = next;
+    root.dataset.state = next;
+    root.hidden = next === "idle";
+    const working = next === "running" || next === "stalled" || next === "cancelling";
+    barRow.hidden = !working && next !== "done";
+    cancel.hidden = !working || !o.onCancel;
+    cancel.disabled = next === "cancelling";
+    cancel.textContent = next === "cancelling" ? "Stopping…" : "Cancel";
+    retry.hidden = next !== "failed";
+    if (next !== "failed") {
+      details.hidden = true;
+      details.open = false;
+    }
+  };
+
+  cancel.addEventListener("click", () => {
+    if (!o.onCancel || (state !== "running" && state !== "stalled")) return;
+    setState("cancelling");
+    setText(note, "Stopping…");
+    o.onCancel();
+  });
+  retry.addEventListener("click", () => o.onRetry());
+
+  return {
+    root,
+    get state() {
+      return state;
+    },
+    reset() {
+      setState("idle");
+      setText(msg, "");
+      setText(note, "");
+      setText(count, "");
+      setText(raw, "");
+      setBar(0);
+    },
+    update(event) {
+      const hadFocus = document.activeElement === cancel;
+      switch (event.status) {
+        case "running": {
+          const { step, count: running } = splitCount(event.message);
+          setState("running");
+          setText(msg, step);
+          setText(count, running);
+          setText(note, KEEP_OPEN);
+          setBar(event.pct);
+          break;
+        }
+        case "stalled":
+          setState("stalled");
+          setText(note, event.message);
+          setBar(event.pct);
+          break;
+        case "cancelling":
+          setState("cancelling");
+          setText(note, event.message);
+          setBar(event.pct);
+          break;
+        case "done":
+          setState("done");
+          setText(msg, event.message);
+          setText(count, "");
+          setText(note, "");
+          setBar(100);
+          break;
+        case "cancelled":
+          setState("cancelled");
+          setText(msg, event.message);
+          setText(count, "");
+          setText(note, "");
+          break;
+        case "error":
+          setState("failed");
+          setText(msg, event.message);
+          setText(count, "");
+          setText(note, "");
+          setText(raw, event.detail ?? "");
+          details.hidden = !event.detail;
+          // Don't strand keyboard focus on the Cancel button that just went away.
+          if (hadFocus) retry.focus();
+          break;
+      }
+    },
+  };
 }

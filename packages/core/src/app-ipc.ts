@@ -9,7 +9,7 @@
  * here — they belong with the profile/cloud modules.
  */
 import type { AndroidConfig } from "./android-config";
-import type { AndroidFacts } from "./android-device";
+import type { AdbDevice, AndroidFacts } from "./android-device";
 import type { AndroidStep } from "./android-plan";
 import type { AndroidSource } from "./catalog";
 import type { DeckConfig } from "./deck-config";
@@ -28,8 +28,7 @@ export const CHANNELS = {
   basePlan: "base:plan",
   basesGet: "bases:get",
   beaconDevice: "beacon:device",
-  bundlesGet: "bundles:get",
-  catalogGet: "catalog:get",
+  cloudCancelSocial: "cloud:cancelSocial",
   cloudDisable2FA: "cloud:disable2FA",
   cloudEnable2FA: "cloud:enable2FA",
   cloudKeyStatus: "cloud:keyStatus",
@@ -45,6 +44,7 @@ export const CHANNELS = {
   cloudSyncNow: "cloud:syncNow",
   cloudUnlock: "cloud:unlock",
   cloudUnlockRecovery: "cloud:unlockRecovery",
+  cloudVerifyBackupCode: "cloud:verifyBackupCode",
   cloudVerify2FASetup: "cloud:verify2FASetup",
   cloudVerifyTotp: "cloud:verifyTotp",
   configExport: "config:export",
@@ -53,8 +53,8 @@ export const CHANNELS = {
   androidAdbStatus: "android:adb-status",
   androidApply: "android:apply",
   androidApps: "android:apps",
+  androidCancel: "android:cancel",
   androidDevices: "android:devices",
-  androidDone: "android:done",
   androidPlan: "android:plan",
   androidStep: "android:step",
   androidUndo: "android:undo",
@@ -68,7 +68,6 @@ export const CHANNELS = {
   deviceApply: "device:apply",
   deviceGet: "device:get",
   deviceSelect: "device:select",
-  deviceState: "device:state",
   deviceVerify: "device:verify",
   devicesList: "devices:list",
   discoveryStart: "discovery:start",
@@ -76,19 +75,14 @@ export const CHANNELS = {
   hostInstallStreaming: "host:install-streaming",
   imageBrowse: "image:browse",
   isoBrowse: "iso:browse",
-  isoCatalog: "iso:catalog",
+  jobsActive: "jobs:active",
   languagesGet: "languages:get",
-  methodsGet: "methods:get",
   networkSuggest: "network:suggest",
   platformsGet: "platforms:get",
   profilesDelete: "profiles:delete",
   profilesGrouped: "profiles:grouped",
-  profilesList: "profiles:list",
   profilesLoad: "profiles:load",
   profilesSave: "profiles:save",
-  provisionDone: "provision:done",
-  provisionRun: "provision:run",
-  provisionStep: "provision:step",
   regionsGet: "regions:get",
   removalsGet: "removals:get",
   shellOpen: "shell:open",
@@ -97,7 +91,7 @@ export const CHANNELS = {
   sshHostKeys: "ssh:host-keys",
   stripkitDisk: "stripkit:disk",
   stripkitUsb: "stripkit:usb",
-  usbBuild: "usb:build",
+  usbCancel: "usb:cancel",
   usbDisks: "usb:disks",
   usbEject: "usb:eject",
   usbEjectDisk: "usb:eject-disk",
@@ -105,6 +99,16 @@ export const CHANNELS = {
   usbProgress: "usb:progress",
   usbWrite: "usb:write",
 } as const;
+
+/**
+ * A failure as the user should see it: `message` is plain copy that says what
+ * went wrong and what to do next; `detail` is the raw system text behind it,
+ * shown only behind a disclosure.
+ */
+export interface UserError {
+  message: string;
+  detail?: string;
+}
 
 export interface PlanModule {
   id: string;
@@ -166,6 +170,8 @@ export interface UsbBuildRequest {
 
 export interface UsbWriteRequest extends UsbBuildRequest {
   diskNumber: number;
+  /** The drive as the user saw it when they confirmed the erase. */
+  expect?: DiskIdentity;
   /** A local ISO path (browse) instead of downloading the catalog isoId via Fido. */
   isoPath?: string;
 }
@@ -266,6 +272,19 @@ export interface AdbStatus {
   /** "bootible" when it downloaded its own copy, else where it was found. */
   origin?: "bootible" | "sdk" | "path";
   version?: string;
+  /** Set when fetching bootible's own copy failed (found is then false). */
+  error?: UserError;
+}
+
+/**
+ * What listing the connected Android devices found. A failure to ask ADB is its
+ * own state, never an empty list: "no-adb" (ADB isn't on this PC), "failed" (ADB
+ * ran and errored; see `error`), or "ok" with whatever is connected.
+ */
+export interface AdbDeviceScan {
+  state: "ok" | "no-adb" | "failed";
+  devices: AdbDevice[];
+  error?: UserError;
 }
 
 /** A plan step with where its APK downloads from, when that's been looked up. */
@@ -305,6 +324,8 @@ export interface AndroidApplyResult {
   failed: number;
   skipped: number;
   dryRun: boolean;
+  /** The run was cancelled part-way; the steps not reached were skipped. */
+  cancelled?: boolean;
   /** Refused before touching the device (not identified, not authorised…). */
   blocked?: string;
   /** System settings changed and not yet put back, with how to undo them. */
@@ -319,21 +340,85 @@ export interface UsbDisk {
   label: string;
 }
 
-export interface IsoOption {
-  id: string;
-  label: string;
-}
+/** Which media writer a progress event belongs to (they share one channel). */
+export type UsbWriterKind = "windows-install" | "deck-provision" | "deck-reimage";
 
+/**
+ * One progress event from a media write.
+ * - running: working; `message` is the current step.
+ * - stalled: still running, but no progress line has arrived for a long while.
+ * - cancelling: a cancel was asked for and will be honoured at the next safe point.
+ * - done / error / cancelled: finished. Nothing follows.
+ */
 export interface UsbProgress {
   pct: number;
+  /** Plain copy for the user. For an error it says what to do next. */
   message: string;
-  status: "running" | "done" | "error";
+  status: "running" | "stalled" | "cancelling" | "done" | "error" | "cancelled";
+  writer?: UsbWriterKind;
+  /** The raw system text behind an error, for a "Show details" disclosure. */
+  detail?: string;
+}
+
+/** Whether a media write started. When it didn't, `error` says why. */
+export interface WriteStartResult {
+  started: boolean;
+  error?: UserError;
+}
+
+/** The disk the user picked, as they saw it, so main can refuse a write when the
+ *  drive at that number or letter is no longer the same one. */
+export interface DiskIdentity {
+  name: string;
+  sizeGb: number;
+}
+
+/** What asking to cancel the running media write did. */
+export interface CancelWriteResult {
+  /** False when there was nothing running to cancel. */
+  ok: boolean;
+  /** What happens next, in plain copy. */
+  message: string;
+}
+
+/** A finished one-shot operation: `ok`, or a mapped error. */
+export interface OpResult {
+  ok: boolean;
+  error?: UserError;
+}
+
+/** A GitHub user's public SSH keys, or why they couldn't be looked up. A lookup
+ *  that failed is never reported as "no keys". */
+export type GithubKeysResult = { ok: true; keys: string[] } | { ok: false; error: UserError };
+
+/** Whether a profile was saved. When it wasn't, `error` says why in plain words. */
+export interface ProfileSaveResult {
+  ok: boolean;
+  name: string;
+  error?: string;
+}
+
+/** Whether the LAN beacon listener is running. */
+export type DiscoveryStartResult = OpResult;
+
+/** What saving files to a folder or drive did. `null` from the IPC call means the
+ *  user cancelled the folder picker. */
+export type SaveResult = { ok: true; path: string } | { ok: false; error: UserError };
+
+/** Result of installing the streaming apps on this PC. */
+export interface HostInstallResult {
+  ok: boolean;
+  /** One line per app: what happened to it. */
+  output: string;
+  error?: UserError;
 }
 
 /** Path A — build a provision-only Deck USB: format + carry the payload. */
 export interface DeckProvisionUsbRequest {
   /** Drive letter of the USB to format + carry the payload, e.g. "E" or "E:". */
   driveLetter: string;
+  /** The drive as the user saw it when they confirmed the erase. */
+  expect?: DiskIdentity;
   /** The user's Deck choices → DeckConfig (buildDeckBundle normalizes it). */
   config: Partial<DeckConfig>;
 }
@@ -341,5 +426,7 @@ export interface DeckProvisionUsbRequest {
 /** Path B — full reimage: flash SteamOS to a disk + append the payload. */
 export interface DeckReimageUsbRequest {
   diskNumber: number;
+  /** The drive as the user saw it when they confirmed the erase. */
+  expect?: DiskIdentity;
   config: Partial<DeckConfig>;
 }

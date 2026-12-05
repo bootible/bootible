@@ -188,6 +188,51 @@ describe("applyAndroid", () => {
     expect(result.failed).toBe(1);
     expect(result.changed).toEqual([]);
   });
+
+  it("stops before the next step when cancelled, keeping what already ran", async () => {
+    let stop = false;
+    const { deps, events, receipts } = fakeDeps(thorDevice(), { cancelled: () => stop });
+    const emit = deps.emit;
+    // Ask to stop as soon as the first step has finished.
+    deps.emit = (e) => {
+      emit(e);
+      if (e.status === "ok") stop = true;
+    };
+    const result = await applyAndroid(deps, {
+      serial: "R5CT",
+      dryRun: false,
+      config: config({ apps: ["obtainium", "droiddeck"] }),
+    });
+    expect(result).toMatchObject({ ok: 1, failed: 0, skipped: 2, cancelled: true });
+    expect(events.filter((e) => e.status === "skipped").map((e) => e.detail)).toEqual([
+      "Cancelled before this step ran",
+      "Cancelled before this step ran",
+    ]);
+    // The receipt is still written, so anything that did change can be undone.
+    expect(receipts.has("THOR1")).toBe(true);
+  });
+
+  it("reports a step cut short by the cancel as cancelled, not as a device fault", async () => {
+    let stop = false;
+    const base = fakeDeps(thorDevice(), { cancelled: () => stop });
+    const adb = base.deps.adb;
+    base.deps.adb = async (args) => {
+      if (args[2] === "install") {
+        stop = true; // the cancel kills the running adb
+        return { code: 1, stdout: "", stderr: "killed" };
+      }
+      return adb(args);
+    };
+    const result = await applyAndroid(base.deps, {
+      serial: "R5CT",
+      dryRun: false,
+      config: config({ apps: ["obtainium"], liftChildProcessLimit: false }),
+    });
+    expect(result.cancelled).toBe(true);
+    expect(base.events.find((e) => e.status === "failed")?.detail).toBe(
+      "Cancelled part-way through this step",
+    );
+  });
 });
 
 describe("undoAndroid", () => {

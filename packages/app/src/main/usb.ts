@@ -1,59 +1,105 @@
-import { execFileSync, spawn } from "node:child_process";
+import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { promisify } from "node:util";
 import {
   type AccountMode,
   buildConfig,
   buildSettings,
   buildUsbBundle,
-  CHANNELS,
   chosenKeys,
+  type DiskIdentity,
   defaultKeyboardRegion,
   keyboardRegionById,
+  type OpResult,
   resolveModules,
   type UsbBuildRequest,
   type UsbBuildSpec,
   type UsbDisk,
   type UsbWriteRequest,
+  type WriteStartResult,
+  windowsComputerName,
 } from "@bootible/core";
 import { app, type WebContents } from "electron";
-import { lastBuild, sanitizeHostname } from "./build-state";
+import { lastBuild, rememberBuild } from "./build-state";
+import { checkTarget, diskLabel, type TargetCheck } from "./disk-target";
+import { registerWriteCancel, runElevatedWriter } from "./elevated-writer";
+import { explain } from "./errors";
 import { ISO_CATALOG } from "./iso";
+import { jobs } from "./jobs";
 import { prepareUsbScript } from "./paths";
 import { profileFor, targetDevice } from "./registry";
 import { identityForKeys } from "./ssh";
+import { buildFormatLauncher, FORMAT_DECLINED_EXIT, psQuote } from "./writer-monitor";
 
-/** Quick-format a removable drive to exFAT (elevated — one UAC prompt). */
-export function formatUsbDrive(driveLetter: string): { ok: boolean } {
+export { psQuote } from "./writer-monitor";
+
+const execFileAsync = promisify(execFile);
+
+/** What quitting the app does to a running elevated write (for the close dialog). */
+export const WRITER_QUIT_NOTE =
+  "Quitting asks it to stop at its next safe point. If the drive has already been erased, it won't be usable until you write it again.";
+
+/** The exit code and stderr of a child that failed, whatever shape it threw. */
+function exitOf(error: unknown): { code: number | null; stderr: string } {
+  const e = error as { code?: unknown; stderr?: unknown; message?: unknown };
+  return {
+    code: typeof e.code === "number" ? e.code : null,
+    stderr: String(e.stderr || e.message || ""),
+  };
+}
+
+/**
+ * Quick-format a removable drive to exFAT (elevated: one UAC prompt). Resolves
+ * when the format has finished, however long the prompt is left open: there is
+ * no time limit, because giving up while the prompt is still on screen would
+ * report a failure for a format that can still happen.
+ *
+ * The launcher exits 1223 when the prompt is declined and otherwise passes on
+ * the elevated PowerShell's own exit code, so a format that failed is reported
+ * as failed instead of looking like a success.
+ */
+export async function formatUsbDrive(driveLetter: string): Promise<OpResult> {
   // Reduce to a single A–Z letter — stripping only ':'/'\' would let "C; <cmd>"
   // through, and ';' starts a second statement in the elevated inner -Command.
-  const d = (driveLetter.replace(/[^A-Za-z]/g, "")[0] ?? "").toUpperCase();
-  if (!d) return { ok: false };
-  const inner = `Format-Volume -DriveLetter ${d} -FileSystem exFAT -NewFileSystemLabel BOOTIBLE -Confirm:$false`;
-  const innerQuoted = `'${inner.replace(/'/g, "''")}'`;
+  const launcher = buildFormatLauncher(driveLetter);
+  if (!launcher) return { ok: false, error: { message: "Choose a USB drive first." } };
   try {
-    execFileSync(
-      "powershell",
-      [
-        "-NoProfile",
-        "-Command",
-        `Start-Process powershell -Verb RunAs -Wait -WindowStyle Hidden -ArgumentList @('-NoProfile','-Command',${innerQuoted})`,
-      ],
-      { timeout: 180000 },
-    );
+    await execFileAsync("powershell", ["-NoProfile", "-NonInteractive", "-Command", launcher], {
+      windowsHide: true,
+    });
     return { ok: true };
-  } catch {
-    return { ok: false };
+  } catch (error) {
+    const { code, stderr } = exitOf(error);
+    if (code === FORMAT_DECLINED_EXIT) {
+      return {
+        ok: false,
+        error: {
+          message:
+            "Windows permission was declined, so the drive was not formatted. Try again and choose Yes.",
+          detail: stderr.trim() || undefined,
+        },
+      };
+    }
+    return { ok: false, error: explain("format", stderr || error) };
   }
 }
 
 /** Safely eject a removable drive by letter. Shell.Application COM needs a
  *  single-threaded apartment, which an Electron-spawned PowerShell lacks by
  *  default (-STA fixes it); the verb name is localised, so match it case-insens. */
-export function ejectUsb(driveLetter: string): { ok: boolean } {
+export async function ejectUsb(driveLetter: string): Promise<OpResult> {
   const L = (driveLetter.replace(/[:\\]/g, "")[0] ?? "").toUpperCase();
   if (!/^[A-Z]$/.test(L)) return { ok: false };
+  const busy = jobs.activeDiskJob();
+  if (busy) {
+    return {
+      ok: false,
+      error: { message: `${busy.label} is still running. Eject when it finishes.` },
+    };
+  }
   // Reliable eject: open the volume and issue the Win32 lock/dismount/eject IOCTLs
   // (Shell.Application's Eject silently no-ops when a handle is open and always
   // reports success). Fall back to the shell verb, then VERIFY the drive is gone
@@ -86,13 +132,13 @@ if (Test-Path $root) {
 if (Test-Path $root) { 'FAILED' } else { 'EJECTED' }`;
   try {
     const tmp = join(app.getPath("temp"), `bootible-eject-${L}.ps1`);
-    writeFileSync(tmp, script, "utf8");
-    const out = execFileSync(
+    await writeFile(tmp, script, "utf8");
+    const { stdout } = await execFileAsync(
       "powershell",
       ["-NoProfile", "-ExecutionPolicy", "Bypass", "-STA", "-File", tmp],
-      { timeout: 20000, encoding: "utf8" },
+      { timeout: 20000, encoding: "utf8", windowsHide: true },
     );
-    return { ok: /EJECTED/.test(out) };
+    return { ok: /EJECTED/.test(stdout) };
   } catch {
     return { ok: false };
   }
@@ -102,23 +148,25 @@ if (Test-Path $root) { 'FAILED' } else { 'EJECTED' }`;
  *  pick by number, and the flashed payload/installer partition only gets a drive
  *  letter after the write). Resolve the disk's first lettered volume, then eject
  *  via that letter (the physical device goes with it). */
-export function ejectUsbDisk(diskNumber: number): { ok: boolean } {
+export async function ejectUsbDisk(diskNumber: number): Promise<OpResult> {
   if (validDiskNumber(diskNumber) === null) return { ok: false };
   try {
-    const letter = execFileSync(
-      "powershell",
-      [
-        "-NoProfile",
-        "-Command",
+    const letter = (
+      await runPwsh(
         `(Get-Partition -DiskNumber ${diskNumber} -ErrorAction SilentlyContinue | Get-Volume -ErrorAction SilentlyContinue | Where-Object DriveLetter | Select-Object -First 1 -ExpandProperty DriveLetter)`,
-      ],
-      { timeout: 15000, encoding: "utf8" },
+        15000,
+      )
     ).trim();
     if (!/^[A-Za-z]$/.test(letter)) return { ok: false };
-    return ejectUsb(letter);
+    return await ejectUsb(letter);
   } catch {
     return { ok: false };
   }
+}
+
+/** The local account name typed for this build, trimmed ("" when blank). */
+function localUsername(req: UsbBuildRequest): string {
+  return req.account.username?.trim() ?? "";
 }
 
 /** Assemble the USB bundle (autounattend + bootstrap + config + wifi) into a
@@ -134,9 +182,13 @@ function stageUsbBundle(req: UsbBuildRequest): string | null {
     modules: modules.length ? modules : undefined,
     settings: buildSettings(req),
   });
+  // A local account needs a name the user chose: a blank one is refused, never
+  // filled in with a default.
+  const username = localUsername(req);
+  if (req.account.mode === "local" && !username) return null;
   const account: AccountMode =
     req.account.mode === "local"
-      ? { mode: "local", username: req.account.username || "ally", password: req.account.password }
+      ? { mode: "local", username, password: req.account.password }
       : { mode: "microsoft" };
   // The answer file's UI language is taken from the SAME catalog entry as the
   // ISO download, so the image and the autounattend always agree (no Setup
@@ -145,12 +197,16 @@ function stageUsbBundle(req: UsbBuildRequest): string | null {
   const region = keyboardRegionById(req.regionId) ?? defaultKeyboardRegion();
   // A fresh build token, baked into the beacon, so the desktop recognises the
   // exact device it built when it announces itself on the LAN.
-  lastBuild.id = randomBytes(6).toString("hex");
   // Remember how to SSH in for Verify (local account name + matching private key)
   // and the hostname for the `ssh <hostname>` alias.
-  lastBuild.username = account.mode === "local" ? account.username || "ally" : "";
-  lastBuild.identity = identityForKeys(chosenKeys(req));
-  lastBuild.hostname = sanitizeHostname(req.hostname);
+  rememberBuild({
+    id: randomBytes(6).toString("hex"),
+    username: account.mode === "local" ? account.username : "",
+    identity: identityForKeys(chosenKeys(req)),
+    hostname: windowsComputerName(req.hostname),
+    os: "windows",
+    staticIp: req.staticIp?.ip,
+  });
   const spec: UsbBuildSpec = {
     device,
     config,
@@ -183,53 +239,6 @@ function stageUsbBundle(req: UsbBuildRequest): string | null {
   return stagingPath;
 }
 
-/**
- * Method A (manual fallback) — stage the bundle + drop prepare-usb.ps1 beside it
- * so the user can run it themselves. The in-app writer below is the main path.
- */
-export function buildUsb(req: UsbBuildRequest): { stagingPath: string; command: string } | null {
-  const stagingPath = stageUsbBundle(req);
-  if (!stagingPath) return null;
-  copyFileSync(prepareUsbScript, join(stagingPath, "prepare-usb.ps1"));
-  return {
-    stagingPath,
-    command: "Right-click prepare-usb.ps1 in this folder → Run as administrator.",
-  };
-}
-
-/** Tail the writer's NDJSON progress file and stream each line to the renderer. */
-export function tailUsbProgress(sender: WebContents, file: string): void {
-  let offset = 0;
-  const timer = setInterval(() => {
-    let content: string;
-    try {
-      content = readFileSync(file, "utf8");
-    } catch {
-      return;
-    }
-    if (content.length <= offset) return;
-    const fresh = content.slice(offset);
-    offset = content.length;
-    for (const line of fresh.split(/\r?\n/)) {
-      const trimmed = line.trim();
-      if (!trimmed) continue;
-      try {
-        const event = JSON.parse(trimmed) as { pct: number; message: string; status: string };
-        if (!sender.isDestroyed()) sender.send(CHANNELS.usbProgress, event);
-        if (event.status === "done" || event.status === "error") clearInterval(timer);
-      } catch {
-        // partial / non-JSON line; ignore
-      }
-    }
-  }, 500);
-  setTimeout(() => clearInterval(timer), 30 * 60 * 1000); // safety stop
-}
-
-/** Single-quote a value for embedding in a PowerShell script literal. */
-export function psQuote(value: string): string {
-  return `'${value.replace(/'/g, "''")}'`;
-}
-
 /** A real disk index, or null. `diskNumber` is interpolated RAW (unquoted) into
  *  the elevated writer, and IPC payloads aren't runtime-typed — so a non-integer
  *  must be rejected at the boundary, not trusted from the TS signature. */
@@ -237,50 +246,92 @@ export function validDiskNumber(n: unknown): number | null {
   return typeof n === "number" && Number.isInteger(n) && n >= 0 && n <= 99 ? n : null;
 }
 
+/** Re-read the USB disks and confirm the target is still the drive the user chose
+ *  (see disk-target.ts). A failed read refuses the write. */
+export async function confirmTarget(
+  by: { number: number } | { letter: string },
+  expect?: DiskIdentity,
+): Promise<TargetCheck> {
+  let disks: UsbDisk[];
+  try {
+    disks = await listUsbDisks();
+  } catch (error) {
+    return {
+      ok: false,
+      error: {
+        message:
+          "Couldn't check the USB drive before writing, so nothing was written. Press Refresh and try again.",
+        detail: (error as Error).message,
+      },
+    };
+  }
+  return checkTarget(disks, by, expect);
+}
+
 /**
- * The in-app USB write: stage the bundle, then launch prepare-usb.ps1 elevated
- * (one UAC) and hidden, feeding a progress file the app tails. The disk + ISO
- * are chosen in-app and passed as args, so the writer never prompts.
+ * The in-app USB write: stage the bundle, then run prepare-usb.ps1 elevated (one
+ * UAC) and hidden, watched to the end by runElevatedWriter. The disk + ISO are
+ * chosen in-app and passed as args, so the writer never prompts.
+ *
+ * Returns once the write has STARTED (or been refused, with the reason). Progress,
+ * the result and any later failure arrive on the usb:progress channel.
  */
-export function writeUsb(sender: WebContents, req: UsbWriteRequest): { started: boolean } {
-  if (validDiskNumber(req.diskNumber) === null) {
-    sender.send(CHANNELS.usbProgress, {
-      pct: 0,
-      status: "error",
-      message: "Invalid disk selection.",
-    });
-    return { started: false };
+export async function writeUsb(
+  sender: WebContents,
+  req: UsbWriteRequest,
+): Promise<WriteStartResult> {
+  const diskNumber = validDiskNumber(req.diskNumber);
+  if (diskNumber === null) {
+    return { started: false, error: { message: "Choose a USB drive first." } };
   }
-  const stagingPath = stageUsbBundle(req);
+  if (req.account.mode === "local" && !localUsername(req)) {
+    return {
+      started: false,
+      error: { message: "Enter a Windows username on the Access screen first." },
+    };
+  }
+  // Claim the one disk-job slot before anything is awaited, so a second Write
+  // (or a second window) is refused instead of racing this one.
+  let cancel: () => Promise<unknown> = async () => {};
+  const begun = jobs.begin({
+    kind: "usb-write",
+    label: "Writing the USB drive",
+    cancel: () => cancel(),
+    quitNote: WRITER_QUIT_NOTE,
+    notify: true,
+  });
+  if (!begun.ok) return { started: false, error: { message: begun.reason } };
+  const job = begun.job;
+  const refuse = (error: WriteStartResult["error"]): WriteStartResult => {
+    job.end("failed", error?.message);
+    return { started: false, error };
+  };
+
+  const target = await confirmTarget({ number: diskNumber }, req.expect);
+  if (!target.ok) return refuse(target.error);
+  job.relabel(`Writing the USB drive (${diskLabel(target.disk)})`);
+
+  let stagingPath: string | null;
+  try {
+    stagingPath = stageUsbBundle(req);
+  } catch (error) {
+    return refuse(explain("save-files", error));
+  }
   if (!stagingPath) {
-    sender.send(CHANNELS.usbProgress, {
-      pct: 0,
-      status: "error",
-      message: "No device to build for.",
+    return refuse({
+      message: "No device is selected. Go back, choose your device, then try again.",
     });
-    return { started: false };
   }
 
-  const progressFile = join(app.getPath("temp"), "bootible-usb-progress.ndjson");
-  writeFileSync(progressFile, "");
-
-  // Build the writer call with values BAKED IN (PowerShell-quoted). Passing args
-  // through `Start-Process -Verb RunAs -ArgumentList @(...)` flattens the array
-  // with spaces and drops quoting — so a path or value with a space (e.g.
-  // "English (United Kingdom)") silently breaks parameter binding. A generated
-  // runner script sidesteps that entirely: the only arg to the elevated shell is
-  // a -File path (no spaces), and a try/catch writes any failure to the progress
-  // file so a write never hangs silently.
   const callParts = [
     psQuote(prepareUsbScript),
     `-BundleDir ${psQuote(stagingPath)}`,
-    `-DiskNumber ${req.diskNumber}`,
+    `-DiskNumber ${diskNumber}`,
     "-Force",
     // The UI already took an explicit erase confirmation; skip the script's
     // ShouldProcess prompt (ConfirmImpact=High) so the hidden process doesn't
     // hang waiting for a "yes" it can never receive.
     "-Confirm:$false",
-    `-ProgressFile ${psQuote(progressFile)}`,
   ];
   if (req.isoPath) {
     callParts.push(`-IsoPath ${psQuote(req.isoPath)}`);
@@ -293,63 +344,67 @@ export function writeUsb(sender: WebContents, req: UsbWriteRequest): { started: 
     }
   }
 
-  const runner = [
-    "$ErrorActionPreference = 'Stop'",
-    "try {",
-    `  & ${callParts.join(" ")}`,
-    "} catch {",
-    "  $msg = @{ pct = 0; message = $_.Exception.Message; status = 'error' } | ConvertTo-Json -Compress",
-    `  [System.IO.File]::AppendAllText(${psQuote(progressFile)}, $msg + [Environment]::NewLine)`,
-    "}",
-  ].join("\r\n");
-  const runnerPath = join(app.getPath("temp"), "bootible-usb-run.ps1");
-  writeFileSync(runnerPath, `\uFEFF${runner}`, "utf8");
-
-  // Launch the runner elevated (one UAC) + hidden. Only one arg crosses the
-  // RunAs boundary — a -File path in %TEMP% (no spaces).
-  const launcher = `Start-Process -FilePath 'powershell' -Verb RunAs -WindowStyle Hidden -ArgumentList '-NoProfile -ExecutionPolicy Bypass -File "${runnerPath}"'`;
-  spawn("powershell", ["-NoProfile", "-NonInteractive", "-Command", launcher], {
-    windowsHide: true,
-  });
-
-  tailUsbProgress(sender, progressFile);
+  try {
+    const run = await runElevatedWriter({
+      sender,
+      writer: "windows-install",
+      context: "usb-write",
+      // prepare-usb.ps1 reports 50 as it starts "Erasing and formatting the USB".
+      eraseFromPct: 50,
+      call: callParts.join(" "),
+      job,
+    });
+    cancel = run.cancel;
+    registerWriteCancel(job, run.cancel);
+  } catch (error) {
+    return refuse(explain("usb-write", error));
+  }
   return { started: true };
 }
 
 // ── in-app USB writer: disks + ISO source ───────────────────────────────────
 
 /** Run a PowerShell snippet and return stdout (non-elevated, no window). */
-function runPwsh(script: string): string {
-  return execFileSync(
+async function runPwsh(script: string, timeout = 30000): Promise<string> {
+  const { stdout } = await execFileAsync(
     "powershell",
     ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script],
-    { encoding: "utf8", windowsHide: true },
+    { encoding: "utf8", windowsHide: true, timeout },
   );
+  return stdout;
 }
 
 /** Removable USB disks with their drive letters + volume label, so the picker
- *  matches what the user sees in Explorer (listing needs no admin). */
-export function listUsbDisks(): UsbDisk[] {
+ *  matches what the user sees in Explorer (listing needs no admin). THROWS when
+ *  the disks can't be read: a failed scan must never look like "no drives". */
+export async function listUsbDisks(): Promise<UsbDisk[]> {
+  const script = `Get-Disk | Where-Object BusType -eq 'USB' | ForEach-Object { $d = $_; $vols = Get-Partition -DiskNumber $d.Number -ErrorAction SilentlyContinue | Get-Volume -ErrorAction SilentlyContinue | Where-Object { $_.DriveLetter }; [pscustomobject]@{ Number = $d.Number; Model = $d.FriendlyName; Size = $d.Size; Letters = (($vols | ForEach-Object { "$($_.DriveLetter):" }) -join ' '); Label = (($vols | Where-Object { $_.FileSystemLabel } | Select-Object -First 1).FileSystemLabel) } } | ConvertTo-Json -Compress`;
+  let out: string;
   try {
-    const script = `Get-Disk | Where-Object BusType -eq 'USB' | ForEach-Object { $d = $_; $vols = Get-Partition -DiskNumber $d.Number -ErrorAction SilentlyContinue | Get-Volume -ErrorAction SilentlyContinue | Where-Object { $_.DriveLetter }; [pscustomobject]@{ Number = $d.Number; Model = $d.FriendlyName; Size = $d.Size; Letters = (($vols | ForEach-Object { "$($_.DriveLetter):" }) -join ' '); Label = (($vols | Where-Object { $_.FileSystemLabel } | Select-Object -First 1).FileSystemLabel) } } | ConvertTo-Json -Compress`;
-    const out = runPwsh(script).trim();
-    if (!out) return [];
-    const parsed = JSON.parse(out);
-    const rows: Array<{
-      Number: number;
-      Model?: string;
-      Size: number;
-      Letters?: string;
-      Label?: string;
-    }> = Array.isArray(parsed) ? parsed : [parsed];
-    return rows.map((r) => ({
-      number: r.Number,
-      name: (r.Model ?? "USB disk").trim(),
-      sizeGb: Math.round((r.Size / 1024 ** 3) * 10) / 10,
-      letters: r.Letters ?? "",
-      label: r.Label ?? "",
-    }));
-  } catch {
-    return [];
+    out = (await runPwsh(script)).trim();
+  } catch (error) {
+    const mapped = explain("disk-list", error);
+    throw new Error(mapped.detail ? `${mapped.message} (${mapped.detail})` : mapped.message);
   }
+  if (!out) return [];
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(out);
+  } catch {
+    throw new Error(explain("disk-list", `Unreadable disk list: ${out.slice(0, 200)}`).message);
+  }
+  const rows = (Array.isArray(parsed) ? parsed : [parsed]) as Array<{
+    Number: number;
+    Model?: string;
+    Size: number;
+    Letters?: string;
+    Label?: string;
+  }>;
+  return rows.map((r) => ({
+    number: r.Number,
+    name: (r.Model ?? "USB disk").trim(),
+    sizeGb: Math.round((r.Size / 1024 ** 3) * 10) / 10,
+    letters: r.Letters ?? "",
+    label: r.Label ?? "",
+  }));
 }

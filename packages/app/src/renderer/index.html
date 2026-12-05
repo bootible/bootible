@@ -5,67 +5,108 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>bootible</title>
     <link rel="icon" id="favicon" href="data:," />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&display=swap"
-      rel="stylesheet"
-    />
   </head>
-  <body data-view="home">
+  <body data-view="welcome">
     <div class="device">
       <header class="sysbar">
-        <button class="brand" type="button" data-go="platform" title="Devices — pick a device" aria-label="Go to device picker"><img class="brand-mark" id="brand-mark" alt="" /><span class="wordmark">bootible<span class="dot"></span></span></button>
+        <button class="brand" type="button" id="brand-home" title="Choose a device" aria-label="bootible: choose a device"><img class="brand-mark" id="brand-mark" alt="" /><span class="wordmark">bootible<span class="dot"></span></span></button>
         <span class="sysbar-right">
-          <span class="account" id="account" hidden>
-            <span class="account-email" id="account-email"></span>
-            <button class="account-signout" id="account-2fa" type="button" hidden>Set up 2FA</button>
-            <button class="account-signout" id="account-signout" type="button">Sign out</button>
-          </span>
-          <span class="sysstatus"><span class="led"></span><span class="sysstatus-text">v2 · local</span></span>
+          <span class="shell-note" id="shell-note" role="status"></span>
+          <button class="acct-btn" id="account-btn" type="button" popovertarget="account-menu" hidden>
+            <span class="acct-btn-label" id="account-email">Account</span><svg class="icon icon-chevron-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6" /></svg>
+          </button>
+          <div class="acct-menu" id="account-menu" popover>
+            <button class="acct-item" id="account-2fa" type="button" hidden>Set up two-factor</button>
+            <button class="acct-item" id="account-signout" type="button" hidden>Sign out</button>
+            <button class="acct-item" id="account-signin" type="button" hidden>Sign in</button>
+          </div>
         </span>
       </header>
 
+      <dialog class="shell-dialog" id="signout-dialog" aria-labelledby="signout-title" aria-describedby="signout-body">
+        <form method="dialog">
+          <h2 class="shell-dialog-title" id="signout-title">Sign out of bootible?</h2>
+          <p class="shell-dialog-body" id="signout-body">
+            Your profiles stay on this PC. They stop syncing until you sign in again, and
+            you'll need your sync passphrase to unlock your saved secrets.
+          </p>
+          <div class="shell-dialog-actions">
+            <button class="btn-ghost" type="submit" value="cancel" autofocus>Stay signed in</button>
+            <button class="btn-ghost btn-danger" type="submit" value="confirm">Sign out</button>
+          </div>
+        </form>
+      </dialog>
+
+      <!-- Shown while the launch-time session check is slow (see main.ts boot). -->
+      <div class="boot-wait" id="boot-wait" hidden>
+        <p class="boot-wait-text" role="status"><span class="boot-spinner" aria-hidden="true"></span>Connecting…</p>
+        <p class="boot-wait-sub">Checking your bootible account. You can carry on without it; your profiles stay on this PC.</p>
+        <button class="btn-ghost" id="boot-offline" type="button">Continue offline</button>
+      </div>
+
       <div class="views">
         <!-- ───────────────────── WELCOME / SIGN-IN (front door) ───────────────────── -->
-        <main class="view welcome" data-view="welcome">
+        <main class="view welcome" data-view="welcome" data-title="Sign in">
           <div class="welcome-card">
             <section class="welcome-brand">
-              <img class="welcome-logo" id="welcome-logo" alt="bootible" />
+              <img class="welcome-logo" id="welcome-logo" alt="" />
               <h1 class="welcome-title">bootible</h1>
               <p class="welcome-sub">
-                Set up your handheld your way. Sign in to sync your profiles across machines —
-                or jump straight in, no account needed.
+                Set up your handheld your way. Sign in to sync your profiles across PCs,
+                or carry on without an account.
               </p>
             </section>
 
-            <section class="welcome-form">
-              <form class="welcome-email" id="welcome-email-form" autocomplete="on">
-                <input class="welcome-input" id="welcome-email" name="email" type="email" placeholder="you@example.com" autocomplete="username" required />
-                <div class="pw-wrap">
-                  <input class="welcome-input" id="welcome-pass" name="password" type="password" placeholder="Password (8+ characters)" autocomplete="current-password" minlength="8" required />
-                  <button class="pw-eye" type="button" data-reveal="welcome-pass" title="Show / hide" aria-label="Show or hide password">👁</button>
-                </div>
-                <div class="welcome-email-actions">
-                  <button class="btn-primary" type="submit" data-auth="signin">Sign in</button>
-                  <button class="btn-ghost" type="button" data-auth="signup">Create account</button>
-                </div>
-                <button class="welcome-link" type="button" id="forgot-pw">Forgot password?</button>
-                <p class="welcome-error" id="welcome-error" role="alert"></p>
-              </form>
+            <section class="welcome-form" aria-label="Sign in">
+              <fieldset class="auth-fieldset" id="welcome-fields">
+                <legend class="visually-hidden">Sign in or create an account</legend>
+                <form class="welcome-email" id="welcome-email-form" autocomplete="on" novalidate>
+                  <div class="auth-field">
+                    <label class="auth-label" for="welcome-email">Email</label>
+                    <input class="welcome-input" id="welcome-email" name="email" type="email" placeholder="you@example.com" autocomplete="username" aria-describedby="welcome-email-error" />
+                    <p class="auth-field-error" id="welcome-email-error" hidden></p>
+                  </div>
+                  <div class="auth-field">
+                    <label class="auth-label" for="welcome-pass">Password</label>
+                    <div class="pw-wrap">
+                      <input class="welcome-input" id="welcome-pass" name="password" type="password" autocomplete="current-password" aria-describedby="welcome-pass-help welcome-pass-error" />
+                      <button class="pw-eye" type="button" data-reveal="welcome-pass" aria-pressed="false" aria-label="Show password"><svg class="icon icon-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z" /><path d="M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z" /></svg><svg class="icon icon-eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z" /><path d="M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z" /><path d="M4 4l16 16" /></svg></button>
+                    </div>
+                    <p class="auth-help" id="welcome-pass-help">At least 8 characters.</p>
+                    <p class="auth-field-error" id="welcome-pass-error" hidden></p>
+                  </div>
+                  <div class="welcome-email-actions">
+                    <button class="btn-primary" type="submit" data-auth="signin">Sign in</button>
+                    <button class="btn-ghost" type="button" data-auth="signup">Create account</button>
+                  </div>
+                  <button class="welcome-link" type="button" id="forgot-pw">Forgot password?</button>
+                  <p class="auth-msg auth-msg--error" id="welcome-error" role="alert" hidden></p>
+              <p class="auth-msg auth-msg--ok" id="welcome-status" role="status" hidden></p>
+                </form>
 
-              <div class="welcome-or"><span>or continue with</span></div>
+                <div class="welcome-or"><span>or continue with</span></div>
 
-              <div class="welcome-providers">
-                <button class="provider-ico" type="button" data-provider="google" data-mono="G" title="Continue with Google" aria-label="Continue with Google"></button>
-                <button class="provider-ico" type="button" data-provider="github" data-mono="GH" title="Continue with GitHub" aria-label="Continue with GitHub"></button>
-                <button class="provider-ico" type="button" data-provider="discord" data-mono="D" title="Continue with Discord" aria-label="Continue with Discord"></button>
-                <button class="provider-ico" type="button" data-provider="twitch" data-mono="T" title="Continue with Twitch" aria-label="Continue with Twitch"></button>
+                <div class="welcome-providers">
+                  <button class="provider-ico" type="button" data-provider="google" data-name="Google" data-mono="G" title="Continue with Google" aria-label="Continue with Google"></button>
+                  <button class="provider-ico" type="button" data-provider="github" data-name="GitHub" data-mono="GH" title="Continue with GitHub" aria-label="Continue with GitHub"></button>
+                  <button class="provider-ico" type="button" data-provider="discord" data-name="Discord" data-mono="D" title="Continue with Discord" aria-label="Continue with Discord"></button>
+                  <button class="provider-ico" type="button" data-provider="twitch" data-name="Twitch" data-mono="T" title="Continue with Twitch" aria-label="Continue with Twitch"></button>
+                </div>
+
+                <button class="welcome-skip" type="button" id="welcome-skip">
+                  Continue without an account <span class="arrow"><svg class="icon icon-arrow-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12h14" /><path d="m13 6 6 6-6 6" /></svg></span>
+                </button>
+              </fieldset>
+
+              <!-- Social sign-in is finished in the system browser; this waits for it. -->
+              <div class="auth-wait" id="welcome-wait" hidden>
+                <h2 class="auth-wait-title" id="welcome-wait-title" tabindex="-1">Finish signing in in your browser</h2>
+                <p class="auth-wait-body">
+                  <span id="welcome-wait-provider">Your sign-in page</span> opened in your
+                  browser <svg class="icon icon-external-link" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 4h6v6" /><path d="M20 4l-9 9" /><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /></svg>. Sign in there, then come back here. This screen moves on by itself.
+                </p>
+                <button class="btn-ghost" id="welcome-wait-cancel" type="button">Cancel</button>
               </div>
-
-              <button class="welcome-skip" type="button" data-go="platform">
-                Continue without an account <span class="arrow" aria-hidden="true">→</span>
-              </button>
             </section>
           </div>
         </main>
@@ -75,36 +116,56 @@
           <div class="synckey-card">
             <h1 class="setup-title" id="synckey-title">Set a sync passphrase</h1>
             <p class="setup-sub" id="synckey-sub">
-              This encrypts your saved secrets before they ever leave this device. We can't see it
-              or reset it — you'll get a one-time recovery code.
+              This encrypts your saved secrets before they leave this PC. We can't see it or
+              reset it. You'll also get a one-time recovery code.
             </p>
 
-            <div class="synckey-form" id="synckey-form">
-              <div class="pw-wrap">
-                <input class="welcome-input" id="synckey-pass" type="password" placeholder="Sync passphrase (8+ characters)" autocomplete="off" spellcheck="false" />
-                <button class="pw-eye" type="button" data-reveal="synckey-pass" title="Show / hide" aria-label="Show or hide passphrase">👁</button>
+            <form class="synckey-form" id="synckey-form" novalidate>
+              <div class="auth-field">
+                <label class="auth-label" for="synckey-pass" id="synckey-pass-label">Sync passphrase</label>
+                <div class="pw-wrap">
+                  <input class="welcome-input" id="synckey-pass" type="password" autocomplete="off" spellcheck="false" aria-describedby="synckey-pass-error" />
+                  <button class="pw-eye" type="button" data-reveal="synckey-pass" aria-pressed="false" aria-label="Show passphrase"><svg class="icon icon-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z" /><path d="M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z" /></svg><svg class="icon icon-eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z" /><path d="M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z" /><path d="M4 4l16 16" /></svg></button>
+                </div>
+                <p class="auth-field-error" id="synckey-pass-error" hidden></p>
               </div>
-              <input class="welcome-input" id="synckey-confirm" type="password" placeholder="Confirm passphrase" autocomplete="off" />
+              <div class="auth-field" id="synckey-confirm-field">
+                <label class="auth-label" for="synckey-confirm">Confirm passphrase</label>
+                <input class="welcome-input" id="synckey-confirm" type="password" autocomplete="off" spellcheck="false" aria-describedby="synckey-confirm-error" />
+                <p class="auth-field-error" id="synckey-confirm-error" hidden></p>
+              </div>
               <div class="synckey-row" id="synckey-gen-actions">
                 <button class="btn-ghost" id="synckey-copy" type="button">Copy</button>
                 <button class="btn-ghost" id="synckey-regen" type="button">Generate new</button>
               </div>
-              <button class="btn-primary" id="synckey-submit" type="button">Set passphrase</button>
+              <button class="btn-primary" id="synckey-submit" type="submit">Set passphrase</button>
               <button class="welcome-skip" id="synckey-own-toggle" type="button">Set my own passphrase instead</button>
               <button class="welcome-skip" id="synckey-recovery-toggle" type="button" hidden>Use a recovery code instead</button>
-              <p class="welcome-error" id="synckey-error" role="alert"></p>
+              <button class="welcome-skip" id="synckey-later" type="button" data-cancel>Not now, keep profiles on this PC only</button>
+              <p class="auth-msg auth-msg--error" id="synckey-error" role="alert" hidden></p>
+              <p class="auth-msg auth-msg--ok" id="synckey-status" role="status" hidden></p>
+            </form>
+
+            <!-- The check for an existing sync passphrase failed: retry, don't guess. -->
+            <div class="synckey-form" id="synckey-check" hidden>
+              <button class="btn-primary" id="synckey-retry" type="button">Retry</button>
+              <button class="welcome-skip" id="synckey-check-skip" type="button" data-cancel>Continue without sync</button>
+              <p class="auth-msg auth-msg--error" id="synckey-check-error" role="alert" hidden></p>
+              <p class="auth-msg auth-msg--ok" id="synckey-check-status" role="status" hidden></p>
             </div>
 
-            <div class="synckey-recovery" id="synckey-recovery" hidden>
+            <div class="synckey-recovery" id="synckey-recovery" data-guard-leave="Save your recovery code first. It is shown only once." hidden>
               <p class="setup-sub">
-                Save this recovery code somewhere safe — it's the only way back into your synced
-                secrets if you ever lose your passphrase.
+                Save this recovery code somewhere safe. It is shown only once, and it is the
+                only way back into your synced secrets if you lose your passphrase.
               </p>
               <code class="recovery-code" id="recovery-code"></code>
               <div class="synckey-row">
                 <button class="btn-ghost" id="recovery-copy" type="button">Copy recovery code</button>
               </div>
-              <button class="btn-primary" id="synckey-done" type="button">I've saved it — continue</button>
+              <button class="btn-primary" id="synckey-done" type="button">I've saved my recovery code</button>
+              <p class="auth-msg auth-msg--error" id="synckey-recovery-error" role="alert" hidden></p>
+              <p class="auth-msg auth-msg--ok" id="synckey-recovery-status" role="status" hidden></p>
             </div>
           </div>
         </main>
@@ -113,11 +174,12 @@
         <main class="view synckey" data-view="verifymail">
           <div class="synckey-card">
             <h1 class="setup-title">Check your email</h1>
-            <p class="setup-sub">We sent a verification link to <span id="verify-email-addr" class="verify-addr"></span>. Click it to confirm your account, then sign in.</p>
-            <div class="synckey-form">
-              <button class="btn-primary" id="verify-resend" type="button">Resend email</button>
-              <button class="welcome-skip" id="verify-back" type="button">Back to sign in</button>
-              <p class="welcome-error" id="verify-msg" role="alert"></p>
+            <p class="setup-sub" id="verify-sub">We sent a verification link to <span id="verify-email-addr" class="verify-addr"></span>. Open it to confirm your account, then sign in.</p>
+            <div class="synckey-form" id="verify-form">
+              <button class="btn-primary" id="verify-back" type="button" data-cancel>Back to sign in</button>
+              <button class="btn-ghost" id="verify-resend" type="button">Resend email</button>
+              <p class="auth-msg auth-msg--error" id="verify-error" role="alert" hidden></p>
+              <p class="auth-msg auth-msg--ok" id="verify-status" role="status" hidden></p>
             </div>
           </div>
         </main>
@@ -125,55 +187,87 @@
         <!-- ───────────────────── TWO-FACTOR (sign-in challenge) ───────────────────── -->
         <main class="view synckey" data-view="twofa">
           <div class="synckey-card">
-            <h1 class="setup-title">Two-factor code</h1>
-            <p class="setup-sub">Enter the 6-digit code from your authenticator app.</p>
-            <div class="synckey-form">
-              <input class="welcome-input" id="twofa-code" type="text" inputmode="numeric" autocomplete="one-time-code" placeholder="123456" maxlength="6" />
-              <button class="btn-primary" id="twofa-verify" type="button">Verify</button>
-              <p class="welcome-error" id="twofa-error" role="alert"></p>
-            </div>
+            <h1 class="setup-title" id="twofa-title">Two-factor code</h1>
+            <p class="setup-sub" id="twofa-sub">Enter the 6-digit code from your authenticator app.</p>
+            <form class="synckey-form" id="twofa-form" novalidate>
+              <div class="auth-field">
+                <label class="auth-label" for="twofa-code" id="twofa-code-label">Authenticator code</label>
+                <input class="welcome-input" id="twofa-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" spellcheck="false" aria-describedby="twofa-code-error" />
+                <p class="auth-field-error" id="twofa-code-error" hidden></p>
+              </div>
+              <button class="btn-primary" id="twofa-verify" type="submit">Verify</button>
+              <button class="welcome-skip" id="twofa-mode-toggle" type="button">Use a backup code</button>
+              <button class="welcome-skip" id="twofa-back" type="button" data-cancel>Back to sign in</button>
+              <p class="auth-msg auth-msg--error" id="twofa-error" role="alert" hidden></p>
+              <p class="auth-msg auth-msg--ok" id="twofa-status" role="status" hidden></p>
+            </form>
           </div>
         </main>
 
-        <!-- ───────────────────── TWO-FACTOR SETUP (enroll / disable) ───────────────────── -->
+        <!-- ───────────────────── TWO-FACTOR SETUP (enrol / turn off) ───────────────────── -->
         <main class="view synckey" data-view="twofasetup">
           <div class="synckey-card">
             <h1 class="setup-title" id="twofasetup-title">Set up two-factor</h1>
-            <p class="setup-sub" id="twofasetup-sub">Add an authenticator app as a second factor for signing in.</p>
+            <p class="setup-sub" id="twofasetup-sub">Add an authenticator app as a second step when you sign in.</p>
 
-            <div class="synckey-form" id="twofa-step-pass">
-              <input class="welcome-input" id="twofa-pass" type="password" placeholder="Your account password" autocomplete="current-password" />
-              <button class="btn-primary" id="twofa-enable" type="button">Continue</button>
-              <button class="welcome-skip" type="button" data-go="platform">Cancel</button>
-              <p class="welcome-error" id="twofasetup-error" role="alert"></p>
-            </div>
+            <form class="synckey-form" id="twofa-step-pass" novalidate>
+              <div class="auth-field">
+                <label class="auth-label" for="twofa-pass">Account password</label>
+                <input class="welcome-input" id="twofa-pass" type="password" autocomplete="current-password" aria-describedby="twofa-pass-error" />
+                <p class="auth-field-error" id="twofa-pass-error" hidden></p>
+              </div>
+              <button class="btn-primary" id="twofa-enable" type="submit">Continue</button>
+              <button class="welcome-skip" id="twofa-pass-cancel" type="button" data-cancel>Cancel</button>
+              <p class="auth-msg auth-msg--error" id="twofa-step-pass-error" role="alert" hidden></p>
+              <p class="auth-msg auth-msg--ok" id="twofa-step-pass-status" role="status" hidden></p>
+            </form>
 
-            <div class="synckey-form" id="twofa-step-verify" hidden>
-              <img class="twofa-qr" id="twofa-qr" alt="Scan in your authenticator app" />
-              <p class="setup-sub">Scan this in your authenticator app, then enter a code to confirm.</p>
+            <form class="synckey-form" id="twofa-step-verify" novalidate hidden>
+              <img class="twofa-qr" id="twofa-qr" alt="QR code for your authenticator app" />
+              <div class="auth-field">
+                <span class="auth-label" id="twofa-secret-label">Can't scan it? Type this key into your app</span>
+                <code class="recovery-code twofa-secret" id="twofa-secret" aria-labelledby="twofa-secret-label"></code>
+                <button class="btn-ghost" id="twofa-secret-copy" type="button">Copy key</button>
+              </div>
+              <div class="auth-field">
+                <label class="auth-label" for="twofa-confirm-code">Code from your app</label>
+                <input class="welcome-input" id="twofa-confirm-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" spellcheck="false" aria-describedby="twofa-confirm-code-error" />
+                <p class="auth-field-error" id="twofa-confirm-code-error" hidden></p>
+              </div>
+              <button class="btn-primary" id="twofa-confirm" type="submit">Turn on two-factor</button>
+              <button class="welcome-skip" id="twofa-abandon" type="button" data-cancel>Cancel setup</button>
+              <p class="auth-msg auth-msg--error" id="twofa-step-verify-error" role="alert" hidden></p>
+              <p class="auth-msg auth-msg--ok" id="twofa-step-verify-status" role="status" hidden></p>
+            </form>
+
+            <div class="synckey-form" id="twofa-step-codes" data-guard-leave="Save your backup codes first. They are shown only once." hidden>
               <div class="recovery-code" id="twofa-backup"></div>
               <button class="btn-ghost" id="twofa-backup-copy" type="button">Copy backup codes</button>
-              <input class="welcome-input" id="twofa-confirm-code" type="text" inputmode="numeric" placeholder="123456" maxlength="6" />
-              <button class="btn-primary" id="twofa-confirm" type="button">Turn on 2FA</button>
-              <p class="welcome-error" id="twofasetup-error2" role="alert"></p>
+              <button class="btn-primary" id="twofa-codes-done" type="button">I've saved my backup codes</button>
+              <p class="auth-msg auth-msg--error" id="twofa-step-codes-error" role="alert" hidden></p>
+              <p class="auth-msg auth-msg--ok" id="twofa-step-codes-status" role="status" hidden></p>
             </div>
 
-            <div class="synckey-form" id="twofa-step-disable" hidden>
-              <p class="setup-sub">Two-factor is on. Enter your password to turn it off.</p>
-              <input class="welcome-input" id="twofa-disable-pass" type="password" placeholder="Your account password" autocomplete="current-password" />
-              <button class="btn-primary" id="twofa-disable" type="button">Turn off 2FA</button>
-              <button class="welcome-skip" type="button" data-go="platform">Back</button>
-              <p class="welcome-error" id="twofasetup-error3" role="alert"></p>
-            </div>
+            <form class="synckey-form" id="twofa-step-disable" novalidate hidden>
+              <div class="auth-field">
+                <label class="auth-label" for="twofa-disable-pass">Account password</label>
+                <input class="welcome-input" id="twofa-disable-pass" type="password" autocomplete="current-password" aria-describedby="twofa-disable-pass-error" />
+                <p class="auth-field-error" id="twofa-disable-pass-error" hidden></p>
+              </div>
+              <button class="btn-ghost btn-danger" id="twofa-disable" type="submit">Turn off two-factor</button>
+              <button class="welcome-skip" id="twofa-disable-cancel" type="button" data-cancel>Keep two-factor on</button>
+              <p class="auth-msg auth-msg--error" id="twofa-step-disable-error" role="alert" hidden></p>
+              <p class="auth-msg auth-msg--ok" id="twofa-step-disable-status" role="status" hidden></p>
+            </form>
           </div>
         </main>
 
         <!-- ───────────────────── PLATFORM (page 1: device type) ───────────────────── -->
         <main class="view setup" data-view="platform">
           <div class="setup-head">
-            <p class="eyebrow">Step 1 of 2 · Choose your handheld</p>
+            <p class="eyebrow">Platform</p>
             <h1 class="setup-title">What are you setting up?</h1>
-            <p class="setup-sub">Pick the platform your handheld runs. More are on the way.</p>
+            <p class="setup-sub">Pick the platform your handheld runs.</p>
           </div>
           <div class="method-list platform-list"></div>
         </main>
@@ -181,9 +275,9 @@
         <!-- ───────────────────── DEVICES (page 2: model) ───────────────────── -->
         <main class="view setup" data-view="devices">
           <div class="setup-head">
-            <p class="eyebrow" data-field="devices-eyebrow">Step 2 of 2</p>
+            <p class="eyebrow">Device</p>
             <h1 class="setup-title">Which model?</h1>
-            <p class="setup-sub">Pick your exact device. Photos coming later.</p>
+            <p class="setup-sub">Pick your exact device.</p>
           </div>
           <div class="method-list device-list"></div>
           <div class="bundle-back">
@@ -195,12 +289,12 @@
         <main class="view stage" data-view="home">
           <div class="lede">
             <p class="eyebrow">Ready to set up</p>
-            <h1 class="device-name" data-field="name">ROG&nbsp;Ally&nbsp;X</h1>
-            <p class="device-sub" data-field="device-sub">Windows 11 handheld — selected.</p>
+            <h1 class="device-name" data-field="name"></h1>
+            <p class="device-sub" data-field="device-sub"></p>
 
             <div class="actions">
-              <button class="btn-primary" type="button" data-go="base">
-                Set up this device <span class="arrow" aria-hidden="true">→</span>
+              <button class="btn-primary has-icon" type="button" data-go="configure">
+                Set up this device <svg class="icon icon-arrow-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12h14" /><path d="m13 6 6 6-6 6" /></svg>
               </button>
               <button class="btn-ghost" type="button" data-go="verify" data-verify-existing hidden>Verify existing device</button>
               <button class="btn-ghost" type="button" data-go="platform">Change device</button>
@@ -208,302 +302,90 @@
           </div>
 
           <aside class="readout" aria-label="Device status">
-            <div class="rline"><span class="mark"></span><span class="rkey">device</span><span class="rval" data-field="name">ROG Ally X</span></div>
-            <div class="rline"><span class="mark"></span><span class="rkey">system</span><span class="rval" data-field="system">Windows 11</span></div>
-            <div class="rline"><span class="mark"></span><span class="rkey">bootible</span><span class="rval">wipe → install → configure</span></div>
-            <div class="rline"><span class="mark"></span><span class="rkey">next</span><span class="rval muted">pick your base →<span class="cursor"></span></span></div>
+            <div class="rline"><span class="mark"></span><span class="rkey">device</span><span class="rval" data-field="name"></span></div>
+            <div class="rline"><span class="mark"></span><span class="rkey">system</span><span class="rval" data-field="system"></span></div>
+            <div class="rline"><span class="mark"></span><span class="rkey">bootible</span><span class="rval" data-field="flow"></span></div>
+            <div class="rline"><span class="mark"></span><span class="rkey">next</span><span class="rval muted"><span data-field="next-step"></span><span class="cursor"></span></span></div>
             <p class="readout-foot">Nothing on your device changes until you confirm.</p>
           </aside>
         </main>
 
-        <!-- ───────────────────── BASE (pick the experience) ───────────────────── -->
-        <main class="view setup" data-view="base">
+        <!-- Configure: assembled from the selected device's capabilities
+             (features/wizard/screens.ts). The same screen for every device. -->
+        <main class="view setup wizard" data-view="configure">
           <div class="setup-head">
-            <p class="eyebrow" data-field="base-eyebrow">Your ROG Ally X</p>
-            <h1 class="setup-title">Pick your base</h1>
-            <p class="setup-sub">
-              The experience your handheld boots into. Every base is fully driver-complete,
-              debloated and tuned — you choose what it boots into and what's pre-installed.
-            </p>
+            <p class="eyebrow" data-field="configure-eyebrow">Configure</p>
+            <h1 class="setup-title" data-field="configure-title">Choose what gets set up</h1>
+            <p class="setup-sub" data-field="configure-sub"></p>
           </div>
-          <div class="method-list base-list"></div>
-          <div class="bundle-back">
-            <button class="btn-ghost" type="button" data-back>Back</button>
+          <div class="wizard-body">
+            <div class="wizard-main" id="configure-main"></div>
+            <aside class="summary-rail" id="configure-rail" aria-label="Summary"></aside>
           </div>
+          <div class="wizard-foot" id="configure-foot"></div>
         </main>
 
-        <!-- ───────────────────── REVIEW & CUSTOMISE ───────────────────── -->
-        <main class="view setup" data-view="customise">
+        <!-- The one picker screen. Which list it shows (apps, emulators, plugins,
+             password managers) is state, not a route. It is part of the configure
+             step, so it has the same summary rail; Done goes back. -->
+        <main class="view setup wizard" data-view="apps">
           <div class="setup-head">
-            <p class="eyebrow">Review &amp; customise<span data-field="customise-base"></span></p>
-            <h1 class="setup-title">Review &amp; customise</h1>
-            <p class="setup-sub">Everything bootible will do. Untick anything you don't want; add extras (and pick apps) below.</p>
-          </div>
-          <!-- Load a saved profile to start from (save is on the last config page). -->
-          <div id="rog-profile-load"></div>
-          <div class="customise-body" id="customise-body"></div>
-          <div class="customise-foot">
-            <p class="customise-summary" id="customise-summary"></p>
-            <div class="summary-actions">
-              <button class="btn-primary" type="button" data-go="account">Continue <span class="arrow" aria-hidden="true">→</span></button>
-              <button class="btn-ghost" type="button" data-back>Back</button>
-            </div>
-          </div>
-        </main>
-
-        <!-- ───────────────────── APP PICKER ───────────────────── -->
-        <main class="view setup" data-view="apps">
-          <div class="setup-head">
-            <p class="eyebrow" id="apps-count">0 apps selected</p>
+            <p class="eyebrow" data-field="apps-eyebrow">Configure</p>
             <h1 class="setup-title" data-field="apps-title">Choose apps</h1>
-            <p class="setup-sub">Tick a whole group, or expand it and pick individual items. Each becomes a winget install.</p>
+            <p class="setup-sub" data-field="apps-sub"></p>
+            <p class="picker-count" id="apps-count" role="status" aria-live="polite"></p>
           </div>
-          <div class="apps-body" id="apps-body"></div>
-          <div class="customise-foot">
-            <div class="summary-actions">
-              <button class="btn-primary" type="button" data-go="customise">Done <span class="arrow" aria-hidden="true">→</span></button>
+          <div class="wizard-body">
+            <div class="wizard-main picker-body" id="apps-body"></div>
+            <aside class="summary-rail" id="apps-rail" aria-label="Summary"></aside>
+          </div>
+          <div class="wizard-foot">
+            <div class="wizard-actions">
+              <button class="btn-primary" type="button" data-back>Done</button>
             </div>
           </div>
         </main>
 
-        <!-- ───────────────── BUILD (unified: Build USB / Export / Run on device — or Full ROG strip) ───────────────── -->
-        <main class="view setup" data-view="build">
+        <!-- Access: assembled from the selected device's capabilities
+             (features/wizard/screens.ts). The same screen for every device. -->
+        <main class="view setup wizard" data-view="access">
           <div class="setup-head">
-            <p class="eyebrow" data-field="build-eyebrow">Your Ally</p>
-            <h1 class="setup-title" data-field="build-title">Set up your Ally</h1>
-            <p class="setup-sub" data-field="build-sub">Pick how to apply your setup.</p>
+            <p class="eyebrow" data-field="access-eyebrow">Access</p>
+            <h1 class="setup-title" data-field="access-title">Name it and choose how you reach it</h1>
+            <p class="setup-sub" data-field="access-sub"></p>
           </div>
-          <div class="sk-body">
-            <details class="sk-guide" id="build-restore" hidden>
-              <summary>Restore the factory image first (ASUS Cloud Recovery)</summary>
-              <ol class="sk-steps">
-                <li>Enter the BIOS: tap <b>F12</b> at the ROG logo (or Settings → Recovery → Advanced startup → UEFI firmware settings).</li>
-                <li>Check the BIOS clock is correct — a wrong time blocks Cloud Recovery.</li>
-                <li>Press <b>Y</b> (or F7 → Advanced) → <b>ASUS Cloud Recovery</b>.</li>
-                <li>Connect Wi-Fi, agree; when asked to back up your files → <b>Cancel</b> (fresh machine), then OK to reset.</li>
-              </ol>
-              <p class="app-note">Full steps also ship in README-restore.txt inside your kit.</p>
-            </details>
-
-            <div class="sk-save">
-              <!-- Tabs injected per base by hydrateBuild (clean: usb/export/device; Full ROG: skdisk/skusb). -->
-              <div class="sk-toggle" id="build-tabs"></div>
-
-              <!-- clean-install · Build USB -->
-              <div class="sk-pane" data-build-pane="usb">
-                <section class="uw-section">
-                  <p class="uw-label">Windows language</p>
-                  <select class="uw-select" id="lang-select" aria-label="Windows language"></select>
-                  <p class="uw-hint muted">Sets the download <em>and</em> the on-screen language — they always match, so Setup won't ask.</p>
-                </section>
-                <section class="uw-section">
-                  <p class="uw-label">Keyboard &amp; region</p>
-                  <select class="uw-select" id="region-select" aria-label="Keyboard and region"></select>
-                </section>
-                <section class="uw-section">
-                  <p class="uw-label">Windows image</p>
-                  <div class="uw-row">
-                    <button class="linkbtn" type="button" id="iso-browse">Use a local ISO instead…</button>
-                    <span class="uw-iso-path muted" id="iso-path"></span>
-                  </div>
-                </section>
-                <section class="uw-section">
-                  <p class="uw-label">USB drive <button class="linkbtn" type="button" id="disk-refresh">refresh</button></p>
-                  <div class="uw-disks" id="disk-list"><p class="muted">Scanning for removable drives…</p></div>
-                </section>
-                <section class="uw-section uw-go">
-                  <label class="uw-confirm">
-                    <input type="checkbox" id="erase-confirm" />
-                    <span>I understand this <strong>erases</strong> the selected drive</span>
-                  </label>
-                  <div class="done-actions">
-                    <button class="btn-primary" type="button" id="usb-write-btn" disabled>Write USB <span class="arrow" aria-hidden="true">→</span></button>
-                    <button class="btn-ghost" type="button" id="usb-eject-btn">Eject ⏏</button>
-                  </div>
-                </section>
-                <section class="uw-section uw-progress" hidden>
-                  <p class="provision-now" id="uw-msg">Starting…</p>
-                  <div class="progress"><div class="progress-fill" id="uw-fill" style="width: 0%"></div></div>
-                  <p class="progress-meta" id="uw-pct">Working… keep the app open.</p>
-                </section>
-              </div>
-
-              <!-- clean-install · Export the config -->
-              <div class="sk-pane" data-build-pane="export" hidden>
-                <p class="setup-sub">Save this setup to your bootible account and a local file to reuse any time.</p>
-                <div class="summary-actions">
-                  <button class="btn-primary" type="button" id="build-export-btn">Export the config <span class="arrow" aria-hidden="true">→</span></button>
-                </div>
-              </div>
-
-              <!-- clean-install · Run on this device -->
-              <div class="sk-pane" data-build-pane="device" hidden>
-                <p class="setup-sub">Apply the config now, on a Windows that's already installed — with restore points.</p>
-                <div class="summary-actions">
-                  <button class="btn-primary" type="button" id="build-device-btn">Apply now <span class="arrow" aria-hidden="true">→</span></button>
-                </div>
-              </div>
-
-              <!-- Full ROG · Save to Disk -->
-              <div class="sk-pane" data-build-pane="skdisk" hidden>
-                <p class="setup-sub">Pick a folder — bootible drops the 3 files there.</p>
-                <button class="btn-primary" type="button" id="sk-disk-save">Choose folder…</button>
-              </div>
-
-              <!-- Full ROG · Save to USB -->
-              <div class="sk-pane" data-build-pane="skusb" hidden>
-                <p class="setup-sub">Available USB media: <button class="sk-refresh" type="button" id="sk-usb-refresh">↻ Refresh</button></p>
-                <div class="sk-usb-list" id="sk-usb-list"></div>
-                <label class="sk-format"><input type="checkbox" id="sk-format" /> Format first (exFAT, quick erase)</label>
-                <div class="summary-actions">
-                  <button class="btn-primary" type="button" id="sk-usb-copy">Copy to USB</button>
-                  <button class="btn-ghost" type="button" id="sk-usb-eject">Eject ⏏</button>
-                </div>
-              </div>
-            </div>
-
-            <p class="sk-status" id="sk-status"></p>
-
-            <!-- Saving a profile now lives in the shared ProfileBar on the
-                 Review & customise screen (mountRogProfileBar). -->
-
-            <!-- Shared DeviceReach block (find-my-device + reach-by-address verify)
-                 is mounted here by hydrateBuild(); the Deck build screen mounts the
-                 same component, so both devices show the identical end state. -->
-            <div class="sk-save" id="build-verify" hidden></div>
+          <div class="wizard-body">
+            <div class="wizard-main" id="access-main"></div>
+            <aside class="summary-rail" id="access-rail" aria-label="Summary"></aside>
           </div>
-          <div class="customise-foot">
-            <div class="summary-actions">
-              <button class="btn-ghost" type="button" data-back>Back</button>
-            </div>
-          </div>
+          <div class="wizard-foot" id="access-foot"></div>
         </main>
 
-        <!-- ───────────────────── BUNDLES (set it up for me) ───────────────────── -->
-        <main class="view setup" data-view="bundles">
+        <!-- Build media: assembled from the selected device's capabilities
+             (features/wizard/screens.ts). The same screen for every device. -->
+        <main class="view setup wizard" data-view="media">
           <div class="setup-head">
-            <p class="eyebrow">Recommended</p>
-            <h1 class="setup-title">Pick a setup</h1>
-            <p class="setup-sub">Each is described by what you get. Open one to see exactly what it does.</p>
+            <p class="eyebrow" data-field="media-eyebrow">Build media</p>
+            <h1 class="setup-title" data-field="media-title">Apply your setup</h1>
+            <p class="setup-sub" data-field="media-sub"></p>
           </div>
-
-          <!-- bundle cards are rendered from the device profile -->
-          <div class="bundle-list"></div>
-
-          <div class="bundle-back">
-            <button class="btn-ghost" type="button" data-back>Back</button>
+          <div class="wizard-body">
+            <div class="wizard-main" id="media-main"></div>
+            <aside class="summary-rail" id="media-rail" aria-label="Summary"></aside>
           </div>
-        </main>
-
-        <!-- ───────────────────── SETUP / TINKER (let me choose) ───────────────────── -->
-        <main class="view setup" data-view="setup">
-          <div class="setup-head">
-            <p class="eyebrow">Customise</p>
-            <h1 class="setup-title">Choose what runs</h1>
-            <p class="setup-sub">
-              Every step, grouped and explained. Toggle off anything you don't want.
-            </p>
-          </div>
-
-          <div class="setup-body">
-            <div class="groups">
-              <button class="group is-on" type="button" aria-pressed="true">
-                <span class="group-toggle" aria-hidden="true"></span>
-                <span class="group-main">
-                  <span class="group-name">System essentials</span>
-                  <span class="group-desc">Power, controller, display &amp; sensible Windows defaults.</span>
-                </span>
-                <span class="group-meta"><span class="group-tag">configure</span><span class="group-count">5 steps</span></span>
-              </button>
-
-              <button class="group is-on" type="button" aria-pressed="true">
-                <span class="group-toggle" aria-hidden="true"></span>
-                <span class="group-main">
-                  <span class="group-name">Performance</span>
-                  <span class="group-desc">Drivers, background trim &amp; storage tuned for games.</span>
-                </span>
-                <span class="group-meta"><span class="group-tag">tune</span><span class="group-count">3 steps</span></span>
-              </button>
-
-              <button class="group is-on" type="button" aria-pressed="true">
-                <span class="group-toggle" aria-hidden="true"></span>
-                <span class="group-main">
-                  <span class="group-name">Apps &amp; emulation</span>
-                  <span class="group-desc">Handheld overlay, Steam &amp; EmuDeck — kept current, never frozen.</span>
-                </span>
-                <span class="group-meta"><span class="group-tag">install</span><span class="group-count">4 steps</span></span>
-              </button>
-
-              <button class="group is-on" type="button" aria-pressed="true">
-                <span class="group-toggle" aria-hidden="true"></span>
-                <span class="group-main">
-                  <span class="group-name">Library &amp; saves</span>
-                  <span class="group-desc">Connect a sync target; links to legal, first-party game sources.</span>
-                </span>
-                <span class="group-meta"><span class="group-tag">link</span><span class="group-count">2 steps</span></span>
-              </button>
-            </div>
-
-            <aside class="summary" aria-label="Setup summary">
-              <div class="rline"><span class="mark"></span><span class="rkey">groups</span><span class="rval" data-field="groups-summary">4 of 4 on</span></div>
-              <div class="rline"><span class="mark"></span><span class="rkey">steps</span><span class="rval" data-field="steps-summary">14 to run</span></div>
-              <div class="rline"><span class="mark"></span><span class="rkey">target</span><span class="rval"><button class="linkbtn" type="button" data-go="connect">connect a target →</button></span></div>
-              <div class="rline"><span class="mark"></span><span class="rkey">est.</span><span class="rval">~8 min<span class="cursor"></span></span></div>
-
-              <div class="summary-actions">
-                <button class="btn-primary" type="button" data-go="account">
-                  Continue <span class="arrow" aria-hidden="true">→</span>
-                </button>
-                <button class="btn-ghost" type="button" data-back>Back</button>
-              </div>
-              <p class="readout-foot">You'll get a chance to review before anything is written.</p>
-            </aside>
-          </div>
-        </main>
-
-        <!-- ───────────────────── PROVISION ───────────────────── -->
-        <main class="view provision" data-view="provision">
-          <div class="provision-head">
-            <p class="eyebrow">Setting up</p>
-            <h1 class="provision-title">Setting up your Ally</h1>
-            <p class="provision-now">Installing EmuDeck<span class="cursor"></span></p>
-
-            <div class="progress" role="progressbar" aria-valuenow="62" aria-valuemin="0" aria-valuemax="100">
-              <div class="progress-fill" style="width: 62%"></div>
-            </div>
-            <p class="progress-meta">Step 9 of 14 — keep the device plugged in.</p>
-
-            <div class="provision-actions">
-              <button class="btn-ghost" type="button" data-go="done">Skip to result (demo)</button>
-            </div>
-          </div>
-
-          <aside class="log" aria-label="Setup log">
-            <div class="logline is-done"><span class="logmark"></span><span class="logname">Power &amp; thermals</span><span class="logstate">done</span></div>
-            <div class="logline is-done"><span class="logmark"></span><span class="logname">Controller &amp; input</span><span class="logstate">done</span></div>
-            <div class="logline is-done"><span class="logmark"></span><span class="logname">Display &amp; refresh</span><span class="logstate">done</span></div>
-            <div class="logline is-done"><span class="logmark"></span><span class="logname">Background trim</span><span class="logstate">done</span></div>
-            <div class="logline is-run"><span class="logmark"></span><span class="logname">Installing EmuDeck</span><span class="logstate">running</span></div>
-            <div class="logline is-wait"><span class="logmark"></span><span class="logname">Steam + Big Picture</span><span class="logstate">queued</span></div>
-            <div class="logline is-wait"><span class="logmark"></span><span class="logname">Connect sync target</span><span class="logstate">queued</span></div>
-          </aside>
+          <div class="wizard-foot" id="media-foot"></div>
         </main>
 
         <!-- ───────────────────── DONE ───────────────────── -->
         <main class="view done" data-view="done">
           <div class="done-inner">
-            <span class="done-badge" aria-hidden="true">✓</span>
-            <p class="eyebrow" data-field="done-eyebrow">All set</p>
-            <h1 class="done-title" data-field="done-title">Your Ally is ready</h1>
-            <p class="done-sub" data-field="done-sub">
-              14 steps applied across 4 groups. Your saves and BIOS now follow
-              you to your sync target.
-            </p>
+            <span class="done-badge" aria-hidden="true"><svg class="icon icon-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg></span>
+            <!-- Filled by lib/done.ts from the flow that finished (always a success). -->
+            <p class="eyebrow" data-field="done-eyebrow"></p>
+            <h1 class="done-title" data-field="done-title"></h1>
+            <p class="done-sub" data-field="done-sub"></p>
 
-            <aside class="receipt" aria-label="Setup receipt">
-              <div class="rline"><span class="mark"></span><span class="rkey">applied</span><span class="rval">14 of 14 steps</span></div>
-              <div class="rline"><span class="mark"></span><span class="rkey">receipt</span><span class="rval">.bootible/receipt.md<span class="cursor"></span></span></div>
-            </aside>
+            <aside class="receipt" aria-label="Receipt"></aside>
 
             <div class="done-actions">
               <button class="btn-primary" type="button" data-go="home">Done</button>
@@ -512,367 +394,10 @@
           </div>
         </main>
 
-
-        <!-- ───────────────────── EMPTY / HOST MODE (no device here) ───────────────────── -->
-        <main class="view done" data-view="empty">
-          <div class="done-inner done-inner--wide">
-            <span class="seek-badge" aria-hidden="true"></span>
-            <p class="eyebrow">No handheld here</p>
-            <h1 class="done-title">Set up a handheld from this PC</h1>
-            <p class="done-sub">
-              This machine isn't a handheld, and bootible can't reach one over a
-              cable — it configures a device only when run on the device itself.
-              From here you can build a setup USB or export a config for your Ally.
-            </p>
-
-            <aside class="readout" aria-label="What you can do here">
-              <div class="rline"><span class="mark"></span><span class="rkey">build usb</span><span class="rval">wipe + install + configure, hands-off</span></div>
-              <div class="rline"><span class="mark"></span><span class="rkey">export</span><span class="rval">save a config to reuse later</span></div>
-              <div class="rline"><span class="mark"></span><span class="rkey">on device</span><span class="rval muted">run bootible on the Ally to apply live</span></div>
-            </aside>
-
-            <div class="done-actions">
-              <button class="btn-primary" type="button" data-method="usb" data-go="setup">
-                Build a USB <span class="arrow" aria-hidden="true">→</span>
-              </button>
-              <button class="btn-ghost" type="button" data-method="export" data-go="setup">Export a config</button>
-            </div>
-          </div>
-        </main>
-
-        <!-- ───────────────────── FAILED (provision paused) ───────────────────── -->
-        <main class="view provision" data-view="failed">
-          <div class="provision-head">
-            <p class="eyebrow">Setup paused</p>
-            <h1 class="provision-title">A step needs attention</h1>
-            <p class="provision-now is-fail">Installing EmuDeck failed — network timeout</p>
-
-            <div class="progress" role="progressbar" aria-valuenow="62" aria-valuemin="0" aria-valuemax="100">
-              <div class="progress-fill is-fail" style="width: 62%"></div>
-            </div>
-            <p class="progress-meta">Step 9 of 14 — retry when you're ready, or skip it.</p>
-
-            <div class="provision-actions provision-actions--row">
-              <button class="btn-primary" type="button" data-go="provision">
-                Retry step <span class="arrow" aria-hidden="true">→</span>
-              </button>
-              <button class="btn-ghost" type="button" data-go="done">Skip step</button>
-            </div>
-          </div>
-
-          <aside class="log" aria-label="Setup log">
-            <div class="logline is-done"><span class="logmark"></span><span class="logname">Power &amp; thermals</span><span class="logstate">done</span></div>
-            <div class="logline is-done"><span class="logmark"></span><span class="logname">Controller &amp; input</span><span class="logstate">done</span></div>
-            <div class="logline is-done"><span class="logmark"></span><span class="logname">Display &amp; refresh</span><span class="logstate">done</span></div>
-            <div class="logline is-done"><span class="logmark"></span><span class="logname">Background trim</span><span class="logstate">done</span></div>
-            <div class="logline is-fail"><span class="logmark"></span><span class="logname">Installing EmuDeck</span><span class="logstate">failed</span></div>
-            <div class="logline is-wait"><span class="logmark"></span><span class="logname">Steam + Big Picture</span><span class="logstate">queued</span></div>
-            <div class="logline is-wait"><span class="logmark"></span><span class="logname">Connect sync target</span><span class="logstate">queued</span></div>
-          </aside>
-        </main>
-
-        <!-- ───────────────────── ACCOUNT (USB method) ───────────────────── -->
-        <main class="view setup" data-view="account">
-          <div class="setup-head">
-            <p class="eyebrow">Account &amp; access</p>
-            <h1 class="setup-title">Account &amp; access</h1>
-            <p class="setup-sub">Pick how it signs in, then name it and choose how you'll reach it.</p>
-          </div>
-          <!-- Shared ProfileBar — save/load on the last config page (see mountRogProfileBar). -->
-          <div id="rog-profile-mount"></div>
-
-          <div class="account-body">
-            <div class="snaps snaps-row" data-clean>
-              <button class="snap is-sel" type="button" data-account="local" aria-pressed="true">
-                <span class="snap-radio" aria-hidden="true"></span>
-                <span class="group-main">
-                  <span class="group-name">Local account</span>
-                  <span class="group-desc">Full zero-touch — no sign-in prompts. Add a Microsoft account later.</span>
-                </span>
-                <span class="group-meta"><span class="group-tag">zero-touch</span></span>
-              </button>
-              <button class="snap" type="button" data-account="microsoft" aria-pressed="false">
-                <span class="snap-radio" aria-hidden="true"></span>
-                <span class="group-main">
-                  <span class="group-name">Microsoft account</span>
-                  <span class="group-desc">Setup pauses once for your sign-in, then continues on its own.</span>
-                </span>
-                <span class="group-meta"><span class="group-tag">one prompt</span></span>
-              </button>
-            </div>
-
-            <!-- Config sections are built as shared Section cards by hydrateAccount()
-                 (features/rog/account.ts) — the same card treatment + section labels
-                 the Deck's device-setup screen uses, so the two pages match. IDs are
-                 preserved so the mount fns (mountRogNetwork/Streaming/RemoteAccess/Ssh)
-                 and the delegated handlers in main.ts keep working unchanged. -->
-            <div id="account-sections"></div>
-
-            <div class="summary-actions">
-              <button class="btn-primary" type="button" data-go="wifi">
-                Continue <span class="arrow" aria-hidden="true">→</span>
-              </button>
-              <button class="btn-ghost" type="button" data-back>Back</button>
-            </div>
-            <p class="readout-foot">Stored only in the answer file on your USB.</p>
-          </div>
-        </main>
-
-        <!-- ───────────────────── WIFI (USB method) ───────────────────── -->
-        <main class="view done" data-view="wifi">
-          <div class="done-inner done-inner--wide">
-            <p class="eyebrow">Network</p>
-            <h1 class="done-title">Pre-seed WiFi?</h1>
-            <p class="done-sub">
-              Optional — so the Ally has internet during setup. The password
-              stays on your machine and the USB; it's never sent anywhere.
-            </p>
-
-            <aside class="readout wifi-form" aria-label="WiFi details">
-              <div class="field">
-                <label class="field-label" for="wifi-ssid">Network name (SSID)</label>
-                <input class="field-input" id="wifi-ssid" type="text" placeholder="e.g. HomeWiFi" autocomplete="off" spellcheck="false" />
-              </div>
-              <div class="field">
-                <label class="field-label" for="wifi-pass">Password</label>
-                <input class="field-input" id="wifi-pass" type="password" placeholder="WiFi password" autocomplete="off" />
-              </div>
-            </aside>
-
-            <div class="done-actions">
-              <button class="btn-primary" type="button" data-go="build">
-                Continue <span class="arrow" aria-hidden="true">→</span>
-              </button>
-              <button class="btn-ghost" type="button" data-go="build">Skip</button>
-            </div>
-          </div>
-        </main>
-
-        <!-- ───────────────────── REVIEW (confirm before write) ───────────────────── -->
-        <main class="view done" data-view="review">
-          <div class="done-inner done-inner--wide">
-            <p class="eyebrow">Final check</p>
-            <h1 class="done-title">Ready to set up your Ally?</h1>
-            <p class="done-sub">
-              Here's exactly what bootible will do. Nothing has been written to
-              your device yet.
-            </p>
-
-            <aside class="readout review-plan" aria-label="What will run">
-              <div class="plan-row"><span class="mark"></span><span class="plan-name">System essentials</span><span class="plan-n">5 steps</span></div>
-              <div class="plan-row"><span class="mark"></span><span class="plan-name">Performance</span><span class="plan-n">3 steps</span></div>
-              <div class="plan-row"><span class="mark"></span><span class="plan-name">Apps &amp; emulation</span><span class="plan-n">4 steps</span></div>
-              <div class="plan-row"><span class="mark"></span><span class="plan-name">Library &amp; saves</span><span class="plan-n">2 steps</span></div>
-              <div class="plan-row plan-row--target"><span class="mark"></span><span class="plan-name">Sync target</span><span class="plan-n muted">not set</span></div>
-              <p class="readout-foot">A restore point is saved first — you can roll back anytime.</p>
-            </aside>
-
-            <div class="done-actions">
-              <button class="btn-primary" type="button" data-action="apply">
-                <span data-field="apply-label">Write changes</span> <span class="arrow" aria-hidden="true">→</span>
-              </button>
-              <button class="btn-ghost" type="button" data-back>Back</button>
-            </div>
-          </div>
-        </main>
-
-        <!-- ───────────────────── ANDROID HANDHELD (picks + profile, applied over ADB) ───────────────────── -->
-        <main class="view setup" data-view="android">
-          <div class="setup-head">
-            <p class="eyebrow" data-field="base-eyebrow">Your Android handheld</p>
-            <h1 class="setup-title">Configure your handheld</h1>
-            <p class="setup-sub">
-              Pick the apps, emulators and settings bootible will set up. It installs them from your PC
-              over a USB cable or Wi-Fi (ADB).
-            </p>
-          </div>
-          <div class="deck-config" id="android-body"><p class="muted">Loading options…</p></div>
-          <div class="customise-foot">
-            <p class="customise-summary" id="android-summary"></p>
-            <div class="summary-actions">
-              <button class="btn-ghost" type="button" data-back>Back</button>
-            </div>
-          </div>
-        </main>
-
-        <!-- ───────────────────── STEAM DECK CONFIG (SteamOS carrier) ───────────────────── -->
-        <main class="view setup" data-view="deck">
-          <div class="setup-head">
-            <p class="eyebrow" data-field="base-eyebrow">Your Steam Deck</p>
-            <h1 class="setup-title">Configure your Deck</h1>
-            <p class="setup-sub">
-              Pick what bootible sets up. It builds a USB you run on the Deck (Desktop Mode) — your
-              games and SteamOS install stay put.
-            </p>
-          </div>
-          <div class="deck-config" id="deck-body"><p class="muted">Loading options…</p></div>
-          <div class="customise-foot">
-            <p class="customise-summary" id="deck-summary"></p>
-            <div class="summary-actions">
-              <button class="btn-primary" type="button" data-go="decksetup">Continue <span class="arrow" aria-hidden="true">→</span></button>
-              <button class="btn-ghost" type="button" data-back>Back</button>
-            </div>
-          </div>
-        </main>
-
-        <!-- ───────────────────── DECK DEVICE SETUP (name / network / streaming / remote) ───────────────────── -->
-        <main class="view setup" data-view="decksetup">
-          <div class="setup-head">
-            <p class="eyebrow">Account &amp; access</p>
-            <h1 class="setup-title">Account &amp; access</h1>
-            <p class="setup-sub">Name it, choose how you'll reach it, and set up game streaming — the same as any bootible device.</p>
-          </div>
-          <div class="deck-config" id="decksetup-body"><p class="muted">Loading…</p></div>
-          <div class="customise-foot">
-            <div class="summary-actions">
-              <button class="btn-primary" type="button" data-go="deckbuild">Build USB <span class="arrow" aria-hidden="true">→</span></button>
-              <button class="btn-ghost" type="button" data-back>Back</button>
-            </div>
-          </div>
-        </main>
-
-        <!-- ───────────────────── DECK APPS PICKER ───────────────────── -->
-        <main class="view setup" data-view="deckapps">
-          <div class="setup-head">
-            <p class="eyebrow" id="deckapps-count">0 apps selected</p>
-            <h1 class="setup-title">Choose apps</h1>
-            <p class="setup-sub">Tick a category to select all, or expand it and pick individual apps. Each becomes a Flatpak install.</p>
-          </div>
-          <div class="apps-body" id="deckapps-body"></div>
-          <div class="customise-foot">
-            <div class="summary-actions">
-              <button class="btn-primary" type="button" data-go="deck">Done <span class="arrow" aria-hidden="true">→</span></button>
-            </div>
-          </div>
-        </main>
-
-        <!-- ───────────────────── DECKY PLUGINS PICKER ───────────────────── -->
-        <main class="view setup" data-view="deckplugins">
-          <div class="setup-head">
-            <p class="eyebrow" id="deckplugins-count">0 plugins selected</p>
-            <h1 class="setup-title">Choose Decky plugins</h1>
-            <p class="setup-sub">Sorted by installs — the most popular are first. Each is installed from the official Decky store.</p>
-          </div>
-          <div class="apps-body" id="deckplugins-body"></div>
-          <div class="customise-foot">
-            <div class="summary-actions">
-              <button class="btn-primary" type="button" data-go="deck">Done <span class="arrow" aria-hidden="true">→</span></button>
-            </div>
-          </div>
-        </main>
-
-        <!-- ───────────────────── PASSWORD MANAGERS PICKER ───────────────────── -->
-        <main class="view setup" data-view="deckpm">
-          <div class="setup-head">
-            <p class="eyebrow" id="deckpm-count">0 managers selected</p>
-            <h1 class="setup-title">Choose password managers</h1>
-            <p class="setup-sub">Pick any you use, then choose how they're installed (Flatpak is simpler; Distrobox unlocks system auth + SSH agent).</p>
-          </div>
-          <div class="apps-body" id="deckpm-body"></div>
-          <div class="customise-foot">
-            <div class="summary-actions">
-              <button class="btn-primary" type="button" data-go="deck">Done <span class="arrow" aria-hidden="true">→</span></button>
-            </div>
-          </div>
-        </main>
-
-        <!-- ───────────────────── DECK EMULATORS PICKER ───────────────────── -->
-        <main class="view setup" data-view="deckemu">
-          <div class="setup-head">
-            <p class="eyebrow" id="deckemu-count">0 emulators selected</p>
-            <h1 class="setup-title">Choose emulators</h1>
-            <p class="setup-sub">EmuDeck sets emulators up for you, or pick standalone ones. Bring your own legally-owned, first-party backups.</p>
-          </div>
-          <div class="apps-body" id="deckemu-body"></div>
-          <div class="customise-foot">
-            <div class="summary-actions">
-              <button class="btn-primary" type="button" data-go="deck">Done <span class="arrow" aria-hidden="true">→</span></button>
-            </div>
-          </div>
-        </main>
-
-        <!-- ───────────── DECK BUILD (unified: Provision USB / Full reimage / Export) ───────────── -->
-        <main class="view setup" data-view="deckbuild">
-          <div class="setup-head">
-            <p class="eyebrow">Steam Deck</p>
-            <h1 class="setup-title" data-field="deckbuild-title">Set up your Steam Deck</h1>
-            <p class="setup-sub">Build a USB that carries your setup — or export it to run yourself.</p>
-          </div>
-          <div class="sk-body">
-            <div class="sk-toggle" id="deckbuild-tabs"></div>
-
-            <!-- Provision USB (you install/keep SteamOS, then run the payload) -->
-            <div class="sk-pane" data-deckbuild-pane="provision">
-              <p class="setup-sub">Format a stick + carry your setup — no download, lowest risk. On the Deck in Desktop Mode, open it and run bootible/provision.sh.</p>
-              <section class="uw-section">
-                <p class="uw-label">USB drive <button class="linkbtn" type="button" id="deck-disk-refresh">refresh</button></p>
-                <div class="uw-disks" id="deck-disk-list"><p class="muted">Scanning for removable drives…</p></div>
-              </section>
-              <section class="uw-section uw-go">
-                <label class="uw-confirm">
-                  <input type="checkbox" id="deck-erase-confirm" />
-                  <span>I understand this <strong>erases</strong> the selected drive</span>
-                </label>
-                <div class="done-actions">
-                  <button class="btn-primary" type="button" id="deck-write-btn" disabled>Write USB <span class="arrow" aria-hidden="true">→</span></button>
-                  <button class="btn-ghost" type="button" id="deck-usb-eject">Eject ⏏</button>
-                </div>
-              </section>
-              <section class="uw-section uw-progress" id="deck-progress" hidden>
-                <p class="provision-now" id="deck-msg">Starting…</p>
-                <div class="progress"><div class="progress-fill" id="deck-fill" style="width: 0%"></div></div>
-                <p class="progress-meta" id="deck-pct">Working… keep the app open.</p>
-              </section>
-            </div>
-
-            <!-- Full reimage (download SteamOS + flash + provision) -->
-            <div class="sk-pane" data-deckbuild-pane="reimage" hidden>
-              <p class="setup-sub">Downloads the latest SteamOS, writes it to the USB, and adds your config. Boot the Deck from it (hold Volume Down + Power), choose Wipe Device &amp; Install SteamOS, then follow bootible/README.txt.</p>
-              <section class="uw-section">
-                <p class="uw-label">SteamOS image</p>
-                <p class="uw-iso-path muted" id="deckre-image">Finding the latest image…</p>
-              </section>
-              <section class="uw-section">
-                <p class="uw-label">USB drive <button class="linkbtn" type="button" id="deckre-disk-refresh">refresh</button></p>
-                <div class="uw-disks" id="deckre-disk-list"><p class="muted">Scanning for removable drives…</p></div>
-              </section>
-              <section class="uw-section uw-go">
-                <label class="uw-confirm">
-                  <input type="checkbox" id="deckre-erase-confirm" />
-                  <span>I understand this <strong>erases the entire drive</strong></span>
-                </label>
-                <div class="done-actions">
-                  <button class="btn-primary" type="button" id="deckre-write-btn" disabled>Write USB <span class="arrow" aria-hidden="true">→</span></button>
-                  <button class="btn-ghost" type="button" id="deckre-usb-eject">Eject ⏏</button>
-                </div>
-              </section>
-              <section class="uw-section uw-progress" id="deckre-progress" hidden>
-                <p class="provision-now" id="deckre-msg">Starting…</p>
-                <div class="progress"><div class="progress-fill" id="deckre-fill" style="width: 0%"></div></div>
-                <p class="progress-meta" id="deckre-pct">Working… keep the app open.</p>
-              </section>
-            </div>
-
-            <!-- Export config (save the payload to a folder) -->
-            <div class="sk-pane" data-deckbuild-pane="export" hidden>
-              <p class="setup-sub">Save your Deck setup (provision.sh + config + README) to a folder — copy it to any Deck and run it, or re-import later. No USB needed.</p>
-              <div class="summary-actions">
-                <button class="btn-primary" type="button" data-deck-export>Export the config <span class="arrow" aria-hidden="true">→</span></button>
-              </div>
-            </div>
-
-            <!-- Shared DeviceReach block (find-my-device + reach-by-address verify),
-                 mounted by hydrateDeckBuild() — the same component the ROG build
-                 screen uses, so both devices show the identical end state. -->
-            <div class="sk-save" id="deckbuild-verify" hidden></div>
-          </div>
-          <div class="bundle-back"><button class="btn-ghost" type="button" data-back>Back</button></div>
-        </main>
-
         <!-- ───────────────────── WATCH (the device announces itself) ───────────────────── -->
         <main class="view setup" data-view="watch">
           <div class="setup-head">
-            <p class="eyebrow">Almost there</p>
+            <p class="eyebrow">Find my device</p>
             <h1 class="setup-title">Watching for your device</h1>
             <p class="setup-sub">
               Boot the handheld from the USB. When it comes up it announces itself here —
@@ -880,9 +405,6 @@
             </p>
           </div>
           <div class="watch-list"><p class="muted">Listening on the network…</p></div>
-          <div class="watch-host">
-            <pre class="host-streaming-result" hidden></pre>
-          </div>
           <div class="bundle-back">
             <button class="btn-ghost" type="button" data-go="home">Done</button>
           </div>
@@ -891,7 +413,7 @@
         <!-- ───────────────────── VERIFY (a device bootible already set up) ───────────────────── -->
         <main class="view setup" data-view="verify">
           <div class="setup-head">
-            <p class="eyebrow" data-field="verify-eyebrow">Verify existing device</p>
+            <p class="eyebrow">Verify</p>
             <h1 class="setup-title">Check a device bootible set up</h1>
             <p class="setup-sub">
               Connects over SSH and checks every setting, app and service it was set up with
@@ -903,78 +425,11 @@
             <button class="btn-ghost" type="button" data-go="home">Back</button>
           </div>
         </main>
-
-        <!-- ───────────────────── CONNECT (pick a sync target) ───────────────────── -->
-        <main class="view setup" data-view="connect">
-          <div class="setup-head">
-            <p class="eyebrow">Sync target</p>
-            <h1 class="setup-title">Where should your stuff live?</h1>
-            <p class="setup-sub">
-              Pick where saves, BIOS and configs are kept so they follow you
-              between devices. Optional — you can add one later.
-            </p>
-          </div>
-
-          <div class="setup-body">
-            <div class="snaps">
-              <button class="snap" type="button" aria-pressed="false">
-                <span class="snap-radio" aria-hidden="true"></span>
-                <span class="group-main">
-                  <span class="group-name">Network share (SMB / NFS)</span>
-                  <span class="group-desc">Your NAS or home server on the local network.</span>
-                </span>
-                <span class="group-meta"><span class="group-tag">nas</span></span>
-              </button>
-
-              <button class="snap" type="button" aria-pressed="false">
-                <span class="snap-radio" aria-hidden="true"></span>
-                <span class="group-main">
-                  <span class="group-name">S3-compatible storage</span>
-                  <span class="group-desc">Backblaze B2, Cloudflare R2, MinIO — bring your own bucket.</span>
-                </span>
-                <span class="group-meta"><span class="group-tag">cloud</span></span>
-              </button>
-
-              <button class="snap is-sel" type="button" aria-pressed="true">
-                <span class="snap-radio" aria-hidden="true"></span>
-                <span class="group-main">
-                  <span class="group-name">Syncthing</span>
-                  <span class="group-desc">Peer-to-peer between your devices — no server to run.</span>
-                </span>
-                <span class="group-meta"><span class="group-tag">p2p</span></span>
-              </button>
-
-              <button class="snap" type="button" aria-pressed="false">
-                <span class="snap-radio" aria-hidden="true"></span>
-                <span class="group-main">
-                  <span class="group-name">Link a RomM server</span>
-                  <span class="group-desc">Point bootible at your own RomM library and let it sync.</span>
-                </span>
-                <span class="group-meta"><span class="group-tag">link</span></span>
-              </button>
-            </div>
-
-            <aside class="summary" aria-label="Target summary">
-              <div class="rline"><span class="mark"></span><span class="rkey">type</span><span class="rval">Syncthing</span></div>
-              <div class="rline"><span class="mark"></span><span class="rkey">mode</span><span class="rval">peer-to-peer</span></div>
-              <div class="rline"><span class="mark"></span><span class="rkey">syncs</span><span class="rval">saves · BIOS · configs</span></div>
-              <div class="rline"><span class="mark"></span><span class="rkey">hosting</span><span class="rval">none needed<span class="cursor"></span></span></div>
-
-              <div class="summary-actions">
-                <button class="btn-primary" type="button" data-go="setup">
-                  Use this target <span class="arrow" aria-hidden="true">→</span>
-                </button>
-                <button class="btn-ghost" type="button" data-go="setup">Skip for now</button>
-              </div>
-              <p class="readout-foot">bootible orchestrates your target — it never hosts your data.</p>
-            </aside>
-          </div>
-        </main>
       </div>
 
       <footer class="baseline">
-        <span class="baseline-left">The missing first hour for Windows handhelds.</span>
-        <span class="baseline-right" data-field="modules-ready">14 modules ready</span>
+        <span class="baseline-left">The missing first hour for your handheld.</span>
+        <span class="baseline-right" id="app-version"></span>
       </footer>
     </div>
     <script type="module" src="./src/main.ts"></script>

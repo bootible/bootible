@@ -1,0 +1,983 @@
+/* Shared components (src/renderer/src/components). Tokens only: every colour,
+   size, radius and duration comes from the :root block in styles.css. Class
+   names follow the component, not the screen it was first built for. */
+
+/* ── Section, ToggleRow, PickerRow, form controls and drive cards ─────────
+   Moved here from styles.css when the screen-prefixed class families (cz-,
+   uw-, deck-field) were renamed for the component or role they style. They
+   sit first so every later rule in this file still overrides them. */
+
+.form-control {
+  appearance: none;
+  background: var(--raised);
+  color: var(--ink);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  min-height: var(--control-md);
+  padding: var(--space-2) var(--space-3);
+  font-family: inherit;
+  font-size: var(--text-md);
+  width: 100%;
+}
+
+.disk-card {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-4);
+  text-align: left;
+  font-family: inherit;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  padding: var(--space-4);
+  cursor: pointer;
+  transition:
+    border-color var(--dur-fast) var(--ease-out),
+    background var(--dur-fast) var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .disk-card:hover {
+    border-color: var(--dim);
+    background: var(--raised);
+  }
+}
+
+.disk-card.is-sel {
+  border-color: var(--brand-line);
+  box-shadow: inset 0 0 0 1px var(--brand-line);
+  background: var(--raised);
+}
+
+.disk-name {
+  font-size: var(--text-md);
+  font-weight: var(--weight-medium);
+  color: var(--ink);
+}
+
+.disk-size {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.config-section {
+  margin-bottom: var(--space-1);
+}
+
+.section-head {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--dim);
+  margin: 0 0 var(--space-3);
+}
+
+.section-count {
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.option-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  min-height: 62px;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  margin-bottom: var(--space-2);
+}
+
+.option-row.is-off .option-name {
+  color: var(--dim);
+}
+
+.option-check {
+  flex: 0 0 auto;
+}
+
+.option-name {
+  font-size: var(--text-md);
+  font-weight: var(--weight-medium);
+}
+
+.option-desc {
+  font-size: var(--text-sm);
+  color: var(--dim);
+  line-height: var(--leading-body);
+  margin-top: var(--space-1);
+}
+
+.option-changes {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--dim);
+  margin-top: var(--space-1);
+}
+
+.option-warning {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  color: var(--warning);
+  background: var(--warning-soft);
+  border-radius: var(--radius-sm);
+  padding: var(--space-1) var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.link-button {
+  display: inline-flex;
+  align-items: center;
+  margin-top: var(--space-2);
+  min-height: var(--control-sm);
+  padding: 0 var(--space-3);
+  background: transparent;
+  border: 1px solid var(--line-strong);
+  color: var(--ink);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .link-button:hover {
+    border-color: var(--dim);
+    background: var(--raised);
+  }
+}
+
+.streaming-settings .field-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: var(--space-1) 0 var(--space-2);
+}
+
+/* "Recommended" badge on the Full ROG removals checklist */
+.row-tag {
+  margin-left: var(--space-2);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-full);
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-medium);
+  text-transform: uppercase;
+  letter-spacing: var(--tracking-label);
+  color: var(--dim);
+  background: var(--raised);
+  vertical-align: middle;
+}
+
+.section-rows {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-3) var(--space-8);
+  /* stretch so two cards on the same row share a height (a short card next to a
+     tall one fills to match) — content stays top-aligned via .option-row's flex. */
+  align-items: stretch;
+  margin-top: var(--space-4);
+}
+
+/* picker rows + fields read as distinct, prominent actions → span both columns */
+.section-rows .picker-row,
+.section-rows .span-all {
+  grid-column: 1 / -1;
+}
+
+.field-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+@media (max-width: 760px) {
+  .section-rows {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Selects get a chevron; inputs and textareas sharing .form-control stay plain. */
+select.form-control {
+  padding-right: var(--space-10);
+  background-image: var(--chevron);
+  background-repeat: no-repeat;
+  background-position: right var(--space-3) center;
+  background-size: 16px 16px;
+  cursor: pointer;
+}
+
+textarea.form-control {
+  line-height: var(--leading-body);
+}
+
+/* ── Utilities ─────────────────────────────────────────────────────────── */
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* A component's `hidden` attribute always wins over its display rule. */
+:where(.grouped-picker, .disk-picker, .profile-bar, .network-settings, .ssh-access, .tabs, .choice-cards, .password-field, .form-field, .status-line, .device-reach-form)
+  [hidden],
+:where(.form-field, .status-msg, .tabs-panel, .picker-status, .picker-item, .app-row, .app-group)[hidden] {
+  display: none;
+}
+
+:where(.disk-picker-set, .choice-cards, .streaming-host, fieldset.ssh-sec) {
+  min-width: 0;
+  border: 0;
+}
+
+/* ── Icon (lib/icons.ts) ───────────────────────────────────────────────── */
+
+.icon {
+  flex: none;
+  width: var(--space-4);
+  height: var(--space-4);
+  vertical-align: middle;
+}
+
+/* A button or link that carries an icon beside its label. */
+.has-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+}
+
+/* ── Field ─────────────────────────────────────────────────────────────── */
+
+.form-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.form-field-label {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  color: var(--ink);
+}
+
+.form-field-control {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.form-field-control > :where(input, select, textarea) {
+  flex: 1;
+  min-width: 0;
+}
+
+.form-field-help {
+  font-size: var(--text-xs);
+  color: var(--dim);
+}
+
+.form-field-error {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+  color: var(--danger);
+}
+
+.form-field-error .icon {
+  margin-top: var(--space-1);
+}
+
+.form-field.is-invalid :where(input, select, textarea) {
+  border-color: var(--danger);
+  box-shadow: inset 0 0 0 1px var(--danger);
+}
+
+/* The focus ring still shows on an invalid control. */
+.form-field.is-invalid :where(input, select, textarea):focus-visible {
+  box-shadow:
+    inset 0 0 0 1px var(--danger),
+    var(--focus-ring);
+}
+
+/* ── ToggleRow ─────────────────────────────────────────────────────────── */
+
+.toggle-row {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-2);
+}
+
+.toggle-row-label {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  min-height: var(--control-sm);
+  cursor: pointer;
+}
+
+.toggle-row-label :where(.option-text, .option-name, .option-desc, .option-changes) {
+  display: block;
+}
+
+.toggle-row.is-disabled .toggle-row-label {
+  cursor: not-allowed;
+}
+
+/* Lines up with the text column: the checkbox width plus the row gap. */
+.toggle-row-extra {
+  padding-left: var(--space-8);
+}
+
+.toggle-row-reason {
+  display: flex;
+  font-size: var(--text-sm);
+  color: var(--ink);
+}
+
+.toggle-row-extra > :where(.option-warning, .link-button):first-child {
+  margin-top: 0;
+}
+
+/* ── StatusMessage ─────────────────────────────────────────────────────── */
+
+.status-icon {
+  display: inline-flex;
+  flex: none;
+}
+
+.status-text {
+  min-width: 0;
+}
+
+.status-success {
+  color: var(--success);
+}
+
+.status-warning {
+  color: var(--warning);
+}
+
+.status-info,
+.status-empty {
+  color: var(--dim);
+}
+
+/* An operation's status line: one message, announced politely. */
+.status-line {
+  min-height: var(--control-sm);
+}
+
+.status-line > .status-msg {
+  padding: var(--space-1) 0;
+  font-size: var(--text-sm);
+}
+
+/* ── PasswordField ─────────────────────────────────────────────────────── */
+
+.password-reveal {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--control-md);
+  height: var(--control-md);
+  background: transparent;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  color: var(--dim);
+  cursor: pointer;
+  transition:
+    color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out);
+}
+
+.password-reveal[aria-pressed="true"] {
+  color: var(--ink);
+  background: var(--raised);
+}
+
+.password-warning {
+  padding: 0;
+  font-size: var(--text-sm);
+}
+
+.password-warning-host:empty {
+  display: none;
+}
+
+/* The defer choice is a ToggleRow without the card chrome. */
+.password-defer.toggle-row {
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  border: 0;
+}
+
+.password-defer .option-name {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-regular);
+  color: var(--dim);
+}
+
+/* ── Tabs ──────────────────────────────────────────────────────────────── */
+
+.tabs-list {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  margin-bottom: var(--space-4);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-full);
+}
+
+.tabs-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--control-sm);
+  padding: 0 var(--space-5);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-full);
+  color: var(--dim);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+  transition:
+    background var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+/* Selected: filled and heavier, so it doesn't rest on colour alone. */
+.tabs-tab[aria-selected="true"] {
+  background: var(--brand);
+  border-color: var(--brand-line);
+  color: var(--on-brand);
+  font-weight: var(--weight-bold);
+}
+
+.tabs-tab:disabled {
+  color: var(--muted);
+  cursor: not-allowed;
+}
+
+.tabs-tab:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.tabs-reason {
+  margin: 0 0 var(--space-3);
+  font-size: var(--text-sm);
+  color: var(--dim);
+}
+
+/* ── ChoiceCards ───────────────────────────────────────────────────────── */
+
+.choice-cards-legend,
+.disk-picker-legend,
+.streaming-host-legend {
+  margin-bottom: var(--space-2);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  color: var(--ink);
+}
+
+/* The options share one row in equal columns (three bases read as three
+   cards, not two and a stray), and all stack in one column once the group
+   itself is narrower than --stack-below, whatever the window's width. The
+   basis flips from below zero (one row) to far past the row (one each). */
+.choice-cards-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.choice-cards-list > .choice-card {
+  flex: 1 1 calc((var(--stack-below) - 100%) * 999);
+  min-width: 0;
+}
+
+.choice-card {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition:
+    border-color var(--dur-fast) var(--ease-out),
+    background var(--dur-fast) var(--ease-out);
+}
+
+/* Selected: the radio dot is the signal; the border and fill reinforce it. */
+.choice-card.is-sel {
+  background: var(--raised);
+  border-color: var(--brand-line);
+  box-shadow: inset 0 0 0 1px var(--brand-line);
+}
+
+.choice-card.is-disabled {
+  color: var(--muted);
+  cursor: not-allowed;
+}
+
+.choice-card-text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.choice-card-title {
+  font-size: var(--text-md);
+  font-weight: var(--weight-medium);
+}
+
+/* The tag has a line of its own, between the title and the description. */
+.choice-card-tag {
+  align-self: flex-start;
+  margin-left: 0;
+}
+
+.choice-card-desc {
+  font-size: var(--text-sm);
+  color: var(--dim);
+}
+
+.choice-card-reason,
+.disk-option-reason {
+  font-size: var(--text-sm);
+  color: var(--ink);
+}
+
+/* ── GroupedPicker ─────────────────────────────────────────────────────── */
+
+.grouped-picker {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.picker-status {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--dim);
+}
+
+.picker-flat {
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+}
+
+.grouped-picker .app-row {
+  min-height: var(--control-sm);
+}
+
+.picker-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+
+.picker-actions > .link-button {
+  margin-top: 0;
+}
+
+.picker-item + .picker-item,
+.picker-flat > .app-row + .app-row,
+.picker-flat > .app-row + .picker-item,
+.picker-flat > .picker-item + .app-row {
+  border-top: 1px solid var(--line);
+}
+
+.picker-detail {
+  padding-left: var(--space-8);
+}
+
+.picker-detail-sum {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-sm);
+  font-size: var(--text-xs);
+  color: var(--dim);
+  cursor: pointer;
+}
+
+.picker-detail-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-2) 0 var(--space-3);
+}
+
+/* The group disclosure arrow is a drawn chevron, not a text glyph. */
+.app-group-sum::after {
+  content: "";
+  flex: none;
+  width: var(--space-4);
+  height: var(--space-4);
+  background: var(--chevron) center / contain no-repeat;
+  transform: rotate(-90deg);
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+
+.app-group[open] .app-group-sum::after {
+  content: "";
+  transform: none;
+}
+
+/* ── DiskPicker ────────────────────────────────────────────────────────── */
+
+.disk-picker {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.disk-picker-set {
+  align-self: stretch;
+}
+
+.disk-picker-list {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.disk-option {
+  justify-content: flex-start;
+  gap: var(--space-3);
+}
+
+.disk-option-text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.disk-option.is-disabled {
+  cursor: not-allowed;
+}
+
+.disk-option.is-disabled .disk-name {
+  color: var(--muted);
+}
+
+.disk-picker-refresh {
+  min-height: var(--control-sm);
+  padding: 0 var(--space-3);
+  font-size: var(--text-sm);
+}
+
+/* ── ProfileBar ────────────────────────────────────────────────────────── */
+
+.profile-bar-row {
+  align-items: flex-end;
+}
+
+.profile-bar-row > .form-field {
+  flex: 1 1 180px;
+}
+
+.profile-bar-reason {
+  margin-top: var(--space-2);
+  font-size: var(--text-sm);
+  color: var(--dim);
+}
+
+.profile-bar-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+  margin-top: var(--space-2);
+}
+
+.profile-bar-meta:not(:has(> :not([hidden]))) {
+  display: none;
+}
+
+.profile-bar-dirty {
+  padding: 0;
+  font-size: var(--text-sm);
+}
+
+.profile-bar-sync {
+  font-size: var(--text-xs);
+  color: var(--dim);
+}
+
+.profile-bar-status > .status-msg {
+  padding: var(--space-1) 0;
+  font-size: var(--text-sm);
+}
+
+/* ── NetworkSettings ───────────────────────────────────────────────────── */
+
+.ns-inferred {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+}
+
+.ns-inferred-text {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.ns-inferred-note {
+  font-size: var(--text-xs);
+  color: var(--dim);
+}
+
+.ns-inferred-edit,
+.ssh-gh-retry,
+.ssh-generate {
+  flex: none;
+  align-self: flex-start;
+  min-height: var(--control-sm);
+  padding: 0 var(--space-3);
+  font-size: var(--text-sm);
+}
+
+/* ── SshAccessEditor ───────────────────────────────────────────────────── */
+
+.ssh-summary {
+  font-size: var(--text-sm);
+  color: var(--ink);
+}
+
+.ssh-ghcount {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0;
+  font-size: var(--text-sm);
+}
+
+.ssh-ghcount .icon-check {
+  color: var(--success);
+}
+
+.ssh-preview {
+  padding: var(--space-2) var(--space-3);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+}
+
+.ssh-preview-sum {
+  min-height: var(--control-sm);
+  align-content: center;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+}
+
+.ssh-preview-list {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: var(--space-2) 0 var(--space-1) var(--space-5);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--dim);
+  overflow-wrap: anywhere;
+}
+
+.ssh-generate-status:empty {
+  display: none;
+}
+
+.ssh-generate-status > .status-msg {
+  padding: var(--space-1) 0;
+  font-size: var(--text-sm);
+}
+
+/* ── StreamingSettings ─────────────────────────────────────────────────── */
+
+.streaming-host {
+  display: flex;
+  flex-direction: column;
+}
+
+/* ── DeviceReach ───────────────────────────────────────────────────────── */
+
+.device-reach-form {
+  flex-wrap: wrap;
+  align-items: flex-start;
+}
+
+.device-reach-user {
+  flex: 0 1 220px;
+}
+
+.device-reach-address {
+  flex: 1 1 240px;
+}
+
+/* Sits level with the inputs: below the label line. */
+.device-reach-form > button {
+  min-height: var(--control-md);
+  margin-top: calc(var(--text-sm) * var(--leading-body) + var(--space-1));
+}
+
+/* ── VerifyReport ──────────────────────────────────────────────────────── */
+
+.vr-check {
+  grid-template-columns: auto auto 1fr;
+}
+
+.vr-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+}
+
+.vr-verdict,
+.watch-alias {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.vr-raw > summary {
+  min-height: var(--control-sm);
+  align-content: center;
+  font-size: var(--text-sm);
+  color: var(--dim);
+  cursor: pointer;
+}
+
+/* ── MissingPluginsNotice ──────────────────────────────────────────────── */
+
+.missing-plugins .icon {
+  align-self: flex-start;
+  margin-top: var(--space-1);
+}
+
+/* ── Pointer hover, contrast themes, reduced motion ────────────────────── */
+
+@media (hover: hover) and (pointer: fine) {
+  .password-reveal:hover {
+    color: var(--ink);
+    border-color: var(--dim);
+  }
+
+  .tabs-tab:not([aria-selected="true"]):not(:disabled):hover {
+    background: var(--raised);
+    color: var(--ink);
+  }
+
+  .choice-card:not(.is-disabled):not(.is-sel):hover {
+    background: var(--raised);
+    border-color: var(--dim);
+  }
+
+  .picker-detail-sum:hover {
+    color: var(--ink);
+  }
+}
+
+@media (forced-colors: active) {
+  /* Selected and invalid states keep a real border when colours are replaced. */
+  .tabs-tab[aria-selected="true"],
+  .choice-card.is-sel,
+  .disk-option.is-sel {
+    border: 2px solid Highlight;
+  }
+
+  .form-field.is-invalid :where(input, select, textarea) {
+    border: 2px solid Mark;
+  }
+
+  /* Disabled cards and rows read as unavailable without the dimmed colours. */
+  .choice-card.is-disabled,
+  .disk-option.is-disabled,
+  .toggle-row.is-disabled {
+    color: GrayText;
+    border-color: GrayText;
+  }
+
+  .choice-card.is-disabled *,
+  .disk-option.is-disabled *,
+  .toggle-row.is-disabled * {
+    color: GrayText;
+  }
+
+  /* The reveal button's pressed state is otherwise a tint. */
+  .password-reveal[aria-pressed="true"] {
+    border: 2px solid Highlight;
+  }
+
+  .tabs-list,
+  .choice-card,
+  .disk-card,
+  .option-row {
+    border-color: CanvasText;
+  }
+
+  .app-group-sum::after {
+    forced-color-adjust: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .password-reveal,
+  .tabs-tab,
+  .choice-card,
+  .app-group-sum::after {
+    transition: none;
+  }
+
+  .tabs-tab:active:not(:disabled) {
+    transform: none;
+  }
+}
+
+/* ── Decky plugin details (inside a GroupedPicker item) ────────────────── */
+
+.plugin-detail-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+/* ── Section ───────────────────────────────────────────────────────────── */
+
+/* The title is an <h2> now; it keeps the label weight it had as a div. */
+.section-head {
+  font-weight: var(--weight-regular);
+}

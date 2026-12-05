@@ -1,0 +1,115 @@
+import type { Profile, StaticIp } from "@bootible/core";
+import type { ProfileBinding } from "../../lib/capabilities";
+import { rog } from "../../lib/rog-state";
+import { session } from "../../lib/session";
+import { baseAfterProfileLoad } from "./profile-base";
+
+// Windows profiles: a typed round-trip over rog.* only. The shared profile
+// section (features/wizard/sections.ts) does the saving, loading and re-render.
+
+/** Snapshot every selection into a Profile (passwords go in `secrets`, which
+ *  main encrypts with DPAPI). */
+function capture(name: string): Profile {
+  return {
+    name,
+    deviceModel: session.deviceId || undefined,
+    baseId: rog.selectedBaseId || undefined,
+    ui: {
+      selectedApps: [...rog.selectedApps],
+      defaultBrowser: rog.defaultBrowser,
+      selectedRemovals: [...rog.selectedRemovals],
+      enabledExtras: [...rog.enabledExtras],
+      disabledModules: [...rog.disabledModules],
+      selectedKeyIds: [...rog.selectedKeyIds],
+      githubUser: rog.githubUser,
+      sshPaste: rog.pastedKeys.join("\n"),
+      hostname: rog.hostname,
+      staticIp: rog.staticIp, // the whole {iface,ip,prefix,gateway,dns}, not just the address
+      edition: rog.edition,
+      accountMode: rog.accountMode,
+      acctUser: rog.acctUser,
+      sunshineUser: rog.sunshineUser,
+      sunshinePromptPass: rog.sunshinePromptPass,
+      wifiSsid: rog.wifiSsid,
+      ra: { sunshine: rog.sunshineEnabled, moonlight: rog.moonlight, rdp: rog.rdp },
+      raHost: { sunshine: rog.sunshineHost, moonlight: rog.moonlightHost },
+      wallpaperPath: rog.wallpaperPath,
+      lockscreenPath: rog.lockscreenPath,
+    },
+    secrets: {
+      sunshinePass: rog.sunshinePromptPass ? "" : rog.sunshinePass,
+      acctPass: rog.acctPass,
+      wifiPass: rog.wifiPass,
+    },
+  };
+}
+
+/** Restore a loaded Profile into the state. Returns a note when the profile's
+ *  base differs from the one already picked. */
+function apply(p: Profile): string | undefined {
+  const ui = (p.ui ?? {}) as Record<string, unknown>;
+  const list = (k: string) => (Array.isArray(ui[k]) ? (ui[k] as string[]) : []);
+  const text = (k: string) => (typeof ui[k] === "string" ? (ui[k] as string) : "");
+  const base = baseAfterProfileLoad(
+    rog.selectedBaseId,
+    p.baseId,
+    (id) => rog.baseOptions.find((b) => b.id === id)?.label ?? id,
+  );
+  rog.selectedBaseId = base.baseId;
+  const restore = (set: Set<string>, k: string) => {
+    set.clear();
+    for (const v of list(k)) set.add(v);
+  };
+  // The lookup keys must match capture's `ui` keys exactly.
+  restore(rog.selectedApps, "selectedApps");
+  rog.defaultBrowser = text("defaultBrowser") || undefined;
+  restore(rog.selectedRemovals, "selectedRemovals");
+  restore(rog.enabledExtras, "enabledExtras");
+  restore(rog.disabledModules, "disabledModules");
+  restore(rog.selectedKeyIds, "selectedKeyIds");
+  rog.githubUser = text("githubUser");
+  rog.pastedKeys = text("sshPaste")
+    .split("\n")
+    .map((k) => k.trim())
+    .filter(Boolean);
+  rog.hostname = text("hostname");
+  // Legacy profiles kept the static IP as just the address plus staticIpIface.
+  const savedIp = ui.staticIp;
+  if (savedIp && typeof savedIp === "object") {
+    rog.staticIp = savedIp as StaticIp;
+  } else if (typeof savedIp === "string" && savedIp.trim()) {
+    rog.staticIp = {
+      iface: (ui.staticIpIface as "wifi" | "ethernet") || "wifi",
+      ip: savedIp.trim(),
+      prefix: rog.netSuggestion?.prefix ?? 24,
+      gateway: rog.netSuggestion?.gateway,
+      dns: rog.netSuggestion?.gateway,
+    };
+  } else {
+    rog.staticIp = undefined;
+  }
+  rog.edition = ui.edition === "pro" ? "pro" : "home";
+  rog.accountMode = ui.accountMode === "microsoft" ? "microsoft" : "local";
+  rog.acctUser = text("acctUser");
+  rog.wifiSsid = text("wifiSsid");
+  rog.sunshineUser = text("sunshineUser");
+  const ra = (ui.ra ?? {}) as Record<string, unknown>;
+  rog.sunshineEnabled = Boolean(ra.sunshine);
+  rog.moonlight = Boolean(ra.moonlight);
+  // Remote Desktop needs Windows Pro: a Home profile never carries it.
+  rog.rdp = Boolean(ra.rdp) && rog.edition === "pro";
+  const raHost = (ui.raHost ?? {}) as Record<string, unknown>;
+  rog.sunshineHost = Boolean(raHost.sunshine);
+  rog.moonlightHost = Boolean(raHost.moonlight);
+  rog.sunshinePromptPass = Boolean(ui.sunshinePromptPass);
+  rog.sunshinePass = rog.sunshinePromptPass ? "" : (p.secrets?.sunshinePass ?? "");
+  rog.acctPass = p.secrets?.acctPass ?? "";
+  rog.wifiPass = p.secrets?.wifiPass ?? "";
+  rog.wallpaperPath = text("wallpaperPath");
+  rog.lockscreenPath = text("lockscreenPath");
+  rog.customiseHydrated = false; // re-resolve the plan for the restored base
+  rog.keepRestoredCustomise = true; // ...but keep the restored extras and unticked modules
+  return base.note;
+}
+
+export const rogProfile: ProfileBinding = { capture, apply, state: rog.profile };
