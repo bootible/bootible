@@ -48,10 +48,69 @@ export interface CatalogApp {
    *  Greenlight). Resolves the latest release, downloads the matching asset, and
    *  installs it silently in the user session. */
   githubRelease?: GithubReleaseInstall;
+  /** Android install, pushed from the PC over ADB (`adb install`). */
+  android?: AndroidInstall;
   /** Configured on the device-setup screen (e.g. Sunshine, set up with credentials
    *  there), so it's hidden from the app picker to avoid a duplicate entry. Still
    *  installed — by the setup/streaming flow, not an app selection. */
   setupOnly?: boolean;
+}
+
+export interface AndroidInstall {
+  /** The applicationId — what an already-installed check or Verify looks for. */
+  package: string;
+  source: AndroidSource;
+  /** For a project whose per-processor builds are separate apps: each build's
+   *  package by processor type. The first of the device's types (preferred
+   *  first) listed here wins, so list the 64-bit type too; otherwise `package`. */
+  abiPackages?: Readonly<Record<string, string>>;
+}
+
+/** The package bootible installs and looks for on a device with these processor
+ *  types (preferred first; empty when unknown). */
+export function androidPackageFor(android: AndroidInstall, abis: readonly string[]): string {
+  for (const abi of abis) {
+    const pkg = android.abiPackages?.[abi];
+    if (pkg) return pkg;
+  }
+  return android.package;
+}
+
+/** Where an Android APK comes from (sources checked live 2026-11; see
+ *  docs/v2/research-ayn-thor.md). */
+export type AndroidSource =
+  /** The newest GitHub release whose asset matches `assetPattern`. `{abi}` in the
+   *  pattern stands for the processor type ("arm64-v8a", "armeabi-v7a", …) when
+   *  the project ships one build per type: the device's own is picked.
+   *  `prerelease`: the project ships betas as pre-releases, so consider those too. */
+  | { kind: "github"; repo: string; assetPattern: string; prerelease?: boolean }
+  /** f-droid.org's build of `package`. */
+  | { kind: "fdroid" }
+  /** The vendor's own download page or feed: no fixed "latest" URL, so the newest
+   *  APK is resolved from it. */
+  | { kind: "vendor"; page: string }
+  /** Play Store only — opened on the device for the user to tap Install. */
+  | { kind: "play" }
+  /** Sold or gated (e.g. a Patreon download): the user gets the APK from `page`
+   *  and chooses the file, and bootible installs it. */
+  | { kind: "byo"; page: string };
+
+/** Play-only Android install. */
+function play(pkg: string): AndroidInstall {
+  return { package: pkg, source: { kind: "play" } };
+}
+
+/** Android install from a GitHub release asset. */
+function gh(pkg: string, repo: string, assetPattern: string, prerelease?: boolean): AndroidInstall {
+  return {
+    package: pkg,
+    source: { kind: "github", repo, assetPattern, ...(prerelease ? { prerelease } : {}) },
+  };
+}
+
+/** Android install from f-droid.org. */
+function fdroid(pkg: string): AndroidInstall {
+  return { package: pkg, source: { kind: "fdroid" } };
 }
 
 export interface GithubReleaseInstall {
@@ -128,6 +187,61 @@ export const CATALOG: readonly CatalogApp[] = [
     category: "Utility",
     flatpak: "org.filezillaproject.Filezilla",
   },
+  // Android-only utilities. Obtainium keeps GitHub-sourced apps updated after setup.
+  {
+    id: "obtainium",
+    name: "Obtainium",
+    category: "Utility",
+    recommended: true,
+    desc: "Keeps apps installed from GitHub up to date",
+    android: gh("dev.imranr.obtainium", "ImranR98/Obtainium", "^app-{abi}-release\\.apk$"),
+  },
+  {
+    id: "fdroid",
+    name: "F-Droid",
+    category: "Utility",
+    desc: "Open-source app store",
+    android: fdroid("org.fdroid.fdroid"),
+  },
+  {
+    id: "aurorastore",
+    name: "Aurora Store",
+    category: "Utility",
+    desc: "Play Store client without a Google account",
+    android: fdroid("com.aurora.store"),
+  },
+  {
+    id: "shizuku",
+    name: "Shizuku",
+    category: "Utility",
+    desc: "Lets apps use system APIs without root",
+    android: gh(
+      "moe.shizuku.privileged.api",
+      "RikkaApps/Shizuku",
+      "^shizuku-v[\\d.]+.*-release\\.apk$",
+    ),
+  },
+  {
+    id: "mjolnir",
+    name: "Mjolnir",
+    category: "Utility",
+    desc: "Home-button app from the Thor setup guides",
+    android: gh("xyz.blacksheep.mjolnir", "blacksheepmvp/mjolnir", "^Mjolnir-v.*\\.apk$"),
+  },
+  {
+    id: "clustertune",
+    name: "ClusterTune",
+    category: "Utility",
+    desc: "Per-cluster CPU limits (underclocking)",
+    android: gh("com.aure.clustertune", "AurelioB/cluster-tune", "^ClusterTune-v[\\d.]+\\.apk$"),
+  },
+  {
+    id: "chdroid",
+    name: "CHDroid",
+    category: "Utility",
+    desc: "Converts disc images to CHD on the device",
+    android: gh("it.ottaviomiele.chd", "Ottavio97/CHDroid", "^app-{abi}-release\\.apk$"),
+  },
 
   // ── Browsers (Chrome replaces Chromium; both sides match) ────────────────────
   {
@@ -136,6 +250,7 @@ export const CATALOG: readonly CatalogApp[] = [
     category: "Browser",
     winget: { id: "Mozilla.Firefox" },
     flatpak: "org.mozilla.firefox",
+    android: play("org.mozilla.firefox"),
   },
   {
     id: "chrome",
@@ -143,6 +258,7 @@ export const CATALOG: readonly CatalogApp[] = [
     category: "Browser",
     winget: { id: "Google.Chrome" },
     flatpak: "com.google.Chrome",
+    android: play("com.android.chrome"),
   },
   {
     id: "opera",
@@ -150,6 +266,7 @@ export const CATALOG: readonly CatalogApp[] = [
     category: "Browser",
     winget: { id: "Opera.Opera" },
     flatpak: "com.opera.Opera",
+    android: play("com.opera.browser"),
   },
 
   // ── Communication ────────────────────────────────────────────────────────────
@@ -159,6 +276,7 @@ export const CATALOG: readonly CatalogApp[] = [
     category: "Communication",
     winget: { id: "Discord.Discord" },
     flatpak: "com.discordapp.Discord",
+    android: play("com.discord"),
   },
   {
     id: "signal",
@@ -166,6 +284,7 @@ export const CATALOG: readonly CatalogApp[] = [
     category: "Communication",
     winget: { id: "OpenWhisperSystems.Signal" },
     flatpak: "org.signal.Signal",
+    android: play("org.thoughtcrime.securesms"),
   },
   {
     id: "telegram",
@@ -173,6 +292,7 @@ export const CATALOG: readonly CatalogApp[] = [
     category: "Communication",
     winget: { id: "Telegram.TelegramDesktop" },
     flatpak: "org.telegram.desktop",
+    android: play("org.telegram.messenger"),
   },
   { id: "slack", name: "Slack", category: "Communication", flatpak: "com.slack.Slack" },
   { id: "element", name: "Element (Matrix)", category: "Communication", flatpak: "im.riot.Riot" },
@@ -185,6 +305,7 @@ export const CATALOG: readonly CatalogApp[] = [
     category: "Media",
     winget: { id: "VideoLAN.VLC" },
     flatpak: "org.videolan.VLC",
+    android: play("org.videolan.vlc"),
   },
   {
     id: "spotify",
@@ -192,6 +313,7 @@ export const CATALOG: readonly CatalogApp[] = [
     category: "Media",
     winget: { id: "Spotify.Spotify" },
     flatpak: "com.spotify.Client",
+    android: play("com.spotify.music"),
   },
   {
     id: "applemusic",
@@ -205,6 +327,7 @@ export const CATALOG: readonly CatalogApp[] = [
     category: "Media",
     winget: { id: "XP9CDQW6ML4NQN", source: "msstore" },
     flatpak: "tv.plex.PlexDesktop",
+    android: play("com.plexapp.android"),
   },
   {
     id: "jellyfin",
@@ -212,16 +335,26 @@ export const CATALOG: readonly CatalogApp[] = [
     category: "Media",
     winget: { id: "Jellyfin.JellyfinMediaPlayer" },
     flatpak: "org.jellyfin.JellyfinDesktop",
+    android: play("org.jellyfin.mobile"),
   },
 
   // ── AI ───────────────────────────────────────────────────────────────────────
-  { id: "claude", name: "Claude", category: "AI", winget: { id: "Anthropic.Claude" } },
+  {
+    id: "claude",
+    name: "Claude",
+    category: "AI",
+    winget: { id: "Anthropic.Claude" },
+    android: play("com.anthropic.claude"),
+  },
   {
     id: "chatgpt",
     name: "ChatGPT",
     category: "AI",
     winget: { id: "9NT1R1C2HH7J", source: "msstore" },
+    android: play("com.openai.chatgpt"),
   },
+  // Android-only: Google ships Gemini as an app on Android, as a web page elsewhere.
+  { id: "gemini", name: "Gemini", category: "AI", android: play("com.google.android.apps.bard") },
 
   // ── Game launchers ───────────────────────────────────────────────────────────
   // Steam is winget-only: on a Steam Deck it IS the OS, so we never offer a Steam
@@ -257,6 +390,76 @@ export const CATALOG: readonly CatalogApp[] = [
   },
   { id: "lutris", name: "Lutris", category: "Launcher", flatpak: "net.lutris.Lutris" },
   { id: "bottles", name: "Bottles", category: "Launcher", flatpak: "com.usebottles.bottles" },
+  // Android-only: PC-game launchers and the frontends the Thor setup guides use.
+  {
+    id: "droiddeck",
+    name: "DroidDeck",
+    category: "Launcher",
+    desc: "SteamOS-style Steam, Proton and desktop on Android (needs ~4 GB)",
+    android: gh("com.droiddeck.launcher", "Droid-Deck/DroidDeck", "^DroidDeck-[\\d.]+\\.apk$"),
+  },
+  {
+    id: "gamenative",
+    name: "GameNative",
+    category: "Launcher",
+    desc: "Runs your Steam library on Android",
+    android: gh("app.gamenative", "utkarshdalal/GameNative", "^gamenative-v[\\d.]+\\.apk$"),
+  },
+  {
+    id: "gamehublite",
+    name: "GameHub Lite",
+    category: "Launcher",
+    desc: "Windows / Steam games on Android",
+    android: gh("gamehub.lite", "Producdevity/gamehub-lite", "^GameHub-Lite-v[\\d.]+\\.apk$"),
+  },
+  {
+    id: "cocoon",
+    name: "Cocoon",
+    category: "Launcher",
+    desc: "Frontend built for dual-screen handhelds (beta)",
+    android: gh("rip.moth.cocoonshell", "inssekt/CocoonFE", "^cocoo?n-\\d+\\.apk$", true),
+  },
+  {
+    id: "daijisho",
+    name: "Daijishō",
+    category: "Launcher",
+    desc: "Emulation frontend",
+    android: gh("com.magneticchen.daijishou", "TapiocaFox/Daijishou", "^\\d+\\.apk$"),
+  },
+  {
+    id: "neostation",
+    name: "NeoStation",
+    category: "Launcher",
+    desc: "Open-source emulation frontend with a setup wizard",
+    android: gh(
+      "com.neogamelab.neostation",
+      "misobadev/neostation-frontend",
+      "^neostation-android-{abi}-[\\w.+-]+\\.apk$",
+    ),
+  },
+  {
+    id: "jump",
+    name: "Jump",
+    category: "Launcher",
+    desc: "Box-art frontend by Ryan Retro, with dual-screen support",
+    // $3 on Patreon only (no public download), so the user brings the APK.
+    android: {
+      package: "com.ryanretro.jump",
+      source: { kind: "byo", page: "https://www.patreon.com/c/RyanRetro" },
+    },
+  },
+  {
+    id: "consolelauncher",
+    name: "Console Launcher",
+    category: "Launcher",
+    desc: "Frontend with dual-screen support (beta)",
+    android: gh(
+      "com.k2.consolelauncher",
+      "likeich/console-launcher",
+      "^ConsoleLauncher-v[\\w.\\-]+\\.apk$",
+      true,
+    ),
+  },
 
   // ── Game streaming ───────────────────────────────────────────────────────────
   {
@@ -265,6 +468,23 @@ export const CATALOG: readonly CatalogApp[] = [
     category: "Streaming",
     winget: { id: "MoonlightGameStreamingProject.Moonlight" },
     flatpak: "com.moonlight_stream.Moonlight",
+    android: gh(
+      "com.limelight",
+      "moonlight-stream/moonlight-android",
+      "^app-nonRoot-release\\.apk$",
+    ),
+  },
+  {
+    id: "artemis",
+    name: "Artemis (Moonlight fork)",
+    category: "Streaming",
+    desc: "Moonlight fork with extra features for Apollo hosts",
+    android: gh(
+      "com.limelight.noir",
+      "ClassicOldSong/moonlight-android",
+      "^artemis-nonRoot_game-release\\.apk$",
+      true,
+    ),
   },
   {
     id: "sunshine",
@@ -275,7 +495,13 @@ export const CATALOG: readonly CatalogApp[] = [
     setupOnly: true, // configured (with creds) on the device-setup streaming section
   },
   { id: "parsec", name: "Parsec", category: "Streaming", winget: { id: "Parsec.Parsec" } },
-  { id: "steamlink", name: "Steam Link", category: "Streaming", winget: { id: "Valve.SteamLink" } },
+  {
+    id: "steamlink",
+    name: "Steam Link",
+    category: "Streaming",
+    winget: { id: "Valve.SteamLink" },
+    android: play("com.valvesoftware.steamlink"),
+  },
   {
     id: "chiaki",
     name: "Chiaki-ng (PlayStation)",
@@ -288,6 +514,14 @@ export const CATALOG: readonly CatalogApp[] = [
     name: "GeForce NOW",
     category: "Streaming",
     winget: { id: "NVIDIA.GeForceNow" },
+    android: play("com.nvidia.geforcenow"),
+  },
+  {
+    id: "xbox",
+    name: "Xbox (Game Pass / cloud)",
+    category: "Streaming",
+    // On Android, Xbox cloud gaming is the Xbox app itself (Greenlight is desktop-only).
+    android: play("com.microsoft.xboxone.smartglass"),
   },
   {
     id: "greenlight",
@@ -325,6 +559,15 @@ export const CATALOG: readonly CatalogApp[] = [
     category: "Emulator",
     winget: { id: "Libretro.RetroArch" },
     flatpak: "org.libretro.RetroArch",
+    // The Thor guides use the stable APK, not the Play build. The newest version's
+    // directory holds RetroArch_aarch64.apk (package com.retroarch.aarch64) and
+    // RetroArch_ra32.apk (com.retroarch.ra32), each its own app; the package
+    // names the file (RetroArch.apk is com.retroarch).
+    android: {
+      package: "com.retroarch.aarch64",
+      abiPackages: { "arm64-v8a": "com.retroarch.aarch64", "armeabi-v7a": "com.retroarch.ra32" },
+      source: { kind: "vendor", page: "https://buildbot.libretro.com/stable/" },
+    },
     desc: "Multi-system frontend + cores",
   },
   {
@@ -340,6 +583,7 @@ export const CATALOG: readonly CatalogApp[] = [
     category: "Emulator",
     winget: { id: "DolphinEmulator.Dolphin" },
     flatpak: "org.DolphinEmu.dolphin-emu",
+    android: play("org.dolphinemu.dolphinemu"),
   },
   {
     id: "pcsx2",
@@ -349,11 +593,24 @@ export const CATALOG: readonly CatalogApp[] = [
     flatpak: "net.pcsx2.PCSX2",
   },
   {
+    id: "armsx2",
+    name: "ARMSX2 (PS2)",
+    category: "Emulator",
+    desc: "PCSX2 port for Android",
+    // The Android 13 build (the Thor's stock OS); the release also ships a11/a15 builds.
+    android: gh("com.armsx2", "ARMSX2/ARMSX2", "^ARMSX2-[\\d.]+-a13-armv8\\.2-sdk33\\.apk$"),
+  },
+  {
     id: "ppsspp",
     name: "PPSSPP (PSP)",
     category: "Emulator",
     winget: { id: "PPSSPPTeam.PPSSPP" },
     flatpak: "org.ppsspp.PPSSPP",
+    // GitHub releases carry no Android APK and F-Droid lags; ppsspp.org lists the APK.
+    android: {
+      package: "org.ppsspp.ppsspp",
+      source: { kind: "vendor", page: "https://www.ppsspp.org/download/" },
+    },
   },
   {
     id: "duckstation",
@@ -361,6 +618,7 @@ export const CATALOG: readonly CatalogApp[] = [
     category: "Emulator",
     winget: { id: "Stenzek.DuckStation" },
     flatpak: "org.duckstation.DuckStation",
+    android: play("com.github.stenzek.duckstation"),
   },
   {
     id: "cemu",
@@ -368,6 +626,47 @@ export const CATALOG: readonly CatalogApp[] = [
     category: "Emulator",
     winget: { id: "Cemu.Cemu" },
     flatpak: "info.cemu.Cemu",
+    // Android: the dual-screen fork ("Cemu DS") the Thor setup guides use.
+    android: gh("info.cemu.cemu", "sapphirerhodonite/cemu", "^Cemu\\.DualScreen\\.[\\d.]+\\.apk$"),
+  },
+  {
+    id: "azahar",
+    name: "Azahar (3DS)",
+    category: "Emulator",
+    desc: "Citra successor; uses both screens on dual-screen devices",
+    android: gh(
+      "org.azahar_emu.azahar",
+      "azahar-emu/azahar",
+      "^azahar-android-vanilla-[\\d.]+\\.apk$",
+    ),
+  },
+  {
+    id: "eden",
+    name: "Eden (Switch)",
+    category: "Emulator",
+    // Its GitHub releases repo is blocked (HTTP 451); the project's own feed lists
+    // the newest build, whose standard APK is Eden-Android-v<ver>-standard.apk.
+    android: {
+      package: "dev.eden.eden_emulator",
+      source: { kind: "vendor", page: "https://stable.eden-emu.dev/latest/release.json" },
+    },
+  },
+  {
+    id: "vita3k",
+    name: "Vita3K (PS Vita)",
+    category: "Emulator",
+    android: gh(
+      "org.vita3k.emulator",
+      "Vita3K/Vita3K-builds",
+      "^vita3k-\\d+-[0-9a-f]+-android\\.apk$",
+    ),
+  },
+  {
+    id: "winlator",
+    name: "Winlator (Windows games)",
+    category: "Emulator",
+    desc: "Runs Windows PC games through Wine + Box64",
+    android: gh("com.winlator", "brunodev85/winlator", "^Winlator_[\\d.]+\\.apk$"),
   },
   {
     id: "mgba",
@@ -382,6 +681,22 @@ export const CATALOG: readonly CatalogApp[] = [
     category: "Emulator",
     winget: { id: "melonDS.melonDS" },
     flatpak: "net.kuribo64.melonDS",
+    android: gh(
+      "me.magnum.melonds",
+      "rafaelvcaetano/melonDS-android",
+      "^app-gitHub-prod-release\\.apk$",
+    ),
+  },
+  {
+    id: "watermelonds",
+    name: "WatermelonDS (DS, dual screen)",
+    category: "Emulator",
+    desc: "melonDS fork that puts the bottom screen on a second display",
+    android: gh(
+      "me.magnum.melondualds",
+      "SapphireRhodonite/WatermelonDS",
+      "^WatermelonDS-[\\d.]+\\.apk$",
+    ),
   },
 
   // ── Controller & modding ─────────────────────────────────────────────────────
@@ -470,6 +785,7 @@ export const CATALOG: readonly CatalogApp[] = [
     name: "Tailscale",
     category: "Network",
     winget: { id: "Tailscale.Tailscale" },
+    android: play("com.tailscale.ipn"),
   },
   { id: "protonvpn", name: "ProtonVPN", category: "Network", winget: { id: "Proton.ProtonVPN" } },
   { id: "nordvpn", name: "NordVPN", category: "Network", winget: { id: "NordSecurity.NordVPN" } },
@@ -478,24 +794,28 @@ export const CATALOG: readonly CatalogApp[] = [
     name: "ExpressVPN",
     category: "Network",
     winget: { id: "ExpressVPN.ExpressVPN" },
+    android: play("com.expressvpn.vpn"),
   },
   {
     id: "surfshark",
     name: "Surfshark",
     category: "Network",
     winget: { id: "Surfshark.Surfshark" },
+    android: play("com.surfshark.vpnclient.android"),
   },
   {
     id: "cyberghost",
     name: "CyberGhost",
     category: "Network",
     winget: { id: "CyberGhost.CyberGhost" },
+    android: play("de.mobileconcepts.cyberghost"),
   },
   {
     id: "tunnelbear",
     name: "TunnelBear",
     category: "Network",
     winget: { id: "TunnelBear.TunnelBear" },
+    android: play("com.tunnelbear.android"),
   },
 
   // ── Remote access ────────────────────────────────────────────────────────────
@@ -508,6 +828,7 @@ export const CATALOG: readonly CatalogApp[] = [
     category: "Password",
     winget: { id: "AgileBits.1Password" },
     flatpak: "com.onepassword.OnePassword",
+    android: play("com.onepassword.android"),
   },
   {
     id: "bitwarden",
@@ -515,6 +836,7 @@ export const CATALOG: readonly CatalogApp[] = [
     category: "Password",
     winget: { id: "Bitwarden.Bitwarden" },
     flatpak: "com.bitwarden.desktop",
+    android: play("com.x8bit.bitwarden"),
   },
   {
     id: "keepassxc",
@@ -524,6 +846,13 @@ export const CATALOG: readonly CatalogApp[] = [
     flatpak: "org.keepassxc.KeePassXC",
   },
   { id: "protonpass", name: "Proton Pass", category: "Password", flatpak: "me.proton.Pass" },
+  {
+    id: "keepassdx",
+    name: "KeePassDX",
+    category: "Password",
+    desc: "Opens KeePass / KeePassXC databases on Android",
+    android: fdroid("com.kunzisoft.keepass.libre"),
+  },
 ] as const;
 
 /** True when the app runs on Windows (has a winget install or a module). */
@@ -534,6 +863,17 @@ export function onWindows(app: CatalogApp): boolean {
 /** True when the app runs on SteamOS (has a flatpak install or a module). */
 export function onSteamOS(app: CatalogApp): boolean {
   return Boolean(app.flatpak) || Boolean(app.module);
+}
+
+/** True when the app has an Android build. Modules don't count: a bootible module
+ *  (EmuDeck) is a Windows/SteamOS install, not something pushed over ADB. */
+export function onAndroid(app: CatalogApp): boolean {
+  return Boolean(app.android);
+}
+
+/** The Android-installable apps. */
+export function androidCatalog(): CatalogApp[] {
+  return CATALOG.filter((a) => onAndroid(a) && !a.setupOnly);
 }
 
 /** The Windows-installable apps. */
@@ -571,11 +911,7 @@ export const CATEGORY_META: Record<AppCategory, CategoryMeta> = {
   Browser: { id: "browsers", label: "Browsers" },
   Communication: { id: "comms", label: "Communication" },
   Media: { id: "media", label: "Media" },
-  AI: {
-    id: "ai",
-    label: "AI tools",
-    note: "Gemini is browser-only — Google ships no desktop app.",
-  },
+  AI: { id: "ai", label: "AI tools" },
   Launcher: { id: "launchers", label: "Game launchers" },
   Streaming: { id: "streaming", label: "Game streaming" },
   Emulator: {

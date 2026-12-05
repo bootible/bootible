@@ -1,0 +1,282 @@
+/**
+ * The pure half of the elevated-writer lifecycle: the generated runner script and
+ * the state machine that turns "lines in a progress file + the launcher exiting +
+ * time passing + the user pressing Cancel" into the events the renderer shows.
+ * No Electron or fs here, so every branch runs under vitest; elevated-writer.ts
+ * feeds it from the real file, child process and clock.
+ */
+import type { CancelWriteResult, UsbProgress, UsbWriterKind } from "@bootible/core";
+import { type ErrorContext, explain, UAC_DECLINED } from "./errors";
+import type { JobOutcome } from "./jobs";
+
+/** What a writer script throws when it sees the cancel flag (see resources/*.ps1). */
+export const CANCEL_SENTINEL = "BOOTIBLE_CANCELLED";
+/** How long to wait for the first progress line before nudging about the prompt. */
+export const PROMPT_WAIT_MS = 45_000;
+/** How long with no progress line before saying the write looks stalled. */
+export const STALL_MS = 10 * 60_000;
+
+/** Single-quote a value for embedding in a PowerShell script literal. */
+export function psQuote(value: string): string {
+  return `'${value.replace(/'/g, "''")}'`;
+}
+
+/**
+ * The script the elevated PowerShell runs. Values are baked in (PowerShell-quoted)
+ * because `Start-Process -Verb RunAs -ArgumentList` flattens arguments and drops
+ * quoting; the only thing that crosses the elevation boundary is this file's path.
+ *
+ * It honours the cancel flag before doing anything (so a prompt answered after
+ * the user cancelled writes nothing), reports that it started (so the app knows
+ * permission was granted), and reports any failure to the progress file.
+ */
+export function buildRunnerScript(o: {
+  /** The writer invocation, already quoted: `'C:\..\prepare-usb.ps1' -DiskNumber 3 …`. */
+  call: string;
+  progressFile: string;
+  cancelFile: string;
+}): string {
+  return [
+    "$ErrorActionPreference = 'Stop'",
+    `$progressFile = ${psQuote(o.progressFile)}`,
+    `$cancelFile = ${psQuote(o.cancelFile)}`,
+    "function Write-RunnerLine([int]$Pct, [string]$Message, [string]$Status) {",
+    "  $line = @{ pct = $Pct; message = $Message; status = $Status } | ConvertTo-Json -Compress",
+    "  [System.IO.File]::AppendAllText($progressFile, $line + [Environment]::NewLine)",
+    "}",
+    "if (Test-Path -LiteralPath $cancelFile) {",
+    "  Write-RunnerLine 0 'Cancelled before anything was written.' 'cancelled'",
+    "  exit 0",
+    "}",
+    "Write-RunnerLine 1 'Permission granted. Starting' 'running'",
+    "try {",
+    `  & ${o.call} -CancelFile $cancelFile`,
+    "} catch {",
+    `  if ($_.Exception.Message -ne ${psQuote(CANCEL_SENTINEL)}) {`,
+    "    Write-RunnerLine 0 $_.Exception.Message 'error'",
+    "  }",
+    "}",
+  ].join("\r\n");
+}
+
+/** The launcher command: start the runner elevated (one UAC prompt), hidden, and
+ *  WAIT for it, so the launcher's own exit tells the app the writer has finished
+ *  (or, with a non-zero exit and no progress line, that the prompt was declined). */
+export function buildLauncherCommand(runnerPath: string): string {
+  // The path sits inside a single-quoted PowerShell string: double any quote in it
+  // (a Windows user name can contain one).
+  const path = runnerPath.replace(/'/g, "''");
+  return `Start-Process -FilePath 'powershell' -Verb RunAs -Wait -WindowStyle Hidden -ArgumentList '-NoProfile -ExecutionPolicy Bypass -File "${path}"'`;
+}
+
+/** The exit code the format launcher uses for "the admin prompt was declined"
+ *  (Windows' own ERROR_CANCELLED). */
+export const FORMAT_DECLINED_EXIT = 1223;
+
+/**
+ * The (non-elevated) PowerShell command that quick-formats a drive to exFAT by
+ * starting an elevated PowerShell (one UAC prompt) and waiting for it. Returns
+ * null unless the input holds a drive letter.
+ *
+ * It exits FORMAT_DECLINED_EXIT when the prompt is declined, and otherwise passes
+ * on the elevated PowerShell's own exit code, so a format that failed is reported
+ * as failed instead of looking like a success.
+ */
+export function buildFormatLauncher(driveLetter: string): string | null {
+  // Reduce to a single A–Z letter: stripping only the colon and backslash would
+  // let "C; <cmd>" through, and ';' starts a second statement in the elevated command.
+  const d = (driveLetter.replace(/[^A-Za-z]/g, "")[0] ?? "").toUpperCase();
+  if (!d) return null;
+  const inner = `Format-Volume -DriveLetter ${d} -FileSystem exFAT -NewFileSystemLabel BOOTIBLE -Confirm:$false`;
+  return [
+    "$ErrorActionPreference = 'Stop';",
+    `try { $p = Start-Process powershell -Verb RunAs -Wait -PassThru -WindowStyle Hidden -ArgumentList @('-NoProfile','-Command',${psQuote(inner)}) }`,
+    `catch { [Console]::Error.WriteLine($_.Exception.Message); exit ${FORMAT_DECLINED_EXIT} };`,
+    "if ($p -and $p.ExitCode) { exit $p.ExitCode }",
+  ].join(" ");
+}
+
+const STATUSES = new Set(["running", "done", "error", "cancelled"]);
+
+interface RawLine {
+  pct: number;
+  message: string;
+  status: "running" | "done" | "error" | "cancelled";
+}
+
+/** Split a chunk of the NDJSON progress file into complete events, returning the
+ *  unfinished tail (a line still being written) to prepend to the next chunk. */
+export function parseProgressChunk(text: string): { events: RawLine[]; rest: string } {
+  const parts = text.split(/\r?\n/);
+  const rest = parts.pop() ?? "";
+  const events: RawLine[] = [];
+  for (const part of parts) {
+    const trimmed = part.replace(/^\uFEFF/, "").trim();
+    if (!trimmed) continue;
+    try {
+      const v = JSON.parse(trimmed) as Partial<RawLine>;
+      if (
+        typeof v.pct === "number" &&
+        typeof v.message === "string" &&
+        typeof v.status === "string" &&
+        STATUSES.has(v.status)
+      ) {
+        events.push({ pct: v.pct, message: v.message, status: v.status });
+      }
+    } catch {
+      // Not JSON: skip the line.
+    }
+  }
+  return { events, rest };
+}
+
+export interface WriterMonitorOptions {
+  writer: UsbWriterKind;
+  /** Picks the error copy. */
+  context: ErrorContext;
+  /** The percentage at which the writer starts erasing the drive. */
+  eraseFromPct: number;
+  now(): number;
+  emit(event: UsbProgress): void;
+  /** Called once, when the write is over. */
+  onEnd(outcome: JobOutcome, message: string): void;
+  onProgress?(pct: number): void;
+  promptWaitMs?: number;
+  stallMs?: number;
+}
+
+export interface WriterMonitor {
+  /** New text read from the progress file. */
+  feed(chunk: string): void;
+  /** Time passed; may emit a "stalled" event. */
+  tick(): void;
+  /** The launcher process exited (after a final feed). Ends the write if the
+   *  writer never reported a result. */
+  launcherExited(code: number | null, stderr: string): void;
+  /** The user asked to cancel. The caller must already have written the flag. */
+  requestCancel(): CancelWriteResult;
+  /** True once the elevated runner has written at least one line. */
+  readonly started: boolean;
+  readonly ended: boolean;
+}
+
+const STOP_BEFORE_ERASE = "Stopping. Nothing on the USB drive has been changed yet.";
+const STOP_AFTER_ERASE =
+  "Stopping after the current step. The USB drive has already been erased, so it won't be usable until you write it again.";
+
+export function createWriterMonitor(o: WriterMonitorOptions): WriterMonitor {
+  const promptWaitMs = o.promptWaitMs ?? PROMPT_WAIT_MS;
+  const stallMs = o.stallMs ?? STALL_MS;
+  let rest = "";
+  let started = false;
+  let ended = false;
+  let cancelling = false;
+  let lastPct = 0;
+  let lastActivity = o.now();
+  let nagged = false;
+
+  const emit = (event: Omit<UsbProgress, "writer">): void => o.emit({ ...event, writer: o.writer });
+  const end = (outcome: JobOutcome, event: Omit<UsbProgress, "writer">): void => {
+    if (ended) return;
+    ended = true;
+    emit(event);
+    o.onEnd(outcome, event.message);
+  };
+  const stopMessage = (): string =>
+    lastPct >= o.eraseFromPct ? STOP_AFTER_ERASE : STOP_BEFORE_ERASE;
+
+  return {
+    get started() {
+      return started;
+    },
+    get ended() {
+      return ended;
+    },
+    feed(chunk) {
+      if (ended || !chunk) return;
+      const parsed = parseProgressChunk(rest + chunk);
+      rest = parsed.rest;
+      for (const line of parsed.events) {
+        if (ended) return;
+        started = true;
+        nagged = false;
+        lastActivity = o.now();
+        if (line.status === "running") {
+          lastPct = Math.max(lastPct, line.pct);
+          o.onProgress?.(lastPct);
+          emit(
+            cancelling
+              ? { pct: lastPct, message: stopMessage(), status: "cancelling" }
+              : { pct: lastPct, message: line.message, status: "running" },
+          );
+        } else if (line.status === "done") {
+          o.onProgress?.(100);
+          end("done", { pct: 100, message: line.message, status: "done" });
+        } else if (line.status === "cancelled") {
+          end("cancelled", { pct: lastPct, message: line.message, status: "cancelled" });
+        } else {
+          const raw = line.message.replace(/^Failed: /, "");
+          end("failed", { pct: lastPct, status: "error", ...explain(o.context, raw) });
+        }
+      }
+    },
+    tick() {
+      if (ended || cancelling || nagged) return;
+      const idle = o.now() - lastActivity;
+      if (!started && idle >= promptWaitMs) {
+        nagged = true;
+        emit({
+          pct: lastPct,
+          status: "stalled",
+          message:
+            "Still waiting for Windows permission. Look for a flashing shield on the taskbar and choose Yes.",
+        });
+      } else if (started && idle >= stallMs) {
+        nagged = true;
+        emit({
+          pct: lastPct,
+          status: "stalled",
+          message: `No progress for ${Math.round(idle / 60_000)} minutes. It is still running: copying to a slow USB drive can take a long time. Keep waiting, or cancel.`,
+        });
+      }
+    },
+    launcherExited(code, stderr) {
+      if (ended) return;
+      const detail = stderr.trim() || undefined;
+      if (cancelling) {
+        end("cancelled", { pct: lastPct, status: "cancelled", message: "Stopped." });
+      } else if (!started && code !== 0) {
+        end("failed", { pct: 0, status: "error", message: UAC_DECLINED, detail });
+      } else if (!started) {
+        end("failed", {
+          pct: 0,
+          status: "error",
+          message:
+            "The USB writer couldn't start, so nothing was written. Press Write again. If it keeps happening, check that your antivirus isn't blocking PowerShell.",
+          detail,
+        });
+      } else {
+        end("failed", {
+          pct: lastPct,
+          status: "error",
+          message:
+            "The USB writer stopped before it finished. The drive may be half-written: press Write again to redo it.",
+          detail,
+        });
+      }
+    },
+    requestCancel() {
+      if (ended) return { ok: false, message: "Nothing is being written." };
+      if (!started) {
+        const message =
+          "Cancelled. Nothing was written. If a Windows permission prompt is still open, choose No.";
+        end("cancelled", { pct: 0, status: "cancelled", message });
+        return { ok: true, message };
+      }
+      cancelling = true;
+      const message = stopMessage();
+      emit({ pct: lastPct, status: "cancelling", message });
+      return { ok: true, message };
+    },
+  };
+}

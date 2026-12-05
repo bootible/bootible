@@ -1,13 +1,39 @@
-import type { BaseOption, DeviceOption, PlatformOption } from "@bootible/core";
+import type { DeviceOption, PlatformOption } from "@bootible/core";
 import { capabilitiesFor } from "@bootible/core/browser";
 import { StatusMessage } from "../../components/StatusMessage";
+import { currentAdapter } from "../../lib/device-adapter";
 import { el, fill } from "../../lib/dom";
-import { APP_LOGOS, DEVICE_BRAND, DEVICE_LOGOS, logoEl, OS_LOGOS } from "../../lib/logos";
-import { session } from "../../lib/session";
+import { icon } from "../../lib/icons";
+import { DEVICE_BRAND, DEVICE_LOGOS, logoEl, logoTone, OS_LOGOS } from "../../lib/logos";
+import { choosePlatform, session } from "../../lib/session";
 
 // ── device picker (page 1 platform → page 2 device → summary) ───────────────
-// A platform/device card, styled like the persona method-cards. Ready cards are
-// clickable (data-pick); coming-soon cards are dimmed and inert.
+// A platform/device card, styled like the persona method-cards. Only what can be
+// set up today is listed: the picker is not a roadmap, so an entry that isn't
+// ready or in preview is left out rather than shown as a dead card.
+const SELECTABLE = new Set(["ready", "preview"]);
+
+/** True for a platform or device the user can actually pick. */
+export function isSelectable(option: { status: string }): boolean {
+  return SELECTABLE.has(option.status);
+}
+
+/** The arrow that ends a card the user can move forward with. */
+function arrow(): HTMLElement {
+  const wrap = el("span", "arrow");
+  wrap.append(icon("arrow-right"));
+  return wrap;
+}
+
+/** The card's badge: a masked brand logo when we have one, else its initial. */
+function badge(logoUrl: string | undefined, logoId: string, title: string): HTMLElement {
+  const node = logoUrl
+    ? logoEl(logoUrl, `method-icon method-icon-img${logoTone(logoId)}`)
+    : el("span", "method-icon", title.trim().charAt(0).toUpperCase());
+  node.setAttribute("aria-hidden", "true");
+  return node;
+}
+
 function pickCard(
   kind: "platform" | "device",
   id: string,
@@ -15,28 +41,20 @@ function pickCard(
   desc: string,
   status: string,
 ): HTMLElement {
-  const ready = status === "ready";
-  const card = el("button", `method-card${ready ? "" : " is-soon"}`) as HTMLButtonElement;
+  const card = el("button", "method-card") as HTMLButtonElement;
   card.type = "button";
-  if (ready) {
-    card.dataset.pick = kind;
-    card.dataset.id = id;
-  } else {
-    card.disabled = true;
-  }
-  // Brand/OS logo (masked) when we have one, else a placeholder glyph.
-  const logoUrl = kind === "platform" ? OS_LOGOS[id] : DEVICE_LOGOS[DEVICE_BRAND[id] ?? id];
-  const icon = logoUrl
-    ? logoEl(logoUrl, "method-icon method-icon-img")
-    : el("span", "method-icon", kind === "platform" ? "❖" : "◈");
-  icon.setAttribute("aria-hidden", "true");
+  card.dataset.pick = kind;
+  card.dataset.id = id;
+  const logoId = kind === "platform" ? id : (DEVICE_BRAND[id] ?? id);
+  const logoUrl = kind === "platform" ? OS_LOGOS[logoId] : DEVICE_LOGOS[logoId];
   const main = el("span", "method-main");
   main.append(el("span", "method-name", title));
   if (desc) main.append(el("span", "method-desc", desc));
   const meta = el("span", "method-meta");
-  meta.append(el("span", "group-tag", ready ? "ready" : "coming soon"));
-  if (ready) meta.append(el("span", "arrow", "→"));
-  card.append(icon, main, meta);
+  // "Preview" is real state worth saying; "ready" is the default and says nothing.
+  if (status === "preview") meta.append(el("span", "group-tag", "preview"));
+  meta.append(arrow());
+  card.append(badge(logoUrl, logoId, title), main, meta);
   return card;
 }
 
@@ -60,12 +78,21 @@ export async function hydratePlatforms(): Promise<void> {
     return;
   }
   list.replaceChildren(
-    ...platforms.map((p) => pickCard("platform", p.id, p.label, p.blurb, p.status)),
+    ...platforms
+      .filter(isSelectable)
+      .map((p) => pickCard("platform", p.id, p.label, p.blurb, p.status)),
   );
 }
 
-/** Page 2 — render the devices for the chosen platform. */
-export async function hydrateDevices(platformId: string): Promise<void> {
+/** A platform card was picked: remember it and show its devices. The `devices`
+ *  route renders the list, so a reload or Forward shows it again. */
+export function selectPlatform(id: string): void {
+  choosePlatform(id);
+  location.hash = "devices";
+}
+
+/** Page 2 — render the devices for the chosen platform (session.platformId). */
+export async function hydrateDevices(platformId: string = session.platformId): Promise<void> {
   const api = window.bootible;
   const list = document.querySelector<HTMLElement>(".device-list");
   if (!api?.getDevices || !list) return;
@@ -83,7 +110,17 @@ export async function hydrateDevices(platformId: string): Promise<void> {
     );
     return;
   }
-  list.replaceChildren(...devices.map((d) => pickCard("device", d.id, d.name, "", d.status)));
+  const selectable = devices.filter(isSelectable);
+  if (selectable.length === 0) {
+    list.replaceChildren(
+      StatusMessage({
+        kind: "empty",
+        message: "No devices can be set up on this platform yet. Go back and pick another.",
+      }),
+    );
+    return;
+  }
+  list.replaceChildren(...selectable.map((d) => pickCard("device", d.id, d.name, "", d.status)));
 }
 
 /** Record the picked device and fill the summary screen from its summary. */
@@ -94,65 +131,18 @@ export async function selectDeviceAndGo(id: string): Promise<void> {
   if (!device) return;
   session.deviceId = id;
   session.deviceName = device.name;
+  // The OS picks the device adapter; every device then goes through the same
+  // wizard, starting at configure.
+  session.deviceOs = device.os;
   fill("name", device.name);
   fill("system", device.system);
-  fill("device-sub", `${device.system} handheld — selected.`);
-  fill("base-eyebrow", `Your ${device.name}`);
-  // The Deck (SteamOS) uses the host-carrier flow, not the Windows base/customise
-  // wizard — point the home "Set up" button at the Deck config screen.
-  // Capability-driven: a device whose media outcomes DON'T include a direct
-  // usb-install (i.e. the Deck's provision/reimage carrier flow) routes to the
-  // Deck config screen; a clean-install device goes to the Windows base wizard.
-  // Falls back to the OS carrier check for roadmap devices with no capability entry.
-  const cap = capabilitiesFor(id);
-  const isDeck = cap ? !cap.media.includes("usb-install") : usesDeckCarrierOs(device.os);
-  const setupBtn = document.querySelector<HTMLElement>(
-    '.view[data-view="home"] .actions [data-go]',
-  );
-  if (setupBtn) setupBtn.dataset.go = isDeck ? "deck" : "base";
+  fill("device-sub", `${device.system} handheld, selected.`);
   // Only devices with a verifier get "Verify existing device" (capability rule).
   const verifyBtn = document.querySelector<HTMLElement>("[data-verify-existing]");
-  if (verifyBtn) verifyBtn.hidden = !cap?.verify;
-  const flowLine = document.querySelector<HTMLElement>(
-    '.view[data-view="home"] .readout .rline:nth-child(3) .rval',
-  );
-  if (flowLine) {
-    flowLine.textContent = isDeck
-      ? "configure (you install SteamOS)"
-      : "wipe → install → configure";
-  }
+  if (verifyBtn) verifyBtn.hidden = !capabilitiesFor(id)?.verify;
+  // What bootible does for this device, and its real first step.
+  const home = currentAdapter()?.home;
+  fill("flow", home?.flow ?? "");
+  fill("next-step", home?.firstStep ?? "");
   location.hash = "home";
-}
-
-/** A base card — the experience picker (charcoal/amber method-card style). */
-// Base → representative logo: Raw Windows, Steam Big Picture, Full ROG.
-const BASE_LOGO: Record<string, string | undefined> = {
-  raw: OS_LOGOS.windows,
-  "steam-bp": APP_LOGOS.steam,
-  "full-rog": DEVICE_LOGOS.rog,
-};
-export function baseCard(base: BaseOption): HTMLElement {
-  const card = el("button", "method-card") as HTMLButtonElement;
-  card.type = "button";
-  card.dataset.pick = "base";
-  card.dataset.id = base.id;
-  const url = BASE_LOGO[base.id];
-  const icon = url
-    ? logoEl(url, "method-icon method-icon-img")
-    : el("span", "method-icon", base.recommended ? "★" : "◆");
-  icon.setAttribute("aria-hidden", "true");
-  const main = el("span", "method-main");
-  main.append(el("span", "method-name", base.label), el("span", "method-desc", base.description));
-  const meta = el("span", "method-meta");
-  if (base.tag) meta.append(el("span", "group-tag", base.tag));
-  meta.append(el("span", "arrow", "→"));
-  card.append(icon, main, meta);
-  return card;
-}
-
-/** Render the base selector (the page after the device summary). */
-
-const CARRIER_OSES = new Set(["steamos"]);
-function usesDeckCarrierOs(os: string): boolean {
-  return CARRIER_OSES.has(os);
 }

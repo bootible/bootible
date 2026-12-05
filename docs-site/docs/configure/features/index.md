@@ -27,6 +27,14 @@ Detailed guides for getting the most out of specific Bootible features.
 
     [:octicons-arrow-right-24: Emulation Guide](emulation.md)
 
+-   :material-earth:{ .lg .middle } **Wii U and 3DS Online (Pretendo)**
+
+    ---
+
+    Play Wii U and 3DS games online again, on the consoles and in Cemu and Azahar.
+
+    [:octicons-arrow-right-24: Pretendo Guide](pretendo.md)
+
 -   :material-key:{ .lg .middle } **Remote Access**
 
     ---

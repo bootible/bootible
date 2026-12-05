@@ -1,8 +1,16 @@
 import type {
+  AdbDeviceScan,
+  AdbStatus,
+  AndroidApplyRequest,
+  AndroidApplyResult,
+  AndroidAppOption,
+  AndroidConfig,
+  AndroidPlanResult,
+  AndroidStepEvent,
   AppGroup,
   BaseOption,
   BasePlan,
-  Bundle,
+  CancelWriteResult,
   DeckConfig,
   DeckImage,
   DeckProvisionUsbRequest,
@@ -12,44 +20,49 @@ import type {
   DeviceSummary,
   DeviceVerifyResult,
   DiscoveredDevice,
+  DiscoveryStartResult,
   FlatpakApp,
+  GithubKeysResult,
   GroupedProfiles,
-  GroupSummary,
+  HostInstallResult,
   HostSshKey,
-  IsoOption,
   LanguageOption,
-  ModuleStateReport,
+  OpResult,
   PasswordManager,
   PlatformOption,
   Profile,
+  ProfileSaveResult,
   ProfileSummary,
-  ProvisioningMethod,
-  ProvisionResult,
   RegionOption,
   RemovalEntry,
-  StepEvent,
+  SaveResult,
   UsbBuildRequest,
   UsbDisk,
   UsbProgress,
   UsbWriteRequest,
+  WriteStartResult,
 } from "@bootible/core";
 import { CHANNELS } from "@bootible/core";
 
 import { contextBridge, ipcRenderer } from "electron";
 
 // The renderer surface. Each call forwards to a main-process IPC handler that
-// drives @bootible/core. Provisioning streams step events back over the
-// provision:step / provision:done channels.
+// drives @bootible/core.
+/** The real app version, handed over by main as a process argument. */
+const VERSION_ARG = "--bootible-version=";
+const appVersion =
+  process.argv.find((arg) => arg.startsWith(VERSION_ARG))?.slice(VERSION_ARG.length) ?? "";
+
 const api = {
-  version: "v2 (dev)",
+  version: appVersion,
+  /** Long operations running right now (a USB write, an apply), by label. */
+  activeJobs: (): Promise<{ label: string }[]> => ipcRenderer.invoke(CHANNELS.jobsActive),
   getDevice: (): Promise<DeviceSummary | null> => ipcRenderer.invoke(CHANNELS.deviceGet),
   getPlatforms: (): Promise<PlatformOption[]> => ipcRenderer.invoke(CHANNELS.platformsGet),
   getDevices: (platformId: string): Promise<DeviceOption[]> =>
     ipcRenderer.invoke(CHANNELS.devicesList, platformId),
   selectDevice: (id: string): Promise<DeviceSummary | null> =>
     ipcRenderer.invoke(CHANNELS.deviceSelect, id),
-  getCatalog: (): Promise<GroupSummary[]> => ipcRenderer.invoke(CHANNELS.catalogGet),
-  getBundles: (): Promise<Bundle[]> => ipcRenderer.invoke(CHANNELS.bundlesGet),
   getBases: (): Promise<BaseOption[]> => ipcRenderer.invoke(CHANNELS.basesGet),
   getBasePlan: (baseId: string): Promise<BasePlan> => ipcRenderer.invoke(CHANNELS.basePlan, baseId),
   getAppGroups: (): Promise<AppGroup[]> => ipcRenderer.invoke(CHANNELS.appsGroups),
@@ -57,8 +70,13 @@ const api = {
   getHostSshKeys: (): Promise<HostSshKey[]> => ipcRenderer.invoke(CHANNELS.sshHostKeys),
   generateHostSshKey: (comment: string): Promise<HostSshKey | null> =>
     ipcRenderer.invoke(CHANNELS.sshGenerateKey, comment),
-  githubKeys: (user: string): Promise<string[]> => ipcRenderer.invoke(CHANNELS.sshGithubKeys, user),
-  startDiscovery: (): Promise<void> => ipcRenderer.invoke(CHANNELS.discoveryStart),
+  /** A GitHub user's public keys. `ok: false` means the lookup failed, which is
+   *  not the same as the user having no keys. */
+  githubKeys: (user: string): Promise<GithubKeysResult> =>
+    ipcRenderer.invoke(CHANNELS.sshGithubKeys, user),
+  /** Start listening for device beacons. `ok: false` means the listener
+   *  couldn't start, so nothing will ever appear. */
+  startDiscovery: (): Promise<DiscoveryStartResult> => ipcRenderer.invoke(CHANNELS.discoveryStart),
   stopDiscovery: (): Promise<void> => ipcRenderer.invoke(CHANNELS.discoveryStop),
   verifyDevice: (
     ip: string,
@@ -70,75 +88,86 @@ const api = {
   installHostStreaming: (which: {
     sunshine?: boolean;
     moonlight?: boolean;
-  }): Promise<{ ok: boolean; output: string }> =>
-    ipcRenderer.invoke(CHANNELS.hostInstallStreaming, which),
+  }): Promise<HostInstallResult> => ipcRenderer.invoke(CHANNELS.hostInstallStreaming, which),
   browseImage: (): Promise<string | null> => ipcRenderer.invoke(CHANNELS.imageBrowse),
   onBeaconDevice: (cb: (device: DiscoveredDevice) => void): void => {
     ipcRenderer.on(CHANNELS.beaconDevice, (_e, device: DiscoveredDevice) => cb(device));
   },
-  getState: (): Promise<ModuleStateReport[]> => ipcRenderer.invoke(CHANNELS.deviceState),
-  getMethods: (): Promise<ProvisioningMethod[]> => ipcRenderer.invoke(CHANNELS.methodsGet),
-  provision: (): Promise<ProvisionResult> => ipcRenderer.invoke(CHANNELS.provisionRun),
-  exportConfig: (
-    req: Pick<UsbBuildRequest, "modules" | "baseId" | "sshPublicKeys">,
-  ): Promise<{ path: string } | null> => ipcRenderer.invoke(CHANNELS.configExport, req),
-  buildUsb: (req: UsbBuildRequest): Promise<{ stagingPath: string; command: string } | null> =>
-    ipcRenderer.invoke(CHANNELS.usbBuild, req),
+  /** Save the whole setup as a config file on this computer (a save dialog). */
+  exportConfig: (req: UsbBuildRequest): Promise<SaveResult | null> =>
+    ipcRenderer.invoke(CHANNELS.configExport, req),
+  /** The removable USB disks. REJECTS when they can't be read, so a failed
+   *  scan is never mistaken for "no drives". */
   getUsbDisks: (): Promise<UsbDisk[]> => ipcRenderer.invoke(CHANNELS.usbDisks),
   getDeckApps: (): Promise<FlatpakApp[]> => ipcRenderer.invoke(CHANNELS.deckApps),
+  getAndroidApps: (): Promise<AndroidAppOption[]> => ipcRenderer.invoke(CHANNELS.androidApps),
+  android: {
+    adbStatus: (): Promise<AdbStatus> => ipcRenderer.invoke(CHANNELS.androidAdbStatus),
+    installAdb: (): Promise<AdbStatus> => ipcRenderer.invoke(CHANNELS.androidAdbInstall),
+    devices: (): Promise<AdbDeviceScan> => ipcRenderer.invoke(CHANNELS.androidDevices),
+    browseApk: (name: string): Promise<string | null> =>
+      ipcRenderer.invoke(CHANNELS.androidApkBrowse, name),
+    plan: (serial: string | null, config: AndroidConfig): Promise<AndroidPlanResult> =>
+      ipcRenderer.invoke(CHANNELS.androidPlan, serial, config),
+    apply: (req: AndroidApplyRequest): Promise<AndroidApplyResult> =>
+      ipcRenderer.invoke(CHANNELS.androidApply, req),
+    undo: (serial: string): Promise<AndroidApplyResult> =>
+      ipcRenderer.invoke(CHANNELS.androidUndo, serial),
+    /** Stop the running setup after its current step. */
+    cancel: (): Promise<OpResult> => ipcRenderer.invoke(CHANNELS.androidCancel),
+    onStep: (cb: (event: AndroidStepEvent) => void): (() => void) => {
+      const listener = (_e: unknown, event: AndroidStepEvent) => cb(event);
+      ipcRenderer.on(CHANNELS.androidStep, listener);
+      return () => ipcRenderer.removeListener(CHANNELS.androidStep, listener);
+    },
+  },
   getDeckPasswordManagers: (): Promise<PasswordManager[]> =>
     ipcRenderer.invoke(CHANNELS.deckPasswordManagers),
   getDeckyPlugins: (): Promise<DeckyStorePlugin[]> => ipcRenderer.invoke(CHANNELS.deckPlugins),
   resolveDeckImage: (): Promise<DeckImage | null> => ipcRenderer.invoke(CHANNELS.deckResolveImage),
-  exportDeck: (config: DeckConfig): Promise<{ path: string } | null> =>
+  exportDeck: (config: DeckConfig): Promise<SaveResult | null> =>
     ipcRenderer.invoke(CHANNELS.deckExport, config),
-  writeDeckProvisionUsb: (req: DeckProvisionUsbRequest): Promise<{ started: boolean }> =>
+  writeDeckProvisionUsb: (req: DeckProvisionUsbRequest): Promise<WriteStartResult> =>
     ipcRenderer.invoke(CHANNELS.deckWriteProvisionUsb, req),
-  writeDeckReimageUsb: (req: DeckReimageUsbRequest): Promise<{ started: boolean }> =>
+  writeDeckReimageUsb: (req: DeckReimageUsbRequest): Promise<WriteStartResult> =>
     ipcRenderer.invoke(CHANNELS.deckWriteReimageUsb, req),
-  getIsoCatalog: (): Promise<IsoOption[]> => ipcRenderer.invoke(CHANNELS.isoCatalog),
   getLanguages: (): Promise<LanguageOption[]> => ipcRenderer.invoke(CHANNELS.languagesGet),
   getRegions: (): Promise<RegionOption[]> => ipcRenderer.invoke(CHANNELS.regionsGet),
   browseIso: (): Promise<string | null> => ipcRenderer.invoke(CHANNELS.isoBrowse),
-  writeUsb: (req: UsbWriteRequest): Promise<{ started: boolean }> =>
+  writeUsb: (req: UsbWriteRequest): Promise<WriteStartResult> =>
     ipcRenderer.invoke(CHANNELS.usbWrite, req),
-  saveStripKitDisk: (req: UsbBuildRequest): Promise<{ path: string } | null> =>
+  /** Ask the running media write (any of the three writers) to stop. */
+  cancelWrite: (): Promise<CancelWriteResult> => ipcRenderer.invoke(CHANNELS.usbCancel),
+  saveStripKitDisk: (req: UsbBuildRequest): Promise<SaveResult | null> =>
     ipcRenderer.invoke(CHANNELS.stripkitDisk, req),
-  saveStripKitUsb: (req: UsbBuildRequest, drive: string): Promise<{ path: string }> =>
+  saveStripKitUsb: (req: UsbBuildRequest, drive: string): Promise<SaveResult> =>
     ipcRenderer.invoke(CHANNELS.stripkitUsb, { req, drive }),
-  ejectUsbDisk: (diskNumber: number): Promise<{ ok: boolean }> =>
+  ejectUsbDisk: (diskNumber: number): Promise<OpResult> =>
     ipcRenderer.invoke(CHANNELS.usbEjectDisk, diskNumber),
-  ejectUsb: (drive: string): Promise<{ ok: boolean }> =>
-    ipcRenderer.invoke(CHANNELS.usbEject, drive),
-  listProfiles: (): Promise<ProfileSummary[]> => ipcRenderer.invoke(CHANNELS.profilesList),
+  ejectUsb: (drive: string): Promise<OpResult> => ipcRenderer.invoke(CHANNELS.usbEject, drive),
   groupProfiles: (deviceModel: string): Promise<GroupedProfiles<ProfileSummary>> =>
     ipcRenderer.invoke(CHANNELS.profilesGrouped, deviceModel),
-  saveProfile: (p: Profile): Promise<{ ok: boolean; name: string }> =>
+  saveProfile: (p: Profile): Promise<ProfileSaveResult> =>
     ipcRenderer.invoke(CHANNELS.profilesSave, p),
   loadProfile: (name: string): Promise<Profile | null> =>
     ipcRenderer.invoke(CHANNELS.profilesLoad, name),
   deleteProfile: (name: string): Promise<{ ok: boolean }> =>
     ipcRenderer.invoke(CHANNELS.profilesDelete, name),
-  formatUsb: (drive: string): Promise<{ ok: boolean }> =>
-    ipcRenderer.invoke(CHANNELS.usbFormat, drive),
+  formatUsb: (drive: string): Promise<OpResult> => ipcRenderer.invoke(CHANNELS.usbFormat, drive),
   onUsbProgress: (cb: (event: UsbProgress) => void): void => {
     ipcRenderer.on(CHANNELS.usbProgress, (_e, event: UsbProgress) => cb(event));
   },
   openPath: (path: string): Promise<string> => ipcRenderer.invoke(CHANNELS.shellOpen, path),
   applyDevice: (req: UsbBuildRequest): Promise<{ status: "blocked" | "cancelled" | "launched" }> =>
     ipcRenderer.invoke(CHANNELS.deviceApply, req),
-  onProvisionStep: (cb: (event: StepEvent) => void): void => {
-    ipcRenderer.on(CHANNELS.provisionStep, (_e, event: StepEvent) => cb(event));
-  },
-  onProvisionDone: (cb: (result: ProvisionResult) => void): void => {
-    ipcRenderer.on(CHANNELS.provisionDone, (_e, result: ProvisionResult) => cb(result));
-  },
   cloud: {
     status: (): Promise<{
       signedIn: boolean;
       accountId?: string;
       email?: string;
       twoFactorEnabled?: boolean;
+      /** The service couldn't be reached; the cached session was kept. */
+      offline?: boolean;
     }> => ipcRenderer.invoke(CHANNELS.cloudStatus),
     signUpEmail: (b: {
       email: string;
@@ -159,11 +188,21 @@ const api = {
       ipcRenderer.invoke(CHANNELS.cloudResendVerification, email),
     requestPasswordReset: (email: string): Promise<{ ok: boolean; error?: string }> =>
       ipcRenderer.invoke(CHANNELS.cloudRequestPasswordReset, email),
-    signInSocial: (provider: string): Promise<{ ok: boolean; error?: string; opened?: boolean }> =>
+    signInSocial: (
+      provider: string,
+    ): Promise<{ ok: boolean; error?: string; cancelled?: boolean }> =>
       ipcRenderer.invoke(CHANNELS.cloudSignInSocial, provider),
+    /** Stop waiting for a social sign-in to finish in the browser. */
+    cancelSocial: (): Promise<{ ok: boolean }> => ipcRenderer.invoke(CHANNELS.cloudCancelSocial),
     signOut: (): Promise<{ ok: boolean }> => ipcRenderer.invoke(CHANNELS.cloudSignOut),
-    keyStatus: (): Promise<{ signedIn: boolean; hasServerKey: boolean; unlocked: boolean }> =>
-      ipcRenderer.invoke(CHANNELS.cloudKeyStatus),
+    keyStatus: (): Promise<{
+      signedIn: boolean;
+      hasServerKey: boolean;
+      unlocked: boolean;
+      /** The check itself failed: offer Retry, not Unlock. */
+      checkFailed: boolean;
+      error?: string;
+    }> => ipcRenderer.invoke(CHANNELS.cloudKeyStatus),
     setupKey: (
       passphrase: string,
     ): Promise<{ ok: boolean; error?: string; recoveryCode?: string }> =>
@@ -174,8 +213,10 @@ const api = {
       ipcRenderer.invoke(CHANNELS.cloudUnlockRecovery, code),
     resetPassphrase: (passphrase: string): Promise<{ ok: boolean; error?: string }> =>
       ipcRenderer.invoke(CHANNELS.cloudResetPassphrase, passphrase),
-    verifyTotp: (code: string): Promise<{ ok: boolean; error?: string }> =>
+    verifyTotp: (code: string): Promise<{ ok: boolean; error?: string; expired?: boolean }> =>
       ipcRenderer.invoke(CHANNELS.cloudVerifyTotp, code),
+    verifyBackupCode: (code: string): Promise<{ ok: boolean; error?: string; expired?: boolean }> =>
+      ipcRenderer.invoke(CHANNELS.cloudVerifyBackupCode, code),
     enable2FA: (
       password: string,
     ): Promise<{ ok: boolean; error?: string; totpURI?: string; backupCodes?: string[] }> =>

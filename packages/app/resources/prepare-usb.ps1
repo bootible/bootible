@@ -49,6 +49,8 @@ param(
     [int]$DiskNumber = -1,
     [string]$DriverQuery = "MediaTek Wi-Fi 6E MT7922",
     [string]$ProgressFile,
+    # When this file appears, stop at the next safe point (see Stop-IfCancelled).
+    [string]$CancelFile,
     [string]$IsoRel = "Latest",
     [string]$IsoEd = "Home/Pro",
     [string]$IsoLang = "English (United Kingdom)",
@@ -75,6 +77,23 @@ function Send-Progress {
         # the app never sees a BOM-corrupted first line (Win PowerShell 5.1's
         # Add-Content -Encoding utf8 prepends one).
         [System.IO.File]::AppendAllText($ProgressFile, $line + [Environment]::NewLine)
+    }
+}
+
+# Cooperative cancel. The bootible app can't stop this elevated process itself, so
+# it creates the -CancelFile; this checks for it ONLY at points where stopping
+# leaves nothing half-done (between steps, and on each download tick) -- never in
+# the middle of a format, a copy or a raw write. It throws a sentinel that the
+# handler below reports as "cancelled" instead of "error".
+$script:DriveErased = $false
+function Stop-IfCancelled {
+    if ($CancelFile -and (Test-Path -LiteralPath $CancelFile)) { throw "BOOTIBLE_CANCELLED" }
+}
+function Send-Cancelled {
+    if ($script:DriveErased) {
+        Send-Progress 0 "Cancelled. The USB drive was erased and is not finished, so write it again before you use it." "cancelled"
+    } else {
+        Send-Progress 0 "Cancelled. The USB drive was not changed." "cancelled"
     }
 }
 
@@ -115,6 +134,7 @@ function Resolve-WindowsIso {
     $job = Start-BitsTransfer -Source $url -Destination $iso -Asynchronous -DisplayName "bootible-iso"
     try {
         while ($job.JobState -eq "Connecting" -or $job.JobState -eq "Transferring") {
+            Stop-IfCancelled
             $total = [double]$job.BytesTotal
             if ($total -gt 0) {
                 $done = [double]$job.BytesTransferred
@@ -247,6 +267,7 @@ if (-not (Test-Path $BundleDir)) { throw "BundleDir not found: $BundleDir" }
 try {
     Send-Progress 2 "Resolving the Windows 11 ISO..."
     $iso = Resolve-WindowsIso
+    Stop-IfCancelled
     Send-Progress 42 "Resolving the WiFi driver..."
     # Non-fatal: if the driver can't be fetched, the install still completes --
     # WiFi just won't work during setup, so connect it after first boot.
@@ -256,26 +277,37 @@ try {
     } catch {
         Send-Progress 42 "WiFi driver not fetched -- continuing without it (connect WiFi after first boot). $($_.Exception.Message)"
     }
+    Stop-IfCancelled
     Send-Progress 46 "Selecting the USB disk..."
     $disk = Select-UsbDisk
+    # Last chance to stop with the drive untouched.
+    Stop-IfCancelled
     Send-Progress 50 "Erasing and formatting the USB..."
+    $script:DriveErased = $true
     $usb = Format-UsbDisk $disk
     if (-not $usb) { Write-Warn "WhatIf: stopping before any writes."; return }
 
+    Stop-IfCancelled
     Send-Progress 55 "Copying Windows media (this takes a few minutes)..."
     Copy-WindowsMedia $iso $usb
+    Stop-IfCancelled
     if ($driver) {
         Send-Progress 88 "Staging the WiFi driver..."
         Copy-Driver $driver $usb
     } else {
         Send-Progress 88 "Skipping WiFi driver (not fetched) -- connect WiFi after first boot."
     }
+    Stop-IfCancelled
     Send-Progress 95 "Copying the bootible bundle..."
     Copy-Bundle $usb
 
     Write-Host ""
     Send-Progress 100 "Done. Boot the Ally from $usb to wipe, install and configure it." "done"
 } catch {
+    if ($_.Exception.Message -eq "BOOTIBLE_CANCELLED") {
+        Send-Cancelled
+        return
+    }
     Send-Progress 0 $_.Exception.Message "error"
     throw
 }

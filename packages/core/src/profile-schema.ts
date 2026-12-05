@@ -5,7 +5,7 @@
  * read, and unrecoverable entries are dropped rather than half-loaded.
  */
 
-export type DeviceFamily = "windows" | "steamos" | "unknown";
+export type DeviceFamily = "windows" | "steamos" | "android" | "unknown";
 
 /** A saved profile as the renderer/IPC sees it (secrets decrypted in memory).
  *  The on-disk form is PersistedProfile (secretsEnc); the cloud DTO is
@@ -105,6 +105,7 @@ export function deviceFamilyOf(deviceModel: string | undefined): DeviceFamily {
   if (!id) return "unknown";
   if (id.includes("deck")) return "steamos";
   if (id.includes("ally") || id.includes("rog")) return "windows";
+  if (id.includes("ayn") || id.includes("retroid")) return "android";
   return "unknown";
 }
 

@@ -36,7 +36,7 @@ jobs:
         uses: ludeeus/action-shellcheck@master
         with:
           scandir: './targets'
-          additional_files: 'init-private-repo.sh scripts/update-checksums.sh'
+          additional_files: 'init-private-repo.sh scripts/update-checksums.sh config/android/Run.sh config/android/lib/adb-helpers.sh config/android/lib/apk-install.sh config/android/lib/files.sh config/android/lib/settings.sh'
 
   powershell-lint:
     name: PowerShell Lint

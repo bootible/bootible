@@ -1,8 +1,16 @@
 import type {
+  AdbDeviceScan,
+  AdbStatus,
+  AndroidApplyRequest,
+  AndroidApplyResult,
+  AndroidAppOption,
+  AndroidConfig,
+  AndroidPlanResult,
+  AndroidStepEvent,
   AppGroup,
   BaseOption,
   BasePlan,
-  Bundle,
+  CancelWriteResult,
   DeckImage,
   DeckProvisionUsbRequest as DeckProvisionUsbReq,
   DeckReimageUsbRequest as DeckReimageUsbReq,
@@ -11,26 +19,27 @@ import type {
   DeviceSummary,
   DeviceVerifyResult,
   DiscoveredDevice,
+  DiscoveryStartResult,
   FlatpakApp,
+  GithubKeysResult,
   GroupedProfiles,
-  GroupSummary,
+  HostInstallResult,
   HostSshKey,
-  IsoOption,
   LanguageOption,
-  ModuleStateReport,
+  OpResult,
   PasswordManager,
   PlatformOption,
   Profile,
+  ProfileSaveResult,
   ProfileSummary,
-  ProvisioningMethod,
-  ProvisionResult,
   RegionOption,
   RemovalEntry,
-  StepEvent,
+  SaveResult,
   UsbBuildRequest,
   UsbDisk,
   UsbProgress,
   UsbWriteRequest as UsbWriteReq,
+  WriteStartResult,
 } from "@bootible/core";
 
 /**
@@ -50,8 +59,12 @@ export interface BootibleApi {
   getAppGroups(): Promise<AppGroup[]>;
   getHostSshKeys(): Promise<HostSshKey[]>;
   generateHostSshKey(comment: string): Promise<HostSshKey | null>;
-  githubKeys(user: string): Promise<string[]>;
-  startDiscovery(): Promise<void>;
+  /** A GitHub user's public keys. `ok: false` means the lookup failed, which is
+   *  not the same as the user having no keys. */
+  githubKeys(user: string): Promise<GithubKeysResult>;
+  /** Start listening for device beacons. `ok: false` means the listener
+   *  couldn't start, so nothing will ever appear. */
+  startDiscovery(): Promise<DiscoveryStartResult>;
   stopDiscovery(): Promise<void>;
   onBeaconDevice(cb: (device: DiscoveredDevice) => void): void;
   verifyDevice(
@@ -63,54 +76,65 @@ export interface BootibleApi {
   installHostStreaming(which: {
     sunshine?: boolean;
     moonlight?: boolean;
-  }): Promise<{ ok: boolean; output: string }>;
+  }): Promise<HostInstallResult>;
   browseImage(): Promise<string | null>;
   getLanguages(): Promise<LanguageOption[]>;
   getRegions(): Promise<RegionOption[]>;
-  getCatalog(): Promise<GroupSummary[]>;
-  getBundles(): Promise<Bundle[]>;
-  getState(): Promise<ModuleStateReport[]>;
-  getMethods(): Promise<ProvisioningMethod[]>;
-  provision(): Promise<ProvisionResult>;
-  onProvisionStep(cb: (event: StepEvent) => void): void;
-  onProvisionDone(cb: (result: ProvisionResult) => void): void;
-  exportConfig(req: {
-    modules: string[];
-    baseId?: string;
-    sshPublicKeys?: string[];
-  }): Promise<{ path: string } | null>;
-  buildUsb(req: UsbBuildRequest): Promise<{ stagingPath: string; command: string } | null>;
+  /** Save the whole setup as a config file on this computer. */
+  exportConfig(req: UsbBuildRequest): Promise<SaveResult | null>;
   openPath(path: string): Promise<string>;
   applyDevice(req: UsbBuildRequest): Promise<{ status: "blocked" | "cancelled" | "launched" }>;
+  /** The removable USB disks. REJECTS when they can't be read, so a failed
+   *  scan is never mistaken for "no drives". */
   getUsbDisks(): Promise<UsbDisk[]>;
   getDeckApps(): Promise<FlatpakApp[]>;
+  getAndroidApps(): Promise<AndroidAppOption[]>;
+  android?: {
+    adbStatus(): Promise<AdbStatus>;
+    installAdb(): Promise<AdbStatus>;
+    /** What is connected, or why the list couldn't be read (`state`). */
+    devices(): Promise<AdbDeviceScan>;
+    /** Pick an APK file on this PC; null if cancelled. */
+    browseApk(name: string): Promise<string | null>;
+    plan(serial: string | null, config: AndroidConfig): Promise<AndroidPlanResult>;
+    apply(req: AndroidApplyRequest): Promise<AndroidApplyResult>;
+    undo(serial: string): Promise<AndroidApplyResult>;
+    /** Stop the running setup after its current step. */
+    cancel(): Promise<OpResult>;
+    /** Subscribe to step progress; returns the unsubscribe. */
+    onStep(cb: (event: AndroidStepEvent) => void): () => void;
+  };
   getDeckPasswordManagers(): Promise<PasswordManager[]>;
   getDeckyPlugins(): Promise<DeckyStorePlugin[]>;
   resolveDeckImage(): Promise<DeckImage | null>;
-  exportDeck(config: DeckConfig): Promise<{ path: string } | null>;
-  writeDeckProvisionUsb(req: DeckProvisionUsbReq): Promise<{ started: boolean }>;
-  writeDeckReimageUsb(req: DeckReimageUsbReq): Promise<{ started: boolean }>;
-  getIsoCatalog(): Promise<IsoOption[]>;
+  exportDeck(config: DeckConfig): Promise<SaveResult | null>;
+  writeDeckProvisionUsb(req: DeckProvisionUsbReq): Promise<WriteStartResult>;
+  writeDeckReimageUsb(req: DeckReimageUsbReq): Promise<WriteStartResult>;
   browseIso(): Promise<string | null>;
-  writeUsb(req: UsbWriteReq): Promise<{ started: boolean }>;
+  writeUsb(req: UsbWriteReq): Promise<WriteStartResult>;
+  /** Ask the running media write (any of the three writers) to stop. */
+  cancelWrite(): Promise<CancelWriteResult>;
   onUsbProgress(cb: (event: UsbProgress) => void): void;
   getRemovals(): Promise<RemovalEntry[]>;
-  saveStripKitDisk(req: UsbBuildRequest): Promise<{ path: string } | null>;
-  saveStripKitUsb(req: UsbBuildRequest, drive: string): Promise<{ path: string }>;
-  ejectUsb(drive: string): Promise<{ ok: boolean }>;
-  ejectUsbDisk(diskNumber: number): Promise<{ ok: boolean }>;
-  formatUsb(drive: string): Promise<{ ok: boolean }>;
-  listProfiles(): Promise<ProfileSummary[]>;
+  saveStripKitDisk(req: UsbBuildRequest): Promise<SaveResult | null>;
+  saveStripKitUsb(req: UsbBuildRequest, drive: string): Promise<SaveResult>;
+  ejectUsb(drive: string): Promise<OpResult>;
+  ejectUsbDisk(diskNumber: number): Promise<OpResult>;
+  formatUsb(drive: string): Promise<OpResult>;
   groupProfiles(deviceModel: string): Promise<GroupedProfiles<ProfileSummary>>;
-  saveProfile(p: Profile): Promise<{ ok: boolean; name: string }>;
+  saveProfile(p: Profile): Promise<ProfileSaveResult>;
   loadProfile(name: string): Promise<Profile | null>;
   deleteProfile(name: string): Promise<{ ok: boolean }>;
+  /** Long operations running right now (a USB write, an apply), by label. */
+  activeJobs(): Promise<{ label: string }[]>;
   cloud: {
     status(): Promise<{
       signedIn: boolean;
       accountId?: string;
       email?: string;
       twoFactorEnabled?: boolean;
+      /** The service couldn't be reached; the cached session was kept. */
+      offline?: boolean;
     }>;
     signUpEmail(b: {
       email: string;
@@ -121,16 +145,26 @@ export interface BootibleApi {
       email: string;
       password: string;
     }): Promise<{ ok: boolean; error?: string; twoFactor?: boolean; needsVerification?: boolean }>;
-    signInSocial(provider: string): Promise<{ ok: boolean; error?: string; opened?: boolean }>;
+    signInSocial(provider: string): Promise<{ ok: boolean; error?: string; cancelled?: boolean }>;
+    /** Stop waiting for a social sign-in to finish in the browser. */
+    cancelSocial(): Promise<{ ok: boolean }>;
     resendVerification(email: string): Promise<{ ok: boolean; error?: string }>;
     requestPasswordReset(email: string): Promise<{ ok: boolean; error?: string }>;
     signOut(): Promise<{ ok: boolean }>;
-    keyStatus(): Promise<{ signedIn: boolean; hasServerKey: boolean; unlocked: boolean }>;
+    keyStatus(): Promise<{
+      signedIn: boolean;
+      hasServerKey: boolean;
+      unlocked: boolean;
+      /** The check itself failed: offer Retry, not Unlock. */
+      checkFailed: boolean;
+      error?: string;
+    }>;
     setupKey(passphrase: string): Promise<{ ok: boolean; error?: string; recoveryCode?: string }>;
     unlock(passphrase: string): Promise<{ ok: boolean; error?: string }>;
     unlockRecovery(code: string): Promise<{ ok: boolean; error?: string }>;
     resetPassphrase(passphrase: string): Promise<{ ok: boolean; error?: string }>;
-    verifyTotp(code: string): Promise<{ ok: boolean; error?: string }>;
+    verifyTotp(code: string): Promise<{ ok: boolean; error?: string; expired?: boolean }>;
+    verifyBackupCode(code: string): Promise<{ ok: boolean; error?: string; expired?: boolean }>;
     enable2FA(
       password: string,
     ): Promise<{ ok: boolean; error?: string; totpURI?: string; backupCodes?: string[] }>;

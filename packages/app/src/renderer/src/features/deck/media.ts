@@ -1,219 +1,154 @@
-import type { UsbProgress } from "@bootible/core";
-import { DiskPicker } from "../../components/DiskPicker";
-import { renderProgress } from "../../components/ProgressPanel";
-import { fill } from "../../lib/dom";
+import type { DiskRow } from "../../components/DiskPicker";
+import type {
+  MediaActionMethod,
+  MediaActionResult,
+  MediaMethod,
+  MediaWriteMethod,
+} from "../../components/MediaBuilder";
+import { el } from "../../lib/dom";
+import { session } from "../../lib/session";
 import { deckState } from "./config";
 
-// Which Deck write is in flight, so usb:progress routes to the right pane. Both
-// writers now live in the ONE tabbed #deckbuild view, so we can't derive the
-// target from document.body.dataset.view any more — a started write claims it.
-let activeDeckWrite: "deck" | "deckre" | null = null;
+// How a Steam Deck's setup is applied. These are the methods the shared
+// MediaBuilder shows; the writers themselves stay in main, behind the same IPC.
 
-/** Export the Deck setup (provision.sh + config + README) to a folder — the ROG
- *  "Export config" equivalent. Reuses the shared done screen for the receipt. */
-async function deckExport(): Promise<void> {
+const device = (): string => session.deviceName || "Steam Deck";
+
+const fetchDisks = async (): Promise<DiskRow[]> => {
   const api = window.bootible;
-  if (!api?.exportDeck) return;
-  const result = await api.exportDeck(deckState);
-  if (!result) return; // cancelled
-  fill("done-eyebrow", "Exported");
-  fill("done-title", "Deck setup exported");
-  fill(
-    "done-sub",
-    `Saved to ${result.path}. Copy the bootible-deck folder onto a Deck and run bootible/provision.sh — or re-import it any time.`,
-  );
-  location.hash = "done";
+  if (!api?.getUsbDisks) throw new Error("no bridge");
+  return api.getUsbDisks();
+};
+
+const NO_BRIDGE = {
+  started: false,
+  error: { message: "Writing a USB only works inside the bootible app." },
+};
+
+/** Remember the address this build asks for, so the watch screen can compare. */
+function noteIntent(): void {
+  session.intendedStaticIp = deckState.staticIp?.ip ?? "";
 }
 
-document.addEventListener("click", (event) => {
-  if ((event.target as HTMLElement).closest("[data-deck-export]")) void deckExport();
-});
-
-export async function hydrateDeckWrite(): Promise<void> {
-  await refreshDeckDisks();
-  updateDeckWriteButton();
-}
-
-let deckDisk = ""; // selected USB drive letter, e.g. "E"
-let deckDiskPicker: ReturnType<typeof DiskPicker> | null = null;
-async function refreshDeckDisks(): Promise<void> {
-  const list = document.querySelector<HTMLElement>("#deck-disk-list");
-  if (!list) return;
-  if (!deckDiskPicker) {
-    deckDiskPicker = DiskPicker({
-      fetch: async () => (await window.bootible?.getUsbDisks?.()) ?? [],
+/** Format a stick and carry the setup on it: SteamOS stays as it is. */
+function provisionUsb(): MediaWriteMethod {
+  return {
+    kind: "write",
+    id: "usb",
+    label: "Build USB",
+    intro:
+      "Formats a USB drive and puts your setup on it. No download, and SteamOS and your games stay as they are: you run the setup on the Deck in Desktop Mode.",
+    flow: {
+      writer: "deck-provision",
+      // Formats and copies onto a mounted volume, so it is picked by drive LETTER.
       mode: "letter",
-      selected: deckDisk,
-      onSelect: (k) => {
-        deckDisk = k;
-        updateDeckWriteButton();
+      fetchDisks,
+      startMessage: "Getting your setup ready",
+      start: async (disk, letter) => {
+        noteIntent();
+        return (
+          (await window.bootible?.writeDeckProvisionUsb?.({
+            driveLetter: letter,
+            expect: { name: disk.name, sizeGb: disk.sizeGb },
+            config: deckState,
+          })) ?? NO_BRIDGE
+        );
       },
-    });
-    list.replaceChildren(deckDiskPicker.root);
-  }
-  await deckDiskPicker.refresh();
+      cancel: async () => window.bootible?.cancelWrite?.(),
+      eject: async (_disk, letter) => (await window.bootible?.ejectUsb?.(letter)) ?? { ok: false },
+      nextSteps: () =>
+        `Eject the drive and plug it into your ${device()} while it is awake. In Desktop Mode, open the BOOTIBLE drive and run bootible/provision.sh, then follow README.txt.`,
+    },
+  };
 }
 
-function updateDeckWriteButton(): void {
-  const btn = document.querySelector<HTMLButtonElement>("#deck-write-btn");
-  const confirmed =
-    document.querySelector<HTMLInputElement>("#deck-erase-confirm")?.checked ?? false;
-  if (btn) btn.disabled = !(confirmed && deckDisk);
-}
-
-async function startDeckWrite(): Promise<void> {
-  const api = window.bootible;
-  if (!api?.writeDeckProvisionUsb || !deckDisk) return;
-  activeDeckWrite = "deck";
-  // Retire the confirm + Write button but KEEP Eject visible for the post-write
-  // end state (matches the ROG — the user still needs to safely remove the stick).
-  const go = document.querySelector<HTMLElement>('[data-deckbuild-pane="provision"] .uw-go');
-  go?.querySelector<HTMLElement>(".uw-confirm")?.setAttribute("hidden", "");
-  go?.querySelector<HTMLElement>("#deck-write-btn")?.setAttribute("hidden", "");
-  document.querySelector("#deck-progress")?.removeAttribute("hidden");
-  onDeckProgress({
-    pct: 1,
-    message: "Formatting — accept the admin (UAC) prompt…",
-    status: "running",
-  });
-  const result = await api.writeDeckProvisionUsb({ driveLetter: deckDisk, config: deckState });
-  if (result && !result.started) {
-    onDeckProgress({ pct: 0, message: "Couldn't start the write.", status: "error" });
-  }
-}
-
-// Both Deck writers (provision-only + reimage) stream on usb:progress; route to
-// whichever screen is active by its element prefix.
-function onDeckProgress(event: UsbProgress): void {
-  const pfx = activeDeckWrite;
-  if (!pfx) return;
-  const doneText =
-    pfx === "deckre"
-      ? "Done — hold Volume Down + Power on the Deck, boot the USB and choose Wipe Device & Install SteamOS."
-      : "Done — eject it, plug it into your Deck while it's awake, and run bootible/provision.sh.";
-  renderProgress(pfx, event, doneText);
-  // Eject lives persistently next to Write (matching the ROG) and find-my-device /
-  // verify are the shared DeviceReach block — no gated done-actions row any more.
-  // Release the routing claim once the write settles, so a later write on the
-  // other tab can't inherit a stale target.
-  if (event.status === "done" || event.status === "error") activeDeckWrite = null;
-}
-
-window.bootible?.onUsbProgress?.(onDeckProgress);
-
-document.addEventListener("click", (event) => {
-  const target = event.target as HTMLElement;
-  if (target.closest("#deck-disk-refresh")) {
-    void refreshDeckDisks();
-    return;
-  }
-  // Disk selection is owned by the shared DiskPicker (refreshDeckDisks).
-  if (target.closest("#deck-write-btn")) void startDeckWrite();
-  if (target.closest("#deck-usb-eject")) {
-    void (async () => {
-      const pct = document.querySelector("#deck-pct");
-      if (pct) pct.textContent = "Ejecting…";
-      const r = await window.bootible?.ejectUsb?.(deckDisk);
-      if (pct)
-        pct.textContent = r?.ok
-          ? "✓ Ejected — safe to remove."
-          : "Couldn't eject — close any windows on the drive and try again.";
-    })();
-  }
-});
-
-document.addEventListener("change", (event) => {
-  if ((event.target as HTMLElement).id === "deck-erase-confirm") updateDeckWriteButton();
-});
-
-// ── Deck full reimage (Path B) ───────────────────────────────────────────────
-let deckReDisk = -1; // selected USB disk NUMBER (flash needs the whole disk)
-
-export async function hydrateDeckReimage(): Promise<void> {
-  const imgEl = document.querySelector("#deckre-image");
-  if (imgEl) imgEl.textContent = "Finding the latest image…";
-  void window.bootible?.resolveDeckImage?.().then((r) => {
-    if (imgEl) {
-      imgEl.textContent = r ? r.name : "Couldn't reach the image server — check your connection.";
+/** The reimage's source step: which SteamOS image will be downloaded. */
+function steamOsSource(): HTMLElement {
+  const root = el("section", "media-step media-source");
+  const text = el("p", "media-image-text", "Finding the latest image…");
+  text.dataset.field = "image";
+  text.setAttribute("role", "status");
+  root.append(el("p", "media-step-label", "SteamOS image"), text);
+  const failed =
+    "Couldn't reach the image server. Check your connection, then open this screen again.";
+  void (async () => {
+    try {
+      const image = await window.bootible?.resolveDeckImage?.();
+      text.textContent = image ? `${image.name} (the latest recovery image).` : failed;
+    } catch {
+      text.textContent = failed;
     }
-  });
-  await refreshDeckReimageDisks();
-  updateDeckReimageButton();
+  })();
+  return root;
 }
 
-let deckReDiskPicker: ReturnType<typeof DiskPicker> | null = null;
-async function refreshDeckReimageDisks(): Promise<void> {
-  const list = document.querySelector<HTMLElement>("#deckre-disk-list");
-  if (!list) return;
-  if (!deckReDiskPicker) {
-    deckReDiskPicker = DiskPicker({
-      fetch: async () => (await window.bootible?.getUsbDisks?.()) ?? [],
+/** Download SteamOS, flash it to the whole disk and add the setup. */
+function reimageUsb(): MediaWriteMethod {
+  return {
+    kind: "write",
+    id: "reimage",
+    label: "Full reimage",
+    intro:
+      "Downloads the latest SteamOS, writes it to the USB drive and adds your setup. Booting the Deck from it and choosing to reinstall erases the Deck, games included.",
+    source: steamOsSource,
+    flow: {
+      writer: "deck-reimage",
+      // Flashes the whole disk, so it is picked (and ejected) by disk NUMBER: the
+      // payload partition's letter is only assigned by Windows after the flash.
       mode: "number",
-      selected: deckReDisk >= 0 ? String(deckReDisk) : "",
-      onSelect: (k) => {
-        deckReDisk = Number(k);
-        updateDeckReimageButton();
+      fetchDisks,
+      startMessage: "Waiting for Windows permission. Choose Yes on the prompt.",
+      start: async (disk) => {
+        noteIntent();
+        return (
+          (await window.bootible?.writeDeckReimageUsb?.({
+            diskNumber: disk.number,
+            expect: { name: disk.name, sizeGb: disk.sizeGb },
+            config: deckState,
+          })) ?? NO_BRIDGE
+        );
       },
-    });
-    list.replaceChildren(deckReDiskPicker.root);
-  }
-  await deckReDiskPicker.refresh();
+      cancel: async () => window.bootible?.cancelWrite?.(),
+      eject: async (disk) => (await window.bootible?.ejectUsbDisk?.(disk.number)) ?? { ok: false },
+      nextSteps: () =>
+        `Eject the drive and plug it into your ${device()}. Hold Volume Down and press Power, boot from the USB and choose Wipe Device & Install SteamOS, then follow bootible/README.txt on the BOOTIBLE drive.`,
+    },
+  };
 }
 
-function updateDeckReimageButton(): void {
-  const btn = document.querySelector<HTMLButtonElement>("#deckre-write-btn");
-  const confirmed =
-    document.querySelector<HTMLInputElement>("#deckre-erase-confirm")?.checked ?? false;
-  if (btn) btn.disabled = !(confirmed && deckReDisk >= 0);
+/** Save the setup (provision.sh, config and README) to a folder. */
+function exportSetup(): MediaActionMethod {
+  return {
+    kind: "action",
+    id: "export",
+    label: "Export",
+    intro:
+      "Saves your setup (provision.sh, its config and a README) to a folder on this computer, to copy to a Deck yourself. No USB needed, and nothing is uploaded.",
+    actionLabel: "Save setup folder…",
+    run: async (): Promise<MediaActionResult> => {
+      const api = window.bootible;
+      if (!api?.exportDeck) return { kind: "cancelled" };
+      const result = await api.exportDeck(deckState);
+      if (!result) return { kind: "cancelled" }; // the folder picker, or "Replace the folder?"
+      if (!result.ok) return { kind: "error", error: result.error };
+      return {
+        kind: "done",
+        receipt: {
+          eyebrow: "Exported",
+          title: "Setup folder saved",
+          sub: "Copy the bootible-deck folder onto a Deck and run bootible/provision.sh in Desktop Mode. Nothing on the Deck has changed yet.",
+          rows: [
+            ["device", device()],
+            ["contains", "provision.sh, config, README"],
+            ["saved", result.path],
+          ],
+          artifactPath: result.path,
+        },
+      };
+    },
+  };
 }
 
-async function startDeckReimage(): Promise<void> {
-  const api = window.bootible;
-  if (!api?.writeDeckReimageUsb || deckReDisk < 0) return;
-  activeDeckWrite = "deckre";
-  // Retire the confirm + Write button but KEEP Eject visible for the post-write
-  // end state (matches the ROG — the user still needs to safely remove the stick).
-  const go = document.querySelector<HTMLElement>('[data-deckbuild-pane="reimage"] .uw-go');
-  go?.querySelector<HTMLElement>(".uw-confirm")?.setAttribute("hidden", "");
-  go?.querySelector<HTMLElement>("#deckre-write-btn")?.setAttribute("hidden", "");
-  document.querySelector("#deckre-progress")?.removeAttribute("hidden");
-  onDeckProgress({
-    pct: 1,
-    message: "Starting — accept the admin (UAC) prompt…",
-    status: "running",
-  });
-  const result = await api.writeDeckReimageUsb({ diskNumber: deckReDisk, config: deckState });
-  if (result && !result.started) {
-    onDeckProgress({ pct: 0, message: "Couldn't start the write.", status: "error" });
-  }
+export function deckMedia(): MediaMethod[] {
+  return [provisionUsb(), reimageUsb(), exportSetup()];
 }
-
-document.addEventListener("click", (event) => {
-  const target = event.target as HTMLElement;
-  if (target.closest("#deckre-disk-refresh")) {
-    void refreshDeckReimageDisks();
-    return;
-  }
-  // Disk selection is owned by the shared DiskPicker (refreshDeckReimageDisks).
-  if (target.closest("#deckre-write-btn")) void startDeckReimage();
-  // Safe-remove the reimaged stick before carrying it to the Deck. It was flashed
-  // by disk NUMBER, so eject by number (the payload partition's letter is assigned
-  // by Windows post-flash) — ejectUsbDisk resolves the letter server-side.
-  if (target.closest("#deckre-usb-eject")) {
-    void (async () => {
-      if (deckReDisk < 0) return;
-      document.querySelector("#deckre-progress")?.removeAttribute("hidden");
-      const pct = document.querySelector("#deckre-pct");
-      if (pct) pct.textContent = "Ejecting…";
-      const r = await window.bootible?.ejectUsbDisk?.(deckReDisk);
-      if (pct)
-        pct.textContent = r?.ok
-          ? "✓ Ejected — safe to remove."
-          : "Couldn't eject — close any windows on the drive and try again.";
-    })();
-  }
-});
-
-document.addEventListener("change", (event) => {
-  if ((event.target as HTMLElement).id === "deckre-erase-confirm") updateDeckReimageButton();
-});

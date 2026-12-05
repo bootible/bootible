@@ -35,3 +35,8 @@ win:
   # process when run, so the app itself doesn't need elevation.
   requestedExecutionLevel: asInvoker
   artifactName: ${productName}.${ext}
+  # Signed with the Certum certificate while SimplySign Desktop is connected,
+  # otherwise built unsigned (see build/sign.cjs).
+  signtoolOptions:
+    sign: build/sign.cjs
+    signingHashAlgorithms: [sha256]

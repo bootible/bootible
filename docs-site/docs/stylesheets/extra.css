@@ -1,18 +1,22 @@
 /* Bootible Custom Styles */
 
-/* Custom primary color for gaming theme */
+/* Brand colours — the same palette as the desktop app (see DESIGN.md).
+   The header is the app's dark surface in both schemes so the white mark
+   always reads; links use the info blue, not the brand yellow. */
 :root {
-  --md-primary-fg-color: #7c3aed;
-  --md-primary-fg-color--light: #8b5cf6;
-  --md-primary-fg-color--dark: #6d28d9;
-  --md-accent-fg-color: #06b6d4;
+  --md-primary-fg-color: #15171d;
+  --md-primary-fg-color--light: #1d2028;
+  --md-primary-fg-color--dark: #0d0e12;
+  --md-primary-bg-color: #eeecf3;
+  --md-primary-bg-color--light: #a3a8b4;
+  --md-accent-fg-color: #2f5bd8;
+  --md-typeset-a-color: #2f5bd8;
 }
 
 [data-md-color-scheme="slate"] {
-  --md-primary-fg-color: #8b5cf6;
-  --md-primary-fg-color--light: #a78bfa;
-  --md-primary-fg-color--dark: #7c3aed;
-  --md-accent-fg-color: #22d3ee;
+  --md-default-bg-color: #0d0e12;
+  --md-accent-fg-color: #f5c400;
+  --md-typeset-a-color: #6f94ff;
 }
 
 /* Hero section styling */
@@ -83,8 +87,8 @@
   display: inline-block;
   font-size: 0.6em;
   font-weight: 600;
-  background: linear-gradient(135deg, #f97316, #ea580c);
-  color: white !important;
+  background: #ff8a3d;
+  color: #15130a !important;
   padding: 2px 8px;
   border-radius: 4px;
   vertical-align: middle;

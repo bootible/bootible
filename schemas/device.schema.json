@@ -25,6 +25,23 @@
         "models": { "type": "array", "items": { "type": "string" } }
       }
     },
+    "adb_detect": {
+      "type": "object",
+      "description": "How to recognise this device when it is connected over ADB (android-host devices). The model is matched in stages; resolution separates two devices that report the same model.",
+      "required": ["models"],
+      "additionalProperties": false,
+      "properties": {
+        "models": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+        "vendor": {
+          "type": "string",
+          "description": "Vendor id (see ANDROID_VENDORS); the device must have that vendor's settings app installed."
+        },
+        "resolutions": {
+          "type": "array",
+          "items": { "type": "string", "pattern": "^\\d+x\\d+$" }
+        }
+      }
+    },
     "body_variant": { "type": "string" },
     "media": {
       "type": "object",

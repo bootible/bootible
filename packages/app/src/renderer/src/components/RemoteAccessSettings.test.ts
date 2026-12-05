@@ -47,4 +47,29 @@ describe("RemoteAccessSettings", () => {
     expect(get<HTMLInputElement>(root, "[data-toggle=rdp]").disabled).toBe(true);
     expect(root.textContent).toContain("Windows Pro only");
   });
+
+  it("puts the reason on its own line, read with the checkbox, not in the description", () => {
+    const root = RemoteAccessSettings({
+      options: [
+        {
+          id: "rdp",
+          label: "RDP",
+          desc: "Remote Desktop.",
+          enabled: false,
+          disabled: true,
+          note: "Needs Windows Pro.",
+        },
+      ],
+      onToggle: vi.fn(),
+    });
+    expect(get(root, ".option-desc").textContent).toBe("Remote Desktop.");
+    const reason = get(root, ".toggle-row-reason");
+    expect(reason.textContent).toBe("Needs Windows Pro.");
+    expect(get(root, "[data-toggle=rdp]").getAttribute("aria-describedby")).toBe(reason.id);
+  });
+
+  it("every option is a labelled checkbox", () => {
+    const root = RemoteAccessSettings({ options: opts, onToggle: vi.fn() });
+    expect(get(root, "[data-toggle=vnc]").closest("label")?.textContent).toContain("VNC");
+  });
 });

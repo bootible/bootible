@@ -1,0 +1,179 @@
+/**
+ * What bootible reads off an Android device over ADB, and how it decides which
+ * registry device that is. Nothing here changes the device: every probe is a
+ * read (getprop, pm list, wm size, settings get).
+ *
+ * Pure, no Node imports: the main process runs the probes and hands the raw
+ * output here. See docs/v2/research-handheld-toolkit.md for where the vendor
+ * packages and settings keys come from.
+ */
+import { matchModel } from "./device-match";
+import type { DeviceEntry } from "./registry";
+
+/** Handheld makers recognised by their own settings app, which is a firmer sign
+ *  than a model string (Handheld Toolkit tells AYN and Retroid apart this way). */
+export const ANDROID_VENDORS: Readonly<Record<string, { name: string; settingsPackage: string }>> =
+  {
+    ayn: { name: "AYN", settingsPackage: "com.odin.settings" },
+    retroid: { name: "Retroid", settingsPackage: "com.rp.settings" },
+  };
+
+/** Settings bootible reads before changing them, so each change can be undone or
+ *  skipped when it is already in place. `namespace/key`. */
+export const PROBED_SETTINGS = [
+  "global/settings_enable_monitor_phantom_procs",
+  "system/temp_abxy_layout_mode",
+  "system/flip_button_layout",
+  "system/no_create_gamepad_button_layout",
+  "system/performance_mode",
+  "system/fan_mode",
+] as const;
+export type ProbedSetting = (typeof PROBED_SETTINGS)[number];
+
+/** The read-only shell commands behind AndroidFacts, keyed by what they answer. */
+export const ANDROID_PROBES: Readonly<Record<string, string>> = {
+  getprop: "getprop",
+  packages: "pm list packages",
+  size: "wm size",
+  ...Object.fromEntries(
+    PROBED_SETTINGS.map((s) => {
+      const [ns, key] = s.split("/");
+      return [s, `settings get ${ns} ${key}`];
+    }),
+  ),
+};
+
+export interface AndroidFacts {
+  /** adb's serial for this connection (an ip:port one changes with each
+   *  wireless connection). */
+  serial: string;
+  /** The device's own serial number (ro.serialno), stable across connections;
+   *  falls back to the adb serial. */
+  deviceId: string;
+  model: string;
+  manufacturer: string;
+  /** "13", "14", … */
+  androidVersion: string;
+  /** API level: 33 = Android 13. 0 when unknown. */
+  sdk: number;
+  /** Chip name (ro.soc.model, else ro.board.platform), e.g. "SM8550" or "kalama". */
+  soc: string;
+  /** Processor types the device runs, preferred first ("arm64-v8a",
+   *  "armeabi-v7a", …); empty when unknown. */
+  abis: string[];
+  /** Screen size as `wm size` reports it ("1080x1920"), override first. */
+  resolution?: string;
+  packages: string[];
+  /** ANDROID_VENDORS id, when that vendor's settings app is installed. */
+  vendor?: string;
+  /** Each probed setting's value; null when unset ("null" from `settings get`). */
+  settings: Partial<Record<ProbedSetting, string | null>>;
+}
+
+/** `[key]: [value]` lines from getprop. */
+export function parseGetprop(out: string): Record<string, string> {
+  const props: Record<string, string> = {};
+  for (const m of out.matchAll(/^\[([^\]]+)\]: \[(.*)\]\s*$/gm)) {
+    if (m[1]) props[m[1]] = m[2] ?? "";
+  }
+  return props;
+}
+
+/** Package names from `pm list packages` ("package:com.foo"). */
+export function parsePackages(out: string): string[] {
+  return [...out.matchAll(/^package:(\S+)/gm)].flatMap((m) => (m[1] ? [m[1]] : []));
+}
+
+/** `wm size` prints "Physical size: WxH" and, when changed, "Override size: WxH";
+ *  the override is what apps draw at. */
+export function parseWmSize(out: string): string | undefined {
+  const override = out.match(/Override size:\s*(\d+x\d+)/);
+  return (override ?? out.match(/Physical size:\s*(\d+x\d+)/))?.[1];
+}
+
+/** Build the facts from each probe's raw output (missing output = unknown). */
+export function parseAndroidFacts(
+  serial: string,
+  outputs: Readonly<Record<string, string | undefined>>,
+): AndroidFacts {
+  const props = parseGetprop(outputs.getprop ?? "");
+  const packages = parsePackages(outputs.packages ?? "");
+  const vendor = Object.entries(ANDROID_VENDORS).find(([, v]) =>
+    packages.includes(v.settingsPackage),
+  )?.[0];
+  const settings: AndroidFacts["settings"] = {};
+  for (const s of PROBED_SETTINGS) {
+    const raw = outputs[s];
+    if (raw === undefined) continue;
+    const v = raw.trim();
+    settings[s] = v === "" || v === "null" ? null : v;
+  }
+  return {
+    serial,
+    deviceId: props["ro.serialno"] || serial,
+    model: props["ro.product.model"] ?? "",
+    manufacturer: props["ro.product.manufacturer"] ?? "",
+    androidVersion: props["ro.build.version.release"] ?? "",
+    sdk: Number(props["ro.build.version.sdk"]) || 0,
+    soc: props["ro.soc.model"] || props["ro.board.platform"] || "",
+    abis: (props["ro.product.cpu.abilist"] || props["ro.product.cpu.abi"] || "")
+      .split(",")
+      .filter(Boolean),
+    resolution: parseWmSize(outputs.size ?? ""),
+    packages,
+    vendor,
+    settings,
+  };
+}
+
+/** One line of `adb devices -l`. */
+export interface AdbDevice {
+  serial: string;
+  /** "device" when ready; "unauthorized" until the USB-debugging prompt is
+   *  accepted; "offline" otherwise. */
+  state: string;
+  /** The model as adb reports it (underscores for spaces), when connected. */
+  model?: string;
+  /** Wireless debugging connections have an ip:port serial. */
+  wireless: boolean;
+}
+
+export function parseAdbDevices(out: string): AdbDevice[] {
+  const devices: AdbDevice[] = [];
+  for (const line of out.split(/\r?\n/)) {
+    const m = line.match(
+      /^(\S+)\s+(device|unauthorized|offline|recovery|sideload|no permissions)\b(.*)$/,
+    );
+    if (!m?.[1] || !m[2]) continue;
+    const model = m[3]?.match(/\bmodel:(\S+)/)?.[1]?.replace(/_/g, " ");
+    devices.push({
+      serial: m[1],
+      state: m[2],
+      ...(model ? { model } : {}),
+      wireless: /:\d+$/.test(m[1]) || m[1].includes("._adb-tls-connect."),
+    });
+  }
+  return devices;
+}
+
+/** The registry device these facts identify, or null. A device whose entry names
+ *  a vendor must have that vendor's settings app, so a phone that happens to be
+ *  called "Thor" never matches. */
+export function identifyAndroidDevice(
+  registry: readonly DeviceEntry[],
+  facts: AndroidFacts,
+): DeviceEntry | null {
+  const candidates = registry.filter(
+    (e) => e.adb_detect && (!e.adb_detect.vendor || e.adb_detect.vendor === facts.vendor),
+  );
+  const id = matchModel(
+    candidates.map((e) => ({
+      id: e.id,
+      models: e.adb_detect?.models ?? [],
+      resolutions: e.adb_detect?.resolutions,
+    })),
+    facts.model,
+    facts.resolution,
+  );
+  return candidates.find((e) => e.id === id) ?? null;
+}

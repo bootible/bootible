@@ -16,6 +16,17 @@ export interface DeviceDetect {
   models?: string[];
 }
 
+/** How to recognise an android-host device connected over ADB. */
+export interface DeviceAdbDetect {
+  /** Model strings (`ro.product.model`), matched in stages (device-match.ts). */
+  models: string[];
+  /** Vendor id from ANDROID_VENDORS: that vendor's settings app must be installed. */
+  vendor?: string;
+  /** Screen sizes ("WIDTHxHEIGHT", either orientation) to separate two devices
+   *  that report the same model. */
+  resolutions?: string[];
+}
+
 export interface DeviceEntry {
   id: string;
   name: string;
@@ -24,6 +35,7 @@ export interface DeviceEntry {
   os?: string;
   capabilities?: Capabilities;
   detect?: DeviceDetect;
+  adb_detect?: DeviceAdbDetect;
   [key: string]: unknown;
 }
 

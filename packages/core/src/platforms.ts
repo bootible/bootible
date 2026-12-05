@@ -32,7 +32,7 @@ export const PLATFORMS: DevicePlatform[] = [
     id: "android",
     label: "Android handheld",
     osValues: ["android"],
-    blurb: "Retroid, AYN Odin and Android-based handhelds.",
+    blurb: "AYN Thor, Retroid, AYN Odin and other Android handhelds.",
   },
 ];
 

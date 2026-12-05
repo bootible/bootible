@@ -1,3 +1,4 @@
+import { matchModel } from "./device-match";
 import type { DeviceEntry } from "./registry";
 
 /** A registry device projected into the shape the desktop renderer needs. */
@@ -34,19 +35,10 @@ export function prettyOs(os: string): string {
   return OS_NAMES[os] ?? os.charAt(0).toUpperCase() + os.slice(1);
 }
 
-/** True when the machine matches a device's hardware whitelist (case-insensitive). */
-function matchesHardware(entry: DeviceEntry, system: SystemInfo): boolean {
-  const detect = entry.detect;
-  if (!detect) return false; // no whitelist → never auto-detected
-  if (detect.manufacturer) {
-    const want = detect.manufacturer.toLowerCase();
-    if (!(system.manufacturer ?? "").toLowerCase().includes(want)) return false;
-  }
-  if (detect.models?.length) {
-    const model = (system.model ?? "").toLowerCase();
-    if (!detect.models.some((m) => model.includes(m.toLowerCase()))) return false;
-  }
-  return true;
+/** True when the machine's manufacturer passes a device's whitelist (any case). */
+function manufacturerMatches(entry: DeviceEntry, system: SystemInfo): boolean {
+  const want = entry.detect?.manufacturer?.toLowerCase();
+  return !want || (system.manufacturer ?? "").toLowerCase().includes(want);
 }
 
 /** Project a registry entry into the renderer's device view-model. */
@@ -68,7 +60,18 @@ export function deviceSummary(entry: DeviceEntry): DeviceSummary {
  * non-handheld (or any device without a `detect` block) returns null and the
  * renderer shows its no-device state. This is what hard-blocks "Run on device"
  * from touching the wrong machine.
+ *
+ * The model is matched in stages (exact, then letters and digits only, then
+ * contained; see device-match.ts), so a model two entries both claim matches
+ * neither rather than whichever is listed first.
  */
 export function selectDevice(registry: DeviceEntry[], system: SystemInfo): DeviceEntry | null {
-  return registry.find((entry) => matchesHardware(entry, system)) ?? null;
+  const candidates = registry.filter((e) => e.detect && manufacturerMatches(e, system));
+  const anyModel = candidates.find((e) => !e.detect?.models?.length);
+  if (anyModel) return anyModel;
+  const id = matchModel(
+    candidates.map((e) => ({ id: e.id, models: e.detect?.models ?? [] })),
+    system.model,
+  );
+  return candidates.find((e) => e.id === id) ?? null;
 }

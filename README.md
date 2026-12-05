@@ -110,6 +110,7 @@ Bootible is open source software licensed under the [MIT License](LICENSE).
 
 ### Code signing policy
 
-Free code signing provided by [SignPath.io](https://signpath.io), certificate by
-[SignPath Foundation](https://signpath.org). See the [code signing policy](CODE_SIGNING_POLICY.md)
-for who builds and approves each signed release, and what bootible sends over the network.
+`bootible.exe` is signed with a [Certum](https://www.certum.eu) Open Source Code Signing
+certificate; Windows shows the publisher as "Open Source Developer Gavin McFall". Download it
+only from this repository's GitHub releases. See the [code signing policy](CODE_SIGNING_POLICY.md)
+for who builds and signs releases, and what bootible sends over the network.

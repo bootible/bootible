@@ -57,6 +57,20 @@ describe("deviceFamilyOf", () => {
     expect(deviceFamilyOf(undefined)).toBe("unknown");
     expect(deviceFamilyOf("something-else")).toBe("unknown");
   });
+
+  it("maps Android handhelds to the android family, so their profiles stay off Windows and the Deck", () => {
+    expect(deviceFamilyOf("ayn-thor")).toBe("android");
+    expect(deviceFamilyOf("ayn-odin")).toBe("android");
+    expect(deviceFamilyOf("retroid-pocket")).toBe("android");
+    const visible = visibleProfiles(
+      [
+        { name: "thor", deviceModel: "ayn-thor" },
+        { name: "deck", deviceModel: "steamdeck" },
+      ],
+      "steamdeck",
+    );
+    expect(visible.map((p) => p.name)).toEqual(["deck"]);
+  });
 });
 
 describe("migrateProfile", () => {

@@ -1,0 +1,274 @@
+/**
+ * ADB on this PC: finding (or fetching) adb, and the real dependencies for the
+ * android-host executor (android-executor.ts): running adb, resolving and
+ * downloading APKs, and the per-device receipt of settings to put back.
+ */
+import { type ChildProcess, execFile } from "node:child_process";
+import { createWriteStream, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
+import type { ReadableStream as WebReadableStream } from "node:stream/web";
+import {
+  type AdbDeviceScan,
+  type AdbStatus,
+  type AndroidApplyRequest,
+  type AndroidApplyResult,
+  type AndroidConfig,
+  type AndroidPlanResult,
+  CHANNELS,
+  type OpResult,
+  parseAdbDevices,
+} from "@bootible/core";
+import { app, type WebContents } from "electron";
+import {
+  type AdbResult,
+  applyAndroid,
+  type ExecutorDeps,
+  planFor,
+  type ReceiptEntry,
+  undoAndroid,
+} from "./android-executor";
+import { resolveApk } from "./apk-resolve";
+import { explain } from "./errors";
+import { jobs } from "./jobs";
+import { loadRegistryEntries } from "./registry";
+
+/** Google's own platform-tools download (the SDK Platform Tools release page
+ *  links this exact URL). */
+const PLATFORM_TOOLS_URL =
+  "https://dl.google.com/android/repository/platform-tools-latest-windows.zip";
+
+const userDir = (...p: string[]) => join(app.getPath("userData"), ...p);
+
+/** Where adb can be: bootible's own copy, an Android SDK, then PATH. */
+function adbCandidates(): { path: string; origin: AdbStatus["origin"] }[] {
+  const list: { path: string; origin: AdbStatus["origin"] }[] = [
+    { path: userDir("platform-tools", "adb.exe"), origin: "bootible" },
+  ];
+  for (const sdk of [
+    process.env.ANDROID_HOME,
+    process.env.ANDROID_SDK_ROOT,
+    process.env.LOCALAPPDATA && join(process.env.LOCALAPPDATA, "Android", "Sdk"),
+  ]) {
+    if (sdk) list.push({ path: join(sdk, "platform-tools", "adb.exe"), origin: "sdk" });
+  }
+  return list;
+}
+
+// The adb (and tar) processes running right now, so a cancel can stop them.
+const running = new Set<ChildProcess>();
+
+function run(file: string, args: string[], timeoutMs = 60_000): Promise<AdbResult> {
+  return new Promise((resolve) => {
+    const child = execFile(
+      file,
+      args,
+      { timeout: timeoutMs, maxBuffer: 32 * 1024 * 1024, windowsHide: true },
+      (err, stdout, stderr) => {
+        running.delete(child);
+        const code = err ? (typeof err.code === "number" ? err.code : 1) : 0;
+        resolve({
+          code,
+          stdout: String(stdout),
+          stderr: String(stderr || (err && !stdout ? err.message : "")),
+        });
+      },
+    );
+    running.add(child);
+  });
+}
+
+let adbPath: string | null = null;
+
+/** Find a working adb, remembering it. */
+export async function adbStatus(): Promise<AdbStatus> {
+  const tries = [
+    ...adbCandidates().filter((c) => existsSync(c.path)),
+    { path: "adb", origin: "path" as const },
+  ];
+  for (const c of tries) {
+    const r = await run(c.path, ["version"], 10_000);
+    if (r.code === 0) {
+      adbPath = c.path;
+      const version = r.stdout.match(/^Version (\S+)/m)?.[1];
+      return { found: true, origin: c.origin, ...(version ? { version } : {}) };
+    }
+  }
+  adbPath = null;
+  return { found: false };
+}
+
+/** Download Google's platform-tools into bootible's own folder. The zip holds a
+ *  platform-tools/ folder; Windows' own tar.exe unpacks zips. A failure comes back
+ *  as `{ found: false, error }` with copy for the user, never as a raw thrown error. */
+export async function installAdb(): Promise<AdbStatus> {
+  try {
+    mkdirSync(userDir(), { recursive: true });
+    const zip = userDir("platform-tools.zip");
+    await downloadTo(PLATFORM_TOOLS_URL, zip);
+    const tar = join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe");
+    const r = await run(tar, ["-xf", zip, "-C", userDir()], 120_000);
+    if (r.code !== 0) {
+      return {
+        found: false,
+        error: {
+          message:
+            "ADB downloaded but couldn't be unpacked. Check there is free space on this PC, then try again.",
+          detail: r.stderr || r.stdout,
+        },
+      };
+    }
+  } catch (error) {
+    return { found: false, error: explain("adb-install", error) };
+  }
+  return adbStatus();
+}
+
+async function adb(args: string[]): Promise<AdbResult> {
+  if (!adbPath && !(await adbStatus()).found) {
+    return { code: 127, stdout: "", stderr: "ADB isn't installed on this PC" };
+  }
+  // Installs can take minutes for a large APK; everything else is quick.
+  return run(adbPath as string, args, args.includes("install") ? 600_000 : 60_000);
+}
+
+/** The connected devices, or WHY they couldn't be listed. "ADB isn't here" and
+ *  "ADB failed" are their own states so neither reads as "no device found". A
+ *  device that is connected but unusable (unauthorized, offline, no permissions)
+ *  is in `devices` with that `state`. */
+export async function listAndroidDevices(): Promise<AdbDeviceScan> {
+  const r = await adb(["devices", "-l"]);
+  if (r.code === 127) {
+    return {
+      state: "no-adb",
+      devices: [],
+      error: { message: "ADB isn't set up on this PC yet. Install it, then check again." },
+    };
+  }
+  if (r.code !== 0) {
+    return { state: "failed", devices: [], error: explain("adb", r.stderr || r.stdout) };
+  }
+  return { state: "ok", devices: parseAdbDevices(r.stdout) };
+}
+
+async function downloadTo(url: string, file: string): Promise<void> {
+  const res = await fetch(url, { headers: { "User-Agent": "bootible" } });
+  if (!res.ok || !res.body) throw new Error(`Download failed (${res.status}): ${url}`);
+  await pipeline(Readable.fromWeb(res.body as WebReadableStream), createWriteStream(file));
+}
+
+/** Fetch an APK. A failure is thrown as copy for the user (it becomes the step's
+ *  detail on screen), not as "fetch failed" or a URL. */
+async function download(url: string, pkg: string): Promise<string> {
+  const dir = userDir("android-apks");
+  mkdirSync(dir, { recursive: true });
+  const file = join(dir, `${pkg}.apk`);
+  try {
+    await downloadTo(url, file);
+  } catch (error) {
+    throw new Error(explain("download", error).message);
+  }
+  return file;
+}
+
+const receiptFile = (deviceId: string) =>
+  userDir("android-receipts", `${deviceId.replace(/[^\w.-]/g, "_")}.json`);
+
+function readReceipt(deviceId: string): ReceiptEntry[] {
+  try {
+    return JSON.parse(readFileSync(receiptFile(deviceId), "utf8")) as ReceiptEntry[];
+  } catch {
+    return [];
+  }
+}
+
+function writeReceipt(deviceId: string, entries: ReceiptEntry[]): void {
+  mkdirSync(userDir("android-receipts"), { recursive: true });
+  writeFileSync(receiptFile(deviceId), JSON.stringify(entries, null, 2));
+}
+
+// Set by androidCancel; cleared when a run starts.
+let stopRequested = false;
+
+/** Stop the running Android setup: skip the steps not yet started and stop the
+ *  adb command in flight. What already changed on the device stays, with its
+ *  undo recorded. */
+export function androidCancel(): OpResult {
+  if (!jobs.active().some((j) => j.kind === "android-apply")) {
+    return { ok: false, error: { message: "Nothing is being set up." } };
+  }
+  stopRequested = true;
+  for (const child of running) child.kill();
+  return { ok: true };
+}
+
+/** Run a device-changing operation as a job, so closing the window asks first. */
+async function asJob(
+  label: string,
+  work: () => Promise<AndroidApplyResult>,
+): Promise<AndroidApplyResult> {
+  const begun = jobs.begin({
+    kind: "android-apply",
+    label,
+    cancel: () => {
+      androidCancel();
+    },
+    quitNote:
+      "Quitting stops it after the current step. Apps already installed stay, and changed settings can be put back next time.",
+    notify: true,
+  });
+  // Only disk jobs are ever refused, so this always holds a job.
+  const job = begun.ok ? begun.job : undefined;
+  stopRequested = false;
+  try {
+    const result = await work();
+    job?.end(result.cancelled ? "cancelled" : result.failed || result.blocked ? "failed" : "done");
+    return result;
+  } catch (error) {
+    job?.end("failed");
+    throw error;
+  }
+}
+
+function deps(sender?: WebContents): ExecutorDeps {
+  return {
+    cancelled: () => stopRequested,
+    adb,
+    registry: loadRegistryEntries,
+    resolveApk,
+    download,
+    readReceipt,
+    writeReceipt,
+    emit: (event) => {
+      if (sender && !sender.isDestroyed()) sender.send(CHANNELS.androidStep, event);
+    },
+  };
+}
+
+export function androidPlan(
+  serial: string | null,
+  config: Partial<AndroidConfig>,
+): Promise<AndroidPlanResult> {
+  return planFor(deps(), serial, config);
+}
+
+export async function androidApply(
+  sender: WebContents,
+  req: AndroidApplyRequest,
+): Promise<AndroidApplyResult> {
+  stopRequested = false; // a cancel belongs to the run it was asked during
+  // A dry run only reads the device, so it doesn't need a close guard.
+  return req.dryRun
+    ? applyAndroid(deps(sender), req)
+    : asJob("Setting up your Android device", () => applyAndroid(deps(sender), req));
+}
+
+export async function androidUndo(
+  sender: WebContents,
+  serial: string,
+): Promise<AndroidApplyResult> {
+  return asJob("Putting your Android device's settings back", () =>
+    undoAndroid(deps(sender), serial),
+  );
+}

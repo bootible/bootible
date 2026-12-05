@@ -1,14 +1,21 @@
 # Code signing policy
 
-Free code signing provided by [SignPath.io](https://signpath.io), certificate by
-[SignPath Foundation](https://signpath.org).
+`bootible.exe` is signed with a Certum Open Source Code Signing certificate
+issued to "Open Source Developer Gavin McFall". Windows shows that name as the
+publisher. Download it only from this repository's
+[GitHub releases](https://github.com/bootible/bootible/releases).
 
 ## What gets signed
 
-Only `bootible.exe`, the Windows desktop app, built from this repository's source by
-the [Release workflow](.github/workflows/release.yml) on GitHub Actions. Each
-release is approved by hand before it is signed. Nothing built outside that
-workflow is signed, and no third-party binary is signed under this project.
+Only `bootible.exe`, the Windows desktop app, built from this repository's
+source at a release tag. The certificate's key stays in Certum's SimplySign
+cloud: it can be used only while the maintainer is signed in to SimplySign, and
+every session is approved on the maintainer's phone. The build signs nothing
+else, so the third-party helpers bundled inside the app are not signed under
+this certificate.
+
+The [Release workflow](.github/workflows/release.yml) also builds each tag on
+GitHub Actions, unsigned, to show the tag builds from source.
 
 ## Team roles
 
@@ -16,9 +23,10 @@ workflow is signed, and no third-party binary is signed under this project.
 |------|---------|
 | Authors (change the source without further review) | [@gavinmcfall](https://github.com/gavinmcfall) |
 | Reviewers (review every change from a non-committer) | [@gavinmcfall](https://github.com/gavinmcfall) |
-| Approvers (approve each signing request) | [@gavinmcfall](https://github.com/gavinmcfall) |
+| Signer (holds the certificate and signs each release) | [@gavinmcfall](https://github.com/gavinmcfall) |
 
-Every team member uses multi-factor authentication on GitHub and SignPath.
+Every team member uses multi-factor authentication on GitHub, and SimplySign
+access needs a code from the signer's phone.
 
 ## Privacy
 

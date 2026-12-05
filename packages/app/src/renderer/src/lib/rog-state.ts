@@ -1,20 +1,25 @@
-import type { AppGroup, BaseOption, GroupSummary, HostSshKey, StaticIp } from "@bootible/core";
+import type { AppGroup, BaseOption, HostSshKey, StaticIp } from "@bootible/core";
+import type { ProfileState } from "./capabilities";
 
 /**
- * The shared mutable state of the ROG (Windows) flow — the ~35 module-level vars
- * the device-pick → customise → apps → ssh → bundles → method → provisioning →
- * profiles → USB-writer → watch screens all read and write. Centralised here as one
- * object (reassign its properties; mutate the Sets/objects in place) so those
- * screens can move into `features/rog/*` without each owning a slice of a
- * god-file's `let`s. The `rog*`-prefixed originals drop the prefix here.
+ * The state of a Windows handheld setup: every choice the shared wizard screens
+ * collect for it, in one object (reassign its properties; mutate the Sets and
+ * objects in place). The Windows adapter (features/rog/adapter.ts) binds the
+ * shared sections to it; the screens themselves never read it.
  */
 export const rog = {
   // ── SSH / GitHub (the sign-in key editor) ──
   sshHydrated: false,
-  githubKeys: [] as string[], // keys fetched from the chosen GitHub user (baked at build)
-  githubFetchedFor: "", // the username githubKeys was fetched for
-  pastedKeys: [] as string[], // was rogPastedKeys
-  githubUser: "", // was rogGithubUser
+  // The last GitHub key lookup: who for, the keys (baked at build), and whether
+  // it failed. The shared SSH section fills it in.
+  github: {
+    fetchedFor: "",
+    keys: [] as string[],
+    failed: false,
+    pending: undefined as Promise<void> | undefined,
+  },
+  pastedKeys: [] as string[],
+  githubUser: "",
   hostSshKeys: [] as HostSshKey[],
   selectedKeyIds: new Set<string>(),
   // ── streaming / remote access ──
@@ -32,15 +37,13 @@ export const rog = {
   hostname: "",
   edition: "home" as "home" | "pro",
   accountMode: "local" as "local" | "microsoft",
-  acctUser: "ally", // clean-install local admin (the input defaults to "ally" too)
-  acctPass: "", // held in JS like sunshinePass; the DOM input mirrors it
+  acctUser: "", // clean-install local admin: required, never defaulted
+  acctPass: "",
   wifiSsid: "",
   wifiPass: "",
   // ── base / catalog / customise ──
   baseOptions: [] as BaseOption[], // cached base list (device summary + customise label)
-  catalog: [] as GroupSummary[],
   selectedBaseId: "",
-  loadedProfileName: "", // the profile currently loaded (drives Update vs Save-as-new)
   customiseHydrated: false,
   keepRestoredCustomise: false,
   disabledModules: new Set<string>(), // unticked floor/base modules
@@ -52,21 +55,14 @@ export const rog = {
   defaultBrowser: undefined as string | undefined, // catalog id of the browser to set default
   openGroups: new Set<string>(), // which app-picker groups are expanded
   appsHydrated: false,
-  pickerMode: "apps" as "apps" | "emulators",
   // ── network ──
   netSuggestion: null as { prefix: number; gateway: string; subnet: string } | null,
-  intendedStaticIp: "",
-  staticIp: undefined as StaticIp | undefined, // was rogStaticIp
+  staticIp: undefined as StaticIp | undefined,
   // ── personalize ──
   wallpaperPath: "",
   lockscreenPath: "",
   // ── profiles ──
-  profileStatus: "", // was rogProfileStatus
-  // ── in-app USB writer ──
-  usbState: { isoId: "", isoPath: "", regionId: "", disk: -1 } as {
-    isoId: string;
-    isoPath: string;
-    regionId: string;
-    disk: number;
-  },
+  profile: { loadedName: "", status: "", statusKind: "success", baseline: null } as ProfileState,
+  // ── Windows image for the install USB ──
+  usbState: { isoId: "", isoPath: "", regionId: "" },
 };

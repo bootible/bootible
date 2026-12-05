@@ -1,0 +1,348 @@
+import type { AndroidConfig, AndroidStepEvent, DeviceEntry } from "@bootible/core";
+import { DEFAULT_ANDROID_CONFIG } from "@bootible/core";
+import { describe, expect, it } from "vitest";
+import {
+  type AdbResult,
+  applyAndroid,
+  type ExecutorDeps,
+  planFor,
+  type ReceiptEntry,
+  undoAndroid,
+} from "./android-executor";
+
+const thor: DeviceEntry = {
+  id: "ayn-thor",
+  name: "AYN Thor",
+  provisioning_models: ["android-host"],
+  os: "android",
+  adb_detect: { models: ["AYN Thor"], vendor: "ayn" },
+};
+
+interface FakeDevice {
+  model: string;
+  packages: string[];
+  settings: Record<string, string>;
+  /** API level and release; Android 13 when unset. */
+  sdk?: number;
+  release?: string;
+  abis?: string[];
+  /** What `adb install` prints; Success when unset. */
+  installReply?: string;
+}
+
+/** A pretend device behind adb: answers the probes, records every command. */
+function fakeDeps(device: FakeDevice, over: Partial<ExecutorDeps> = {}) {
+  const ran: string[] = [];
+  const installs: string[][] = [];
+  const events: AndroidStepEvent[] = [];
+  const receipts = new Map<string, ReceiptEntry[]>();
+  const ok = (stdout = ""): AdbResult => ({ code: 0, stdout, stderr: "" });
+  const deps: ExecutorDeps = {
+    adb: async (args) => {
+      const [, , verb, cmd = ""] = args;
+      if (verb === "install") {
+        ran.push(`install ${args.at(-1)}`);
+        installs.push(args);
+        return ok(device.installReply ?? "Performing Streamed Install\nSuccess\n");
+      }
+      if (cmd === "getprop") {
+        return ok(
+          `[ro.product.model]: [${device.model}]\n[ro.build.version.sdk]: [${device.sdk ?? 33}]\n[ro.build.version.release]: [${device.release ?? "13"}]\n[ro.product.cpu.abilist]: [${(device.abis ?? ["arm64-v8a"]).join(",")}]\n[ro.serialno]: [THOR1]\n`,
+        );
+      }
+      if (cmd === "pm list packages")
+        return ok(device.packages.map((p) => `package:${p}`).join("\n"));
+      if (cmd === "wm size") return ok("Physical size: 1080x1920");
+      const get = cmd.match(/^settings get (\w+) (\S+)$/);
+      if (get) return ok(device.settings[`${get[1]}/${get[2]}`] ?? "null");
+      ran.push(cmd);
+      return ok();
+    },
+    registry: () => [thor],
+    resolveApk: async (pkg) => `https://example.test/${pkg}.apk`,
+    download: async (_url, pkg) => `C:\\cache\\${pkg}.apk`,
+    readReceipt: (id) => [...(receipts.get(id) ?? [])],
+    writeReceipt: (id, entries) => receipts.set(id, entries),
+    emit: (e) => events.push(e),
+    ...over,
+  };
+  return { deps, ran, installs, events, receipts };
+}
+
+const thorDevice = (): FakeDevice => ({
+  model: "AYN Thor",
+  packages: ["com.odin.settings"],
+  settings: {},
+});
+
+function config(over: Partial<AndroidConfig> = {}): AndroidConfig {
+  return {
+    ...structuredClone(DEFAULT_ANDROID_CONFIG),
+    apps: [],
+    dualScreenPresets: false,
+    ...over,
+  };
+}
+
+describe("planFor", () => {
+  it("identifies the Thor and looks up each download", async () => {
+    const { deps } = fakeDeps(thorDevice());
+    const plan = await planFor(deps, "R5CT", config({ apps: ["obtainium"] }));
+    expect(plan.device).toEqual({ id: "ayn-thor", name: "AYN Thor" });
+    expect(plan.steps[0]?.url).toBe("https://example.test/dev.imranr.obtainium.apk");
+  });
+
+  it("previews with no device and reports a download it can't find", async () => {
+    const { deps } = fakeDeps(thorDevice(), {
+      resolveApk: async () => {
+        throw new Error("GitHub said no");
+      },
+    });
+    const plan = await planFor(deps, null, config({ apps: ["obtainium"] }));
+    expect(plan.facts).toBeNull();
+    expect(plan.steps[0]?.sourceError).toBe("GitHub said no");
+  });
+});
+
+describe("applyAndroid", () => {
+  it("installs, changes settings and records how to undo them", async () => {
+    const { deps, ran, receipts } = fakeDeps(thorDevice());
+    const result = await applyAndroid(deps, {
+      serial: "R5CT",
+      dryRun: false,
+      config: config({ apps: ["obtainium", "droiddeck"] }),
+    });
+    expect(result).toMatchObject({
+      ok: 3,
+      failed: 0,
+      changed: ["Turn off the child-process limit"],
+    });
+    expect(ran).toContain("settings put global settings_enable_monitor_phantom_procs false");
+    expect(ran).toContain("install C:\\cache\\dev.imranr.obtainium.apk");
+    expect(receipts.get("THOR1")?.[0]?.undo).toContain(
+      "settings delete global settings_enable_monitor_phantom_procs",
+    );
+  });
+
+  it("changes nothing on a dry run", async () => {
+    const { deps, ran, events } = fakeDeps(thorDevice());
+    const result = await applyAndroid(deps, {
+      serial: "R5CT",
+      dryRun: true,
+      config: config({ apps: ["obtainium"], liftChildProcessLimit: true }),
+    });
+    expect(ran).toEqual([]);
+    expect(result.dryRun).toBe(true);
+    expect(events.every((e) => e.status === "would-run" || e.status === "skipped")).toBe(true);
+  });
+
+  it("refuses to change a device it doesn't recognise, but previews it", async () => {
+    const pixel = { model: "Pixel 7", packages: [], settings: {} };
+    const real = fakeDeps(pixel);
+    const blocked = await applyAndroid(real.deps, {
+      serial: "P7",
+      dryRun: false,
+      config: config({ apps: ["obtainium"] }),
+    });
+    expect(blocked.blocked).toMatch(/won't change it/);
+    expect(real.ran).toEqual([]);
+    const preview = await applyAndroid(fakeDeps(pixel).deps, {
+      serial: "P7",
+      dryRun: true,
+      config: config({ apps: ["obtainium"] }),
+    });
+    expect(preview.blocked).toBeUndefined();
+  });
+
+  it("carries on past a failed step and reports it", async () => {
+    const { deps, events } = fakeDeps(thorDevice(), {
+      download: async () => {
+        throw new Error("connection reset");
+      },
+    });
+    const result = await applyAndroid(deps, {
+      serial: "R5CT",
+      dryRun: false,
+      config: config({
+        apps: ["obtainium"],
+        ayn: { performance: "unchanged", fan: "unchanged", controllerStyle: "xbox" },
+      }),
+    });
+    expect(result).toMatchObject({ ok: 1, failed: 1 });
+    expect(events.find((e) => e.status === "failed")?.detail).toBe("connection reset");
+  });
+
+  it("treats a settings error printed with exit 0 as a failure", async () => {
+    const base = fakeDeps(thorDevice());
+    const { deps } = fakeDeps(thorDevice(), {
+      adb: async (args) =>
+        args[3]?.startsWith("device_config")
+          ? { code: 0, stdout: "Security exception: not allowed", stderr: "" }
+          : base.deps.adb(args),
+    });
+    const result = await applyAndroid(deps, {
+      serial: "R5CT",
+      dryRun: false,
+      config: config({ liftChildProcessLimit: true }),
+    });
+    expect(result.failed).toBe(1);
+    expect(result.changed).toEqual([]);
+  });
+
+  it("stops before the next step when cancelled, keeping what already ran", async () => {
+    let stop = false;
+    const { deps, events, receipts } = fakeDeps(thorDevice(), { cancelled: () => stop });
+    const emit = deps.emit;
+    // Ask to stop as soon as the first step has finished.
+    deps.emit = (e) => {
+      emit(e);
+      if (e.status === "ok") stop = true;
+    };
+    const result = await applyAndroid(deps, {
+      serial: "R5CT",
+      dryRun: false,
+      config: config({ apps: ["obtainium", "droiddeck"] }),
+    });
+    expect(result).toMatchObject({ ok: 1, failed: 0, skipped: 2, cancelled: true });
+    expect(events.filter((e) => e.status === "skipped").map((e) => e.detail)).toEqual([
+      "Cancelled before this step ran",
+      "Cancelled before this step ran",
+    ]);
+    // The receipt is still written, so anything that did change can be undone.
+    expect(receipts.has("THOR1")).toBe(true);
+  });
+
+  it("reports a step cut short by the cancel as cancelled, not as a device fault", async () => {
+    let stop = false;
+    const base = fakeDeps(thorDevice(), { cancelled: () => stop });
+    const adb = base.deps.adb;
+    base.deps.adb = async (args) => {
+      if (args[2] === "install") {
+        stop = true; // the cancel kills the running adb
+        return { code: 1, stdout: "", stderr: "killed" };
+      }
+      return adb(args);
+    };
+    const result = await applyAndroid(base.deps, {
+      serial: "R5CT",
+      dryRun: false,
+      config: config({ apps: ["obtainium"], liftChildProcessLimit: false }),
+    });
+    expect(result.cancelled).toBe(true);
+    expect(base.events.find((e) => e.status === "failed")?.detail).toBe(
+      "Cancelled part-way through this step",
+    );
+  });
+});
+
+describe("undoAndroid", () => {
+  it("runs the recorded undo commands and clears them", async () => {
+    const { deps, ran, receipts } = fakeDeps(thorDevice());
+    receipts.set("THOR1", [{ id: "x", label: "Something", undo: ["settings delete global foo"] }]);
+    const result = await undoAndroid(deps, "R5CT");
+    expect(ran).toEqual(["settings delete global foo"]);
+    expect(result).toMatchObject({ ok: 1, changed: [] });
+    expect(receipts.get("THOR1")).toEqual([]);
+  });
+});
+
+describe("bring-your-own APKs", () => {
+  it("installs the chosen file without looking up or downloading anything", async () => {
+    const looked: string[] = [];
+    const { deps, ran } = fakeDeps(thorDevice(), {
+      resolveApk: async (pkg) => {
+        looked.push(pkg);
+        return `https://example.test/${pkg}.apk`;
+      },
+      download: async () => {
+        throw new Error("should not download");
+      },
+    });
+    const result = await applyAndroid(deps, {
+      serial: "R5CT",
+      dryRun: false,
+      config: config({ apps: ["jump"], apkFiles: { jump: "D:/apks/Jump-1.9.1.apk" } }),
+    });
+    expect(result.failed).toBe(0);
+    expect(ran).toContain("install D:/apks/Jump-1.9.1.apk");
+    expect(looked).toEqual([]);
+  });
+});
+
+describe("apps the device can't run", () => {
+  const phone: DeviceEntry = {
+    id: "test-phone",
+    name: "Test phone",
+    provisioning_models: ["android-host"],
+    os: "android",
+    adb_detect: { models: ["HUAWEI LUA-L02"] },
+  };
+  const oldPhone = (installReply: string): FakeDevice => ({
+    model: "HUAWEI LUA-L02",
+    packages: [],
+    settings: {},
+    sdk: 22,
+    release: "5.1",
+    abis: ["armeabi-v7a", "armeabi"],
+    installReply,
+  });
+  const run = (device: FakeDevice) => {
+    const fake = fakeDeps(device, { registry: () => [thor, phone] });
+    return applyAndroid(fake.deps, {
+      serial: "LUA",
+      dryRun: false,
+      config: config({ apps: ["obtainium"] }),
+    }).then((result) => ({ ...fake, result }));
+  };
+
+  it("skips an app with no build for a 32-bit processor, saying why", async () => {
+    const { result, events } = await run(
+      oldPhone(
+        "Failure [INSTALL_FAILED_NO_MATCHING_ABIS: Failed to extract native libraries, res=-113]",
+      ),
+    );
+    expect(result).toMatchObject({ ok: 0, failed: 0, skipped: 1 });
+    expect(events.find((e) => e.status === "skipped")?.detail).toBe(
+      "This app has no build for this device's 32-bit processor",
+    );
+  });
+
+  it("skips an app that needs a newer Android, saying which one the device has", async () => {
+    const { result, events } = await run(oldPhone("Failure [INSTALL_FAILED_OLDER_SDK]"));
+    expect(result).toMatchObject({ ok: 0, failed: 0, skipped: 1 });
+    expect(events.find((e) => e.status === "skipped")?.detail).toBe(
+      "This app needs a newer Android than this device's Android 5.1",
+    );
+  });
+
+  it("looks up the download for the device's own processor types", async () => {
+    const asked: string[][] = [];
+    const fake = fakeDeps(oldPhone("Success"), {
+      registry: () => [thor, phone],
+      resolveApk: async (pkg, _source, abis) => {
+        asked.push(abis);
+        return `https://example.test/${pkg}.apk`;
+      },
+    });
+    await planFor(fake.deps, "LUA", config({ apps: ["obtainium"] }));
+    expect(asked).toEqual([["armeabi-v7a", "armeabi"]]);
+  });
+
+  it("still fails an install the device refuses for any other reason", async () => {
+    const { result } = await run(oldPhone("Failure [INSTALL_FAILED_INSUFFICIENT_STORAGE]"));
+    expect(result).toMatchObject({ ok: 0, failed: 1, skipped: 0 });
+  });
+
+  it("only asks to grant permissions on Android 6 and later, which have them", async () => {
+    const old = await run(oldPhone("Success"));
+    expect(old.result.ok).toBe(1);
+    expect(old.installs[0]).not.toContain("-g");
+    const modern = fakeDeps(thorDevice());
+    await applyAndroid(modern.deps, {
+      serial: "R5CT",
+      dryRun: false,
+      config: config({ apps: ["obtainium"] }),
+    });
+    expect(modern.installs[0]).toContain("-g");
+  });
+});

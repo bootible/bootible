@@ -1,0 +1,127 @@
+/**
+ * The Android handheld config (AYN Thor first): what the desktop app collects for
+ * an android-host device, pushed over ADB from the PC. There is no executor yet —
+ * this is the shape the picker screens fill and profiles save, so a profile built
+ * now applies unchanged once the executor exists. See docs/v2/research-ayn-thor.md.
+ *
+ * Pure data, no Node imports: the renderer value-imports it via
+ * "@bootible/core/browser".
+ */
+import { type AppCategory, androidCatalog } from "./catalog";
+
+/** A Thor Settings choice; "unchanged" leaves the device's own setting alone. */
+export type AynPerformanceMode = "unchanged" | "standard" | "medium" | "high";
+export type AynFanMode = "unchanged" | "quiet" | "smart" | "sports";
+/** Face-button layout: Xbox (A at the bottom) or Nintendo (A on the right). */
+export type AynControllerStyle = "unchanged" | "xbox" | "nintendo";
+
+/** AYN's own settings (Thor Settings). The controller layout's keys are known
+ *  (android-plan.ts); performance and fan modes can be read but how to set them
+ *  isn't, so those are saved with the profile and skipped when applying. */
+export interface AynSettings {
+  performance: AynPerformanceMode;
+  fan: AynFanMode;
+  controllerStyle: AynControllerStyle;
+}
+
+export interface AndroidConfig {
+  /** Chosen catalog ids — each must have an Android build (see androidCatalog). */
+  apps: string[];
+  /** Set the dual-screen layout in the chosen DS / 3DS / Wii U emulators (game on
+   *  the top screen, touch screen or gamepad on the bottom). */
+  dualScreenPresets: boolean;
+  /** Turn off Android's child-process limit (the "phantom process" killer, Android
+   *  12+), which ends Wine / Proton sessions that fork many processes. Over ADB:
+   *  `settings put global settings_enable_monitor_phantom_procs false`. */
+  liftChildProcessLimit: boolean;
+  ayn: AynSettings;
+  /** The APK file on this PC for each chosen bring-your-own app (source kind
+   *  "byo"), by catalog id. */
+  apkFiles: Record<string, string>;
+}
+
+/** The emulators the dual-screen presets apply to (bottom screen = DS touch screen,
+ *  3DS lower screen, Wii U GamePad). */
+export const DUAL_SCREEN_APPS: readonly string[] = ["melonds", "watermelonds", "azahar", "cemu"];
+
+/** Apps that need the child-process limit lifted (DroidDeck's README: on Android
+ *  12 and later its Steam session is killed otherwise). */
+export const CHILD_PROCESS_APPS: readonly string[] = ["droiddeck"];
+
+/** Extra group notes on the Android screen, after the shared one. EmuDeck for
+ *  Android has no public download (Patreon early access, installed from the
+ *  Windows EmuDeck app's Android tab), so it can't be a catalog entry. */
+export const ANDROID_GROUP_NOTES: Readonly<Partial<Record<AppCategory, string>>> = {
+  Emulator:
+    "EmuDeck for Android is Patreon early access: install it from the Android tab of EmuDeck on a Windows PC.",
+};
+
+/** Options for the AYN settings pickers, in display order. */
+export const AYN_PERFORMANCE_MODES: readonly { id: AynPerformanceMode; label: string }[] = [
+  { id: "unchanged", label: "Leave as is" },
+  { id: "standard", label: "Standard" },
+  { id: "medium", label: "Medium" },
+  { id: "high", label: "High" },
+];
+export const AYN_FAN_MODES: readonly { id: AynFanMode; label: string }[] = [
+  { id: "unchanged", label: "Leave as is" },
+  { id: "quiet", label: "Quiet" },
+  { id: "smart", label: "Smart" },
+  { id: "sports", label: "Sports" },
+];
+export const AYN_CONTROLLER_STYLES: readonly { id: AynControllerStyle; label: string }[] = [
+  { id: "unchanged", label: "Leave as is" },
+  { id: "xbox", label: "Xbox layout (A at the bottom)" },
+  { id: "nintendo", label: "Nintendo layout (A on the right)" },
+];
+
+/** Defaults: the recommended Android apps (Obtainium), presets on, the
+ *  child-process limit and AYN settings untouched. */
+export const DEFAULT_ANDROID_CONFIG: AndroidConfig = {
+  apps: androidCatalog()
+    .filter((a) => a.recommended)
+    .map((a) => a.id),
+  dualScreenPresets: true,
+  liftChildProcessLimit: false,
+  ayn: { performance: "unchanged", fan: "unchanged", controllerStyle: "unchanged" },
+  apkFiles: {},
+};
+
+function pick<T extends string>(value: unknown, options: readonly { id: T }[], fallback: T): T {
+  return options.some((o) => o.id === value) ? (value as T) : fallback;
+}
+
+/** Fill gaps from the defaults and drop anything invalid: unknown or non-Android
+ *  app ids (an app can lose its Android build), duplicates, bad setting values. */
+export function normalizeAndroidConfig(partial: Partial<AndroidConfig> | undefined): AndroidConfig {
+  const d = DEFAULT_ANDROID_CONFIG;
+  const p = partial ?? {};
+  const known = new Set(androidCatalog().map((a) => a.id));
+  const apps = Array.isArray(p.apps) ? [...new Set(p.apps.filter((id) => known.has(id)))] : d.apps;
+  const ayn: Partial<AynSettings> = p.ayn ?? {};
+  const byo = new Set(
+    androidCatalog()
+      .filter((a) => a.android?.source.kind === "byo")
+      .map((a) => a.id),
+  );
+  const apkFiles = Object.fromEntries(
+    Object.entries(p.apkFiles ?? {}).filter(
+      ([id, file]) => byo.has(id) && typeof file === "string" && file !== "",
+    ),
+  );
+  return {
+    apps,
+    dualScreenPresets:
+      typeof p.dualScreenPresets === "boolean" ? p.dualScreenPresets : d.dualScreenPresets,
+    liftChildProcessLimit:
+      typeof p.liftChildProcessLimit === "boolean"
+        ? p.liftChildProcessLimit
+        : d.liftChildProcessLimit,
+    ayn: {
+      performance: pick(ayn.performance, AYN_PERFORMANCE_MODES, d.ayn.performance),
+      fan: pick(ayn.fan, AYN_FAN_MODES, d.ayn.fan),
+      controllerStyle: pick(ayn.controllerStyle, AYN_CONTROLLER_STYLES, d.ayn.controllerStyle),
+    },
+    apkFiles,
+  };
+}

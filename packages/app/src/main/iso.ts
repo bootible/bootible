@@ -1,4 +1,4 @@
-import { DISPLAY_LANGUAGES, type IsoOption } from "@bootible/core";
+import { DISPLAY_LANGUAGES } from "@bootible/core";
 import { type BrowserWindow, dialog } from "electron";
 
 // The Rufus-style ISO dropdown, derived from the display-language catalog so the
@@ -16,10 +16,6 @@ export const ISO_CATALOG = DISPLAY_LANGUAGES.map((l) => ({
   arch: "x64",
   uiLanguage: l.uiLanguage,
 }));
-
-export function getIsoCatalog(): IsoOption[] {
-  return ISO_CATALOG.map((o) => ({ id: o.id, label: o.label }));
-}
 
 /** Let the user pick a local Windows ISO. Returns the path, or null. */
 export async function browseIso(win: BrowserWindow): Promise<string | null> {

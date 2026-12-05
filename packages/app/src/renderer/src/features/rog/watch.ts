@@ -1,9 +1,9 @@
-import type { DeviceVerifyResult, DiscoveredDevice } from "@bootible/core";
+import type { DeviceVerifyResult, DiscoveredDevice, UserError } from "@bootible/core";
+import { ErrorNote } from "../../components/ErrorNote";
+import { StatusMessage } from "../../components/StatusMessage";
 import { VerifyReport } from "../../components/VerifyReport";
-import { el, fill } from "../../lib/dom";
-import { rog } from "../../lib/rog-state";
+import { el } from "../../lib/dom";
 import { session } from "../../lib/session";
-import { gatherUsbRequest, receiptRow } from "./usbwrite";
 
 // ── device discovery (watch screen) ─────────────────────────────────────────
 const discovered = new Map<string, DiscoveredDevice>();
@@ -14,22 +14,54 @@ const openPassed = new Set<string>();
 // What the list last showed. Each device re-beacons every 5s with the same data;
 // rebuilding the cards anyway collapsed open lists and dropped text selections.
 let lastRender = "";
+// Set when the beacon listener couldn't start, so the screen never claims to be
+// listening when it isn't.
+let listenError: UserError | null = null;
+
+/** Enter the watch screen: start the beacon listener and show what it finds, or
+ *  why it couldn't start. */
+export async function startWatching(): Promise<void> {
+  renderDiscovered();
+  let result:
+    | Awaited<ReturnType<NonNullable<typeof window.bootible>["startDiscovery"]>>
+    | undefined;
+  try {
+    result = await window.bootible?.startDiscovery?.();
+  } catch {
+    result = {
+      ok: false,
+      error: {
+        message: "Couldn't start listening for your device. Try again, or reach it by its address.",
+      },
+    };
+  }
+  const next = result && !result.ok ? (result.error ?? null) : null;
+  if (next?.message === listenError?.message) return;
+  listenError = next;
+  lastRender = ""; // force a redraw: the empty state changed
+  renderDiscovered();
+}
 
 /** Render the discovered devices, the build we just made first. */
 export function renderDiscovered(): void {
   const list = document.querySelector<HTMLElement>(".watch-list");
   if (!list) return;
   const devices = [...discovered.values()].sort((a, b) => Number(b.mine) - Number(a.mine));
-  const signature = JSON.stringify([devices, [...verifyResults], rog.intendedStaticIp]);
+  const wanted = session.intendedStaticIp;
+  const signature = JSON.stringify([devices, [...verifyResults], wanted]);
   if (signature === lastRender && list.childElementCount > 0) return;
   lastRender = signature;
+  if (devices.length === 0 && listenError) {
+    // Not listening is not the same as "nothing found yet": say so, with a retry.
+    list.replaceChildren(ErrorNote(listenError, () => void startWatching()));
+    return;
+  }
   if (devices.length === 0) {
     list.replaceChildren(
-      el(
-        "p",
-        "muted",
-        "Listening on the network — boot your device from the USB and it'll appear here.",
-      ),
+      StatusMessage({
+        kind: "loading",
+        message: "Listening on the network. Boot your device from the USB and it will appear here.",
+      }),
     );
     return;
   }
@@ -45,15 +77,15 @@ export function renderDiscovered(): void {
       card.append(head, el("div", "watch-meta muted", detail));
 
       // Static-IP reconciliation: the beacon's actual IP vs what we asked for.
-      if (d.mine && rog.intendedStaticIp) {
-        const ok = d.ip === rog.intendedStaticIp;
+      if (d.mine && wanted) {
         card.append(
-          el(
-            "div",
-            `watch-reconcile ${ok ? "ok" : "warn"}`,
-            ok
-              ? `✓ static IP ${rog.intendedStaticIp} applied`
-              : `⚠ wanted ${rog.intendedStaticIp} but it's on ${d.ip} (static IP didn't take — still reachable here)`,
+          StatusMessage(
+            d.ip === wanted
+              ? { kind: "success", message: `Fixed address ${wanted} applied.` }
+              : {
+                  kind: "warning",
+                  message: `Asked for ${wanted} but it is on ${d.ip}. The fixed address didn't take; the device is still reachable here.`,
+                },
           ),
         );
       }
@@ -107,43 +139,3 @@ document.addEventListener("click", (event) => {
     renderDiscovered();
   })();
 });
-
-export async function runApplyDevice(): Promise<void> {
-  const api = window.bootible;
-  if (!api?.applyDevice) {
-    location.hash = "provision"; // browser/no-preload: fall back to the dry-run preview
-    return;
-  }
-  // Apply the FULL chosen config (base + modifiers + removals), not just the tinker
-  // module ids — so Full ROG "run on device" strips the current Windows in place,
-  // and a clean-install run-on-device applies its removals/settings too. main
-  // resolves modules from the request (resolveModules) + does restore points.
-  const result = await api.applyDevice(gatherUsbRequest());
-  if (result.status === "cancelled") return;
-
-  const receipt = document.querySelector<HTMLElement>('.view[data-view="done"] .receipt');
-  if (result.status === "blocked") {
-    fill("done-eyebrow", "Blocked");
-    fill("done-title", "Not a recognised handheld");
-    fill(
-      "done-sub",
-      "Run on device only works on a whitelisted ROG Ally. From here you can still build a USB or export a config for one.",
-    );
-    receipt?.replaceChildren(receiptRow("apply", "hard-blocked — no Ally detected"));
-    location.hash = "done";
-    return;
-  }
-
-  fill("done-eyebrow", "Applying");
-  fill("done-title", "Configuring your Ally");
-  fill(
-    "done-sub",
-    "An elevated window is running the setup. Restore points are taken before and after — you can roll back any time.",
-  );
-  receipt?.replaceChildren(
-    receiptRow("device", session.deviceName),
-    receiptRow("restore", "fresh + post-config"),
-    receiptRow("log", "C:\\bootible\\bootstrap.log"),
-  );
-  location.hash = "done";
-}

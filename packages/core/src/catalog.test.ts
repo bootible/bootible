@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CATALOG, catalogApp, deckCatalog, windowsCatalog } from "./catalog";
+import { androidCatalog, CATALOG, catalogApp, deckCatalog, windowsCatalog } from "./catalog";
 
 describe("CATALOG", () => {
   it("has unique ids", () => {
@@ -7,11 +7,55 @@ describe("CATALOG", () => {
     expect(new Set(ids).size).toBe(ids.length);
   });
 
-  it("every entry installs somehow (winget, flatpak or module)", () => {
+  it("every entry installs somehow (winget, flatpak, module or android)", () => {
     for (const a of CATALOG) {
-      expect(Boolean(a.winget || a.flatpak || a.module), `${a.id} has no install method`).toBe(
-        true,
-      );
+      expect(
+        Boolean(a.winget || a.flatpak || a.module || a.android),
+        `${a.id} has no install method`,
+      ).toBe(true);
+    }
+  });
+
+  it("derives an Android view from the android install method only", () => {
+    const android = new Set(androidCatalog().map((a) => a.id));
+    // Android-only
+    expect(android.has("obtainium")).toBe(true);
+    expect(windowsCatalog().some((a) => a.id === "obtainium")).toBe(false);
+    expect(deckCatalog().some((a) => a.id === "obtainium")).toBe(false);
+    // Shared apps gain an Android build alongside their desktop ones
+    expect(android.has("moonlight")).toBe(true);
+    // A module (EmuDeck) is a desktop install, never pushed over ADB
+    expect(android.has("emudeck")).toBe(false);
+    // Desktop-only apps stay off Android
+    expect(android.has("powertoys")).toBe(false);
+  });
+
+  it("every Android install names a package and a usable source", () => {
+    const packages = new Set<string>();
+    for (const a of CATALOG) {
+      if (!a.android) continue;
+      const { package: pkg, source } = a.android;
+      expect(pkg, `${a.id} package`).toMatch(/^[a-zA-Z][\w]*(\.[a-zA-Z_][\w]*)+$/);
+      expect(packages.has(pkg), `${a.id} reuses package ${pkg}`).toBe(false);
+      packages.add(pkg);
+      if (a.android.abiPackages) {
+        // A 64-bit device also lists 32-bit types, so its own build must be listed.
+        expect(a.android.abiPackages["arm64-v8a"], `${a.id} 64-bit build`).toBe(pkg);
+        for (const p of Object.values(a.android.abiPackages)) {
+          expect(p, `${a.id} abiPackages`).toMatch(/^[a-zA-Z][\w]*(\.[a-zA-Z_][\w]*)+$/);
+        }
+      }
+      if (source.kind === "github") {
+        expect(source.repo, `${a.id} repo`).toMatch(/^[\w.-]+\/[\w.-]+$/);
+        expect(() => new RegExp(source.assetPattern), `${a.id} assetPattern`).not.toThrow();
+        expect(source.assetPattern, `${a.id} names one processor type`).not.toMatch(
+          /arm64-v8a|armeabi|x86_64/,
+        );
+        expect(source.assetPattern, `${a.id} matches an APK`).toMatch(/apk\$$/);
+      }
+      if (source.kind === "vendor") {
+        expect(source.page, `${a.id} page`).toMatch(/^https:\/\//);
+      }
     }
   });
 

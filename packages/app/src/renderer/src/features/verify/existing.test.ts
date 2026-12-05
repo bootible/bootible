@@ -2,6 +2,8 @@
 import type { DeviceVerifyResult } from "@bootible/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { session } from "../../lib/session";
+import "../deck/adapter";
+import { deckState } from "../deck/config";
 import { hydrateVerifyExisting } from "./existing";
 
 const verifyDevice = vi.fn(
@@ -23,12 +25,12 @@ function verifyAs(user: string, ip: string): void {
   ];
   userIn.value = user;
   ipIn.value = ip;
-  (host.querySelector(".sk-verify-row button") as HTMLButtonElement).click();
+  (host.querySelector(".device-reach-form button") as HTMLButtonElement).click();
 }
 
 beforeEach(() => {
-  document.body.innerHTML =
-    '<p data-field="verify-eyebrow"></p><div class="verify-existing"></div>';
+  document.body.innerHTML = '<div class="verify-existing"></div>';
+  session.deviceOs = "";
   verifyDevice.mockClear();
   (window as unknown as { bootible: unknown }).bootible = { verifyDevice };
   location.hash = "verify";
@@ -43,7 +45,9 @@ describe("hydrateVerifyExisting", () => {
     verifyAs("deck", "10.0.0.5");
     await tick();
     expect(verifyDevice).toHaveBeenCalledWith("10.0.0.5", "deck", "linux");
-    expect(document.querySelector(".sk-report")?.textContent).toContain("All 1 checks passed");
+    expect(document.querySelector(".device-reach-report")?.textContent).toContain(
+      "All 1 checks passed",
+    );
   });
 
   it("verifies a ROG Ally with the PowerShell checks", async () => {
@@ -53,6 +57,19 @@ describe("hydrateVerifyExisting", () => {
     verifyAs("gavin", "ally.local");
     await tick();
     expect(verifyDevice).toHaveBeenCalledWith("ally.local", "gavin", "windows");
+  });
+
+  it("fills in the account and address the app already knows (finding 75)", () => {
+    session.deviceId = "steamdeck";
+    session.deviceOs = "steamos";
+    deckState.staticIp = { iface: "wifi", ip: "192.168.1.60", prefix: 24 };
+    hydrateVerifyExisting();
+    const [userIn, ipIn] = [
+      ...document.querySelectorAll<HTMLInputElement>(".verify-existing input"),
+    ];
+    expect(userIn?.value).toBe("deck");
+    expect(ipIn?.value).toBe("192.168.1.60");
+    deckState.staticIp = undefined;
   });
 
   it("sends a device with no verifier back to its page", () => {

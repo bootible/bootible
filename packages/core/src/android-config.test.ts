@@ -1,0 +1,74 @@
+import { describe, expect, it } from "vitest";
+import {
+  CHILD_PROCESS_APPS,
+  DEFAULT_ANDROID_CONFIG,
+  DUAL_SCREEN_APPS,
+  normalizeAndroidConfig,
+} from "./android-config";
+import { androidCatalog, catalogApp } from "./catalog";
+
+describe("android config", () => {
+  it("defaults to the recommended Android apps, presets on, AYN settings untouched", () => {
+    expect(DEFAULT_ANDROID_CONFIG.apps).toContain("obtainium");
+    const android = new Set(androidCatalog().map((a) => a.id));
+    for (const id of DEFAULT_ANDROID_CONFIG.apps) expect(android.has(id), id).toBe(true);
+    expect(DEFAULT_ANDROID_CONFIG.dualScreenPresets).toBe(true);
+    expect(DEFAULT_ANDROID_CONFIG.liftChildProcessLimit).toBe(false);
+    expect(DEFAULT_ANDROID_CONFIG.ayn).toEqual({
+      performance: "unchanged",
+      fan: "unchanged",
+      controllerStyle: "unchanged",
+    });
+  });
+
+  it("fills a missing config from the defaults", () => {
+    expect(normalizeAndroidConfig(undefined)).toEqual(DEFAULT_ANDROID_CONFIG);
+    expect(normalizeAndroidConfig({})).toEqual(DEFAULT_ANDROID_CONFIG);
+  });
+
+  it("drops unknown, desktop-only and duplicate app ids", () => {
+    const cfg = normalizeAndroidConfig({
+      apps: ["azahar", "nope", "powertoys", "azahar", "emudeck"],
+    });
+    expect(cfg.apps).toEqual(["azahar"]);
+  });
+
+  it("keeps valid AYN settings and resets invalid ones", () => {
+    const cfg = normalizeAndroidConfig({
+      ayn: { performance: "high", fan: "turbo" as never, controllerStyle: "xbox" },
+    });
+    expect(cfg.ayn).toEqual({ performance: "high", fan: "unchanged", controllerStyle: "xbox" });
+  });
+
+  it("only targets dual-screen presets at emulators with an Android build", () => {
+    for (const id of DUAL_SCREEN_APPS) {
+      const app = catalogApp(id);
+      expect(app?.category, id).toBe("Emulator");
+      expect(app?.android, id).toBeDefined();
+    }
+  });
+
+  it("keeps a saved child-process choice and defaults a bad one", () => {
+    expect(normalizeAndroidConfig({ liftChildProcessLimit: true }).liftChildProcessLimit).toBe(
+      true,
+    );
+    expect(
+      normalizeAndroidConfig({ liftChildProcessLimit: "yes" as never }).liftChildProcessLimit,
+    ).toBe(false);
+  });
+
+  it("only lists Android apps as needing the child-process limit lifted", () => {
+    const android = new Set(androidCatalog().map((a) => a.id));
+    expect(CHILD_PROCESS_APPS).toContain("droiddeck");
+    for (const id of CHILD_PROCESS_APPS) expect(android.has(id), id).toBe(true);
+  });
+});
+
+describe("android config: bring-your-own APK files", () => {
+  it("keeps files only for bring-your-own apps, and drops empty ones", () => {
+    const cfg = normalizeAndroidConfig({
+      apkFiles: { jump: "C:/Jump.apk", obtainium: "C:/o.apk", nope: "C:/x.apk", empty: "" },
+    });
+    expect(cfg.apkFiles).toEqual({ jump: "C:/Jump.apk" });
+  });
+});

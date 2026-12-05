@@ -1,0 +1,34 @@
+import { describe, expect, it } from "vitest";
+import { isExternalHttpUrl, isSameAppPage } from "./nav-guard";
+
+describe("isExternalHttpUrl", () => {
+  it("allows http and https only", () => {
+    expect(isExternalHttpUrl("https://bootible.dev/docs")).toBe(true);
+    expect(isExternalHttpUrl("http://192.168.1.20:47990")).toBe(true);
+    expect(isExternalHttpUrl("file:///C:/Windows/System32/calc.exe")).toBe(false);
+    expect(isExternalHttpUrl("ms-settings:network")).toBe(false);
+    expect(isExternalHttpUrl("javascript:alert(1)")).toBe(false);
+    expect(isExternalHttpUrl("not a url")).toBe(false);
+  });
+});
+
+describe("isSameAppPage", () => {
+  const packaged = "file:///C:/app/resources/app.asar/out/renderer/index.html#platform";
+  const dev = "http://localhost:5173/#home";
+
+  it("allows hash changes on the app page", () => {
+    expect(
+      isSameAppPage("file:///C:/app/resources/app.asar/out/renderer/index.html#build", packaged),
+    ).toBe(true);
+    expect(isSameAppPage("http://localhost:5173/#deck", dev)).toBe(true);
+    expect(isSameAppPage("http://localhost:5173/", dev)).toBe(true);
+  });
+
+  it("blocks a dropped file, another origin and another page", () => {
+    expect(isSameAppPage("file:///C:/Users/me/Desktop/photo.png", packaged)).toBe(false);
+    expect(isSameAppPage("https://example.com/", packaged)).toBe(false);
+    expect(isSameAppPage("https://example.com/", dev)).toBe(false);
+    expect(isSameAppPage("http://localhost:5173/other.html", dev)).toBe(false);
+    expect(isSameAppPage("nonsense", dev)).toBe(false);
+  });
+});

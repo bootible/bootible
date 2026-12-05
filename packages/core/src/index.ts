@@ -1,24 +1,77 @@
 export { allyExecutor } from "./ally-executor";
 export { allyBundles, allyCatalog } from "./ally-modules";
 export type {
+  AndroidConfig,
+  AynControllerStyle,
+  AynFanMode,
+  AynPerformanceMode,
+  AynSettings,
+} from "./android-config";
+export {
+  AYN_CONTROLLER_STYLES,
+  AYN_FAN_MODES,
+  AYN_PERFORMANCE_MODES,
+  CHILD_PROCESS_APPS,
+  DEFAULT_ANDROID_CONFIG,
+  DUAL_SCREEN_APPS,
+  normalizeAndroidConfig,
+} from "./android-config";
+export type { AdbDevice, AndroidFacts, ProbedSetting } from "./android-device";
+export {
+  ANDROID_PROBES,
+  ANDROID_VENDORS,
+  identifyAndroidDevice,
+  PROBED_SETTINGS,
+  parseAdbDevices,
+  parseAndroidFacts,
+} from "./android-device";
+export type { AndroidStep, AndroidStepKind } from "./android-plan";
+export { buildAndroidPlan } from "./android-plan";
+export type { GithubRelease } from "./android-sources";
+export {
+  fdroidApkUrl,
+  parseGithubAssetLinks,
+  pickGithubAsset,
+  vendorApkCandidates,
+} from "./android-sources";
+export type {
+  AdbDeviceScan,
+  AdbStatus,
+  AndroidApplyRequest,
+  AndroidApplyResult,
+  AndroidAppOption,
+  AndroidPlanResult,
+  AndroidPlanStep,
+  AndroidStepEvent,
   BaseOption,
   BasePlan,
+  CancelWriteResult,
   DeckProvisionUsbRequest,
   DeckReimageUsbRequest,
   DeviceOption,
   DeviceVerifyResult,
   DiscoveredDevice,
+  DiscoveryStartResult,
+  DiskIdentity,
+  GithubKeysResult,
+  HostInstallResult,
   HostSshKey,
-  IsoOption,
   LanguageOption,
+  OpResult,
+  PickStatus,
   PlanModule,
   PlatformOption,
+  ProfileSaveResult,
   ProvisionResult,
   RegionOption,
+  SaveResult,
   UsbBuildRequest,
   UsbDisk,
   UsbProgress,
   UsbWriteRequest,
+  UsbWriterKind,
+  UserError,
+  WriteStartResult,
 } from "./app-ipc";
 export { CHANNELS } from "./app-ipc";
 export type { DeviceSummary, SystemInfo } from "./app-view";
@@ -54,6 +107,8 @@ export { buildUsbBundle, imageDevicePath } from "./bundle";
 export type { Bundle } from "./bundles";
 export { bundleModules } from "./bundles";
 export type {
+  AndroidInstall,
+  AndroidSource,
   AppCategory,
   CatalogApp,
   CategoryGroup,
@@ -61,12 +116,14 @@ export type {
   GithubReleaseInstall,
 } from "./catalog";
 export {
+  androidCatalog,
   CATALOG,
   CATEGORY_META,
   CATEGORY_ORDER,
   catalogApp,
   deckCatalog,
   groupByCategory,
+  onAndroid,
   onSteamOS,
   onWindows,
   windowsCatalog,
@@ -131,9 +188,12 @@ export type {
   VerifyMode,
 } from "./device-capabilities";
 export { capabilitiesFor, devicesWithCapabilities } from "./device-capabilities";
+export type { ModelCandidate } from "./device-match";
+export { matchModel, normaliseModel, normaliseResolution } from "./device-match";
 export { getDisplayTweakCommands } from "./display";
 export type { GithubReleaseApp } from "./github-install";
 export { generateGithubReleaseInstall } from "./github-install";
+export { windowsComputerName } from "./hostname";
 export type { DisplayLanguage, KeyboardRegion } from "./languages";
 export {
   DEFAULT_DISPLAY_LANGUAGE_ID,
