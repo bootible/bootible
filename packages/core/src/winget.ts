@@ -123,18 +123,42 @@ if (-not (Get-AppxPackage Microsoft.Winget.Source -ErrorAction SilentlyContinue)
  * winget whose pinned Store cert can be stale (msstore error 0x8a15005e); this
  * fixes the Store source. Run elevated, before any msstore installs. ~216 MB, so
  * callers should gate it on "an msstore app is actually selected".
+ *
+ * `probeId` is a Store app id. Given one, the block first asks the Store source
+ * for it and updates only when that fails: on a device already in use the
+ * source usually works, and the update then costs minutes for nothing (a real
+ * Ally sat silent for nearly five, and the update failed with 0xc1570118).
  */
-export function generateAppInstallerUpdate(logFn = "Write-Strip"): string {
-  return `# Store apps need a current App Installer — the factory winget's pinned cert can
-# be stale (msstore error 0x8a15005e). Update it before installing Store apps.
-${logFn} 'updating App Installer (winget) so the Microsoft Store source works...'
+export function generateAppInstallerUpdate(logFn = "Write-Strip", probeId?: string): string {
+  const q = (s: string) => `'${s.replace(/'/g, "''")}'`;
+  const update = `${logFn} 'updating App Installer (winget) so the Microsoft Store source works. This can take a few minutes...'
+$wgTmp = Join-Path $env:TEMP 'bootible-winget.msixbundle'
+$wgProgress = $ProgressPreference
 try {
-  $wgTmp = Join-Path $env:TEMP 'bootible-winget.msixbundle'
+  # Windows PowerShell 5.1 draws a progress bar that slows a download this size many times over.
+  $ProgressPreference = 'SilentlyContinue'
   Invoke-WebRequest -Uri 'https://aka.ms/getwinget' -OutFile $wgTmp -UseBasicParsing
   Add-AppxProvisionedPackage -Online -PackagePath $wgTmp -SkipLicense -ErrorAction Stop | Out-Null
-  Remove-Item $wgTmp -ErrorAction SilentlyContinue
   ${logFn} "App Installer updated ($(winget --version 2>$null))"
-} catch { ${logFn} "  App Installer update failed (Store apps may not install): $_" }`;
+} catch { ${logFn} "  App Installer update failed (Store apps may not install): $_" }
+finally {
+  $ProgressPreference = $wgProgress
+  Remove-Item -LiteralPath $wgTmp -Force -ErrorAction SilentlyContinue
+}`;
+  const header = `# Store apps need a current App Installer — the factory winget's pinned cert can
+# be stale (msstore error 0x8a15005e). Update it before installing Store apps.`;
+  if (!probeId) return `${header}\n${update}`;
+  return `${header}
+# Only when the Store source does not answer: ask it for one of the chosen apps.
+& winget search --id ${q(probeId)} --source msstore --accept-source-agreements | Out-Null
+if ($LASTEXITCODE -eq 0) {
+  ${logFn} 'Microsoft Store source works; App Installer left as it is'
+} else {
+${update
+  .split("\n")
+  .map((line) => `  ${line}`)
+  .join("\n")}
+}`;
 }
 
 /**

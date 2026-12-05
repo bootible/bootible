@@ -203,9 +203,12 @@ if ($env:COMPUTERNAME -ne $bootName) {
   } catch { Write-Strip "  couldn't rename the device to $($bootName): $_" }
 } else { Write-Strip "device name already $bootName" }`
     : "$bootRenamed = $false";
-  const needsStoreUpdate = appInstalls.some((c) => c.includes("msstore"));
+  const storeInstall = appInstalls.find((c) => c.includes("msstore"));
+  // A script made on bootible.dev runs on a device already in use, where the
+  // Store source usually works: it checks before it spends minutes updating.
+  const storeProbe = standalone ? storeInstall?.[storeInstall.indexOf("--id") + 1] : undefined;
   const appBlock = [
-    needsStoreUpdate ? generateAppInstallerUpdate("Write-Strip") : "",
+    storeInstall ? generateAppInstallerUpdate("Write-Strip", storeProbe) : "",
     generateTwoPassInstall(
       appInstalls,
       "$Root",
@@ -403,6 +406,12 @@ $ErrorActionPreference = 'Continue'
 $Root = "$env:SystemDrive\\bootible"
 $bootSelf = $PSCommandPath
 function Wait-BootibleClose {
+  # The .cmd from bootible.dev runs a copy of this script from the temp folder.
+  # Nothing needs the copy from here on, and closing the window with its X
+  # instead of a key skips whatever comes after the prompt, so it goes now.
+  # A script saved anywhere else is the person's own file and stays.
+  $bootCopy = if ($env:TEMP) { Join-Path $env:TEMP 'bootible-setup.ps1' } else { '' }
+  if ($bootSelf -and $bootSelf -eq $bootCopy) { Remove-Item -LiteralPath $bootCopy -Force -ErrorAction SilentlyContinue }
   Write-Host ''
   Write-Host 'Press any key to close.'
   try { [void][Console]::ReadKey($true) } catch { try { [void](Read-Host) } catch { } }

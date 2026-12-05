@@ -30,6 +30,21 @@ describe("generateAppInstallerUpdate", () => {
     const block = generateAppInstallerUpdate("Write-Strip");
     expect(block).toContain("aka.ms/getwinget");
     expect(block).toContain("Add-AppxProvisionedPackage");
+    expect(block).not.toContain("winget search");
+  });
+
+  // Seen on a real Ally: the update failed and left 216 MB in the temp folder.
+  it("removes the downloaded bundle whether or not the update worked", () => {
+    const block = generateAppInstallerUpdate("Write-Strip");
+    expect(block).toMatch(/finally \{[\s\S]*Remove-Item -LiteralPath \$wgTmp/);
+  });
+
+  it("given a Store app to ask for, updates only when the Store source does not answer", () => {
+    const block = generateAppInstallerUpdate("Write-Strip", "9PFHDD62MXS1");
+    const probe = block.indexOf("winget search --id '9PFHDD62MXS1' --source msstore");
+    expect(probe).toBeGreaterThan(0);
+    expect(block).toMatch(/if \(\$LASTEXITCODE -eq 0\) \{[^}]*left as it is[^}]*\} else \{/);
+    expect(block.indexOf("aka.ms/getwinget")).toBeGreaterThan(block.indexOf("} else {"));
   });
 });
 

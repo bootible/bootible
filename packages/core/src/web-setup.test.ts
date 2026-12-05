@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -73,6 +73,48 @@ describe("buildWindowsSetup", () => {
       }
     },
     90_000,
+  );
+
+  // Seen on a real Ally: the window was closed with its X at "Press any key to
+  // close", so the starter never reached its own clean-up.
+  it.skipIf(process.platform !== "win32")(
+    "removes its temp copy before it waits for the closing key",
+    () => {
+      const dir = mkdtempSync(join(tmpdir(), "bootible-copy-"));
+      try {
+        const copy = join(dir, "bootible-setup.ps1");
+        const script = file.content.slice(file.content.indexOf("#bootible-powershell"));
+        writeFileSync(copy, `﻿${script}`, "utf8");
+        // Runs the copy the way the starter does, without the starter's clean-up after it.
+        const out = spawnSync(
+          "powershell",
+          ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", copy],
+          {
+            encoding: "utf8",
+            input: "",
+            env: { ...process.env, TEMP: dir, TMP: dir },
+            timeout: 60_000,
+          },
+        );
+        expect(out.stdout).toContain("Press any key to close.");
+        expect(existsSync(copy)).toBe(false);
+
+        // A script someone saved elsewhere is theirs: it stays.
+        const kept = join(dir, "kept", "bootible-setup.ps1");
+        mkdirSync(join(dir, "kept"));
+        writeFileSync(kept, `﻿${script}`, "utf8");
+        spawnSync("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", kept], {
+          encoding: "utf8",
+          input: "",
+          env: { ...process.env, TEMP: dir, TMP: dir },
+          timeout: 60_000,
+        });
+        expect(existsSync(kept)).toBe(true);
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    },
+    150_000,
   );
 
   it("previews exactly what was chosen", () => {
