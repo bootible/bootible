@@ -140,10 +140,8 @@ More info: https://github.com/bootible/bootible
 }
 
 /**
- * Landing page HTML. Two pages share one shell that follows DESIGN.md (the
- * app's tokens, bundled fonts, dark and light from the system setting, no
- * remote assets):
- *   getComingSoonPage() - what bootible.dev shows today
+ * Landing page HTML. Two pages, with no remote assets:
+ *   getComingSoonPage() - what bootible.dev shows today, in a shell that follows DESIGN.md
  *   getNewSitePage()    - the full new site, served at /preview until launch
  */
 const PAGE_STYLES = `
@@ -164,12 +162,8 @@ const PAGE_STYLES = `
       --brand: #f5c400;
       --brand-line: #f5c400;
       --on-brand: #15130a;
-      --success: #3fca6f;
-      --warning: #ff8a3d;
-      --logo-tile: #15171d;
       --sans: "Archivo", "Segoe UI", system-ui, sans-serif;
       --mono: "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
-      --ease: cubic-bezier(0.23, 1, 0.32, 1);
     }
     @media (prefers-color-scheme: light) {
       :root {
@@ -182,8 +176,6 @@ const PAGE_STYLES = `
         --dim: #474c57;
         --muted: #5c626e;
         --brand-line: #7a5a00;
-        --success: #17703a;
-        --warning: #a04600;
       }
     }
     * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -196,8 +188,6 @@ const PAGE_STYLES = `
     .wrap { max-width: 1120px; margin: 0 auto; padding: 0 64px; }
     .eyebrow { font-family: var(--mono); font-size: 12px; letter-spacing: 0.24em; text-transform: uppercase; color: var(--muted); }
 
-    .preview-bar { background: var(--raised); border-bottom: 1px solid var(--line); font-family: var(--mono); font-size: 12px; letter-spacing: 0.08em; color: var(--dim); text-align: center; padding: 8px 24px; }
-
     .top { border-bottom: 1px solid var(--line); }
     .top .wrap { display: flex; align-items: center; justify-content: space-between; gap: 16px; height: 72px; }
     .brand { display: flex; align-items: center; gap: 12px; text-decoration: none; }
@@ -207,63 +197,9 @@ const PAGE_STYLES = `
     .top nav { display: flex; gap: 8px; }
     .top nav a { display: inline-flex; align-items: center; height: 40px; padding: 0 12px; border-radius: 8px; color: var(--dim); font-weight: 600; text-decoration: none; }
 
-    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 46px; padding: 0 20px; border-radius: 8px; border: 1px solid var(--line-strong); background: transparent; color: var(--ink); font: 600 15px var(--sans); text-decoration: none; cursor: pointer; transition: transform 120ms var(--ease), background-color 120ms var(--ease); }
-    .btn:active { transform: scale(0.97); }
-    .btn-primary { background: var(--brand); color: var(--on-brand); border-color: var(--brand-line); }
-
-    .hero { padding: 56px 0 24px; }
-    .hero h1 { font-size: clamp(40px, 6.4vw, 76px); font-weight: 800; line-height: 1; letter-spacing: -0.03em; margin: 16px 0 20px; max-width: 13ch; }
-    .hero p.sub { font-size: 17px; color: var(--dim); max-width: 58ch; }
-    .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 32px; }
-    .frame { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--surface); }
-    .hero .frame { margin-top: 48px; }
-
-    section { padding: 40px 0; }
-    h2 { font-size: clamp(22px, 3vw, 30px); font-weight: 800; letter-spacing: -0.02em; line-height: 1.1; margin-bottom: 8px; }
-    .lede { color: var(--dim); margin-bottom: 32px; max-width: 64ch; }
-
     /* The signature panel: a mono label set into the top border. */
     .panel { position: relative; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 28px 24px 24px; }
     .panel > .label { position: absolute; top: -9px; left: 16px; padding: 0 8px; background: var(--bg); font-family: var(--mono); font-size: 12px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--dim); }
-    .panel > .label em { font-style: normal; color: var(--warning); }
-
-    .platforms { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px 20px; }
-    .platform { display: flex; flex-direction: column; gap: 8px; }
-    .platform h3 { font-size: 22px; font-weight: 800; letter-spacing: -0.01em; }
-    .platform p { color: var(--dim); font-size: 13px; flex: 1; }
-    .platform .btn { margin-top: 12px; }
-
-    .ways { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 20px; }
-    .way { display: flex; flex-direction: column; gap: 10px; }
-    .way h3 { font-size: 22px; font-weight: 800; letter-spacing: -0.01em; }
-    .way p { color: var(--dim); }
-    .way .needs { font-size: 13px; color: var(--muted); flex: 1; }
-    .way .btn { align-self: flex-start; margin-top: 8px; }
-
-    .steps { display: grid; gap: 48px; list-style: none; }
-    .step { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); align-items: center; gap: 40px; }
-    .step .num { font-family: var(--mono); font-size: 13px; color: var(--muted); }
-    .step h3 { font-size: 22px; font-weight: 800; letter-spacing: -0.01em; margin: 8px 0; }
-    .step p { color: var(--dim); max-width: 44ch; }
-
-    .devices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px 20px; }
-    .device { display: flex; align-items: center; gap: 14px; }
-    /* The device logos are drawn for dark backgrounds, so they sit on a dark tile in both themes. */
-    .device img { flex: none; width: 48px; height: 48px; padding: 6px; border-radius: 8px; background: var(--logo-tile); object-fit: contain; }
-    .device h3 { font-size: 17px; font-weight: 600; }
-    .device p { font-size: 13px; color: var(--muted); }
-    .more { margin-top: 20px; color: var(--dim); }
-
-    .gets { display: grid; grid-template-columns: repeat(4, 1fr); border-top: 1px solid var(--line); border-left: 1px solid var(--line); }
-    .gets div { padding: 20px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); }
-    .gets h3 { font-size: 15px; font-weight: 600; margin-bottom: 4px; }
-    .gets p { font-size: 13px; color: var(--dim); }
-
-    .safe ul { list-style: none; display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px 24px; margin-top: 16px; }
-    .safe li { position: relative; padding-left: 28px; color: var(--dim); }
-    .safe li::before { content: ""; position: absolute; left: 0; top: 2px; width: 18px; height: 18px; background: var(--success); -webkit-mask: var(--tick) center / contain no-repeat; mask: var(--tick) center / contain no-repeat; }
-    .safe { --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E"); }
-    .safe p { color: var(--dim); }
 
     /* Coming soon */
     .soon { padding: 72px 0 40px; display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 48px; align-items: center; }
@@ -286,40 +222,27 @@ const PAGE_STYLES = `
     footer nav svg { width: 18px; height: 18px; fill: currentColor; }
 
     @media (hover: hover) and (pointer: fine) {
-      .top nav a:hover, footer nav a:hover, .btn:hover { background: var(--raised); color: var(--ink); }
-      .btn-primary:hover { background: var(--brand); color: var(--on-brand); filter: brightness(1.06); }
+      .top nav a:hover, footer nav a:hover { background: var(--raised); color: var(--ink); }
     }
     @media (max-width: 900px) {
-      .step, .ways, .soon { grid-template-columns: minmax(0, 1fr); }
-      .step { gap: 20px; }
-      .platforms { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .devices { grid-template-columns: minmax(0, 1fr); }
-      .gets { grid-template-columns: repeat(2, 1fr); }
+      .soon { grid-template-columns: minmax(0, 1fr); }
     }
     @media (max-width: 760px) {
       .wrap { padding: 0 24px; }
-      .safe ul { grid-template-columns: 1fr; }
       .soon { padding-top: 40px; }
-    }
-    @media (max-width: 480px) {
-      .platforms { grid-template-columns: minmax(0, 1fr); }
     }
     @media (prefers-reduced-motion: reduce) {
       html { scroll-behavior: auto; }
-      .btn { transition: none; }
-      .btn:active { transform: none; }
     }
     @media (forced-colors: active) {
-      .safe li::before { background: CanvasText; }
-      .btn-primary { border-color: ButtonText; }
       .flash .bar span { background: Highlight; }
     }`;
 
 const GITHUB_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z"/></svg>';
 const KOFI_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M23.881 8.948c-.773-4.085-4.859-4.593-4.859-4.593H.723c-.604 0-.679.798-.679.798s-.082 7.324-.022 11.822c.164 2.424 2.586 2.672 2.586 2.672s8.267-.023 11.966-.049c2.438-.426 2.683-2.566 2.658-3.734 4.352.24 7.422-2.831 6.649-6.916zm-11.062 3.511c-1.246 1.453-4.011 3.976-4.011 3.976s-.121.119-.31.023c-.076-.057-.108-.09-.108-.09-.443-.441-3.368-3.049-4.034-3.954-.709-.965-1.041-2.7-.091-3.71.951-1.01 3.005-1.086 4.363.407 0 0 1.565-1.782 3.468-.963 1.904.82 1.832 3.011.723 4.311zm6.173.478c-.928.116-1.682.028-1.682.028V7.284h1.77s1.971.551 1.971 2.638c0 1.913-.985 2.667-2.059 3.015z"/></svg>';
 
-/** The shared document: head, header, footer and the copy handler around a page's main content. */
-function pageShell({ title, description, indexable, banner, main }) {
+/** The coming-soon document: head, header and footer around the main content. */
+function pageShell({ title, description, indexable, main }) {
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -335,7 +258,6 @@ function pageShell({ title, description, indexable, banner, main }) {
   </style>
 </head>
 <body>
-  ${banner ? `<p class="preview-bar">${banner}</p>` : ''}
   <header class="top">
     <div class="wrap">
       <a class="brand" href="/" aria-label="bootible home">
@@ -356,7 +278,7 @@ function pageShell({ title, description, indexable, banner, main }) {
 
   <footer>
     <div class="wrap">
-      <span class="tag">The missing first hour for your handheld.</span>
+      <span class="tag">The missing first hour for your gaming device.</span>
       <nav aria-label="Links">
         <a href="https://docs.bootible.dev">Docs</a>
         <a href="https://github.com/bootible/bootible">${GITHUB_ICON} GitHub</a>
@@ -398,177 +320,394 @@ function getComingSoonPage() {
   });
 }
 
+/** Styles for the new site. It has its own dark stage, set by the hero images, so it does not use PAGE_STYLES. */
+const NEW_SITE_STYLES = `
+    @font-face { font-family: "Archivo"; font-weight: 400; font-display: swap; src: url("/fonts/archivo-latin-400-normal.woff2") format("woff2"); }
+    @font-face { font-family: "Archivo"; font-weight: 600; font-display: swap; src: url("/fonts/archivo-latin-600-normal.woff2") format("woff2"); }
+    @font-face { font-family: "Archivo"; font-weight: 800; font-display: swap; src: url("/fonts/archivo-latin-800-normal.woff2") format("woff2"); }
+
+    :root {
+      color-scheme: dark;
+      --stage: #030201;      /* matches the edges of the hero images */
+      --stage-rgb: 3 2 1;
+      --panel: #100e0a;
+      --line: #2a2620;
+      --line-strong: #5a5346;
+      --ink: #f4f1ea;
+      --dim: #b5aea0;
+      --brand: #f5c400;
+      --on-brand: #15130a;
+      --danger: #ff9a5c;
+      --pad: clamp(24px, 4.2vw, 64px);
+      --ease: cubic-bezier(0.23, 1, 0.32, 1);
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body { font-family: "Archivo", "Segoe UI", system-ui, sans-serif; font-size: 17px; line-height: 1.5; background: var(--stage); color: var(--ink); }
+    a { color: inherit; }
+    img { display: block; max-width: 100%; }
+    :focus-visible { outline: 2px solid var(--brand); outline-offset: 3px; border-radius: 6px; }
+    small { font-size: 0.6em; font-weight: 600; color: var(--dim); letter-spacing: 0; margin-left: 0.4em; }
+
+    /* Hero: one screen, image behind, pitch on the left, device picker along the bottom. */
+    .hero { position: relative; min-height: 100svh; display: grid; grid-template-rows: auto 1fr auto; overflow: hidden; isolation: isolate; }
+    .hero-art { position: absolute; inset: 0; z-index: -1; }
+    .hero-art img { width: 100%; height: 100%; object-fit: cover; object-position: 72% 50%; }
+    /* Darken the left for the type and fade the bottom into the page. */
+    .hero-art::after { content: ""; position: absolute; inset: 0; background:
+      linear-gradient(90deg, var(--stage) 0%, rgb(var(--stage-rgb) / 0.86) 26%, rgb(var(--stage-rgb) / 0) 58%),
+      linear-gradient(0deg, var(--stage) 0%, rgb(var(--stage-rgb) / 0) 26%); }
+
+    .top { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 28px var(--pad) 0; }
+    .brand { display: flex; align-items: center; gap: 12px; text-decoration: none; font-weight: 800; font-size: 26px; letter-spacing: -0.03em; }
+    .brand img { width: 32px; height: 32px; }
+    .top nav { display: flex; gap: 4px; }
+    .top nav a { padding: 10px 14px; border-radius: 8px; text-decoration: none; font-weight: 600; color: var(--ink); }
+
+    .pitch { align-self: center; padding: 40px var(--pad); max-width: min(760px, 58vw); }
+    h1 { font-size: clamp(56px, 8.6vw, 148px); font-weight: 800; line-height: 0.92; letter-spacing: -0.045em; }
+    h1 span { color: var(--brand); }
+    .sub { margin-top: 28px; font-size: clamp(18px, 1.5vw, 23px); line-height: 1.4; color: var(--dim); max-width: 22em; }
+    .actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 36px; }
+    .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 58px; padding: 0 28px; border-radius: 12px; border: 1px solid var(--line-strong); background: rgb(var(--stage-rgb) / 0.55); color: var(--ink); font: 800 19px "Archivo", sans-serif; letter-spacing: -0.01em; text-decoration: none; transition: transform 120ms var(--ease), background-color 120ms var(--ease); }
+    .btn.primary { background: var(--brand); border-color: var(--brand); color: var(--on-brand); }
+    .btn:active { transform: scale(0.97); }
+    .fine { margin-top: 18px; font-size: 14px; color: var(--dim); }
+
+    .pick { display: grid; grid-template-columns: minmax(0, 1.1fr) repeat(3, minmax(0, 1fr)); align-items: center; gap: 16px; margin: 0 var(--pad); padding: 24px 0 32px; border-top: 1px solid var(--line); }
+    .pick h2 { font-size: 22px; font-weight: 800; letter-spacing: -0.02em; }
+    .pick a { display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 0 20px; border: 1px solid var(--line-strong); border-radius: 12px; background: rgb(var(--stage-rgb) / 0.6); text-decoration: none; font-weight: 800; font-size: 20px; letter-spacing: -0.01em; transition: border-color 120ms var(--ease), background-color 120ms var(--ease); }
+    .pick a img { width: 28px; height: 28px; object-fit: contain; }
+
+    /* The four promises: one quiet band, not four cards. */
+    .promise { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 24px var(--pad) 0; border: 1px solid var(--line); border-radius: 20px; background: var(--panel); }
+    .promise div { padding: 32px 28px; }
+    .promise div + div { border-left: 1px solid var(--line); }
+    .promise svg { width: 30px; height: 30px; fill: none; stroke: var(--brand); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; margin-bottom: 18px; }
+    .promise h3 { font-size: 20px; font-weight: 800; letter-spacing: -0.01em; margin-bottom: 6px; }
+    .promise p { font-size: 15px; color: var(--dim); }
+
+    .devices { padding: clamp(72px, 10vw, 150px) var(--pad) 0; }
+    .devices > h2, .how h2, .soon h2, .close h2 { font-size: clamp(34px, 4.6vw, 68px); font-weight: 800; line-height: 1; letter-spacing: -0.035em; }
+    .devices > h2 { margin-bottom: 40px; }
+    /* One card per device, lit by the same picture as the hero. */
+    .cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+    .cards article { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 24px; background: var(--stage); overflow: hidden; scroll-margin-top: 24px; }
+    .cards article:target { border-color: var(--brand); }
+    .cards .art { position: relative; aspect-ratio: 4 / 3; }
+    .cards .art img { width: 100%; height: 100%; object-fit: cover; object-position: 100% 50%; }
+    .cards .art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(0deg, var(--stage) 0%, rgb(var(--stage-rgb) / 0) 40%); }
+    .cards h3 { position: relative; margin-top: -20px; padding: 0 28px; font-size: clamp(30px, 3vw, 46px); font-weight: 800; line-height: 1; letter-spacing: -0.03em; }
+    .cards .models { padding: 8px 28px 0; color: var(--dim); font-size: 15px; }
+    .cards ul { list-style: none; margin-top: 24px; padding: 0 28px 12px; }
+    .cards li { padding: 16px 0; border-top: 1px solid var(--line); color: var(--dim); font-size: 15px; }
+    .cards li strong { display: block; margin-bottom: 2px; color: var(--ink); font-size: 18px; font-weight: 800; letter-spacing: -0.01em; }
+    .erase { color: var(--danger); font-weight: 600; }
+    .erase::before { content: ""; display: inline-block; width: 1em; height: 1em; margin-right: 0.35em; vertical-align: -0.14em; background: currentColor; -webkit-mask: var(--warn) center / contain no-repeat; mask: var(--warn) center / contain no-repeat; }
+    .devices { --warn: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3.5L22 20.5H2z'/%3E%3Cpath d='M12 10v5M12 17.8v.2'/%3E%3C/svg%3E"); }
+
+    /* How it works: three steps on the left choose the app screen on the right. */
+    .how { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); align-items: center; gap: clamp(32px, 5vw, 80px); padding: clamp(72px, 10vw, 150px) 0 0 var(--pad); scroll-margin-top: 24px; }
+    .how h2 { font-size: clamp(30px, 3.4vw, 50px); }
+    .steps { list-style: none; margin-top: 36px; counter-reset: step; }
+    .steps li { counter-increment: step; }
+    .steps button { display: grid; grid-template-columns: 1.4em minmax(0, 1fr); column-gap: 14px; width: 100%; padding: 20px 0 20px 22px; border: 0; border-left: 3px solid var(--line); background: none; color: var(--dim); font: inherit; font-size: 15px; text-align: left; cursor: pointer; transition: border-color 160ms var(--ease); }
+    .steps button::before { content: counter(step); grid-row: 1 / span 2; font-size: 36px; font-weight: 800; line-height: 1; letter-spacing: -0.03em; color: var(--dim); }
+    .steps button strong { color: var(--ink); font-size: 22px; font-weight: 800; letter-spacing: -0.015em; }
+    .steps button span { grid-column: 2; }
+    .steps button.on { border-left-color: var(--brand); }
+    .steps button.on::before { color: var(--brand); }
+    .how .shot { position: relative; aspect-ratio: 1440 / 912; border-radius: 20px 0 0 20px; overflow: hidden; border: 1px solid var(--line); border-right: 0; box-shadow: 0 40px 120px rgba(245, 196, 0, 0.1); }
+    .how .shot img { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity 260ms ease; }
+    .how .shot img.on { opacity: 1; }
+
+    .soon { padding: clamp(72px, 10vw, 150px) var(--pad) 0; }
+    .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px 64px; margin-top: 40px; }
+    .pair div { padding-top: 24px; border-top: 1px solid var(--line); scroll-margin-top: 24px; }
+    .pair h3 { margin-bottom: 10px; font-size: clamp(24px, 2.4vw, 34px); font-weight: 800; line-height: 1.1; letter-spacing: -0.02em; }
+    .pair p { max-width: 30em; color: var(--dim); }
+    .next { margin-top: 40px; max-width: 46em; color: var(--dim); }
+
+    .close { padding: clamp(96px, 13vw, 200px) var(--pad); text-align: center; background: radial-gradient(46% 60% at 50% 100%, rgba(245, 196, 0, 0.16), rgba(245, 196, 0, 0) 70%); }
+    .close h2 { font-size: clamp(44px, 7.4vw, 124px); letter-spacing: -0.045em; line-height: 0.94; margin-bottom: 40px; }
+    .close .fine { max-width: 44em; margin: 24px auto 0; }
+
+    footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; padding: 28px var(--pad); border-top: 1px solid var(--line); color: var(--dim); font-size: 15px; }
+    footer nav { display: flex; flex-wrap: wrap; gap: 4px; }
+    footer nav a { padding: 10px 12px; border-radius: 8px; text-decoration: none; font-weight: 600; }
+    footer .legal { flex-basis: 100%; font-size: 13px; }
+
+    @media (hover: hover) and (pointer: fine) {
+      .top nav a:hover, footer nav a:hover { background: rgba(244, 241, 234, 0.08); color: var(--ink); }
+      .btn:hover { background: rgba(244, 241, 234, 0.1); }
+      .btn.primary:hover { background: #ffd21f; }
+      .pick a:hover { border-color: var(--brand); background: rgba(245, 196, 0, 0.08); }
+    }
+
+    @media (max-width: 900px) {
+      .hero { min-height: 0; }
+      /* On a narrow screen the image sits under the pitch instead of behind it. */
+      .hero-art { position: relative; order: 3; overflow: hidden; }
+      .hero-art::after { background: linear-gradient(0deg, var(--stage) 0%, rgb(var(--stage-rgb) / 0) 30%), linear-gradient(180deg, var(--stage) 0%, rgb(var(--stage-rgb) / 0) 22%); }
+      .hero { grid-template-rows: auto auto auto auto; }
+      .pick { order: 4; grid-template-columns: minmax(0, 1fr); }
+      .top nav a:first-child { display: none; }
+      .pitch { max-width: none; padding-top: 48px; padding-bottom: 24px; }
+      .promise { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .promise div:nth-child(3) { border-left: 0; }
+      .promise div:nth-child(n + 3) { border-top: 1px solid var(--line); }
+      .cards { grid-template-columns: minmax(0, 1fr); }
+      .how { grid-template-columns: minmax(0, 1fr); padding-right: var(--pad); }
+      .how .shot { border-radius: 16px; border-right: 1px solid var(--line); }
+      .pair { grid-template-columns: minmax(0, 1fr); }
+    }
+    @media (max-width: 520px) {
+      .promise { grid-template-columns: minmax(0, 1fr); }
+      .promise div + div { border-left: 0; border-top: 1px solid var(--line); }
+      .btn { width: 100%; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      .btn, .pick a, .steps button, .how .shot img { transition: none; }
+      .btn:active { transform: none; }
+    }
+    @media (forced-colors: active) {
+      .btn.primary { border-color: ButtonText; }
+      .erase::before { background: CanvasText; }
+    }
+
+    /* Three hero images, one per device, stacked and crossfaded by the device row. */
+    .hero-art img { position: absolute; inset: 0; opacity: 0; transition: opacity 900ms ease; }
+    .hero-art img.on { opacity: 1; }
+    .pick a { position: relative; overflow: hidden; }
+    .pick a.on { border-color: var(--brand); }
+    /* A thin bar fills while that device is on show, so the rotation is not a surprise. */
+    .pick a::after { content: ""; position: absolute; left: 0; bottom: 0; height: 3px; width: 100%; background: var(--brand); transform: scaleX(0); transform-origin: left; }
+    .pick.rotating a.on::after { animation: fill var(--hold, 6s) linear forwards; }
+    @keyframes fill { to { transform: scaleX(1); } }
+    @media (max-width: 900px) {
+      .hero-art { aspect-ratio: 1792 / 1008; width: 166%; margin-left: -66%; }
+      .hero-art img { width: 100%; height: 100%; margin-left: 0; }
+      .hero-art::after { left: 39.8%; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .hero-art img { transition: none; }
+      .pick.rotating a.on::after { animation: none; }
+    }`;
+
 /** The full new site. Served at /preview until it replaces the coming-soon page. */
 function getNewSitePage() {
-  const shot = (name, alt) =>
-    `<picture><source srcset="/app-${name}-light.webp" media="(prefers-color-scheme: light)"><img src="/app-${name}-dark.webp" width="1440" height="912" loading="lazy" alt="${alt}"></picture>`;
-  const releases = 'https://github.com/bootible/bootible/releases';
-  return pageShell({
-    title: 'bootible: the missing first hour for your handheld',
-    description: 'bootible sets up a gaming handheld for you. Download the app for your PC or your device, or build your setup in the browser and pull it down with one command.',
-    indexable: false,
-    banner: 'Preview of the new bootible.dev. Not live yet: some buttons lead nowhere.',
-    main: `
-      <section class="hero">
-        <p class="eyebrow">ROG Ally / Steam Deck / Android</p>
-        <h1>The missing first hour for your handheld.</h1>
-        <p class="sub">bootible sets up a gaming handheld for you. Pick your device, choose the apps, emulators and settings you want, and it does the install.</p>
-        <div class="actions">
-          <a class="btn btn-primary" href="#download">Download bootible</a>
-          <a class="btn" href="#web">Set up in your browser</a>
-        </div>
-        <div class="frame">${shot('home', 'The bootible app with a ROG Ally selected and a Set up this device button')}</div>
-      </section>
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="dark">
+  <meta name="robots" content="noindex">
+  <title>bootible: unbox it, play it</title>
+  <meta name="description" content="bootible sets up the device you game on. Pick your apps, emulators and settings, see what will change, and it does the install.">
+  <link rel="icon" type="image/png" href="/favicon.png">
+  <link rel="preload" href="/fonts/archivo-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <style>
+${NEW_SITE_STYLES}
+  </style>
+</head>
+<body>
+  <div class="hero">
+    <!-- One hero image per device. The device row below switches between them. -->
+    <div class="hero-art" aria-hidden="true">
+      <img class="on" data-device="ally" src="/hero-ally.webp" alt="" width="1792" height="1008">
+      <img data-device="deck" src="/hero-deck.webp" alt="" width="1792" height="1008">
+      <img data-device="thor" src="/hero-thor.webp" alt="" width="1792" height="1008">
+    </div>
 
-      <section id="ways" aria-labelledby="ways-title">
-        <h2 id="ways-title">Four ways to set up</h2>
-        <p class="lede">Same choices, same result. Pick whichever suits where you are and what you have to hand.</p>
-        <div class="ways">
-          <article class="panel way" id="web">
-            <span class="label">In your browser</span>
-            <h3>Build it here, run one script</h3>
-            <p>Make every choice on bootible.dev, then click Download. You get one script for your handheld, PowerShell for Windows or Bash for SteamOS. Run it on the device.</p>
-            <p class="needs">Nothing to install. Needs only the handheld and the internet.</p>
-            <a class="btn btn-primary" href="#web">Set up in your browser</a>
-          </article>
-          <article class="panel way">
-            <span class="label">App on the handheld</span>
-            <h3>Install, set up, press Go</h3>
-            <p>Put bootible on the handheld itself, make your choices on its screen and press Go.</p>
-            <p class="needs">Needs only the handheld and the internet.</p>
-            <a class="btn" href="#download">Download for your handheld</a>
-          </article>
-          <article class="panel way">
-            <span class="label">App on your PC / cable</span>
-            <h3>Plug in and press Go</h3>
-            <p>Make your choices on a proper keyboard and screen, plug the handheld into your PC with a USB cable, and press Go.</p>
-            <p class="needs">Needs a PC and a USB cable.</p>
-            <a class="btn" href="#download">Download for your PC</a>
-          </article>
-          <article class="panel way">
-            <span class="label">App on your PC / USB stick</span>
-            <h3>Build a setup USB</h3>
-            <p>Make your choices on your PC and bootible writes a setup USB stick. Start the handheld from it for a clean install with everything on.</p>
-            <p class="needs">Needs a PC and a USB stick.</p>
-            <a class="btn" href="#download">Download for your PC</a>
-          </article>
-        </div>
-      </section>
+    <header class="top">
+      <a class="brand" href="/" aria-label="bootible home">
+        <img src="/app-icon-32.svg" alt="" width="32" height="32">
+        <span>bootible</span>
+      </a>
+      <nav aria-label="Site">
+        <a href="#how">How it works</a>
+        <a href="https://docs.bootible.dev">Docs</a>
+        <a href="https://github.com/bootible/bootible">GitHub</a>
+      </nav>
+    </header>
 
-      <section id="download" aria-labelledby="download-title">
-        <h2 id="download-title">Download bootible</h2>
-        <p class="lede">Install it on your PC and set up a handheld from there, or install it on the handheld itself.</p>
-        <div class="platforms">
-          <article class="panel platform">
-            <span class="label">PC or handheld</span>
-            <h3>Windows</h3>
-            <p>Windows 11, on a desktop, laptop or Windows handheld.</p>
-            <a class="btn" href="${releases}">Download</a>
-          </article>
-          <article class="panel platform">
-            <span class="label">PC or handheld</span>
-            <h3>Linux</h3>
-            <p>Desktop Linux, or SteamOS on the handheld itself.</p>
-            <a class="btn" href="${releases}">Download</a>
-          </article>
-          <article class="panel platform">
-            <span class="label">Handheld</span>
-            <h3>Android</h3>
-            <p>Runs on the Android handheld you are setting up.</p>
-            <a class="btn" href="${releases}">Download</a>
-          </article>
-          <article class="panel platform">
-            <span class="label">Mac</span>
-            <h3>macOS</h3>
-            <p>Set up a handheld from your Mac.</p>
-            <a class="btn" href="${releases}">Download</a>
-          </article>
-        </div>
-      </section>
+    <div class="pitch">
+      <h1>Unbox it.<br><span>Play it.</span></h1>
+      <p class="sub">bootible does the hour in between. Pick your apps, emulators and settings, see what will change, and it does the install.</p>
+      <div class="actions">
+        <a class="btn primary" href="https://github.com/bootible/bootible/releases">Download bootible</a>
+        <a class="btn" href="#browser">Set up in your browser</a>
+      </div>
+      <p class="fine">For Windows, Linux and Android. Pre-release. No account needed.</p>
+    </div>
 
-      <section id="how" aria-labelledby="how-title">
-        <h2 id="how-title">The same three steps either way</h2>
-        <p class="lede">You make the choices. bootible does the typing.</p>
-        <ol class="steps">
-          <li class="step">
-            <div>
-              <span class="num">01</span>
-              <h3>Pick your handheld</h3>
-              <p>Choose the platform and the device. bootible knows what each one needs.</p>
-            </div>
-            <div class="frame">${shot('platform', 'The platform screen: Windows, Linux and Android handhelds')}</div>
-          </li>
-          <li class="step">
-            <div>
-              <span class="num">02</span>
-              <h3>Choose what gets set up</h3>
-              <p>Start from a base, then add apps, emulators, streaming and remote access. Save it as a profile to use again.</p>
-            </div>
-            <div class="frame">${shot('apps', 'The Choose apps screen with groups of apps to tick')}</div>
-          </li>
-          <li class="step">
-            <div>
-              <span class="num">03</span>
-              <h3>Roll it out</h3>
-              <p>Press Go in the app, build a setup USB, or download your script and run it on the handheld. Nothing changes until you confirm.</p>
-            </div>
-            <div class="frame">${shot('configure', 'The configure screen with base choices and a three-step summary')}</div>
-          </li>
-        </ol>
-      </section>
+    <div class="pick">
+      <h2>Choose your device</h2>
+      <a class="on" href="#ally" data-device="ally"><img src="/rog.png" alt="" width="28" height="28"><span>ROG Ally</span></a>
+      <a href="#deck" data-device="deck"><img src="/steamdeck.png" alt="" width="28" height="28"><span>Steam Deck</span></a>
+      <a href="#thor" data-device="thor"><img src="/android.png" alt="" width="28" height="28"><span>AYN Thor <small>Preview</small></span></a>
+    </div>
+  </div>
 
-      <section aria-labelledby="devices-title">
-        <h2 id="devices-title">Handhelds it sets up</h2>
-        <p class="lede">Each device has its own tested setup.</p>
-        <div class="devices">
-          <article class="panel device">
-            <span class="label">Windows 11</span>
-            <img src="/rog.png" alt="" width="48" height="48">
-            <div><h3>ROG Ally</h3><p>Ally, Ally X and Xbox Ally</p></div>
-          </article>
-          <article class="panel device">
-            <span class="label">SteamOS</span>
-            <img src="/steamdeck.png" alt="" width="48" height="48">
-            <div><h3>Steam Deck</h3><p>Deck and Deck OLED</p></div>
-          </article>
-          <article class="panel device">
-            <span class="label">Android <em>/ preview</em></span>
-            <img src="/android.png" alt="" width="48" height="48">
-            <div><h3>AYN Thor</h3><p>More Android handhelds to follow</p></div>
-          </article>
-        </div>
-        <p class="more">More handhelds are being added. <a href="https://docs.bootible.dev">The docs</a> list what each one supports.</p>
-      </section>
+  <main>
+    <section class="promise" aria-label="What to expect">
+      <div>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10M4 12h10M4 18h6"/><path d="M16 15l2.5 2.5L22 13"/></svg>
+        <h3>You choose</h3>
+        <p>Everything is a tick box. Nothing goes on that you did not pick.</p>
+      </div>
+      <div>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="2.8"/></svg>
+        <h3>See it first</h3>
+        <p>bootible shows the full list before it changes anything.</p>
+      </div>
+      <div>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.6"/><path d="M4.5 20c1.2-3.6 4-5.4 7.5-5.4s6.3 1.8 7.5 5.4"/><path d="M3 3l18 18"/></svg>
+        <h3>No account</h3>
+        <p>An account is optional. It only adds saving your setups.</p>
+      </div>
+      <div>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 7.5L4 12l4.5 4.5M15.5 7.5L20 12l-4.5 4.5M13.5 5l-3 14"/></svg>
+        <h3>Open source</h3>
+        <p>You can <a href="https://github.com/bootible/bootible">read what it does</a> before you run it.</p>
+      </div>
+    </section>
 
-      <section aria-labelledby="gets-title">
-        <h2 id="gets-title">What it sets up</h2>
-        <p class="lede">Everything is optional. You choose what goes on.</p>
-        <div class="gets">
-          <div><h3>Apps and tools</h3><p>Discord, Spotify, browsers and more</p></div>
-          <div><h3>Gaming</h3><p>Steam, other launchers, Decky Loader</p></div>
-          <div><h3>Streaming</h3><p>Moonlight, Chiaki, Sunshine</p></div>
-          <div><h3>Emulation</h3><p>EmuDeck, RetroArch</p></div>
-          <div><h3>Passwords</h3><p>1Password, Bitwarden</p></div>
-          <div><h3>Profiles</h3><p>Save a setup and reuse it on the next device</p></div>
-          <div><h3>Optimisation</h3><p>Debloat, tweaks, performance</p></div>
-          <div><h3>Remote access</h3><p>SSH, Tailscale, RDP</p></div>
-        </div>
-      </section>
-
-      <section aria-labelledby="safe-title">
-        <div class="panel safe">
-          <span class="label">Safe by default</span>
-          <h2 id="safe-title">Nothing changes until you say so</h2>
-          <p>You see what will happen before it happens, every time.</p>
+    <section class="devices" aria-labelledby="devices-title">
+      <h2 id="devices-title">Your device, your way in</h2>
+      <div class="cards">
+        <article id="ally">
+          <div class="art"><img src="/hero-ally.webp" alt="" width="1792" height="1008" loading="lazy"></div>
+          <h3>ROG Ally</h3>
+          <p class="models">Ally, Ally X and Xbox Ally. Windows 11.</p>
           <ul>
-            <li>Everything is opt-in</li>
-            <li>It asks before it erases a drive</li>
-            <li>The app works without an account</li>
-            <li>Open source, so you can read what it does</li>
+            <li><strong>On the Ally itself</strong>Install bootible, choose, press one button. It adds to what is there and erases nothing.</li>
+            <li><strong>From a PC, with a USB stick</strong>bootible copies your setup onto a stick. Run it on the Ally. It erases nothing.</li>
+            <li><strong>A clean install, from a USB stick</strong>The stick reinstalls Windows with your setup on top. <span class="erase">This erases the device.</span> bootible says so before it writes the stick.</li>
           </ul>
+        </article>
+        <article id="deck">
+          <div class="art"><img src="/hero-deck.webp" alt="" width="1792" height="1008" loading="lazy"></div>
+          <h3>Steam Deck</h3>
+          <p class="models">Deck and Deck OLED. SteamOS.</p>
+          <ul>
+            <li><strong>On the Deck itself</strong>Install bootible, choose, press one button. It adds to what is there and erases nothing.</li>
+            <li><strong>From a PC, with a USB stick</strong>bootible copies your setup onto a stick. Run it on the Deck in Desktop Mode. SteamOS and your games stay as they are.</li>
+            <li><strong>A clean install, from a USB stick</strong>The stick reinstalls SteamOS with your setup on top. <span class="erase">This erases the device,</span> games included. bootible says so before it writes the stick.</li>
+          </ul>
+        </article>
+        <article id="thor">
+          <div class="art"><img src="/hero-thor.webp" alt="" width="1792" height="1008" loading="lazy"></div>
+          <h3>AYN Thor <small>Preview</small></h3>
+          <p class="models">Thor and Thor Lite. Android.</p>
+          <ul>
+            <li><strong>On the Thor itself</strong>Install bootible, choose, press one button. It adds to what is there and erases nothing.</li>
+            <li><strong>From a PC, by cable or wireless</strong>Choose at the PC, connect the Thor by USB cable or over Wi-Fi, press Go. It erases nothing.</li>
+          </ul>
+        </article>
+      </div>
+    </section>
+
+    <section class="how" id="how" aria-labelledby="how-title">
+      <div class="copy">
+        <h2 id="how-title">Three steps, whichever way you set up.</h2>
+        <ol class="steps">
+          <li><button type="button" class="on" data-shot="platform" aria-pressed="true"><strong>Pick your device</strong><span>bootible knows what each one needs.</span></button></li>
+          <li><button type="button" data-shot="apps" aria-pressed="false"><strong>Tick what you want</strong><span>Apps, game launchers, emulators, streaming, password managers, remote access and clean-up.</span></button></li>
+          <li><button type="button" data-shot="configure" aria-pressed="false"><strong>See the list, then say yes</strong><span>Nothing changes on your device until you confirm.</span></button></li>
+        </ol>
+      </div>
+      <div class="shot" aria-hidden="true">
+        <img class="on" data-shot="platform" src="/app-platform-dark.webp" alt="" width="1440" height="912" loading="lazy">
+        <img data-shot="apps" src="/app-apps-dark.webp" alt="" width="1440" height="912" loading="lazy">
+        <img data-shot="configure" src="/app-configure-dark.webp" alt="" width="1440" height="912" loading="lazy">
+      </div>
+    </section>
+
+    <section class="soon" aria-labelledby="soon-title">
+      <h2 id="soon-title">On the way</h2>
+      <div class="pair">
+        <div id="browser">
+          <h3>Set up in your browser</h3>
+          <p>Build your setup on this site, download one file, and open it on the device. No commands to type.</p>
         </div>
-      </section>`,
-  });
+        <div>
+          <h3>Set up over your network</h3>
+          <p>No cable and no stick. Today the app can already find a device on your network and check its setup.</p>
+        </div>
+      </div>
+      <p class="next">Also coming: gaming PCs, more handhelds, shared setups, a back-up before a wipe, and offline mode. <a href="https://docs.bootible.dev">The docs</a> list what each device supports today.</p>
+    </section>
+
+    <section class="close" aria-labelledby="close-title">
+      <h2 id="close-title">Spend the first hour playing.</h2>
+      <a class="btn primary" href="https://github.com/bootible/bootible/releases">Download bootible</a>
+      <p class="fine">For Windows, Linux and Android, on a PC or on the handheld itself. macOS is on the way.</p>
+    </section>
+  </main>
+
+  <footer>
+    <span>The missing first hour for your gaming device.</span>
+    <nav aria-label="Links">
+      <a href="https://docs.bootible.dev">Docs</a>
+      <a href="https://github.com/bootible/bootible">GitHub</a>
+      <a href="https://ko-fi.com/gavinmcfall">Support on Ko-fi</a>
+    </nav>
+    <p class="legal">bootible is not affiliated with ASUS, Valve or AYN.</p>
+  </footer>
+  <script>
+    // The device row drives the hero image: it rotates on its own until the
+    // visitor points at a device, and never rotates with reduced motion.
+    (function () {
+      var row = document.querySelector(".pick");
+      var links = [].slice.call(row.querySelectorAll("a[data-device]"));
+      var shots = [].slice.call(document.querySelectorAll(".hero-art img"));
+      var hold = 6000;
+      var at = 0;
+      var timer = null;
+      function show(i) {
+        at = i;
+        links.forEach(function (a, n) { a.classList.toggle("on", n === i); });
+        shots.forEach(function (img) { img.classList.toggle("on", img.dataset.device === links[i].dataset.device); });
+      }
+      function stop() {
+        clearInterval(timer);
+        timer = null;
+        row.classList.remove("rotating");
+      }
+      links.forEach(function (a, i) {
+        a.addEventListener("mouseenter", function () { stop(); show(i); });
+        a.addEventListener("focus", function () { stop(); show(i); });
+        a.addEventListener("click", function () { stop(); show(i); });
+      });
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+      row.style.setProperty("--hold", hold + "ms");
+      row.classList.add("rotating");
+      timer = setInterval(function () { show((at + 1) % links.length); }, hold);
+    })();
+    // The three steps choose which app screen is on show.
+    (function () {
+      var steps = [].slice.call(document.querySelectorAll(".steps button"));
+      var shots = [].slice.call(document.querySelectorAll(".how .shot img"));
+      function show(step) {
+        steps.forEach(function (b) {
+          b.classList.toggle("on", b === step);
+          b.setAttribute("aria-pressed", b === step ? "true" : "false");
+        });
+        shots.forEach(function (img) { img.classList.toggle("on", img.dataset.shot === step.dataset.shot); });
+      }
+      steps.forEach(function (b) {
+        b.addEventListener("mouseenter", function () { show(b); });
+        b.addEventListener("focus", function () { show(b); });
+        b.addEventListener("click", function () { show(b); });
+      });
+    })();
+  </script>
+</body>
+</html>`;
 }
 
 export default {
@@ -579,7 +718,7 @@ export default {
     // Handle root path - landing page for browsers, redirect CLI to /deck
     if (path === '/' || path === '') {
       if (isBrowser(request)) {
-        // To launch the new site, serve getNewSitePage() here (indexable, no banner).
+        // To launch the new site, serve getNewSitePage() here and drop its noindex tag.
         return new Response(getComingSoonPage(), {
           headers: {
             'Content-Type': 'text/html; charset=utf-8',
