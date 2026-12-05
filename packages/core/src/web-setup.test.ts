@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -66,6 +66,8 @@ describe("buildWindowsSetup", () => {
         expect(out.stdout).toContain("bootible setup for ROG Ally");
         expect(out.stdout).toContain("This script was made for a ROG Ally.");
         expect(out.stdout + out.stderr).not.toContain("running scripts is disabled");
+        // The copy it ran from does not stay behind in the temp folder.
+        expect(existsSync(join(dir, "bootible-setup.ps1"))).toBe(false);
       } finally {
         rmSync(dir, { recursive: true, force: true });
       }

@@ -96,7 +96,8 @@ const POWERSHELL_MARK = "#bootible-powershell";
  * and the window just closes (seen on a real ROG Ally). A .cmd runs on a
  * double-click; this one copies the PowerShell below it to the temp folder,
  * with the byte-order mark Windows PowerShell 5.1 needs to read it as UTF-8,
- * and runs that copy with scripts allowed for this one run. cmd.exe reads only
+ * runs that copy with scripts allowed for this one run, and removes the copy
+ * when the run is over. cmd.exe reads only
  * as far as `exit /b`, so everything above the mark stays plain ASCII.
  */
 const WINDOWS_STARTER = [
@@ -105,7 +106,7 @@ const WINDOWS_STARTER = [
   "rem shows what it will do and waits for one key. Nothing on the device changes",
   "rem before that key.",
   'set "BOOTIBLE_CMD=%~f0"',
-  `powershell -NoProfile -ExecutionPolicy Bypass -Command "try { $t = [IO.File]::ReadAllText($env:BOOTIBLE_CMD); $p = Join-Path $env:TEMP 'bootible-setup.ps1'; [IO.File]::WriteAllText($p, $t.Substring($t.IndexOf('${POWERSHELL_MARK.slice(0, 9)}' + '${POWERSHELL_MARK.slice(9)}')), (New-Object Text.UTF8Encoding $true)) } catch { Write-Host 'bootible setup could not start:' $_; exit 9 }; & $p; exit $LASTEXITCODE"`,
+  `powershell -NoProfile -ExecutionPolicy Bypass -Command "try { $t = [IO.File]::ReadAllText($env:BOOTIBLE_CMD); $p = Join-Path $env:TEMP 'bootible-setup.ps1'; [IO.File]::WriteAllText($p, $t.Substring($t.IndexOf('${POWERSHELL_MARK.slice(0, 9)}' + '${POWERSHELL_MARK.slice(9)}')), (New-Object Text.UTF8Encoding $true)) } catch { Write-Host 'bootible setup could not start:' $_; exit 9 }; & $p; $c = $LASTEXITCODE; Remove-Item -LiteralPath $p -Force -ErrorAction SilentlyContinue; exit $c"`,
   "if %ERRORLEVEL%==9 pause",
   "exit /b %ERRORLEVEL%",
   POWERSHELL_MARK,

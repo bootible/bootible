@@ -1,13 +1,13 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { type BootibleConfig, buildConfig } from "./bootible-config";
 import { describeWindowsPlan, planLines } from "./plan-description";
 import { NOTHING_CHANGED, NOTHING_YET, PRESS_Y, type StandaloneOptions } from "./standalone";
-import { generateStripScript } from "./strip";
+import { generateStripScript, STANDALONE_LOG } from "./strip";
 
 const sha = (s: string): string => createHash("sha256").update(s).digest("hex");
 
@@ -63,6 +63,43 @@ describe("generateStripScript, standalone", () => {
     expect(head).toContain("Made on bootible.dev, 5 December 2026");
     expect(script).toContain(NOTHING_CHANGED);
   });
+
+  // Seen on the first real run, on an Ally already in use (6 December 2026).
+  it("names its restore point for a device in use, not a factory one", () => {
+    expect(script).toContain("-Description ''Before bootible setup''");
+    expect(script).not.toContain("Factory ROG");
+  });
+
+  it("logs how each app install ended, so a failure does not read as a success", () => {
+    expect(script).toContain('Write-Strip "  installed"');
+    expect(script).toContain('Write-Strip "  already installed"');
+  });
+
+  it.skipIf(process.platform !== "win32")(
+    "writes a log any editor reads, and carries an older run's log over",
+    () => {
+      const dir = mkdtempSync(join(tmpdir(), "bootible-log-"));
+      const log = join(dir, "strip.log");
+      // An earlier run wrote UTF-16, which is what Tee-Object does in Windows PowerShell 5.1.
+      writeFileSync(log, `﻿[then] an older run\r\n`, "utf16le");
+      const run = join(dir, "run.ps1");
+      writeFileSync(run, `﻿$Log = '${log}'\n${STANDALONE_LOG}\nWrite-Strip 'café ready'\n`, "utf8");
+      const out = execFileSync(
+        "powershell",
+        ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", run],
+        { encoding: "utf8" },
+      );
+      expect(out).toContain("ready");
+      const bytes = readFileSync(log);
+      expect([...bytes.subarray(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
+      const text = bytes.toString("utf8");
+      expect(text).toContain("[then] an older run");
+      expect(text).toContain("] café ready");
+      expect(text).not.toContain("\u0000");
+      rmSync(dir, { recursive: true, force: true });
+    },
+    60_000,
+  );
 
   it("changes nothing before the Y", () => {
     const head = beforeYes(script);
