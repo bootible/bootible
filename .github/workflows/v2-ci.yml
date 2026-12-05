@@ -44,6 +44,6 @@ jobs:
       - run: npm test
       - run: npm run build
       - name: Device check bundle is up to date
-        run: git diff --exit-code -- cloudflare/check
+        run: test -z "$(git status --porcelain -- cloudflare/check)"
       - run: npm run validate:schemas
       - run: npm run -w @bootible/cli compile # single-file binary smoke build

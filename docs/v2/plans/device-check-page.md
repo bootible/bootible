@@ -539,6 +539,8 @@ This task changes things outside the repo. **Stop and get Gavin's go-ahead befor
 - Find the command that reports both displays' physical sizes (`dumpsys display` is the first candidate), add a parser with a test built from the Thor's output, and fill `ReadOut.screens` with both.
 - Ask Gavin whether screen sizes are sent. On yes, set `SEND_SCREENS` to `true` and add screens to the "What gets sent" list on the Before state.
 - Extend the redaction list from the Thor's dump.
+- Before `SEND_SCREENS` is turned on, sort screens numerically rather than as text: the joined list becomes a stored key.
+- Deploy the worker and apply the migration to an environment before the page is reachable there, so a send can never land on the logged API worker.
 - Apply the migration and deploy the worker to production, then link the page from the landing page and the docs.
 
 ## Not in this plan
