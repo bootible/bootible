@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - "packages/**"
+      - "cloudflare/**"
       - "scripts/validate-schemas.ts"
       - "registry/**"
       - "schemas/**"
@@ -16,6 +17,7 @@ on:
   pull_request:
     paths:
       - "packages/**"
+      - "cloudflare/**"
       - "scripts/validate-schemas.ts"
       - "registry/**"
       - "schemas/**"
@@ -41,5 +43,9 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+      - name: Browser setup page bundle is up to date
+        run: |
+          npm run build:web -w @bootible/app
+          test -z "$(git status --porcelain -- cloudflare/setup)"
       - run: npm run validate:schemas
       - run: npm run -w @bootible/cli compile # single-file binary smoke build

@@ -1,7 +1,8 @@
 #!/bin/bash
 # Bootible - Android Provisioning Engine
 # =======================================
-# This script is sourced by targets/android.sh after device connection.
+# v1 reference: nothing runs this at present. It was sourced by the retired
+# targets/android.sh after device connection, and is kept for the v2 runners.
 # It reads config and executes provisioning tasks.
 #
 # Environment variables available:
