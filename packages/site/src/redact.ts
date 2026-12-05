@@ -115,7 +115,11 @@ const DISPLAY_LINE =
 const keepDisplayLines: Redactor = (text) => ({
   text: [
     "(only size and mode lines are kept)",
-    ...text.split(/\r?\n/).filter((l) => DISPLAY_LINE.test(l)),
+    ...text
+      .split(/\r?\n/)
+      .filter((l) => DISPLAY_LINE.test(l))
+      // A display's name can be one its owner chose ("Lounge TV").
+      .map((l) => l.replace(/"[^"]*"/g, `"${REMOVED}"`)),
   ].join("\n"),
   removed: [],
 });

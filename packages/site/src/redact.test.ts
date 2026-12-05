@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CHECK_COMMANDS, type Outputs, REPORT_COMMANDS } from "./readout";
-import { redactReport } from "./redact";
+import { REMOVED, redactReport } from "./redact";
 
 const getprop = [
   "[ro.product.manufacturer]: [AYN]",
@@ -228,5 +228,14 @@ describe("redactReport: dumpsys display", () => {
     expect(displays).not.toContain("Lounge TV");
     expect(displays).not.toContain("Studio Monitor 27");
     expect(displays).not.toContain("DISPLAY MANAGER");
+  });
+
+  it("removes quoted names from the lines it keeps", () => {
+    const kept = section(
+      redactReport({ displays: '  DisplayDeviceInfo{"Lounge TV": 1920 x 1080, density 320}' }),
+      "displays",
+    );
+    expect(kept).not.toContain("Lounge TV");
+    expect(kept).toContain(`{"${REMOVED}": 1920 x 1080, density 320}`);
   });
 });
