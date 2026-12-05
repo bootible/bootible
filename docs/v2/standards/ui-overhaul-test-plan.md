@@ -130,7 +130,7 @@ Before either:
 4. [ ] Double-click the file. Note whether Windows blocks it, asks a question, or closes the window at once. (The `.ps1` closed at once: a default Windows 11 has scripts turned off, so "Run with PowerShell" refused it before it ran.)
 5. [ ] The window shows a heading that starts "bootible setup for" and names the device, then a list. The list matches the list on the page, line for line.
 6. [ ] Press N (any key but Y). The window says nothing changed. Check that `C:\bootible` does not exist and none of the apps were installed.
-7. [ ] Run the file again and press Y. Windows asks for permission once. Say yes. A second window opens and the first one waits.
+7. [ ] Run the file again and type the letter Y on the keyboard (the Y button on the device is not the Y key). Windows asks for permission once. Say yes. A second window opens and the first one waits.
 8. [ ] The second window asks for the Sunshine password. Type one. It then runs to the end with no other question.
 9. [ ] When it finishes: the apps you ticked are installed, the removal is gone, a restore point named for bootible exists (search Windows for "Create a restore point", then System Restore), and `C:\bootible\strip.log` exists and ends without an error.
 10. [ ] Restart the Ally. It starts the way the base you picked says it should (the desktop, or Steam Big Picture), and Sunshine accepts the user name and password you set.
@@ -140,7 +140,7 @@ Before either:
 1. [ ] On the Deck, switch to Desktop Mode and open `https://bootible.dev/setup/` in the browser. Choose Linux handheld, then Steam Deck. Tick three or four apps and turn on streaming (Sunshine) with a user name. The list on the page names everything you chose.
 2. [ ] Download. A file named `bootible-setup.sh` lands in Downloads.
 3. [ ] Open Konsole and run `bash ~/Downloads/bootible-setup.sh`. It shows a heading that starts "bootible setup for" and names the device, then a list that matches the page. Press N: it says nothing changed, and `~/.bootible` does not exist.
-4. [ ] Run it again and press Y. If no sudo password is set, it tells you to run `passwd` first and stops. Otherwise it asks for the sudo password once.
+4. [ ] Run it again and type the letter Y on the keyboard (not the Y button). If no sudo password is set, it tells you to run `passwd` first and stops. Otherwise it asks for the sudo password once.
 5. [ ] It asks for the Sunshine password (note when: straight after Y, or part-way through), then runs to the end.
 6. [ ] When it finishes: the apps you ticked are in the application menu, `~/.bootible/provision.log` ends without an error and `~/.bootible/receipt` has no WARN lines, and after returning to Gaming Mode the Deck still starts and plays a game.
 
