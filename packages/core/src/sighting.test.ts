@@ -51,6 +51,20 @@ describe("parseSighting", () => {
   ])("rejects %s", (_name, body) => {
     expect(parseSighting(body).ok).toBe(false);
   });
+
+  it.each([
+    ["a zero-width space", "AY​N"],
+    ["a bidi override", "AYN‮"],
+    ["a lone surrogate", "\uD800"],
+  ])("rejects %s in make, model and device", (_name, value) => {
+    for (const field of ["make", "model", "device"]) {
+      expect(parseSighting({ ...ok, [field]: value }).ok).toBe(false);
+    }
+  });
+
+  it("accepts a character outside the basic plane", () => {
+    expect(parseSighting({ ...ok, model: "Thor \u{1F3AE}" }).ok).toBe(true);
+  });
 });
 
 describe("buildSighting", () => {

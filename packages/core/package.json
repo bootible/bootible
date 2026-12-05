@@ -6,6 +6,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./android-device": "./src/android-device.ts",
     "./browser": "./src/browser.ts",
     "./sighting": "./src/sighting.ts"
   },

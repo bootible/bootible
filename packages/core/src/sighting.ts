@@ -41,6 +41,9 @@ function hasControl(s: string): boolean {
   return false;
 }
 
+/** Format characters (zero-width and bidi controls among them) and lone surrogates. */
+const INVISIBLE_OR_BROKEN = /[\p{Cf}\p{Cs}]/u;
+
 /** Trim and collapse whitespace runs; case is kept as reported. */
 function normaliseText(s: string): string {
   return s.trim().replace(/\s+/g, " ");
@@ -52,6 +55,9 @@ function text(name: string, value: unknown): { value: string } | { error: string
   // a value is a control character, not a space to tidy away.
   const trimmed = value.trim();
   if (hasControl(trimmed)) return { error: `${name} has a control character` };
+  if (INVISIBLE_OR_BROKEN.test(trimmed)) {
+    return { error: `${name} has an invisible or broken character` };
+  }
   const s = normaliseText(trimmed);
   if (!s) return { error: `${name} is empty` };
   if (s.length > SIGHTING_MAX_LENGTH) {
