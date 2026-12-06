@@ -323,6 +323,7 @@ const NEW_SITE_STYLES = `
     .cards ul { list-style: none; margin-top: 24px; padding: 0 28px 12px; }
     .cards li { padding: 16px 0; border-top: 1px solid var(--line); color: var(--dim); font-size: 15px; }
     .cards li strong { display: block; margin-bottom: 2px; color: var(--ink); font-size: 18px; font-weight: 800; letter-spacing: -0.01em; }
+    .cards li a { display: block; width: fit-content; margin-top: 8px; color: var(--ink); font-weight: 700; }
     .erase { color: var(--danger); font-weight: 600; }
     .erase::before { content: ""; display: inline-block; width: 1em; height: 1em; margin-right: 0.35em; vertical-align: -0.14em; background: currentColor; -webkit-mask: var(--warn) center / contain no-repeat; mask: var(--warn) center / contain no-repeat; }
     .devices { --warn: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3.5L22 20.5H2z'/%3E%3Cpath d='M12 10v5M12 17.8v.2'/%3E%3C/svg%3E"); }
@@ -459,7 +460,7 @@ ${NEW_SITE_STYLES}
       <p class="sub">bootible does the hour in between. Pick your apps, emulators and settings, see what will change, and it does the install.</p>
       <div class="actions">
         <a class="btn primary" href="https://github.com/bootible/bootible/releases">Download bootible</a>
-        <a class="btn" href="#browser">Set up in your browser</a>
+        <a class="btn" href="/setup/">Set up in your browser</a>
       </div>
       <p class="fine">For Windows, Linux and Android. Pre-release. No account needed.</p>
     </div>
@@ -504,6 +505,7 @@ ${NEW_SITE_STYLES}
           <h3>ROG Ally</h3>
           <p class="models">Ally, Ally X and Xbox Ally. Windows 11.</p>
           <ul>
+            <li><strong>In your browser</strong>Choose on this site, download one file, and open it on the Ally. It adds to what is there and erases nothing. <a href="/setup/">Set up in your browser</a></li>
             <li><strong>On the Ally itself</strong>Install bootible, choose, press one button. It adds to what is there and erases nothing.</li>
             <li><strong>From a PC, with a USB stick</strong>bootible copies your setup onto a stick. Run it on the Ally. It erases nothing.</li>
             <li><strong>A clean install, from a USB stick</strong>The stick reinstalls Windows with your setup on top. <span class="erase">This erases the device.</span> bootible says so before it writes the stick.</li>
@@ -514,6 +516,7 @@ ${NEW_SITE_STYLES}
           <h3>Steam Deck</h3>
           <p class="models">Deck and Deck OLED. SteamOS.</p>
           <ul>
+            <li><strong>In your browser</strong>Choose on this site, download one file, and run it on the Deck in Desktop Mode. SteamOS and your games stay as they are. <a href="/setup/">Set up in your browser</a></li>
             <li><strong>On the Deck itself</strong>Install bootible, choose, press one button. It adds to what is there and erases nothing.</li>
             <li><strong>From a PC, with a USB stick</strong>bootible copies your setup onto a stick. Run it on the Deck in Desktop Mode. SteamOS and your games stay as they are.</li>
             <li><strong>A clean install, from a USB stick</strong>The stick reinstalls SteamOS with your setup on top. <span class="erase">This erases the device,</span> games included. bootible says so before it writes the stick.</li>
@@ -550,10 +553,6 @@ ${NEW_SITE_STYLES}
     <section class="soon" aria-labelledby="soon-title">
       <h2 id="soon-title">On the way</h2>
       <div class="pair">
-        <div id="browser">
-          <h3>Set up in your browser</h3>
-          <p>Build your setup on this site, download one file, and open it on the device. No commands to type.</p>
-        </div>
         <div>
           <h3>Set up over your network</h3>
           <p>No cable and no stick. Today the app can already find a device on your network and check its setup.</p>
