@@ -32,6 +32,7 @@ import {
   windowsDeviceCheck,
   wrongDevice,
 } from "./standalone";
+import { normalizeStaticIp, type StaticIp } from "./static-ip";
 import {
   generateAppInstallerUpdate,
   generateTwoPassInstall,
@@ -87,6 +88,42 @@ function moduleLines(
       return note ? `Write-Strip ${psQuote(note)}\n${step}` : step;
     })
     .join("\n");
+}
+
+/**
+ * Let Sunshine's web page work when it is opened by this device's name or
+ * address. Sunshine takes changes only from a page opened as localhost, and
+ * pairing is done from another device: on a real Ally the PIN was refused with
+ * "CSRF Protection Error" until the device's own address was allowed. Origins
+ * already in the file are kept. The new name is added too, since a rename only
+ * takes effect at the next restart.
+ */
+function sunshineOrigins(config: BootibleConfig): string {
+  if (!stripModuleIds(config).includes("sunshine")) return "";
+  const settings = config.settings ?? {};
+  const fixed = [
+    settings.computer_name as string | undefined,
+    normalizeStaticIp(settings.static_ip as Partial<StaticIp> | undefined)?.ip,
+  ].filter((v): v is string => !!v);
+  const names = ["$env:COMPUTERNAME", ...fixed.map(psQuote)].join(", ");
+  return `# Sunshine's web page takes changes only when opened as localhost. Pairing is
+# done from another device, by this one's name or address, so allow those too.
+$bootSunConf = 'C:\\Program Files\\Sunshine\\config\\sunshine.conf'
+if (Test-Path 'C:\\Program Files\\Sunshine\\sunshine.exe') {
+  try {
+    $bootSunOld = @(Get-Content -LiteralPath $bootSunConf -ErrorAction SilentlyContinue)
+    $bootSunKey = '^\\s*csrf_allowed_origins\\s*='
+    $bootSunOrigins = @($bootSunOld | Where-Object { $_ -match $bootSunKey } | ForEach-Object { ($_ -replace '^[^=]*=', '') -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+    $bootSunOrigins += @(${names}) | ForEach-Object { 'https://' + $_.ToLower() }
+    $bootSunOrigins += @(Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object { $_.PrefixOrigin -ne 'WellKnown' } | ForEach-Object { 'https://' + $_.IPAddress })
+    $bootSunOrigins = @($bootSunOrigins | Select-Object -Unique)
+    $bootSunNew = @($bootSunOld | Where-Object { $_ -notmatch $bootSunKey }) + ('csrf_allowed_origins = ' + ($bootSunOrigins -join ','))
+    New-Item -ItemType Directory -Force -Path (Split-Path $bootSunConf) | Out-Null
+    [IO.File]::WriteAllLines($bootSunConf, [string[]]$bootSunNew, (New-Object Text.UTF8Encoding $false))
+    Restart-Service SunshineService -ErrorAction SilentlyContinue
+    Write-Strip "Sunshine's web page allowed from: $($bootSunOrigins -join ', ')"
+  } catch { Write-Strip "  couldn't set the addresses Sunshine's web page is allowed from: $_" }
+} else { Write-Strip "Sunshine's allowed addresses skipped: Sunshine is not installed" }`;
 }
 
 /** Said before a step that can sit silent for minutes, so the window does not
@@ -302,7 +339,7 @@ $env:PATH = "$env:LOCALAPPDATA\\Microsoft\\WindowsApps;$env:PATH"
 ${generateWingetSourceRepair("Write-Strip")}
 
 # ── FLOOR + selected modules (tuning, debloat, and any apps you picked) ──
-${standalone ? standaloneModules(config) : moduleLines(config)}
+${standalone ? standaloneModules(config) : [moduleLines(config), sunshineOrigins(config)].filter(Boolean).join("\n")}
 
 ${standalone ? "" : WALLPAPER_BLOCK}${appBlock}
 
@@ -550,6 +587,8 @@ try {
 function standaloneModules(config: BootibleConfig): string {
   const chosen = new Set(stripModuleIds(config));
   const blocks = [moduleLines(config, (id) => id !== "remote-desktop", slowStepNote, true)];
+  const origins = sunshineOrigins(config);
+  if (origins) blocks.push(origins);
   if (wantsSunshinePrompt(config)) {
     const user = psQuote(String(config.settings?.sunshine_user));
     blocks.push(`if ($bootSunPass) {
