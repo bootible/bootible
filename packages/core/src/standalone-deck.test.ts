@@ -38,11 +38,13 @@ function beforeYes(script: string): string {
 
 describe("generateDeckProvision without the standalone option", () => {
   it("is unchanged by the standalone work", () => {
+    // Both changed on purpose on 7 December 2026: a Decky Loader and plugins
+    // that are already on the Deck are now left as they are.
     expect(sha(generateDeckProvision({}))).toBe(
-      "58cd35fb251043da4b3896e2d9b70fb30749aeb93d18d2ba7d43bf410d981871",
+      "125dccaab1d4e7eca549c35c6ecbb38d8953c31faf9e76767063e0f949b38aea",
     );
     expect(sha(generateDeckProvision(full))).toBe(
-      "aec9ed10bc034ae70b8727d682292f17fc0abb12db7e34787b5e6c43ad2f34f2",
+      "6eb6bda43702ffb22ab10bf5e59cf87a666dd7c1b7a3bd5f167b250a4dfda16b",
     );
   });
 });

@@ -154,7 +154,7 @@ function access(): Partial<Capabilities> {
         deckState.hostname = v.trim() || undefined;
       },
       placeholder: "steamdeck",
-      help: "Its name on your network, and the name you SSH to. Blank keeps the default (steamdeck).",
+      help: "Its name on your network, and the name you SSH to. Blank keeps the name it has (steamdeck on a fresh install).",
     },
     remoteAccess: {
       options: () => [
@@ -265,7 +265,8 @@ function summary(step: string): SummaryRow[] {
     deckState.flatpakApps.includes("moonlight") && "Moonlight",
   ].filter(Boolean);
   return [
-    { key: "name", value: deckState.hostname || "steamdeck" },
+    // A blank name sets nothing: the Deck keeps the name it has.
+    { key: "name", value: deckState.hostname || "not changed" },
     { key: "address", value: deckState.staticIp?.ip || "automatic (DHCP)" },
     { key: "streaming", value: streaming.join(", ") || "off", detail: true },
     { key: "ssh", value: deckState.ssh.enabled ? "on" : "off" },

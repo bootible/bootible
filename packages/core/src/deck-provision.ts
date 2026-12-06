@@ -225,12 +225,21 @@ function deckyBlock(cfg: DeckConfig): string {
   if (!cfg.decky.enabled) return "";
   const lines = [
     `say "Installing Decky Loader"`,
+    // A stable Decky that is already there is left alone. Reinstalling restarts
+    // the loader, which stops every plugin for a moment: on a real Deck that cut
+    // the Sunshine stream the run was being watched through.
+    `DECKY_KEEP=""`,
+    `DECKY_HAVE="$(cat "$HOME/homebrew/services/.loader.version" 2>/dev/null || true)"`,
+    `if [ -f "$HOME/homebrew/services/PluginLoader" ] && [ -n "$DECKY_HAVE" ] && [ "\${DECKY_HAVE#*-pre}" = "$DECKY_HAVE" ] \\`,
+    `  && ! grep -q '"branch": *1' "$HOME/homebrew/settings/loader.json" 2>/dev/null \\`,
+    `  && systemctl is-enabled plugin_loader >/dev/null 2>&1; then DECKY_KEEP=1; fi`,
     // Run the installer from a file, as root. Since v1.10.1 it picks stable or
     // pre-release from its own file name, and piped into sh it re-runs itself
     // through sudo, skips the line that chooses stable and installs the
     // pre-release (a real Deck got v4.0.0-pre1, which never loaded in Steam).
     `DECKY_TMP="$(mktemp -d)"`,
-    `if curl -fsSL https://github.com/SteamDeckHomebrew/decky-installer/releases/latest/download/install_release.sh -o "$DECKY_TMP/install_release.sh"; then`,
+    `if [ -n "\${DECKY_KEEP:-}" ]; then ok "Decky Loader $DECKY_HAVE is already installed; left as it is"`,
+    `elif curl -fsSL https://github.com/SteamDeckHomebrew/decky-installer/releases/latest/download/install_release.sh -o "$DECKY_TMP/install_release.sh"; then`,
     // A re-run over a pre-release install keeps its update channel; set stable.
     // Stop the loader first: it reads loader.json once at start and writes its
     // in-memory copy back on any settings change, which would undo the edit.
@@ -257,11 +266,39 @@ function deckyBlock(cfg: DeckConfig): string {
     const arr = names.map((n) => shq(n)).join(" ");
     lines.push(
       `say "Installing ${names.length} Decky plugin(s)"`,
+      // A plugin that is already there is left alone (Decky updates its own
+      // plugins), unless the last run failed part-way through installing it: that
+      // can leave a mix of old and new files, so it is installed again.
+      `DECKY_FAILED="$BOOTIBLE_DIR/plugins-failed"`,
+      `decky_has() {`,
+      `  grep -Fxq "$1" "$DECKY_FAILED" 2>/dev/null && return 1`,
+      `  python3 - "$1" "$HOME/homebrew/plugins" <<'BOOTIBLE_PY'`,
+      `import glob, json, os, sys`,
+      `for f in glob.glob(os.path.join(sys.argv[2], "*", "plugin.json")):`,
+      `    try:`,
+      `        if json.load(open(f)).get("name") == sys.argv[1]:`,
+      `            sys.exit(0)`,
+      `    except Exception:`,
+      `        pass`,
+      `sys.exit(1)`,
+      `BOOTIBLE_PY`,
+      `}`,
+      `decky_clear() {`,
+      `  [ -f "$DECKY_FAILED" ] || return 0`,
+      `  { grep -Fxv "$1" "$DECKY_FAILED" || true; } > "$DECKY_FAILED.new"`,
+      `  mv "$DECKY_FAILED.new" "$DECKY_FAILED"`,
+      `}`,
+      `DECKY_NEED=()`,
+      `for NAME in ${arr}; do`,
+      `  if decky_has "$NAME"; then ok "plugin: $NAME is already installed; left as it is"; else DECKY_NEED+=("$NAME"); fi`,
+      `done`,
+      // With nothing to install the loader keeps running.
+      `if [ "\${#DECKY_NEED[@]}" -gt 0 ]; then`,
       // Stop the loader first so no plugin's backend binary is running — otherwise
       // re-extracting over a live plugin hits ETXTBSY (caught re-running on hw).
       `sudo systemctl stop plugin_loader 2>/dev/null || true`,
       `STORE="$(curl -fsSL https://plugins.deckbrew.xyz/plugins || echo '[]')"`,
-      `for NAME in ${arr}; do`,
+      `for NAME in "\${DECKY_NEED[@]}"; do`,
       `  HASH="$(printf '%s' "$STORE" | N="$NAME" python3 -c "import sys,json,os; d=json.load(sys.stdin); p=next((x for x in d if x.get('name')==os.environ['N']),None); print(p['versions'][0]['hash'] if p and p.get('versions') else '')" 2>/dev/null || echo "")"`,
       `  if [ -z "$HASH" ]; then warn "plugin not found: $NAME"; continue; fi`,
       `  PTMP="$(mktemp -d)"`,
@@ -276,12 +313,13 @@ function deckyBlock(cfg: DeckConfig): string {
       // Restore each entry's mode from the zip before copying in.
       `    sudo python3 -m zipfile -e /tmp/decky-plugin.zip "$PTMP/" && \\`,
       `    sudo python3 -c "${ZIP_MODES_PY}" /tmp/decky-plugin.zip "$PTMP" && \\`,
-      `    sudo cp -a --remove-destination "$PTMP/." "$HOME/homebrew/plugins/" && ok "plugin: $NAME" || warn "plugin failed: $NAME"`,
+      `    sudo cp -a --remove-destination "$PTMP/." "$HOME/homebrew/plugins/" && { decky_clear "$NAME"; ok "plugin: $NAME"; } || { warn "plugin failed: $NAME"; printf '%s\\n' "$NAME" >> "$DECKY_FAILED"; }`,
       `  sudo rm -r "$PTMP"`,
       `done`,
       `rm -f /tmp/decky-plugin.zip`,
       `sudo chown -R "$USER:$USER" "$HOME/homebrew/plugins" 2>/dev/null || true`,
       `sudo systemctl restart plugin_loader 2>/dev/null || true`,
+      `fi`,
     );
   }
   lines.push(`ok "decky ready (restart Steam to see it)"`);
