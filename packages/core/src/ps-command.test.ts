@@ -93,6 +93,20 @@ describe("psStep", () => {
     expect(step).toContain('catch { Write-Bootible "  failed: $_" }');
   });
 
+  // Seen on a real Ally: Sunshine was already there, and the log said
+  // "exit code -1978335189" under its install line.
+  it("says already installed when asked to read winget's results", () => {
+    const install = ["winget", "install", "--id", "LizardByte.Sunshine", "--silent"];
+    const step = psStep(install, "Write-Strip", [], true);
+    expect(step).toContain(
+      'if ($LASTEXITCODE -eq -1978335189) { Write-Strip "  already installed" } elseif ($LASTEXITCODE) { Write-Strip "  exit code $LASTEXITCODE" }',
+    );
+    expect(psStep(install, "Write-Strip", [])).not.toContain("already installed");
+    expect(psStep(["reg", "add", "HKCU\\X", "/f"], "Write-Strip", [], true)).not.toContain(
+      "already installed",
+    );
+  });
+
   it("doesn't read a stale exit code after a PowerShell statement", () => {
     const step = psStep(["powershell", "-Command", "Enable-ComputerRestore"], "Write-Strip", []);
     expect(step).not.toContain("LASTEXITCODE");

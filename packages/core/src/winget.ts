@@ -150,7 +150,9 @@ finally {
   if (!probeId) return `${header}\n${update}`;
   return `${header}
 # Only when the Store source does not answer: ask it for one of the chosen apps.
-& winget search --id ${q(probeId)} --source msstore --accept-source-agreements | Out-Null
+# "show", not "search --id": on a real Ally the search found nothing for a Store
+# product id (exit 0x8a150014) while the source worked and the install went through.
+& winget show --id ${q(probeId)} --source msstore --accept-source-agreements | Out-Null
 if ($LASTEXITCODE -eq 0) {
   ${logFn} 'Microsoft Store source works; App Installer left as it is'
 } else {

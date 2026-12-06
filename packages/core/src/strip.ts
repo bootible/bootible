@@ -60,6 +60,7 @@ function moduleLines(
   config: BootibleConfig,
   pick: (id: string) => boolean = () => true,
   waitNote: (cmd: string[]) => string | undefined = () => undefined,
+  wingetResults = false,
 ): string {
   const ids = new Set(stripModuleIds(config).filter(pick));
   const commands: string[][] = [];
@@ -82,7 +83,7 @@ function moduleLines(
   return commands
     .map((cmd) => {
       const note = waitNote(cmd);
-      const step = psStep(cmd, "Write-Strip", secrets);
+      const step = psStep(cmd, "Write-Strip", secrets, wingetResults);
       return note ? `Write-Strip ${psQuote(note)}\n${step}` : step;
     })
     .join("\n");
@@ -548,7 +549,7 @@ try {
  *  by the password typed there. */
 function standaloneModules(config: BootibleConfig): string {
   const chosen = new Set(stripModuleIds(config));
-  const blocks = [moduleLines(config, (id) => id !== "remote-desktop", slowStepNote)];
+  const blocks = [moduleLines(config, (id) => id !== "remote-desktop", slowStepNote, true)];
   if (wantsSunshinePrompt(config)) {
     const user = psQuote(String(config.settings?.sunshine_user));
     blocks.push(`if ($bootSunPass) {

@@ -76,13 +76,28 @@ export function generateNoQuickEdit(): string {
   ].join("\n");
 }
 
+/** winget's exit code for "no applicable update found": the app is already installed. */
+export const WINGET_NOTHING_TO_DO = -1978335189;
+
 /** One logged, fault-tolerant script step: log the line (secrets masked), run
  *  it, and log a failure. A native command's non-zero exit is logged too:
- *  try/catch never sees it, so a reg.exe "Invalid syntax" used to pass silently. */
-export function psStep(cmd: string[], log: string, secrets: string[]): string {
+ *  try/catch never sees it, so a reg.exe "Invalid syntax" used to pass silently.
+ *  With `wingetResults`, a `winget install` that had nothing to do says so:
+ *  winget exits -1978335189 (0x8a15002b) for an app that is already there, and on a
+ *  real Ally that read as a failed Sunshine install. */
+export function psStep(
+  cmd: string[],
+  log: string,
+  secrets: string[],
+  wingetResults = false,
+): string {
   const line = toPowerShellLine(cmd);
+  const failed = `($LASTEXITCODE) { ${log} "  exit code $LASTEXITCODE" }`;
+  const wingetInstall = wingetResults && cmd[0] === "winget" && cmd[1] === "install";
   const exitCheck = isStatement(cmd)
     ? ""
-    : `; if ($LASTEXITCODE) { ${log} "  exit code $LASTEXITCODE" }`;
+    : wingetInstall
+      ? `; if ($LASTEXITCODE -eq ${WINGET_NOTHING_TO_DO}) { ${log} "  already installed" } elseif ${failed}`
+      : `; if ${failed}`;
   return `${log} ${psQuote(redactSecrets(line, secrets))}\ntry { ${line}${exitCheck} } catch { ${log} "  failed: $_" }`;
 }
