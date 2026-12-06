@@ -44,8 +44,10 @@ describe("generateStripScript without the standalone option", () => {
     expect(sha(generateStripScript(bare))).toBe(
       "2c6ce43221c5590622b2372bb246591562d7871b2ea25650299107aae466812b",
     );
+    // Changed once on purpose, 7 December 2026: the kit's script also sets the
+    // addresses Sunshine's web page is allowed from. `full` chooses Sunshine.
     expect(sha(generateStripScript(full))).toBe(
-      "b0925d44207c844230ad01ff5f4ef9e49887e304e281e97597ea9d29e41b3eae",
+      "9f10aa2f9d132ec745e8f929504ddcc04fa7058d9992ccdbf5f72b00ca6c4e55",
     );
   });
 });
@@ -84,6 +86,29 @@ describe("generateStripScript, standalone", () => {
     expect(made.indexOf(note)).toBeLessThan(made.indexOf("try { Disable-WindowsOptionalFeature"));
     expect(generateStripScript(defaults)).toContain("try { Disable-WindowsOptionalFeature");
     expect(generateStripScript(defaults)).not.toContain("Turning Recall off");
+  });
+
+  // Seen on a real Ally: pairing from a PC was refused with "CSRF Protection
+  // Error", because Sunshine takes changes only from a page opened as localhost.
+  it("lets Sunshine's web page be used by the device's name and addresses", () => {
+    for (const script of [generateStripScript(full, ally), generateStripScript(full)]) {
+      expect(script).toContain("@($env:COMPUTERNAME, 'VENGEANCE')");
+      expect(script).toContain("'csrf_allowed_origins = ' + ($bootSunOrigins -join ',')");
+      expect(script).toContain("Get-NetIPAddress -AddressFamily IPv4");
+      expect(script.indexOf("csrf_allowed_origins")).toBeGreaterThan(
+        script.indexOf("'LizardByte.Sunshine'"),
+      );
+    }
+    const fixedAddress = buildConfig({
+      device: "rog-ally",
+      modules: ["sunshine"],
+      settings: { static_ip: { ip: "192.168.1.50", prefix: 24 } },
+    });
+    expect(generateStripScript(fixedAddress, ally)).toContain(
+      "@($env:COMPUTERNAME, '192.168.1.50')",
+    );
+    expect(generateStripScript(bare, ally)).not.toContain("csrf_allowed_origins");
+    expect(generateStripScript(bare)).not.toContain("csrf_allowed_origins");
   });
 
   // Seen on the fourth real run: Sunshine was already installed, and the log
