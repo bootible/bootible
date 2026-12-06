@@ -108,6 +108,75 @@ function slice(s: string, start: string, endMarker: string): string {
   return s.slice(a, b + endMarker.length);
 }
 
+// A run on a Deck that already had Decky reinstalled it and restarted the loader,
+// which stops every plugin for a moment (7 Dec, real Deck: Sunshine with it).
+describe.skipIf(!BASH)("Decky already on the Deck (executed under bash)", () => {
+  function deckWithDecky(plugins: Record<string, string>) {
+    const sb = sandbox("bootible-decky-have-");
+    mkdirSync(join(sb.home, "homebrew/services"), { recursive: true });
+    mkdirSync(join(sb.home, "homebrew/settings"), { recursive: true });
+    mkdirSync(join(sb.home, ".bootible"), { recursive: true });
+    writeFileSync(join(sb.home, "homebrew/services/PluginLoader"), "#!/bin/sh\n");
+    writeFileSync(join(sb.home, "homebrew/services/.loader.version"), "v3.3.1");
+    writeFileSync(join(sb.home, "homebrew/settings/loader.json"), '{\n    "branch": 0\n}\n');
+    for (const [dir, name] of Object.entries(plugins)) {
+      mkdirSync(join(sb.home, "homebrew/plugins", dir), { recursive: true });
+      writeFileSync(
+        join(sb.home, "homebrew/plugins", dir, "plugin.json"),
+        JSON.stringify({ name }),
+      );
+    }
+    sb.tool("sudo", `echo "sudo $*" >> "${sb.trace}"; "$@"`);
+    sb.tool("systemctl", `echo "systemctl $*" >> "${sb.trace}"`);
+    sb.tool("curl", `echo "curl $*" >> "${sb.trace}"; echo '[]'`);
+    return sb;
+  }
+  const pluginBlock = (s: string) =>
+    `BOOTIBLE_DIR="$HOME/.bootible"\n${slice(
+      s,
+      'DECKY_FAILED="$BOOTIBLE_DIR/plugins-failed"',
+      "sudo systemctl restart plugin_loader 2>/dev/null || true\nfi",
+    )}`;
+
+  it("leaves a stable Decky Loader as it is", () => {
+    const s = generateDeckProvision({ decky: { enabled: true, plugins: [] } });
+    const sb = deckWithDecky({});
+    const r = sb.run(slice(s, 'DECKY_KEEP=""', "esac"));
+    expect(r.stdout).toContain("OK Decky Loader v3.3.1 is already installed; left as it is");
+    const ran = readFileSync(sb.trace, "utf8");
+    expect(ran).not.toContain("curl");
+    expect(ran).not.toContain("sudo bash");
+    expect(ran).not.toContain("systemctl stop");
+  });
+
+  it("keeps the loader running when every chosen plugin is already there", () => {
+    const s = generateDeckProvision({
+      decky: { enabled: true, plugins: ["PowerTools", "TabMaster"] },
+    });
+    const sb = deckWithDecky({ PowerTools: "PowerTools", tabmaster: "TabMaster" });
+    const r = sb.run(pluginBlock(s));
+    expect(r.stdout).toContain("OK plugin: PowerTools is already installed; left as it is");
+    expect(r.stdout).toContain("OK plugin: TabMaster is already installed; left as it is");
+    expect(readFileSync(sb.trace, "utf8")).toBe("");
+  });
+
+  // A failed install can leave a plugin half overwritten, so it is not "there".
+  it("installs a plugin again when the last run failed on it", () => {
+    const s = generateDeckProvision({
+      decky: { enabled: true, plugins: ["PowerTools", "TabMaster"] },
+    });
+    const sb = deckWithDecky({ PowerTools: "PowerTools", tabmaster: "TabMaster" });
+    writeFileSync(join(sb.home, ".bootible/plugins-failed"), "TabMaster\n");
+    const r = sb.run(pluginBlock(s));
+    expect(r.stdout).toContain("OK plugin: PowerTools is already installed; left as it is");
+    expect(r.stdout).not.toContain("TabMaster is already installed");
+    const ran = readFileSync(sb.trace, "utf8");
+    expect(ran).toContain("sudo systemctl stop plugin_loader");
+    expect(ran).toContain("curl -fsSL https://plugins.deckbrew.xyz/plugins");
+    expect(ran).toContain("sudo systemctl restart plugin_loader");
+  });
+});
+
 describe.skipIf(!BASH)("Sunshine settings (executed under bash)", () => {
   const CONF = ".var/app/dev.lizardbyte.app.Sunshine/config/sunshine/sunshine.conf";
   const withDecky = generateDeckProvision({
