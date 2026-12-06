@@ -86,6 +86,15 @@ describe("generateStripScript, standalone", () => {
     expect(generateStripScript(defaults)).not.toContain("Turning Recall off");
   });
 
+  // Seen on the fourth real run: Sunshine was already installed, and the log
+  // said "exit code -1978335189" as if the install had failed.
+  it("says already installed, not an exit code, for an app that is there", () => {
+    const streaming = buildConfig({ device: "rog-ally", modules: ["sunshine"] });
+    const said = '{ Write-Strip "  already installed" }';
+    expect(generateStripScript(streaming, ally)).toContain(said);
+    expect(generateStripScript(streaming)).not.toContain(said);
+  });
+
   // Seen on the second real run: nearly five silent minutes updating App
   // Installer on a device whose Store source already worked.
   it("asks the Store source for a chosen app before it updates App Installer", () => {
@@ -95,9 +104,9 @@ describe("generateStripScript, standalone", () => {
       settings: { selected_apps: ["applemusic"] },
     });
     expect(generateStripScript(store, ally)).toContain(
-      "winget search --id '9PFHDD62MXS1' --source msstore",
+      "winget show --id '9PFHDD62MXS1' --source msstore",
     );
-    expect(generateStripScript(store)).not.toContain("winget search");
+    expect(generateStripScript(store)).not.toContain("winget show");
     expect(generateStripScript(store)).toContain("aka.ms/getwinget");
   });
 

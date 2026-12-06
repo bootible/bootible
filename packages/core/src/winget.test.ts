@@ -30,7 +30,7 @@ describe("generateAppInstallerUpdate", () => {
     const block = generateAppInstallerUpdate("Write-Strip");
     expect(block).toContain("aka.ms/getwinget");
     expect(block).toContain("Add-AppxProvisionedPackage");
-    expect(block).not.toContain("winget search");
+    expect(block).not.toContain("winget show");
   });
 
   // Seen on a real Ally: the update failed and left 216 MB in the temp folder.
@@ -41,10 +41,18 @@ describe("generateAppInstallerUpdate", () => {
 
   it("given a Store app to ask for, updates only when the Store source does not answer", () => {
     const block = generateAppInstallerUpdate("Write-Strip", "9PFHDD62MXS1");
-    const probe = block.indexOf("winget search --id '9PFHDD62MXS1' --source msstore");
+    const probe = block.indexOf("winget show --id '9PFHDD62MXS1' --source msstore");
     expect(probe).toBeGreaterThan(0);
     expect(block).toMatch(/if \(\$LASTEXITCODE -eq 0\) \{[^}]*left as it is[^}]*\} else \{/);
     expect(block.indexOf("aka.ms/getwinget")).toBeGreaterThan(block.indexOf("} else {"));
+  });
+
+  // Seen on a real Ally: "winget search --id" found nothing for a Store product
+  // id, so a working Store source was taken for a broken one every time.
+  it("asks with show, which finds a Store app by its product id", () => {
+    const block = generateAppInstallerUpdate("Write-Strip", "9NT1R1C2HH7J");
+    expect(block).toContain("& winget show --id '9NT1R1C2HH7J' --source msstore");
+    expect(block).not.toContain("winget search");
   });
 });
 
