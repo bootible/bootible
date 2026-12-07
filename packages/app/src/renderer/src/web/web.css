@@ -100,6 +100,29 @@ body[data-view="saved"] .view[data-view="saved"] {
   display: none;
 }
 
+/* A 1080p handheld at 150% display scaling is 720px tall to a page, and the
+   browser's own bars and the taskbar leave about 520 of that. Tighten the view
+   so Back stays on screen under the QR code. */
+@media (max-height: 660px) {
+  body.web {
+    --qr-size: 216px;
+  }
+
+  .view[data-view="saved"] {
+    padding-block: var(--space-4);
+    gap: var(--space-3);
+  }
+
+  .view[data-view="saved"] .eyebrow {
+    margin-bottom: var(--space-2);
+  }
+
+  .view[data-view="saved"] .setup-title,
+  .view[data-view="saved"] .bundle-back {
+    margin-top: 0;
+  }
+}
+
 /* The code stays dark on white in either theme, with a white margin round it
    (the quiet zone a phone's camera needs). */
 .saved-qr {
