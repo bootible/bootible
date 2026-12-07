@@ -156,13 +156,15 @@ describe("the QR code", () => {
     await enterSaved(client);
     client.emit({ kind: "unreachable" });
     const banner = view().querySelector(".saved-reach");
-    expect(banner?.textContent).toContain("Can't reach bootible. Check the connection.");
+    expect(banner?.textContent).toContain(
+      "Couldn't reach bootible. Check your connection and try again.",
+    );
     const qr = view().querySelector(".saved-qr") as HTMLElement;
     expect(
       (banner as HTMLElement).compareDocumentPosition(qr) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     client.emit({ kind: "reachable" });
-    expect(view().textContent).not.toContain("Can't reach bootible.");
+    expect(view().textContent).not.toContain("Couldn't reach bootible.");
   });
 
   it("turns into the list when the phone approves", async () => {
@@ -199,7 +201,7 @@ describe("the QR code", () => {
   });
 
   it.each([
-    [0, "Can't reach bootible. Check the connection."],
+    [0, "Couldn't reach bootible. Check your connection and try again."],
     [429, "Too many tries. Wait a minute, then try again."],
     [403, "Something went wrong. Try again."],
     [500, "Something went wrong. Try again."],

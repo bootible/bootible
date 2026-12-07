@@ -74,7 +74,7 @@ No device needed.
 
 One sitting; each comes with a recommendation.
 
-- [ ] The wording chosen without him on the phone sign-in screens (about 16 lines).
+- [x] The wording chosen without him on the phone sign-in screens: kept, with two fixes (7 Dec 2026).
 - [x] Passkeys: the last thing built before go-live (stage 6).
 - [x] A backup-code path for two-factor on the phone page: added.
 - [x] A provider button on the phone page may create a new account.

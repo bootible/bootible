@@ -315,7 +315,7 @@ describe("loading a saved profile", () => {
     expect(offered).toContain(rog.selectedBaseId);
     expect(rog.selectedBaseId).toBe("steam-bp");
     expect(notes).toEqual([
-      "This profile uses the “Full ROG, stripped” base, which only the bootible app can set up. Here it uses “Tune Windows and start in Steam Big Picture”.",
+      "This profile uses the “Full ROG, stripped” base, which only the bootible app can set up. This page will set it up as “Tune Windows and start in Steam Big Picture”.",
     ]);
   });
 
