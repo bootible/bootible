@@ -67,7 +67,8 @@ No device needed.
 - [ ] Delete the plans that are built (`plans/README.md`: deleted when realised). The
       browser setup page's plan is gone. `web-signin-profiles.md` goes once stage 3's
       checks pass; `device-check-page.md` once its staging checks are ticked.
-- [ ] Go through the open GitHub issues (8–18 and 20, mostly from v1): close or keep each.
+- [x] Go through the open GitHub issues: 8–12 and 14–18 (raised against v1) closed on
+      7 Dec 2026; 13 and 20 kept.
 
 ## Stage 1 — Decisions for Gavin
 
@@ -77,7 +78,8 @@ One sitting; each comes with a recommendation.
 - [x] Passkeys: the last thing built before go-live (stage 6).
 - [x] A backup-code path for two-factor on the phone page: added.
 - [x] A provider button on the phone page may create a new account.
-- [ ] Which of Google, GitHub, Discord and Twitch have keys set on staging and production.
+- [x] Which of Google, GitHub, Discord and Twitch have keys set: all four, on staging
+      and production (secret names checked 7 Dec 2026).
 - [ ] The small icon (four candidates rendered 2 Dec) and whether the welcome screen
       remembers "Continue without an account".
 - [ ] The missing background image on the setup page.
@@ -155,6 +157,8 @@ fixed before stage 4. It draws on the 7 December test run,
 
 ## Stage 6 — Launch
 
+- [ ] Set `RESEND_API_KEY` on the production API. Staging has it; production does not,
+      so verification and password-reset emails would not send there.
 - [ ] Passkeys, as the last build step: the account system (better-auth has a passkey
       plugin; check its docs when planning), a way to register one in the app, and a
       button on the phone sign-in page.
