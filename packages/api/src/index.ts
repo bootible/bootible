@@ -12,23 +12,11 @@ import {
   tombstoneProfile,
   upsertProfile,
 } from "./db";
-import type { Bindings } from "./env";
+import type { Env } from "./env";
+import { linkRoutes } from "./link/routes";
 
-type Variables = { auth: ReturnType<typeof createAuth> };
-type Env = { Bindings: Bindings; Variables: Variables };
 type Ctx = Context<Env>;
 const app = new Hono<Env>();
-
-// CORS for the Electron client (reflect origin; tighten once the desktop origin is fixed).
-app.use(
-  "/api/**",
-  cors({
-    origin: (o) => o,
-    allowHeaders: ["Content-Type", "Authorization"],
-    allowMethods: ["GET", "PUT", "DELETE", "POST", "OPTIONS"],
-    credentials: true,
-  }),
-);
 
 // better-auth instance, cached per origin per isolate. Re-creating it on every
 // request (plugins + D1 dialect setup) is a big slice of the auth latency; geolocation
@@ -44,6 +32,20 @@ app.use("*", async (c, next) => {
   c.set("auth", auth);
   await next();
 });
+
+// Link routes answer their own origins, so they come before the any-origin CORS below.
+app.route("/", linkRoutes(accountId));
+
+// CORS for the Electron client (reflect origin; tighten once the desktop origin is fixed).
+app.use(
+  "/api/**",
+  cors({
+    origin: (o) => o,
+    allowHeaders: ["Content-Type", "Authorization"],
+    allowMethods: ["GET", "PUT", "DELETE", "POST", "OPTIONS"],
+    credentials: true,
+  }),
+);
 
 // All better-auth endpoints (sign-in, callbacks, session).
 app.all("/api/auth/*", (c) => c.get("auth").handler(c.req.raw));

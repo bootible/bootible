@@ -1,0 +1,209 @@
+import type { D1Database } from "@cloudflare/workers-types";
+import { Hono } from "hono";
+import { describe, expect, it } from "vitest";
+import type { Bindings, Env } from "../env";
+import { freshDb } from "../test-d1";
+import { linkRoutes } from "./routes";
+
+const HANDHELD = "https://bootible.dev";
+const API = "http://localhost";
+
+type Db = { prepare(q: string): { all<T>(): Promise<{ results: T[] }> } };
+
+function setup(signedIn: string | null = "acct-1", over: Partial<Bindings> = {}) {
+  const app = new Hono<Env>().route(
+    "/",
+    linkRoutes(async () => signedIn),
+  );
+  const env = {
+    DATABASE: freshDb("0005_link.sql") as unknown as D1Database,
+    ALLOWED_ORIGINS: HANDHELD,
+    LINK_LIMIT: { limit: async () => ({ success: true }) },
+    ...over,
+  } as unknown as Bindings;
+  return {
+    env,
+    request: (path: string, init?: RequestInit) => app.request(path, init, env),
+    requests: async () =>
+      (await (env.DATABASE as unknown as Db).prepare("SELECT * FROM link_request").all()).results,
+  };
+}
+
+type Started = { id: string; code: string; secret: string; expiresAt: number };
+const start = async (s: ReturnType<typeof setup>): Promise<Started> =>
+  (await (
+    await s.request("/api/link", { method: "POST", headers: { Origin: HANDHELD } })
+  ).json()) as Started;
+const collect = (s: ReturnType<typeof setup>, st: Started, secret = st.secret) =>
+  s.request(`/api/link/${st.id}`, { headers: { Origin: HANDHELD, "X-Link-Secret": secret } });
+const decide = (
+  s: ReturnType<typeof setup>,
+  id: string,
+  allow: boolean,
+  origin: string | null = API,
+) =>
+  s.request(`/api/link/${id}/decide`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...(origin ? { Origin: origin } : {}) },
+    body: JSON.stringify({ allow }),
+  });
+
+describe("link routes", () => {
+  it("starts a request for an allowed origin", async () => {
+    const s = setup();
+    const res = await s.request("/api/link", { method: "POST", headers: { Origin: HANDHELD } });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as Started;
+    expect(body.id).toMatch(/^[a-f0-9]{32}$/);
+    expect(body.code).toHaveLength(4);
+    expect(body.secret).toMatch(/^[a-f0-9]{64}$/);
+    expect(body.expiresAt).toBeGreaterThan(Date.now());
+    expect(res.headers.get("Access-Control-Allow-Origin")).toBe(HANDHELD);
+    expect(res.headers.get("Access-Control-Allow-Credentials")).toBeNull();
+  });
+
+  it("refuses to start for another origin", async () => {
+    const s = setup();
+    const res = await s.request("/api/link", {
+      method: "POST",
+      headers: { Origin: "https://evil.example" },
+    });
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: "bad-origin" });
+    expect(res.headers.get("Access-Control-Allow-Origin")).toBeNull();
+    expect(await s.requests()).toEqual([]);
+  });
+
+  it("refuses to start with no Origin header", async () => {
+    const s = setup();
+    const res = await s.request("/api/link", { method: "POST" });
+    expect(res.status).toBe(403);
+    expect(await s.requests()).toEqual([]);
+  });
+
+  it("answers a preflight for the secret header", async () => {
+    const s = setup();
+    const res = await s.request("/api/link/abc", {
+      method: "OPTIONS",
+      headers: { Origin: HANDHELD },
+    });
+    expect(res.status).toBe(204);
+    expect(res.headers.get("Access-Control-Allow-Origin")).toBe(HANDHELD);
+    expect(res.headers.get("Access-Control-Allow-Headers")).toContain("X-Link-Secret");
+  });
+
+  it("says 429 when the limit is reached", async () => {
+    const s = setup("acct-1", { LINK_LIMIT: { limit: async () => ({ success: false }) } });
+    const res = await s.request("/api/link", { method: "POST", headers: { Origin: HANDHELD } });
+    expect(res.status).toBe(429);
+    expect(await s.requests()).toEqual([]);
+    const poll = await s.request("/api/link/x", {
+      headers: { Origin: HANDHELD, "X-Link-Secret": "y" },
+    });
+    expect(poll.status).toBe(429);
+  });
+
+  it("allows requests when no limiter is bound", async () => {
+    const s = setup("acct-1", { LINK_LIMIT: undefined });
+    const res = await s.request("/api/link", { method: "POST", headers: { Origin: HANDHELD } });
+    expect(res.status).toBe(200);
+  });
+
+  it("collect is waiting, then approved once, then expired", async () => {
+    const s = setup();
+    const st = await start(s);
+    expect(await (await collect(s, st)).json()).toEqual({ state: "waiting" });
+
+    expect((await decide(s, st.id, true)).status).toBe(200);
+    const approved = (await (await collect(s, st)).json()) as Record<string, unknown>;
+    expect(approved.state).toBe("approved");
+    expect(approved.token).toMatch(/^[a-f0-9]{64}$/);
+    expect(typeof approved.expiresAt).toBe("number");
+
+    expect(await (await collect(s, st)).json()).toEqual({ state: "expired" });
+  });
+
+  it("collect with a wrong secret says expired", async () => {
+    const s = setup();
+    const st = await start(s);
+    await decide(s, st.id, true);
+    expect(await (await collect(s, st, "wrong")).json()).toEqual({ state: "expired" });
+    const noHeader = await s.request(`/api/link/${st.id}`, { headers: { Origin: HANDHELD } });
+    expect(await noHeader.json()).toEqual({ state: "expired" });
+  });
+
+  it("collect is never cacheable", async () => {
+    const s = setup();
+    const st = await start(s);
+    expect((await collect(s, st)).headers.get("Cache-Control")).toBe("no-store");
+    await decide(s, st.id, true);
+    expect((await collect(s, st)).headers.get("Cache-Control")).toBe("no-store");
+  });
+
+  it("collect from another origin is refused", async () => {
+    const s = setup();
+    const st = await start(s);
+    const res = await s.request(`/api/link/${st.id}`, {
+      headers: { Origin: "https://evil.example", "X-Link-Secret": st.secret },
+    });
+    expect(res.status).toBe(403);
+  });
+
+  it("decide needs a signed-in account", async () => {
+    const s = setup(null);
+    const st = await start(s);
+    const res = await decide(s, st.id, true);
+    expect(res.status).toBe(401);
+    expect(await res.json()).toEqual({ error: "unauthorized" });
+    expect(await (await collect(s, st)).json()).toEqual({ state: "waiting" });
+  });
+
+  it("decide from another origin is refused", async () => {
+    const s = setup();
+    const st = await start(s);
+    const res = await decide(s, st.id, true, "https://bootible.dev");
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: "bad-origin" });
+    expect(await decide(s, st.id, true, null)).toHaveProperty("status", 403);
+    expect(await (await collect(s, st)).json()).toEqual({ state: "waiting" });
+  });
+
+  it("decide on a run-out or already decided request is 410", async () => {
+    const s = setup();
+    expect((await decide(s, "0".repeat(32), true)).status).toBe(410);
+
+    const st = await start(s);
+    expect((await decide(s, st.id, true)).status).toBe(200);
+    const again = await decide(s, st.id, false);
+    expect(again.status).toBe(410);
+    expect(await again.json()).toEqual({ error: "gone" });
+  });
+
+  it("decide refuses a body that is not allow true or false", async () => {
+    const s = setup();
+    const st = await start(s);
+    const res = await s.request(`/api/link/${st.id}/decide`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: API },
+      body: JSON.stringify({ allow: "yes" }),
+    });
+    expect(res.status).toBe(400);
+    expect(await (await collect(s, st)).json()).toEqual({ state: "waiting" });
+  });
+
+  it("a No is final for the handheld", async () => {
+    const s = setup();
+    const st = await start(s);
+    expect((await decide(s, st.id, false)).status).toBe(200);
+    expect(await (await collect(s, st)).json()).toEqual({ state: "refused" });
+  });
+
+  it("an approved collect never includes the account id", async () => {
+    const s = setup("acct-secret-id");
+    const st = await start(s);
+    await decide(s, st.id, true);
+    const text = await (await collect(s, st)).text();
+    expect(text).not.toContain("acct-secret-id");
+    expect(Object.keys(JSON.parse(text)).sort()).toEqual(["expiresAt", "state", "token"]);
+  });
+});

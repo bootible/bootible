@@ -1,4 +1,5 @@
 import type { D1Database, KVNamespace } from "@cloudflare/workers-types";
+import type { createAuth } from "./auth";
 
 /** Worker bindings + secrets. OAuth secrets are optional — a provider only turns
  *  on when its id+secret are both present, so the Worker boots with just
@@ -20,4 +21,11 @@ export interface Bindings {
   RESEND_API_KEY?: string;
   /** From address for transactional email, e.g. "bootible <noreply@send.bootible.dev>". */
   EMAIL_FROM?: string;
+  /** Comma-separated origins allowed to start and collect a link request; a host may start with "*." */
+  ALLOWED_ORIGINS?: string;
+  /** Rate limit for link requests. Unbound in local dev and tests, where requests are allowed. */
+  LINK_LIMIT?: { limit(o: { key: string }): Promise<{ success: boolean }> };
 }
+
+export type Variables = { auth: ReturnType<typeof createAuth> };
+export type Env = { Bindings: Bindings; Variables: Variables };
