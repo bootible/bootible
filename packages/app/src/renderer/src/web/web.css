@@ -14,12 +14,14 @@ body.web .device {
   font-size: var(--text-sm);
 }
 
-/* What the script will do, set exactly as the script prints it. */
+/* What the script will do, set as the script prints it. A long line wraps, so a
+   narrow screen never has to scroll the list sideways. */
 .plan-lines {
   margin: 0;
   padding: var(--space-4);
   max-height: 22rem;
-  overflow: auto;
+  overflow-x: hidden;
+  overflow-y: auto;
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
   background: var(--surface);
@@ -27,7 +29,8 @@ body.web .device {
   font-family: var(--font-mono);
   font-size: var(--text-sm);
   line-height: 1.6;
-  white-space: pre;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .plan-note {

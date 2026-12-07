@@ -252,6 +252,31 @@ describe("SshAccessEditor: failures are visible", () => {
     expect(error()).toBe("");
   });
 
+  it("passes on only the lines that are public keys", () => {
+    const onChange = vi.fn();
+    const root = SshAccessEditor({ hostKeys: [], value: empty, onChange });
+    const ta = get<HTMLTextAreaElement>(root, "[data-field=paste]");
+    ta.value = "ssh-ed25519 AAA a@x\nhello\nssh-rsa BBB b@y";
+    fire(ta, "input");
+    expect(onChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({ pastedKeys: ["ssh-ed25519 AAA a@x", "ssh-rsa BBB b@y"] }),
+    );
+    expect(get(root, "[data-field=summary]").textContent).toBe("SSH will be on: 2 keys.");
+  });
+
+  it("passes on nothing while a private key is in the box", () => {
+    const onChange = vi.fn();
+    const root = SshAccessEditor({ hostKeys: [], value: empty, onChange });
+    const ta = get<HTMLTextAreaElement>(root, "[data-field=paste]");
+    ta.value =
+      "ssh-ed25519 AAA a@x\n-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXk\n-----END OPENSSH PRIVATE KEY-----";
+    fire(ta, "input");
+    expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ pastedKeys: [] }));
+    expect(get(root, "[data-field=summary]").textContent).toBe(
+      "SSH is off. Add a key below to turn it on.",
+    );
+  });
+
   it("rejects a port outside 1 to 65535 inline and doesn't emit it", () => {
     const onChange = vi.fn();
     const root = SshAccessEditor({ hostKeys: [], value: empty, showPort: true, onChange });
