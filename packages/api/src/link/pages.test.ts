@@ -80,6 +80,12 @@ describe("approve page", () => {
     expect(html.indexOf("Allow this device?")).toBeLessThan(html.indexOf("Signed in as"));
   });
 
+  it("lets a long email wrap inside the page", () => {
+    expect(approvePage(ID, "7K3Q", "n1", "u@example.com")).toMatch(
+      /\np\{[^}]*overflow-wrap:anywhere/,
+    );
+  });
+
   it("escapes the account's email", () => {
     const html = approvePage(ID, "7K3Q", "n1", '"><img src=x onerror=1>@example.com');
     expect(html).not.toContain("<img");

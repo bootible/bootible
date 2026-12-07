@@ -134,6 +134,14 @@ export async function collectLink(
   if (row.status === "waiting") return { state: "waiting" };
   if (row.status === "refused" || row.account_id === null) return { state: "refused" };
 
+  // The handheld shows whose account said yes, so a stranger who scanned the code
+  // first is seen. The email goes out; the account id never does. It is read
+  // before the request is claimed, so a failed read leaves the code collectable.
+  const user = await db
+    .prepare('SELECT email FROM "user" WHERE id = ?')
+    .bind(row.account_id)
+    .first<{ email: string | null }>();
+
   const { meta } = await db
     .prepare("DELETE FROM link_request WHERE id = ? AND status = 'approved'")
     .bind(id)
@@ -146,12 +154,6 @@ export async function collectLink(
     .prepare("INSERT INTO link_token (token_hash, account_id, expires_at) VALUES (?, ?, ?)")
     .bind(await sha256Hex(token), row.account_id, expiresAt)
     .run();
-  // The handheld shows whose account said yes, so a stranger who scanned the code
-  // first is seen. The email goes out; the account id never does.
-  const user = await db
-    .prepare('SELECT email FROM "user" WHERE id = ?')
-    .bind(row.account_id)
-    .first<{ email: string | null }>();
   return user?.email
     ? { state: "approved", token, expiresAt, email: user.email }
     : { state: "approved", token, expiresAt };
