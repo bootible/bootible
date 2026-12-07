@@ -28,4 +28,4 @@ ODAD **plans** are not roadmaps. The program roadmap (phases + sequencing) is `.
 
 ## Status
 
-**No EARS plans yet** — they are authored when their phase starts. **Phase 1 (Config Foundation)** is the next plan to write. See `../plan.md` for phase scope and `../design.md` for the architecture each plan implements.
+The `phase-1-*` files are the Phase 1 plans. Later work (the device check page, phone sign-in) has task-by-task build plans here too; they are deleted the same way once built and checked. What is next is in `../TODO.md`. See `../plan.md` for phase scope and `../design.md` for the architecture each plan implements.

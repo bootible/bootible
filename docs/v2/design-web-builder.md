@@ -7,7 +7,9 @@ purpose: { design: 90, plan: 10 }
 
 # Web builder: set up in your browser
 
-*Status: slice one (Download) approved by Gavin on 5 Dec 2026, relayed through the session that started this work. Slice two (Send to my handheld) stays in this design but is not to be planned or built until slice one has run on a real ROG Ally and a real Steam Deck. Build plan: [`plans/web-builder-download.md`](plans/web-builder-download.md).*
+*Status: slice one (Download) approved by Gavin on 5 Dec 2026, relayed through the session that started this work. Slice two (Send to my handheld) stays in this design but is not to be planned or built until slice one has run on a real ROG Ally and a real Steam Deck. Slice one is built and merged (5–7 Dec 2026, pull requests 30 to 43); its build plan was deleted once built and is in the git history.*
+
+*As of 7 Dec 2026: the page is served at `bootible.dev/setup/` and has run on a real ROG Ally through seven rounds of fixes. The Windows download is a `.cmd` that runs on a double-click, not a `.ps1`; where this document still says `.ps1`, read `.cmd`. The Steam Deck script has been downloaded on a real Deck and has not been run there. What is still open is in [`TODO.md`](TODO.md).*
 
 ## Intent
 
@@ -292,7 +294,6 @@ Slice one (Download) is built on branch `claude/zen-wing-02160e`. Slice two (Sen
 
 **Not verified**
 
-- Any run on a real ROG Ally or Steam Deck: the Y, the permission prompt and return, the installs, "Run with PowerShell" on a downloaded file (Windows may warn or block), reading a keypress in Konsole.
-- The page served by Cloudflare Pages at `/setup/` (nothing is deployed).
+- Any run on a real Steam Deck: the Y, the installs, reading a keypress in Konsole. (The ROG Ally runs of 6–7 Dec 2026 are recorded in [`standards/test-run-2026-12-07.md`](standards/test-run-2026-12-07.md).)
 - The permission prompt answered by a different administrator account than the one signed in.
 - `npm test` fully green in one run: three bash-run tests (`deck-verify`, `deck-provision`) sit at their 5 second limit on this machine and pass when run alone, one of them not every time. Their files are untouched by this work.
