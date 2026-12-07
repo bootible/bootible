@@ -179,6 +179,7 @@ describe("the QR code", () => {
     await enterSaved(client);
     client.emit({ kind: "refused" });
     expect(view().textContent).toContain("Your phone said no.");
+    expect(heading().textContent).toBe("Your phone said no.");
     expect(view().querySelector(".saved-qr")).toBeNull();
     expect(document.activeElement).toBe(button("Show a new code"));
     button("Show a new code")?.click();
@@ -187,8 +188,10 @@ describe("the QR code", () => {
 
     client.emit({ kind: "expired" });
     expect(view().textContent).toContain("This code has run out.");
+    expect(heading().textContent).toBe("This code has run out.");
     button("Show a new code")?.click();
     await vi.waitFor(() => expect(view().querySelector(".saved-qr svg")).not.toBeNull());
+    expect(heading().textContent).toBe("Scan this with your phone");
     expect(client.start).toHaveBeenCalledTimes(3);
   });
 

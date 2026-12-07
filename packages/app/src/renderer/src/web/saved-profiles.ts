@@ -157,7 +157,7 @@ async function loadWindows(profile: Profile): Promise<string[]> {
   if (profile.baseId && !saved && base) {
     const was = baseById(profile.baseId)?.label ?? profile.baseId;
     notes.push(
-      `This profile was saved for ${was}, which only the bootible app can set up. It uses ${base.label} here.`,
+      `This profile uses the “${was}” base, which only the bootible app can set up. Here it uses “${base.label}”.`,
     );
   }
   const offered = new Set(APP_GROUPS.flatMap((g) => g.apps.map((a) => a.id)));

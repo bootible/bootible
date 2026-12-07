@@ -103,16 +103,15 @@ async function showQr(notice?: string): Promise<void> {
     if (e.kind === "approved") void showList();
     else if (e.kind === "refused" || e.kind === "expired") {
       turn += 1;
-      const message = e.kind === "refused" ? "Your phone said no." : "This code has run out.";
-      show(
-        host,
-        StatusMessage({
-          kind: "warning",
-          message,
-          actionLabel: NEW_CODE,
-          onAction: () => void showQr(),
-        }),
-      );
+      // There is nothing left to scan, so the heading says what happened and
+      // the one way on sits under it.
+      setHeading(e.kind === "refused" ? "Your phone said no." : "This code has run out.");
+      const again = el("button", "btn-primary", NEW_CODE);
+      again.setAttribute("type", "button");
+      again.addEventListener("click", () => void showQr());
+      const row = el("div", "saved-again");
+      row.append(again);
+      show(host, row);
     } else {
       reach.replaceChildren(
         ...(e.kind === "unreachable"

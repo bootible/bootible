@@ -78,6 +78,11 @@ body[data-view="saved"] .view[data-view="saved"] {
   text-align: center;
 }
 
+.saved-again {
+  display: grid;
+  justify-items: start;
+}
+
 .saved-reach:empty {
   display: none;
 }
