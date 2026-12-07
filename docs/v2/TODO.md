@@ -82,7 +82,8 @@ One sitting; each comes with a recommendation.
       and production (secret names checked 7 Dec 2026).
 - [x] The small icon and the welcome screen: both were already settled in the UI overhaul
       (the yellow B, plain at small sizes; "Continue without an account" is remembered).
-- [ ] The missing background image on the setup page.
+- [x] The missing background image: it was the Deck, where bootible sets no wallpaper.
+      A Deck wallpaper choice is added to stage 4 (Gavin, 7 Dec 2026).
 - [ ] Leftovers: two Sunshine backup files on the test Ally, two staging exes of unknown
       or stale content in Downloads.
 
@@ -146,6 +147,15 @@ fixed before stage 4. It draws on the 7 December test run,
 - [ ] Keep the choices on the browser setup page across a reload. Passwords must not be
       kept, and it needs a decision on what a reload returns to, so it is a small
       design of its own, not a quick fix.
+
+- [ ] A desktop wallpaper choice for the Deck. Today wallpaper is Windows only, copied
+      onto the USB stick. Gaming mode has no wallpaper, so this is desktop mode. The
+      image has to reach the Deck without typing: the app can copy it over; the
+      browser page on the Deck needs a file picker or an image saved with the profile.
+- [ ] Answer yes or no with the controller (Gavin, 7 Dec 2026). Wherever a setup script
+      running on the handheld asks a yes or no question, A means yes and B means no,
+      beside the keyboard. Windows: controller A and B. Linux and the Deck: evtest
+      code 304 `BTN_SOUTH` (A) is yes, code 305 `BTN_EAST` (B) is no.
 
 ## Stage 5 — macOS, then Linux (the go-live gate)
 
