@@ -114,7 +114,8 @@ body[data-view="saved"] .view[data-view="saved"] {
   color: var(--dim);
 }
 
-.saved-life {
+.saved-life,
+.saved-account {
   margin: 0;
   font-size: var(--text-md);
   color: var(--muted);

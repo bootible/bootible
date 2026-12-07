@@ -17,7 +17,7 @@ const T = 1_800_000_000_000;
 describe("link store", () => {
   let db: D1Like;
   beforeEach(() => {
-    db = freshDb("0005_link.sql");
+    db = freshDb("0000_better_auth.sql", "0005_link.sql");
   });
 
   it("starts a request with a 4-character code from the alphabet", async () => {
@@ -54,6 +54,27 @@ describe("link store", () => {
     expect(got.expiresAt).toBe(T + 3 + TOKEN_TTL_MS);
     expect(await accountForToken(db, got.token, T + 4)).toBe("acct-1");
     expect(await collectLink(db, s.id, s.secret, T + 5)).toEqual({ state: "expired" });
+  });
+
+  it("gives the approving account's email with the token", async () => {
+    await db
+      .prepare(
+        `INSERT INTO "user" (id, name, email, emailVerified, createdAt, updatedAt) VALUES ('acct-1', 'U', 'u@example.com', 1, '2026-12-07', '2026-12-07')`,
+      )
+      .run();
+    const s = await startLink(db, T);
+    await decideLink(db, s.id, "acct-1", true, T + 1);
+    const got = await collectLink(db, s.id, s.secret, T + 2);
+    expect(got).toMatchObject({ state: "approved", email: "u@example.com" });
+    expect(Object.keys(got).sort()).toEqual(["email", "expiresAt", "state", "token"]);
+  });
+
+  it("gives no email when the account has none", async () => {
+    const s = await startLink(db, T);
+    await decideLink(db, s.id, "acct-1", true, T + 1);
+    const got = await collectLink(db, s.id, s.secret, T + 2);
+    expect(got.state).toBe("approved");
+    expect(got).not.toHaveProperty("email");
   });
 
   it("does not store the token", async () => {

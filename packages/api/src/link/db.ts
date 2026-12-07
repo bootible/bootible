@@ -26,7 +26,7 @@ export type Collected =
   | { state: "waiting" }
   | { state: "refused" }
   | { state: "expired" }
-  | { state: "approved"; token: string; expiresAt: number };
+  | { state: "approved"; token: string; expiresAt: number; email?: string };
 
 interface RequestRow {
   secret_hash: string;
@@ -146,7 +146,15 @@ export async function collectLink(
     .prepare("INSERT INTO link_token (token_hash, account_id, expires_at) VALUES (?, ?, ?)")
     .bind(await sha256Hex(token), row.account_id, expiresAt)
     .run();
-  return { state: "approved", token, expiresAt };
+  // The handheld shows whose account said yes, so a stranger who scanned the code
+  // first is seen. The email goes out; the account id never does.
+  const user = await db
+    .prepare('SELECT email FROM "user" WHERE id = ?')
+    .bind(row.account_id)
+    .first<{ email: string | null }>();
+  return user?.email
+    ? { state: "approved", token, expiresAt, email: user.email }
+    : { state: "approved", token, expiresAt };
 }
 
 /** The account a token reads for; null when unknown or past expiry. */

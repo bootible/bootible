@@ -60,6 +60,7 @@ function summary(p: ProfilePayload): CloudProfileSummary {
 
 interface FakeClient extends LinkClient {
   signed: boolean;
+  email: string | null;
   emit(e: LinkEvent): void;
   start: ReturnType<typeof vi.fn> & LinkClient["start"];
   stop: ReturnType<typeof vi.fn> & LinkClient["stop"];
@@ -72,6 +73,7 @@ function fakeClient(saved: ProfilePayload[] = []): FakeClient {
   let listener: ((e: LinkEvent) => void) | null = null;
   const client = {
     signed: false,
+    email: null as string | null,
     emit: (e: LinkEvent) => listener?.(e),
     start: vi.fn(async (onEvent: (e: LinkEvent) => void) => {
       listener = onEvent;
@@ -79,6 +81,7 @@ function fakeClient(saved: ProfilePayload[] = []): FakeClient {
     }),
     stop: vi.fn(),
     signedIn: () => client.signed,
+    account: () => (client.signed ? client.email : null),
     profiles: vi.fn(async () => saved.map(summary)),
     profile: vi.fn(async (id: string) => {
       const found = saved.find((p) => p.id === id);
@@ -249,6 +252,46 @@ describe("the list", () => {
     await Promise.resolve();
     expect(location.hash).toBe("#saved");
     expect(loadedProfile()).toBeNull();
+  });
+
+  it("names the account above the list", async () => {
+    const client = fakeClient([payload({})]);
+    client.signed = true;
+    client.email = "u@example.com";
+    await enterSaved(client);
+    const line = view().querySelector(".saved-account") as HTMLElement;
+    expect(line.textContent).toBe("Signed in as u@example.com");
+    const list = view().querySelector(".saved-list") as HTMLElement;
+    expect(line.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("names the account above the line that says there are no profiles", async () => {
+    const client = fakeClient([]);
+    client.signed = true;
+    client.email = "u@example.com";
+    await enterSaved(client);
+    const line = view().querySelector(".saved-account") as HTMLElement;
+    expect(line.textContent).toBe("Signed in as u@example.com");
+    expect(line.nextElementSibling?.textContent).toContain("No saved profiles yet.");
+  });
+
+  it("sets the account as text, never as markup", async () => {
+    const client = fakeClient([payload({})]);
+    client.signed = true;
+    client.email = "<img src=x>@example.com";
+    await enterSaved(client);
+    const line = view().querySelector(".saved-account") as HTMLElement;
+    expect(line.textContent).toBe("Signed in as <img src=x>@example.com");
+    expect(line.querySelector("img")).toBeNull();
+  });
+
+  it("shows no account line when there is no email", async () => {
+    const client = fakeClient([payload({})]);
+    client.signed = true;
+    await enterSaved(client);
+    expect(cards()).toHaveLength(1);
+    expect(view().querySelector(".saved-account")).toBeNull();
+    expect(view().textContent).not.toContain("Signed in as");
   });
 
   it("says so when there are no profiles", async () => {

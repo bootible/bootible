@@ -275,6 +275,60 @@ describe("link client", () => {
     expect(client.signedIn()).toBe(false);
   });
 
+  it("keeps the account's email beside the token", async () => {
+    const get = script(
+      reply(200, START),
+      reply(200, {
+        state: "approved",
+        token: "tok-1",
+        expiresAt: 3_600_000,
+        email: "u@example.com",
+      }),
+    );
+    const client = createLinkClient(BASE, get, now);
+    expect(client.account()).toBeNull();
+    await client.start(collect().onEvent);
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+    expect(client.account()).toBe("u@example.com");
+    expect(localStorage.length).toBe(0);
+    expect(sessionStorage.length).toBe(0);
+  });
+
+  it("names no account when the answer has no email", async () => {
+    const { client } = await approvedClient();
+    expect(client.signedIn()).toBe(true);
+    expect(client.account()).toBeNull();
+  });
+
+  it("forgets the email when the sign-in ends", async () => {
+    const approved = () =>
+      reply(200, {
+        state: "approved",
+        token: "tok-1",
+        expiresAt: 3_600_000,
+        email: "u@example.com",
+      });
+    const signIn = async (...after: Response[]) => {
+      const client = createLinkClient(BASE, script(reply(200, START), approved(), ...after), now);
+      await client.start(collect().onEvent);
+      await vi.advanceTimersByTimeAsync(POLL_MS);
+      expect(client.account()).toBe("u@example.com");
+      return client;
+    };
+
+    const refused = await signIn(reply(401, { error: "unauthorized" }));
+    await expect(refused.profiles()).rejects.toBeInstanceOf(SignInEnded);
+    expect(refused.account()).toBeNull();
+
+    const forgotten = await signIn();
+    forgotten.forget();
+    expect(forgotten.account()).toBeNull();
+
+    const lapsed = await signIn();
+    vi.setSystemTime(3_600_000);
+    expect(lapsed.account()).toBeNull();
+  });
+
   it("forget() drops the token", async () => {
     const third = await approvedClient();
     expect(third.client.signedIn()).toBe(true);

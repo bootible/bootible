@@ -74,6 +74,23 @@ describe("approve page", () => {
     expect(html).not.toContain("<b>x</b>");
   });
 
+  it("names the account being asked", () => {
+    const html = approvePage(ID, "7K3Q", "n1", "u@example.com");
+    expect(html).toContain("<p>Signed in as u@example.com</p>");
+    expect(html.indexOf("Allow this device?")).toBeLessThan(html.indexOf("Signed in as"));
+  });
+
+  it("escapes the account's email", () => {
+    const html = approvePage(ID, "7K3Q", "n1", '"><img src=x onerror=1>@example.com');
+    expect(html).not.toContain("<img");
+    expect(html).toContain("Signed in as &quot;&gt;&lt;img src=x onerror=1&gt;@example.com");
+  });
+
+  it("shows no account line when there is no email", () => {
+    expect(approvePage(ID, "7K3Q", "n1")).not.toContain("Signed in as");
+    expect(approvePage(ID, "7K3Q", "n1", "")).not.toContain("Signed in as");
+  });
+
   it("carries the id and the end-of-flow copy as data for the script", () => {
     const html = approvePage(ID, "7K3Q", "n1");
     expect(html).toContain(`data-id="${ID}"`);
@@ -188,6 +205,12 @@ describe("GET /link/:id", () => {
     const html = await res.text();
     expect(html).toContain("Allow this device?");
     expect(html).toContain(started.code);
+  });
+
+  it("names the signed-in account on the approve page", async () => {
+    const { started, get } = await setup();
+    const html = await (await get(started.id, true)).text();
+    expect(html).toContain("<p>Signed in as u@example.com</p>");
   });
 
   it("sends the headers that keep the page private and unframed", async () => {

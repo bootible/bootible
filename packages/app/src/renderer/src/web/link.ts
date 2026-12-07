@@ -40,6 +40,8 @@ export interface LinkClient {
   stop(): void;
   /** A token is held and not past its expiry. */
   signedIn(): boolean;
+  /** The email of the account that approved, while signed in; null otherwise or when it has none. */
+  account(): string | null;
   /** Throws SignInEnded when the token is gone or no longer accepted. */
   profiles(): Promise<CloudProfileSummary[]>;
   profile(id: string): Promise<ProfilePayload>;
@@ -73,6 +75,7 @@ interface PollAnswer {
   state: "waiting" | "refused" | "expired" | "approved";
   token?: string;
   expiresAt?: number;
+  email?: string;
 }
 
 /**
@@ -84,7 +87,8 @@ export function createLinkClient(
   get: typeof fetch = (input, init) => fetch(input, init),
   now: () => number = () => Date.now(),
 ): LinkClient {
-  let token: { value: string; expiresAt: number } | null = null;
+  // The account's email rides with the token, so whatever drops the token drops it too.
+  let token: { value: string; expiresAt: number; email: string | null } | null = null;
   let timer: ReturnType<typeof setTimeout> | null = null;
   // Each start gets a number; a late answer from an older one is ignored.
   let run = 0;
@@ -161,7 +165,11 @@ export function createLinkClient(
           onEvent({ kind: "reachable" });
         }
         if (answer.state === "approved" && answer.token && answer.expiresAt) {
-          token = { value: answer.token, expiresAt: answer.expiresAt };
+          token = {
+            value: answer.token,
+            expiresAt: answer.expiresAt,
+            email: answer.email || null,
+          };
           finish({ kind: "approved" });
           return;
         }
@@ -207,6 +215,9 @@ export function createLinkClient(
     start,
     stop,
     signedIn,
+    account() {
+      return token && signedIn() ? token.email : null;
+    },
     async profiles() {
       const r = await read("/api/profiles");
       return ((await r.json()) as { profiles: CloudProfileSummary[] }).profiles;

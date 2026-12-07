@@ -207,8 +207,14 @@ async function showList(): Promise<void> {
   }
   if (mine !== turn) return;
 
+  // Whose account said yes, so a code approved by someone else is noticed before
+  // one of their profiles is used. Text only: the email is never markup.
+  const email = link.account();
+  const account = email ? [el("p", "saved-account", `Signed in as ${email}`)] : [];
+
   if (profiles.length === 0) {
     host.replaceChildren(
+      ...account,
       StatusMessage({
         kind: "empty",
         message: "No saved profiles yet. Save one from the bootible app on your PC.",
@@ -228,7 +234,7 @@ async function showList(): Promise<void> {
   });
   const list = el("div", "method-list saved-list");
   list.append(...cards);
-  host.replaceChildren(status, list);
+  host.replaceChildren(...account, status, list);
 
   async function press(card: HTMLButtonElement, profile: ProfilePayload): Promise<void> {
     if (pressing) return;

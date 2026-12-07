@@ -1,6 +1,7 @@
 import type { D1Database } from "@cloudflare/workers-types";
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
+import type { D1Like } from "../db";
 import type { Bindings, Env } from "../env";
 import { freshDb } from "../test-d1";
 import { linkRoutes } from "./routes";
@@ -16,7 +17,7 @@ function setup(signedIn: string | null = "acct-1", over: Partial<Bindings> = {})
     linkRoutes(async () => signedIn),
   );
   const env = {
-    DATABASE: freshDb("0005_link.sql") as unknown as D1Database,
+    DATABASE: freshDb("0000_better_auth.sql", "0005_link.sql") as unknown as D1Database,
     ALLOWED_ORIGINS: HANDHELD,
     LINK_LIMIT: { limit: async () => ({ success: true }) },
     ...over,
@@ -240,6 +241,22 @@ describe("link routes", () => {
     const st = await start(s);
     expect((await decide(s, st.id, false)).status).toBe(200);
     expect(await (await collect(s, st)).json()).toEqual({ state: "refused" });
+  });
+
+  it("an approved collect names the account's email, and still not its id", async () => {
+    const s = setup("acct-secret-id");
+    await (s.env.DATABASE as unknown as D1Like)
+      .prepare(
+        `INSERT INTO "user" (id, name, email, emailVerified, createdAt, updatedAt) VALUES ('acct-secret-id', 'U', 'u@example.com', 1, '2026-12-07', '2026-12-07')`,
+      )
+      .run();
+    const st = await start(s);
+    await decide(s, st.id, true);
+    const text = await (await collect(s, st)).text();
+    expect(text).not.toContain("acct-secret-id");
+    const body = JSON.parse(text) as Record<string, unknown>;
+    expect(body.email).toBe("u@example.com");
+    expect(Object.keys(body).sort()).toEqual(["email", "expiresAt", "state", "token"]);
   });
 
   it("an approved collect never includes the account id", async () => {

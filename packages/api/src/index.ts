@@ -58,10 +58,11 @@ app.get("/link/:id", async (c) => {
   if (!/^[a-f0-9]{32}$/.test(id)) return send(goneLinkPage(), 404);
   const link = await peekLink(c.env.DATABASE, id, Date.now());
   if (link?.status !== "waiting") return send(goneLinkPage(), 410);
-  if (!(await accountId(c))) {
+  const user = await signedInUser(c);
+  if (!user) {
     return send(signInPage(id, Object.keys(socialProviders(c.env)) as Provider[], nonce), 200);
   }
-  return send(approvePage(id, link.code, nonce), 200);
+  return send(approvePage(id, link.code, nonce, user.email ?? ""), 200);
 });
 
 // A link token read comes from the setup page on an allowed origin, so it gets that
@@ -232,10 +233,15 @@ app.get("/desktop/done", (c) => {
   );
 });
 
+/** The signed-in account's user, or null. */
+async function signedInUser(c: Ctx): Promise<{ id: string; email?: string | null } | null> {
+  const session = await c.get("auth").api.getSession({ headers: c.req.raw.headers });
+  return session?.user ?? null;
+}
+
 /** Resolve the signed-in account id, or null. */
 async function accountId(c: Ctx): Promise<string | null> {
-  const session = await c.get("auth").api.getSession({ headers: c.req.raw.headers });
-  return session?.user?.id ?? null;
+  return (await signedInUser(c))?.id ?? null;
 }
 
 const num = (v: unknown, d: number): number => (typeof v === "number" ? v : d);

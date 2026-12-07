@@ -190,10 +190,12 @@ export function signInPage(id: string, providers: readonly Provider[], nonce = "
   return shell("Sign in to bootible", body, SIGN_IN_SCRIPT, nonce);
 }
 
-export function approvePage(id: string, code: string, nonce = ""): string {
+/** `email` is the signed-in account's; with none, the page names no account. */
+export function approvePage(id: string, code: string, nonce = "", email = ""): string {
+  const account = email ? `\n    <p>Signed in as ${esc(email)}</p>` : "";
   const body = `<main id="app" data-id="${esc(id)}" data-allowed="${esc(ALLOWED_DONE)}" data-refused="${esc(REFUSED_DONE)}" data-gone="${esc(GONE)}" data-offline="${esc(OFFLINE)}" data-busy="${esc(BUSY)}">
   <div id="question">
-    <h1>Allow this device?</h1>
+    <h1>Allow this device?</h1>${account}
     <p>A device wants to read your saved profiles for one hour. It can't change them, and it can't see your saved passwords.</p>
     <p>Does the device show this code?</p>
     <div class="code">${esc(code)}</div>
