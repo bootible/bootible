@@ -2,6 +2,7 @@ import type { Profile, StaticIp } from "@bootible/core";
 import type { ProfileBinding } from "../../lib/capabilities";
 import { rog } from "../../lib/rog-state";
 import { session } from "../../lib/session";
+import { surface } from "../../lib/surface";
 import { baseAfterProfileLoad } from "./profile-base";
 
 // Windows profiles: a typed round-trip over rog.* only. The shared profile
@@ -96,8 +97,9 @@ function apply(p: Profile): string | undefined {
   const ra = (ui.ra ?? {}) as Record<string, unknown>;
   rog.sunshineEnabled = Boolean(ra.sunshine);
   rog.moonlight = Boolean(ra.moonlight);
-  // Remote Desktop needs Windows Pro: a Home profile never carries it.
-  rog.rdp = Boolean(ra.rdp) && rog.edition === "pro";
+  // Remote Desktop needs Windows Pro: a Home profile never carries it. A
+  // downloaded script finds the edition out on the device, so the web keeps it.
+  rog.rdp = Boolean(ra.rdp) && (surface.web || rog.edition === "pro");
   const raHost = (ui.raHost ?? {}) as Record<string, unknown>;
   rog.sunshineHost = Boolean(raHost.sunshine);
   rog.moonlightHost = Boolean(raHost.moonlight);

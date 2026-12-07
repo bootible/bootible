@@ -28,7 +28,7 @@ const LOOKUP_FAILED =
   "Couldn't reach GitHub to look up the keys. Check your connection, then try again.";
 
 /** A device a downloaded script can set up: Windows already installed, or SteamOS. */
-function scriptable(device: DeviceEntry): boolean {
+export function scriptable(device: DeviceEntry): boolean {
   return !!deviceProfile(device.id) || usesDeckCarrier(device.os);
 }
 

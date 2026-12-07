@@ -1,6 +1,8 @@
 // The page on bootible.dev is the desktop app's own markup with the parts only
 // the app has taken out: accounts, the two screens that reach a device over the
 // network, and the controls around them. One markup, so the wizard cannot drift.
+// It adds the one screen the app does not have: a saved profile, read after a
+// phone signs in.
 
 /** Screens that need the desktop app: sign-in, and reaching a device. */
 const APP_ONLY_VIEWS = [
@@ -19,8 +21,8 @@ export const WEB_CSP = [
   "style-src 'self'",
   "img-src 'self' data:",
   "font-src 'self'",
-  // The one public list the wizard reads: a GitHub user's keys.
-  "connect-src 'self' https://api.github.com",
+  // A GitHub user's public keys, and the bootible API the page links to an account through.
+  "connect-src 'self' https://api.github.com https://api.bootible.dev https://api.staging.bootible.dev",
   "base-uri 'none'",
   "form-action 'none'",
 ].join("; ");
@@ -30,6 +32,22 @@ const DESCRIPTION =
 
 const ANDROID_NOTE =
   '<p class="setup-note">Android handhelds are set up from the bootible desktop app, over a USB cable.</p>';
+
+const SAVED_ENTRY =
+  '<button class="btn-ghost saved-entry" type="button" data-go="saved">Use a saved profile</button>';
+
+// The screen only the page has: web/saved fills it with a QR code to scan, then
+// the account's saved profiles.
+const SAVED_VIEW = `<main class="view setup" data-view="saved" data-title="Use a saved profile">
+          <div class="setup-head">
+            <p class="eyebrow">Saved profile</p>
+            <h1 class="setup-title">Scan this with your phone</h1>
+          </div>
+          <div class="saved-body"></div>
+          <div class="bundle-back">
+            <button class="btn-ghost" type="button" data-back>Back</button>
+          </div>
+        </main>`;
 
 function swap(html: string, pattern: RegExp, replacement: string, what: string): string {
   if (!pattern.test(html)) throw new Error(`web page: could not find ${what} in the app markup`);
@@ -79,8 +97,14 @@ export function webHtml(appHtml: string, options: { csp: boolean }): string {
   html = swap(
     html,
     /(<div class="method-list platform-list"><\/div>)/,
-    `$1\n          ${ANDROID_NOTE}`,
+    `$1\n          ${ANDROID_NOTE}\n          ${SAVED_ENTRY}`,
     "the platform list",
+  );
+  html = swap(
+    html,
+    /(<main class="[^"]*" data-view="platform">[\s\S]*?<\/main>)/,
+    `$1\n\n        ${SAVED_VIEW}`,
+    "the platform screen",
   );
   const policy = options.csp
     ? `\n    <meta http-equiv="Content-Security-Policy" content="${WEB_CSP}" />`

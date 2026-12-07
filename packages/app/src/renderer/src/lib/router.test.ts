@@ -2,6 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { registerRoute, syncFromHash } from "./router";
 import { choosePlatform, session, setAccountSkipped } from "./session";
+import { surface } from "./surface";
 
 // jsdom has no layout, so it implements neither scroll call the router makes.
 Element.prototype.scrollTo = () => {};
@@ -117,5 +118,18 @@ describe("syncFromHash", () => {
     expect(document.body.dataset.view).toBe("apps");
     expect(location.hash).toBe("#apps");
     expect(session.pickerKind).toBe("plugins");
+  });
+
+  it("knows the saved-profile screen on the web only, and needs no device for it", () => {
+    go("saved");
+    expect(document.body.dataset.view).toBe("welcome");
+    surface.web = true;
+    try {
+      go("saved");
+      expect(document.body.dataset.view).toBe("saved");
+      expect(location.hash).toBe("#saved");
+    } finally {
+      surface.web = false;
+    }
   });
 });

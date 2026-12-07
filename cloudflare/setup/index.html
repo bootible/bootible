@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="Choose what your handheld gets, then download one script that sets it up. It shows what it will do and waits for you before it changes anything." />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://api.github.com; base-uri 'none'; form-action 'none'" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://api.github.com https://api.bootible.dev https://api.staging.bootible.dev; base-uri 'none'; form-action 'none'" />
     <title>Set up your handheld — bootible</title>
     <link rel="icon" id="favicon" href="data:," />
     <script type="module" crossorigin src="/setup/assets/setup.js"></script>
@@ -30,6 +30,18 @@
           </div>
           <div class="method-list platform-list"></div>
           <p class="setup-note">Android handhelds are set up from the bootible desktop app, over a USB cable.</p>
+          <button class="btn-ghost saved-entry" type="button" data-go="saved">Use a saved profile</button>
+        </main>
+
+        <main class="view setup" data-view="saved" data-title="Use a saved profile">
+          <div class="setup-head">
+            <p class="eyebrow">Saved profile</p>
+            <h1 class="setup-title">Scan this with your phone</h1>
+          </div>
+          <div class="saved-body"></div>
+          <div class="bundle-back">
+            <button class="btn-ghost" type="button" data-back>Back</button>
+          </div>
         </main>
 
         <!-- ───────────────────── DEVICES (page 2: model) ───────────────────── -->

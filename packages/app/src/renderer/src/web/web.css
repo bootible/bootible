@@ -41,3 +41,159 @@ body.web .device {
 body.web .receipt .rval {
   overflow-wrap: anywhere;
 }
+
+/* ── Use a saved profile ─────────────────────────────────────────────────────
+   Read on a handheld's touch screen, with a controller or a finger. */
+body.web {
+  /* A fingertip needs 48px; the app's tallest control is 46. */
+  --control-touch: 48px;
+  /* Big enough for a phone held at arm's length to read the code. */
+  --qr-size: 264px;
+}
+
+body[data-view="saved"] .view[data-view="saved"] {
+  display: flex;
+}
+
+.saved-entry,
+.view[data-view="saved"] :is(.btn-ghost, .btn-primary) {
+  min-height: var(--control-touch);
+}
+
+.saved-entry {
+  align-self: flex-start;
+}
+
+.saved-body {
+  display: grid;
+  gap: var(--space-4);
+  width: 100%;
+  max-width: 760px;
+}
+
+.saved-qr-panel {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-3);
+}
+
+/* Lined up with the heading: the QR code, then the code beside it, dropping
+   beneath on a screen too narrow for both. */
+.saved-pair {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4) var(--space-8);
+}
+
+.saved-words {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.saved-again {
+  display: grid;
+  justify-items: start;
+}
+
+.saved-reach:empty {
+  display: none;
+}
+
+/* A 1080p handheld at 150% display scaling is 720px tall to a page, and the
+   browser's own bars and the taskbar leave about 520 of that. Tighten the view
+   so Back stays on screen under the QR code. */
+@media (max-height: 660px) {
+  body.web {
+    --qr-size: 216px;
+  }
+
+  .view[data-view="saved"] {
+    padding-block: var(--space-4);
+    gap: var(--space-3);
+  }
+
+  .view[data-view="saved"] .eyebrow {
+    margin-bottom: var(--space-2);
+  }
+
+  .view[data-view="saved"] .setup-title,
+  .view[data-view="saved"] .bundle-back {
+    margin-top: 0;
+  }
+}
+
+/* The code stays dark on white in either theme, with a white margin round it
+   (the quiet zone a phone's camera needs). */
+.saved-qr {
+  flex: none;
+  width: var(--qr-size);
+  aspect-ratio: 1;
+  padding: var(--space-2);
+  border-radius: var(--radius-lg);
+  background: var(--qr-plate);
+}
+
+.saved-qr svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.saved-code {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-hero);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-tight);
+  letter-spacing: var(--tracking-label);
+  color: var(--ink);
+}
+
+.saved-hint {
+  margin: 0;
+  font-size: var(--text-xl);
+  color: var(--dim);
+}
+
+.saved-life,
+.saved-account {
+  margin: 0;
+  font-size: var(--text-md);
+  color: var(--muted);
+}
+
+/* No badge: the name and the device are the whole card. */
+.saved-card {
+  grid-template-columns: 1fr auto;
+  width: 100%;
+}
+
+.saved-load-status:empty {
+  display: none;
+}
+
+/* On the last step: what a loaded profile could not bring with it. */
+.saved-notes {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-4) var(--space-5);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+.saved-notes-title {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-medium);
+  color: var(--ink);
+}
+
+.saved-notes-list {
+  margin: 0;
+  padding-left: var(--space-5);
+  font-size: var(--text-md);
+  line-height: var(--leading-body);
+  color: var(--dim);
+}

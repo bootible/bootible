@@ -672,6 +672,18 @@ export default {
       });
     }
 
+    // The address a sign-in QR code encodes. It hands over to the API, which owns the link.
+    // Only bootible.dev talks to the production API; previews and localhost use staging.
+    if (path.startsWith('/l/')) {
+      const id = path.slice('/l/'.length);
+      if (!/^[0-9a-f]{32}$/.test(id)) return new Response('Not found', { status: 404 });
+      const api = url.hostname === 'bootible.dev' ? 'https://api.bootible.dev' : 'https://api.staging.bootible.dev';
+      return new Response(null, {
+        status: 302,
+        headers: { Location: `${api}/link/${id}`, 'Cache-Control': 'no-store' },
+      });
+    }
+
     // Redirect old /docs to new docs site
     if (path === '/docs') {
       return Response.redirect('https://docs.bootible.dev', 301);

@@ -11,7 +11,7 @@ const pair = (id?: string, secret?: string) =>
 /** OAuth providers, each enabled only when its id+secret pair is present, so the
  *  Worker boots with just email/password until the Bootible account's OAuth apps
  *  are wired. (Passkeys: add the @better-auth passkey plugin in a follow-up.) */
-function socialProviders(env: Bindings) {
+export function socialProviders(env: Bindings) {
   const google = pair(env.GOOGLE_CLIENT_ID, env.GOOGLE_CLIENT_SECRET);
   const github = pair(env.GITHUB_CLIENT_ID, env.GITHUB_CLIENT_SECRET);
   const discord = pair(env.DISCORD_CLIENT_ID, env.DISCORD_CLIENT_SECRET);

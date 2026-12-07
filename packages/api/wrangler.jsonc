@@ -35,7 +35,13 @@
       "kv_namespaces": [{ "binding": "KV", "id": "135efcf2fe674f46bb2c7fb197ebba52" }],
       "routes": [{ "pattern": "api.staging.bootible.dev", "custom_domain": true }],
       // Match this to the subdomain you verify in Resend. RESEND_API_KEY is a secret.
-      "vars": { "EMAIL_FROM": "bootible <noreply@updates.bootible.dev>" }
+      "ratelimits": [
+        { "name": "LINK_LIMIT", "namespace_id": "1003", "simple": { "limit": 30, "period": 60 } }
+      ],
+      "vars": {
+        "EMAIL_FROM": "bootible <noreply@updates.bootible.dev>",
+        "ALLOWED_ORIGINS": "https://*.bootible-a2h.pages.dev,http://localhost:8788"
+      }
     },
 
     // ── Production — reuses the already-created worker/D1/KV + api.bootible.dev ──
@@ -54,7 +60,13 @@
       "kv_namespaces": [{ "binding": "KV", "id": "2366b28492f541c4af19f3c45abd9fdf" }],
       "routes": [{ "pattern": "api.bootible.dev", "custom_domain": true }],
       // Match this to the subdomain you verify in Resend. RESEND_API_KEY is a secret.
-      "vars": { "EMAIL_FROM": "bootible <noreply@updates.bootible.dev>" }
+      "ratelimits": [
+        { "name": "LINK_LIMIT", "namespace_id": "1004", "simple": { "limit": 30, "period": 60 } }
+      ],
+      "vars": {
+        "EMAIL_FROM": "bootible <noreply@updates.bootible.dev>",
+        "ALLOWED_ORIGINS": "https://bootible.dev"
+      }
     }
   }
 }

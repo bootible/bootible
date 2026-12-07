@@ -9,6 +9,11 @@ export function setWebRegistry(registry: readonly DeviceEntry[]): void {
   entries = registry;
 }
 
+/** Every device the page was built with. */
+export function webRegistry(): readonly DeviceEntry[] {
+  return entries;
+}
+
 /** The registry entry for a device id, or undefined when the page has none. */
 export function webDevice(id: string): DeviceEntry | undefined {
   return entries.find((d) => d.id === id);

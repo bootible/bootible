@@ -1,6 +1,6 @@
 import { type Context, Hono } from "hono";
 import { cors } from "hono/cors";
-import { createAuth } from "./auth";
+import { createAuth, socialProviders } from "./auth";
 import {
   deleteAccountData,
   getKeys,
@@ -12,23 +12,15 @@ import {
   tombstoneProfile,
   upsertProfile,
 } from "./db";
-import type { Bindings } from "./env";
+import type { Env } from "./env";
+import { peekLink } from "./link/db";
+import { approvePage, goneLinkPage, type Provider, signInPage } from "./link/pages";
+import { forLinkReader, linkReadCors, linkReader } from "./link/reader";
+import { linkRoutes } from "./link/routes";
+import { originAllowed } from "./sightings/worker";
 
-type Variables = { auth: ReturnType<typeof createAuth> };
-type Env = { Bindings: Bindings; Variables: Variables };
 type Ctx = Context<Env>;
 const app = new Hono<Env>();
-
-// CORS for the Electron client (reflect origin; tighten once the desktop origin is fixed).
-app.use(
-  "/api/**",
-  cors({
-    origin: (o) => o,
-    allowHeaders: ["Content-Type", "Authorization"],
-    allowMethods: ["GET", "PUT", "DELETE", "POST", "OPTIONS"],
-    credentials: true,
-  }),
-);
 
 // better-auth instance, cached per origin per isolate. Re-creating it on every
 // request (plugins + D1 dialect setup) is a big slice of the auth latency; geolocation
@@ -44,6 +36,50 @@ app.use("*", async (c, next) => {
   c.set("auth", auth);
   await next();
 });
+
+// Link routes answer their own origins, so they come before the any-origin CORS below.
+app.route("/", linkRoutes(accountId));
+
+// The page a phone opens after scanning the code on a handheld: sign in, then approve.
+app.get("/link/:id", async (c) => {
+  const id = c.req.param("id");
+  const nonceBytes = crypto.getRandomValues(new Uint8Array(16));
+  const nonce = btoa(String.fromCharCode(...nonceBytes));
+  const send = (html: string, status: 200 | 404 | 410) => {
+    c.header("Cache-Control", "no-store");
+    c.header("Referrer-Policy", "no-referrer");
+    c.header("X-Frame-Options", "DENY");
+    c.header(
+      "Content-Security-Policy",
+      `default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}'; connect-src 'self'; form-action 'none'; base-uri 'none'`,
+    );
+    return c.html(html, status);
+  };
+  if (!/^[a-f0-9]{32}$/.test(id)) return send(goneLinkPage(), 404);
+  const link = await peekLink(c.env.DATABASE, id, Date.now());
+  if (link?.status !== "waiting") return send(goneLinkPage(), 410);
+  const user = await signedInUser(c);
+  if (!user) {
+    return send(signInPage(id, Object.keys(socialProviders(c.env)) as Provider[], nonce), 200);
+  }
+  return send(approvePage(id, link.code, nonce, user.email ?? ""), 200);
+});
+
+// A link token read comes from the setup page on an allowed origin, so it gets that
+// origin's CORS headers here, before anything else could answer it.
+app.use("/api/profiles", linkReadCors);
+app.use("/api/profiles/:id", linkReadCors);
+
+// CORS for the Electron client (reflect origin; tighten once the desktop origin is fixed).
+app.use(
+  "/api/**",
+  cors({
+    origin: (o) => o,
+    allowHeaders: ["Content-Type", "Authorization"],
+    allowMethods: ["GET", "PUT", "DELETE", "POST", "OPTIONS"],
+    credentials: true,
+  }),
+);
 
 // All better-auth endpoints (sign-in, callbacks, session).
 app.all("/api/auth/*", (c) => c.get("auth").handler(c.req.raw));
@@ -197,28 +233,52 @@ app.get("/desktop/done", (c) => {
   );
 });
 
+/** The signed-in account's user, or null. */
+async function signedInUser(c: Ctx): Promise<{ id: string; email?: string | null } | null> {
+  const session = await c.get("auth").api.getSession({ headers: c.req.raw.headers });
+  return session?.user ?? null;
+}
+
 /** Resolve the signed-in account id, or null. */
 async function accountId(c: Ctx): Promise<string | null> {
-  const session = await c.get("auth").api.getSession({ headers: c.req.raw.headers });
-  return session?.user?.id ?? null;
+  return (await signedInUser(c))?.id ?? null;
 }
 
 const num = (v: unknown, d: number): number => (typeof v === "number" ? v : d);
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
 const strOrNull = (v: unknown): string | null => (typeof v === "string" ? v : null);
 
+/**
+ * The account for a profile read: the session first, then a link token. The token is
+ * accepted here and on no other route, and only from an allowed page.
+ */
+async function profileReader(
+  c: Ctx,
+): Promise<{ acct: string; viaLink: boolean } | { error: "unauthorized" | "bad-origin" }> {
+  const session = await accountId(c);
+  if (session) return { acct: session, viaLink: false };
+  const linked = await linkReader(c.env.DATABASE, c.req.header("Authorization"), Date.now());
+  if (!linked) return { error: "unauthorized" };
+  if (!originAllowed(c.req.header("Origin"), c.env.ALLOWED_ORIGINS ?? "")) {
+    return { error: "bad-origin" };
+  }
+  return { acct: linked, viaLink: true };
+}
+
 // ── Profiles ─────────────────────────────────────────────────────────────────
 app.get("/api/profiles", async (c) => {
-  const acct = await accountId(c);
-  if (!acct) return c.json({ error: "unauthorized" }, 401);
-  return c.json({ profiles: await listProfiles(c.env.DATABASE, acct) });
+  const reader = await profileReader(c);
+  if ("error" in reader) return c.json(reader, reader.error === "bad-origin" ? 403 : 401);
+  const profiles = await listProfiles(c.env.DATABASE, reader.acct);
+  return c.json({ profiles: reader.viaLink ? profiles.filter((p) => !p.deleted) : profiles });
 });
 
 app.get("/api/profiles/:id", async (c) => {
-  const acct = await accountId(c);
-  if (!acct) return c.json({ error: "unauthorized" }, 401);
-  const row = await getProfile(c.env.DATABASE, acct, c.req.param("id"));
-  return row ? c.json(row) : c.json({ error: "not-found" }, 404);
+  const reader = await profileReader(c);
+  if ("error" in reader) return c.json(reader, reader.error === "bad-origin" ? 403 : 401);
+  const row = await getProfile(c.env.DATABASE, reader.acct, c.req.param("id"));
+  if (!row) return c.json({ error: "not-found" }, 404);
+  return c.json(reader.viaLink ? forLinkReader(row) : row);
 });
 
 app.put("/api/profiles/:id", async (c) => {

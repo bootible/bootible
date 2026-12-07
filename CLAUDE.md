@@ -14,7 +14,7 @@ If a change makes the person type on the handheld, the implementation is wrong. 
 
 ## The v1 one-line commands are retired
 
-`bootible.dev/deck`, `/rog` and `/android` (and their `-beta` forms) used to serve setup scripts that cloned this repository and a private config repository. They now return a short notice from `cloudflare/_worker.js`, and `targets/deck.sh` is the same notice for Decks set up the old way. Do not bring back the private-repo setup, the GitHub device-code sign-in or the log push.
+`bootible.dev/deck`, `/rog` and `/android` (and their `-beta` forms) used to serve setup scripts that cloned this repository and a private config repository. They now return a short notice from `cloudflare/_worker.js`, and `targets/deck.sh` is the same notice for Decks set up the old way. Do not bring back the private-repo setup, the GitHub device-code sign-in or the log push. Signing in to a bootible account on the handheld by scanning a QR code with a phone is allowed (`docs/v2/design-web-signin.md`): nothing is typed and no repository is involved.
 
 `config/rog-ally`, `config/steamdeck` and `config/android` hold the v1 on-device install logic. Nothing runs them at present; they are kept as the reference for the v2 runners and still read the old private-repo layout.
 

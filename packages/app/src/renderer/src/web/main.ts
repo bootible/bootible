@@ -1,8 +1,9 @@
 // The entry for the page at bootible.dev/setup: the desktop app's wizard, in a
 // browser. It has the same screens and the same adapters; what differs is the
 // bridge behind them (web/bridge) and the last step, which hands over a script
-// to download instead of building media. No accounts, no profiles, and nothing
-// that reaches a device: those belong to the app.
+// to download instead of building media. It has no account of its own: a phone
+// signs in and lends the page an hour's read of the account's saved profiles
+// (web/saved). Nothing here reaches a device: that belongs to the app.
 import "./setup";
 import "@fontsource/archivo/latin-400.css";
 import "@fontsource/archivo/latin-600.css";
@@ -17,9 +18,10 @@ import "../features/deck/adapter";
 import "../features/rog/adapter";
 import appIconSmall from "../assets/app-icon-32.svg";
 import { hydrateDevices, hydratePlatforms } from "../features/rog/device";
-import { enterAccess, enterApps, enterConfigure, enterMedia } from "../features/wizard/screens";
+import { enterAccess, enterApps, enterConfigure } from "../features/wizard/screens";
 import { registerRoute, syncFromHash } from "../lib/router";
 import { wireShell } from "../lib/shell-events";
+import { enterLastStep, enterSaved } from "./saved";
 
 const markImg = document.querySelector<HTMLImageElement>("#brand-mark");
 if (markImg) markImg.src = appIconSmall;
@@ -36,10 +38,11 @@ document.querySelector<HTMLButtonElement>("#brand-home")?.addEventListener("clic
 });
 
 registerRoute("platform", () => void hydratePlatforms());
+registerRoute("saved", () => void enterSaved());
 registerRoute("devices", () => void hydrateDevices());
 registerRoute("configure", () => void enterConfigure());
 registerRoute("apps", () => void enterApps());
 registerRoute("access", () => void enterAccess());
-registerRoute("media", () => void enterMedia());
+registerRoute("media", () => void enterLastStep());
 
 syncFromHash();
