@@ -134,6 +134,9 @@ describe("the QR code", () => {
     expect(heading().textContent).toBe("Scan this with your phone");
     expect(view().querySelector(".saved-qr svg")).not.toBeNull();
     expect(view().querySelector(".saved-code")?.textContent).toBe("K7QX");
+    // The code sits in the same block as the QR code, so both stay on one screen.
+    expect(view().querySelector(".saved-pair .saved-qr")).not.toBeNull();
+    expect(view().querySelector(".saved-pair .saved-code")).not.toBeNull();
     expect(view().textContent).toContain("Your phone will show this code");
     expect(view().textContent).toContain("This code lasts 10 minutes.");
     expect(view().querySelectorAll("input, textarea").length).toBe(0);

@@ -154,13 +154,17 @@ async function showQr(notice?: string): Promise<void> {
   plate.append(qr);
   const panel = el("div", "saved-qr-panel");
   if (notice) panel.append(StatusMessage({ kind: "info", message: notice }, { live: true }));
-  panel.append(
-    reach,
-    plate,
+  // The code and its lines sit beside the QR code where there is room, so the
+  // whole view fits a handheld's short screen without scrolling.
+  const words = el("div", "saved-words");
+  words.append(
     el("p", "saved-code", code),
     el("p", "saved-hint", "Your phone will show this code"),
     el("p", "saved-life", "This code lasts 10 minutes."),
   );
+  const pair = el("div", "saved-pair");
+  pair.append(plate, words);
+  panel.append(reach, pair);
   host.replaceChildren(panel);
 }
 

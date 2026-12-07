@@ -73,9 +73,22 @@ body[data-view="saved"] .view[data-view="saved"] {
 
 .saved-qr-panel {
   display: grid;
-  justify-items: center;
+  justify-items: start;
   gap: var(--space-3);
-  text-align: center;
+}
+
+/* Lined up with the heading: the QR code, then the code beside it, dropping
+   beneath on a screen too narrow for both. */
+.saved-pair {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4) var(--space-8);
+}
+
+.saved-words {
+  display: grid;
+  gap: var(--space-2);
 }
 
 .saved-again {
@@ -90,6 +103,7 @@ body[data-view="saved"] .view[data-view="saved"] {
 /* The code stays dark on white in either theme, with a white margin round it
    (the quiet zone a phone's camera needs). */
 .saved-qr {
+  flex: none;
   width: var(--qr-size);
   aspect-ratio: 1;
   padding: var(--space-2);
