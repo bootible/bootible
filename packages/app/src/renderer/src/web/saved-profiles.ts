@@ -1,0 +1,154 @@
+import type { DeviceEntry, Profile, ProfilePayload } from "@bootible/core";
+import {
+  APP_GROUPS,
+  baseById,
+  DEFAULT_DECK_CONFIG,
+  FLATPAK_APPS,
+  usesDeckCarrier,
+} from "@bootible/core/browser";
+import { deckProfile, deckState } from "../features/deck/config";
+import { rogProfile } from "../features/rog/profile";
+import { rog } from "../lib/rog-state";
+import { session } from "../lib/session";
+import { scriptable } from "./bridge";
+
+// A profile saved from the bootible app, read from the person's account, turned
+// into the setup page's choices. Loading goes through the same bindings the app
+// uses, so the last step makes the script a person would get by choosing the
+// same things on each screen.
+
+const NOT_HERE = "Set this one up from the bootible app.";
+const NO_PASSWORDS = "Saved passwords aren't included. The script asks for them when it runs.";
+const INSTALL_ONLY = "Install choices, Wi-Fi and wallpaper in this profile aren't used here.";
+
+export interface SavedRow {
+  id: string;
+  name: string;
+  deviceName: string;
+  usable: boolean;
+  why?: string;
+}
+
+/** Rows for the list, newest first. A profile whose device the page cannot script is usable: false. */
+export function savedRows(
+  list: readonly ProfilePayload[],
+  registry: readonly DeviceEntry[],
+): SavedRow[] {
+  return [...list]
+    .sort((a, b) => b.updated_at - a.updated_at)
+    .map((p) => {
+      const entry = registry.find((d) => d.id === p.device_id);
+      const row: SavedRow = {
+        id: p.id,
+        name: p.name,
+        deviceName: entry?.name ?? p.device_id ?? "",
+        usable: entry !== undefined && scriptable(entry),
+      };
+      if (!row.usable) row.why = NOT_HERE;
+      return row;
+    });
+}
+
+/** `ui_json` as an object; anything else (a list, null, broken JSON) is no choices. */
+function parseUi(json: string): Record<string, unknown> {
+  try {
+    const ui: unknown = JSON.parse(json);
+    return ui && typeof ui === "object" && !Array.isArray(ui)
+      ? (ui as Record<string, unknown>)
+      : {};
+  } catch {
+    return {};
+  }
+}
+
+/** The Profile the bindings take: ui parsed (an object, else {}), secrets always {}. */
+export function toProfile(p: ProfilePayload): Profile {
+  return {
+    name: p.name,
+    deviceModel: p.device_id ?? undefined,
+    baseId: p.base_id ?? undefined,
+    ui: parseUi(p.ui_json),
+    // Passwords stay locked in the account; the handheld's read never has them.
+    secrets: {},
+  };
+}
+
+/** True when the profile holds a choice only the app's clean install uses. */
+function hasInstallOnlyChoices(ui: Record<string, unknown>): boolean {
+  const set = (k: string) => typeof ui[k] === "string" && (ui[k] as string).trim() !== "";
+  return (
+    ui.edition === "pro" ||
+    ui.accountMode === "microsoft" ||
+    ["acctUser", "wifiSsid", "wallpaperPath", "lockscreenPath"].some(set)
+  );
+}
+
+/** Look the GitHub user's keys up, as the SSH screen does when a name is typed,
+ *  so the script carries the same keys. A failed lookup leaves the script to
+ *  fetch them on the device. */
+async function lookUpGithubKeys(user: string): Promise<void> {
+  Object.assign(rog.github, { fetchedFor: user, keys: [], failed: false, pending: undefined });
+  if (!user) return;
+  try {
+    const found = await window.bootible?.githubKeys?.(user);
+    if (found?.ok) rog.github.keys = found.keys;
+    else rog.github.failed = true;
+  } catch {
+    rog.github.failed = true;
+  }
+}
+
+/** Selects the profile's device, loads bases for Windows, applies the profile. Returns notes to show. */
+export async function loadSaved(p: ProfilePayload): Promise<{ notes: string[] }> {
+  const device = p.device_id ? await window.bootible?.selectDevice?.(p.device_id) : null;
+  if (!p.device_id || !device)
+    throw new Error(`${p.device_id ?? "No device"} can't be set up here.`);
+  session.deviceId = p.device_id;
+  session.deviceName = device.name;
+  session.deviceOs = device.os;
+
+  const profile = toProfile(p);
+  const deck = usesDeckCarrier(device.os);
+  const notes = deck ? loadDeck(profile) : await loadWindows(profile);
+  if (deck ? deckState.sunshine.enabled : rog.sunshineEnabled) notes.push(NO_PASSWORDS);
+  if (hasInstallOnlyChoices(profile.ui)) notes.push(INSTALL_ONLY);
+  return { notes };
+}
+
+// The generators name every picked app id in the script, even one with nothing
+// to install. An id the picker does not offer (renamed, or saved by a newer
+// app) is dropped on load, as the picker itself would never have kept it.
+
+function loadDeck(profile: Profile): string[] {
+  // Start from the defaults, so a choice the profile leaves out is not kept
+  // from whatever was on the page before.
+  for (const key of Object.keys(deckState)) Reflect.deleteProperty(deckState, key);
+  Object.assign(deckState, structuredClone(DEFAULT_DECK_CONFIG));
+  const note = deckProfile.apply(profile);
+  const offered = new Set(FLATPAK_APPS.map((a) => a.id));
+  const apps: unknown = deckState.flatpakApps;
+  deckState.flatpakApps = Array.isArray(apps) ? apps.filter((id) => offered.has(id)) : [];
+  return note ? [note] : [];
+}
+
+async function loadWindows(profile: Profile): Promise<string[]> {
+  const notes: string[] = [];
+  rog.baseOptions = (await window.bootible?.getBases?.()) ?? [];
+  const saved = rog.baseOptions.find((b) => b.id === profile.baseId);
+  const base = saved ?? rog.baseOptions.find((b) => b.recommended) ?? rog.baseOptions[0];
+  // Nothing is picked on the way here: the saved profile is the pick, so a
+  // base left over from earlier on the page must not win over it.
+  rog.selectedBaseId = "";
+  const note = rogProfile.apply({ ...profile, baseId: base?.id });
+  if (note) notes.push(note);
+  if (profile.baseId && !saved && base) {
+    const was = baseById(profile.baseId)?.label ?? profile.baseId;
+    notes.push(
+      `This profile was saved for ${was}, which only the bootible app can set up. It uses ${base.label} here.`,
+    );
+  }
+  const offered = new Set(APP_GROUPS.flatMap((g) => g.apps.map((a) => a.id)));
+  for (const id of rog.selectedApps) if (!offered.has(id)) rog.selectedApps.delete(id);
+  await lookUpGithubKeys(rog.githubUser);
+  return notes;
+}
