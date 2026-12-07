@@ -80,8 +80,8 @@ One sitting; each comes with a recommendation.
 - [x] A provider button on the phone page may create a new account.
 - [x] Which of Google, GitHub, Discord and Twitch have keys set: all four, on staging
       and production (secret names checked 7 Dec 2026).
-- [ ] The small icon (four candidates rendered 2 Dec) and whether the welcome screen
-      remembers "Continue without an account".
+- [x] The small icon and the welcome screen: both were already settled in the UI overhaul
+      (the yellow B, plain at small sizes; "Continue without an account" is remembered).
 - [ ] The missing background image on the setup page.
 - [ ] Leftovers: two Sunshine backup files on the test Ally, two staging exes of unknown
       or stale content in Downloads.
