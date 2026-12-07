@@ -50,6 +50,9 @@ describe("webHtml", () => {
     expect(html).toContain(`content="${WEB_CSP}"`);
     expect(WEB_CSP).toContain("default-src 'none'");
     expect(WEB_CSP).not.toContain("unsafe");
+    expect(WEB_CSP).toContain(
+      "connect-src 'self' https://api.github.com https://api.bootible.dev https://api.staging.bootible.dev",
+    );
     expect(webHtml(appHtml, { csp: false })).not.toContain("Content-Security-Policy");
   });
 

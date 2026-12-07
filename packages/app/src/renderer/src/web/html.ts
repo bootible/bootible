@@ -19,8 +19,8 @@ export const WEB_CSP = [
   "style-src 'self'",
   "img-src 'self' data:",
   "font-src 'self'",
-  // The one public list the wizard reads: a GitHub user's keys.
-  "connect-src 'self' https://api.github.com",
+  // A GitHub user's public keys, and the bootible API the page links to an account through.
+  "connect-src 'self' https://api.github.com https://api.bootible.dev https://api.staging.bootible.dev",
   "base-uri 'none'",
   "form-action 'none'",
 ].join("; ");
