@@ -239,10 +239,14 @@ async function showList(): Promise<void> {
     card.setAttribute("aria-busy", "true");
     const spinner = el("span", "status-spinner");
     card.querySelector(".method-meta")?.append(spinner);
+    // Whatever was loaded before is being replaced, so its notes no longer apply.
+    loaded = null;
     try {
       const { notes } = await loadSaved(profile);
+      // The view was left while this loaded: the person is doing something else now.
+      if (mine !== turn) return;
       loaded = { name: profile.name, notes };
-      if (mine === turn) location.hash = "media";
+      location.hash = "media";
     } catch {
       cards.forEach((c, i) => {
         if (!wasDisabled[i]) c.removeAttribute("aria-disabled");
@@ -296,14 +300,12 @@ function showNotes(): void {
   const main = document.querySelector<HTMLElement>("#media-main");
   if (!main) return;
   main.querySelector(":scope > .saved-notes")?.remove();
-  if (!loaded) return;
+  if (!loaded || loaded.notes.length === 0) return;
   const box = el("section", "saved-notes");
   box.append(el("h2", "saved-notes-title", `From your saved profile “${loaded.name}”`));
-  if (loaded.notes.length > 0) {
-    const list = el("ul", "saved-notes-list");
-    list.append(...loaded.notes.map((note) => el("li", "", note)));
-    box.append(list);
-  }
+  const list = el("ul", "saved-notes-list");
+  list.append(...loaded.notes.map((note) => el("li", "", note)));
+  box.append(list);
   main.prepend(box);
 }
 

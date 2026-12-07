@@ -19,6 +19,7 @@ const ALLOWED_DONE = "Allowed. You can put your phone down.";
 const REFUSED_DONE = "Not allowed. Nothing was shared.";
 const GONE = "This code has run out. Make a new one on your handheld.";
 const OFFLINE = "Couldn't reach bootible. Check your connection and try again.";
+const BUSY = "Too many tries. Wait a minute, then try again.";
 
 const esc = (s: string): string =>
   s
@@ -71,13 +72,23 @@ const SIGN_IN_SCRIPT = `
   // The server renders the approve page once the session cookie is set.
   var reload = function () { location.assign("/link/" + id); };
   var failed = function (form) { busy(form, false); say(root.dataset.offline); };
+  // better-auth limits sign-in tries, and a server fault is not the person's mistake,
+  // so only a plain refusal says the details are wrong.
+  var refused = function (form, r, wrong) {
+    busy(form, false);
+    if (r.status === 429) { say(root.dataset.busy); return; }
+    if (r.status >= 500) { say(root.dataset.offline); return; }
+    say(wrong);
+  };
 
   document.querySelectorAll("[data-provider]").forEach(function (b) {
     b.addEventListener("click", function () {
       say("");
       post("sign-in/social", { provider: b.dataset.provider, callbackURL: "/link/" + id })
-        .then(function (r) { return r.json(); })
-        .then(function (d) { if (d && d.url) { location.href = d.url; } else { say(root.dataset.offline); } })
+        .then(function (r) {
+          if (r.status === 429) { say(root.dataset.busy); return; }
+          return r.json().then(function (d) { if (d && d.url) { location.href = d.url; } else { say(root.dataset.offline); } });
+        })
         .catch(function () { say(root.dataset.offline); });
     });
   });
@@ -92,7 +103,7 @@ const SIGN_IN_SCRIPT = `
     post("sign-in/email", { email: document.getElementById("email").value, password: document.getElementById("password").value })
       .then(function (r) {
         if (r.status === 403) { busy(emailForm, false); say(root.dataset.verify); return; }
-        if (!r.ok) { busy(emailForm, false); say(root.dataset.wrong); return; }
+        if (!r.ok) { refused(emailForm, r, root.dataset.wrong); return; }
         return r.json().catch(function () { return {}; }).then(function (d) {
           if (d && d.twoFactorRedirect) {
             emailForm.hidden = true;
@@ -111,8 +122,7 @@ const SIGN_IN_SCRIPT = `
     post("two-factor/verify-totp", { code: document.getElementById("code").value.trim(), trustDevice: false })
       .then(function (r) {
         if (r.ok) { reload(); return; }
-        busy(codeForm, false);
-        say(root.dataset.badcode);
+        refused(codeForm, r, root.dataset.badcode);
       })
       .catch(function () { failed(codeForm); });
   });
@@ -159,7 +169,7 @@ export function signInPage(id: string, providers: readonly Provider[], nonce = "
         `<button type="button" data-provider="${p}">Continue with ${PROVIDER_NAMES[p]}</button>`,
     )
     .join("\n    ");
-  const body = `<main id="app" data-id="${esc(id)}" data-wrong="${esc("That email or password isn't right.")}" data-verify="${esc("Check your email for the link we sent, then sign in again.")}" data-badcode="${esc("That code didn't match. Try the next one your app shows.")}" data-offline="${esc(OFFLINE)}">
+  const body = `<main id="app" data-id="${esc(id)}" data-wrong="${esc("That email or password isn't right.")}" data-verify="${esc("Check your email for the link we sent, then sign in again.")}" data-badcode="${esc("That code didn't match. Try the next one your app shows.")}" data-offline="${esc(OFFLINE)}" data-busy="${esc(BUSY)}">
   <h1>Sign in to bootible</h1>
   ${social}
   <form id="email-form">
@@ -181,7 +191,7 @@ export function signInPage(id: string, providers: readonly Provider[], nonce = "
 }
 
 export function approvePage(id: string, code: string, nonce = ""): string {
-  const body = `<main id="app" data-id="${esc(id)}" data-allowed="${esc(ALLOWED_DONE)}" data-refused="${esc(REFUSED_DONE)}" data-gone="${esc(GONE)}" data-offline="${esc(OFFLINE)}">
+  const body = `<main id="app" data-id="${esc(id)}" data-allowed="${esc(ALLOWED_DONE)}" data-refused="${esc(REFUSED_DONE)}" data-gone="${esc(GONE)}" data-offline="${esc(OFFLINE)}" data-busy="${esc(BUSY)}">
   <div id="question">
     <h1>Allow this device?</h1>
     <p>A device wants to read your saved profiles for one hour. It can't change them, and it can't see your saved passwords.</p>

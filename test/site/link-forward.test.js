@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import worker from "./_worker.js";
+import worker from "../../cloudflare/_worker.js";
 
 const ID = "0123456789abcdef0123456789abcdef";
 const env = { ASSETS: { fetch: async () => new Response("asset") } };

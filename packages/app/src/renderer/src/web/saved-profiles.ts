@@ -1,4 +1,4 @@
-import type { DeviceEntry, Profile, ProfilePayload } from "@bootible/core";
+import type { DeviceEntry, GithubKeysResult, Profile, ProfilePayload } from "@bootible/core";
 import {
   APP_GROUPS,
   baseById,
@@ -83,19 +83,32 @@ function hasInstallOnlyChoices(ui: Record<string, unknown>): boolean {
   );
 }
 
+/** How long a GitHub lookup may take before the profile loads without it. */
+const GITHUB_LOOKUP_MS = 5_000;
+
 /** Look the GitHub user's keys up, as the SSH screen does when a name is typed,
- *  so the script carries the same keys. A failed lookup leaves the script to
- *  fetch them on the device. */
+ *  so the script carries the same keys. A failed or slow lookup leaves the
+ *  script to fetch them on the device, so a blocked GitHub never holds up the
+ *  load. */
 async function lookUpGithubKeys(user: string): Promise<void> {
   Object.assign(rog.github, { fetchedFor: user, keys: [], failed: false, pending: undefined });
   if (!user) return;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const slow = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), GITHUB_LOOKUP_MS);
+  });
+  let found: GithubKeysResult | null | undefined;
   try {
-    const found = await window.bootible?.githubKeys?.(user);
-    if (found?.ok) rog.github.keys = found.keys;
-    else rog.github.failed = true;
+    found = await Promise.race([window.bootible?.githubKeys?.(user), slow]);
   } catch {
-    rog.github.failed = true;
+    found = null;
+  } finally {
+    clearTimeout(timer);
   }
+  // Another profile was loaded while this lookup was out; its keys are not this one's.
+  if (rog.github.fetchedFor !== user) return;
+  if (found?.ok) rog.github.keys = found.keys;
+  else rog.github.failed = true;
 }
 
 /** Selects the profile's device, loads bases for Windows, applies the profile. Returns notes to show. */

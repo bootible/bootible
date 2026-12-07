@@ -29,6 +29,21 @@ function script(...answers: (Response | Error)[]) {
   return get as typeof get & typeof fetch;
 }
 
+/** Gives the answers in turn, then never answers: each later request only ends when its signal aborts. */
+function silentAfter(...answers: Response[]) {
+  const queue = [...answers];
+  const get = vi.fn((_url: RequestInfo | URL, init?: RequestInit) => {
+    const next = queue.shift();
+    if (next) return Promise.resolve(next);
+    return new Promise<Response>((_resolve, reject) => {
+      init?.signal?.addEventListener("abort", () =>
+        reject(new DOMException("The request was aborted.", "AbortError")),
+      );
+    });
+  });
+  return get as typeof get & typeof fetch;
+}
+
 /** The nth request the scripted fetch received; fails the test if there was none. */
 function callAt(get: ReturnType<typeof script>, n: number): [RequestInfo | URL, RequestInit?] {
   const call = get.mock.calls[n];
@@ -202,6 +217,31 @@ describe("link client", () => {
     await expect(wrongOrigin.start(collect().onEvent)).rejects.toMatchObject({ status: 403 });
     const offline = createLinkClient(BASE, script(new TypeError("offline")), now);
     const error = await offline.start(collect().onEvent).catch((e) => e);
+    expect(error).toBeInstanceOf(LinkStartError);
+    expect(error.status).toBe(0);
+  });
+
+  it("counts a poll that never answers as a failure and asks again", async () => {
+    const get = silentAfter(reply(200, START));
+    const client = createLinkClient(BASE, get, now);
+    const { events, onEvent } = collect();
+    await client.start(onEvent);
+    // Each poll waits 3 seconds to start and gives up 10 seconds after it was sent.
+    await vi.advanceTimersByTimeAsync((POLL_MS + 10_000) * 2);
+    expect(events).toEqual([]);
+    expect(get).toHaveBeenCalledTimes(3);
+    await vi.advanceTimersByTimeAsync(POLL_MS + 10_000);
+    expect(events).toEqual([{ kind: "unreachable" }]);
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+    expect(get).toHaveBeenCalledTimes(5);
+    client.stop();
+  });
+
+  it("gives up on a start that never answers", async () => {
+    const client = createLinkClient(BASE, silentAfter(), now);
+    const started = client.start(collect().onEvent).catch((e) => e);
+    await vi.advanceTimersByTimeAsync(10_000);
+    const error = await started;
     expect(error).toBeInstanceOf(LinkStartError);
     expect(error.status).toBe(0);
   });

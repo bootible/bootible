@@ -8,6 +8,7 @@ import { type Context, Hono } from "hono";
 import type { Env } from "../env";
 import { originAllowed } from "../sightings/worker";
 import { collectLink, decideLink, startLink } from "./db";
+import { PREFLIGHT_MAX_AGE } from "./reader";
 
 type Ctx = Context<Env>;
 
@@ -24,11 +25,11 @@ export function linkRoutes(account: (c: Ctx) => Promise<string | null>): Hono<En
     return origin;
   }
 
-  async function overLimit(c: Ctx): Promise<boolean> {
+  // Starts count per address, polls per request: only one handheld polls a
+  // request, so two handhelds in one home never use up each other's polls.
+  async function overLimit(c: Ctx, key: string): Promise<boolean> {
     if (!c.env.LINK_LIMIT) return false;
-    const { success } = await c.env.LINK_LIMIT.limit({
-      key: c.req.header("CF-Connecting-IP") ?? "unknown",
-    });
+    const { success } = await c.env.LINK_LIMIT.limit({ key });
     return !success;
   }
 
@@ -36,6 +37,7 @@ export function linkRoutes(account: (c: Ctx) => Promise<string | null>): Hono<En
     if (!handheldOrigin(c)) return c.json({ error: "bad-origin" }, 403);
     c.header("Access-Control-Allow-Methods", "POST");
     c.header("Access-Control-Allow-Headers", "Content-Type");
+    c.header("Access-Control-Max-Age", PREFLIGHT_MAX_AGE);
     return c.body(null, 204);
   });
 
@@ -43,18 +45,20 @@ export function linkRoutes(account: (c: Ctx) => Promise<string | null>): Hono<En
     if (!handheldOrigin(c)) return c.json({ error: "bad-origin" }, 403);
     c.header("Access-Control-Allow-Methods", "GET");
     c.header("Access-Control-Allow-Headers", "X-Link-Secret, Content-Type");
+    c.header("Access-Control-Max-Age", PREFLIGHT_MAX_AGE);
     return c.body(null, 204);
   });
 
   app.post("/api/link", async (c) => {
     if (!handheldOrigin(c)) return c.json({ error: "bad-origin" }, 403);
-    if (await overLimit(c)) return c.json({ error: "rate" }, 429);
+    const ip = c.req.header("CF-Connecting-IP") ?? "unknown";
+    if (await overLimit(c, `start:${ip}`)) return c.json({ error: "rate" }, 429);
     return c.json(await startLink(c.env.DATABASE, Date.now()));
   });
 
   app.get("/api/link/:id", async (c) => {
     if (!handheldOrigin(c)) return c.json({ error: "bad-origin" }, 403);
-    if (await overLimit(c)) return c.json({ error: "rate" }, 429);
+    if (await overLimit(c, `poll:${c.req.param("id")}`)) return c.json({ error: "rate" }, 429);
     c.header("Cache-Control", "no-store");
     const collected = await collectLink(
       c.env.DATABASE,

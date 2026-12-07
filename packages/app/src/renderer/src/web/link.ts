@@ -5,6 +5,12 @@ export const POLL_MS = 3000;
 /** Polls that fail in a row before the page says it can't reach bootible. */
 const FAILURES_BEFORE_UNREACHABLE = 3;
 
+/**
+ * A request with no answer by then is given up. Without this a request that hangs
+ * when the Wi-Fi drops would hold up the next poll and the expiry check for minutes.
+ */
+const REQUEST_TIMEOUT_MS = 10_000;
+
 /** api.bootible.dev on bootible.dev; api.staging.bootible.dev anywhere else. */
 export function apiBase(host: string): string {
   return host === "bootible.dev" ? "https://api.bootible.dev" : "https://api.staging.bootible.dev";
@@ -83,6 +89,17 @@ export function createLinkClient(
   // Each start gets a number; a late answer from an older one is ignored.
   let run = 0;
 
+  /** `get`, aborted if it has not answered within REQUEST_TIMEOUT_MS. */
+  async function timed(url: string, init: RequestInit): Promise<Response> {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+    try {
+      return await get(url, { ...init, signal: controller.signal });
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
   function stop(): void {
     run += 1;
     if (timer !== null) clearTimeout(timer);
@@ -94,7 +111,7 @@ export function createLinkClient(
     const mine = run;
     let started: Response;
     try {
-      started = await get(`${base}/api/link`, { method: "POST", credentials: "omit" });
+      started = await timed(`${base}/api/link`, { method: "POST", credentials: "omit" });
     } catch {
       throw new LinkStartError(0);
     }
@@ -121,7 +138,7 @@ export function createLinkClient(
       }
       let answer: PollAnswer | null = null;
       try {
-        const r = await get(`${base}/api/link/${id}`, {
+        const r = await timed(`${base}/api/link/${id}`, {
           headers: { "X-Link-Secret": secret },
           credentials: "omit",
         });
@@ -169,10 +186,15 @@ export function createLinkClient(
       token = null;
       throw new SignInEnded();
     }
-    const r = await get(`${base}${path}`, {
-      headers: { Authorization: `Link ${token.value}` },
-      credentials: "omit",
-    });
+    let r: Response;
+    try {
+      r = await timed(`${base}${path}`, {
+        headers: { Authorization: `Link ${token.value}` },
+        credentials: "omit",
+      });
+    } catch {
+      throw new Error("Reading your profiles failed (0).");
+    }
     if (r.status === 401) {
       token = null;
       throw new SignInEnded();

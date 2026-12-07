@@ -90,6 +90,50 @@ describe("link routes", () => {
     expect(res.status).toBe(204);
     expect(res.headers.get("Access-Control-Allow-Origin")).toBe(HANDHELD);
     expect(res.headers.get("Access-Control-Allow-Headers")).toContain("X-Link-Secret");
+    expect(res.headers.get("Access-Control-Max-Age")).toBe("600");
+  });
+
+  it("lets the browser keep the start preflight for ten minutes", async () => {
+    const s = setup();
+    const res = await s.request("/api/link", {
+      method: "OPTIONS",
+      headers: { Origin: HANDHELD },
+    });
+    expect(res.status).toBe(204);
+    expect(res.headers.get("Access-Control-Max-Age")).toBe("600");
+  });
+
+  it("two handhelds on one address do not use up each other's polls", async () => {
+    const seen: string[] = [];
+    let spent = "";
+    const s = setup("acct-1", {
+      LINK_LIMIT: {
+        limit: async ({ key }: { key: string }) => {
+          seen.push(key);
+          // One handheld's polls have run out; the other's have not.
+          return { success: key !== spent };
+        },
+      },
+    });
+    const ip = { Origin: HANDHELD, "CF-Connecting-IP": "203.0.113.7" };
+    const begin = async () =>
+      (await (await s.request("/api/link", { method: "POST", headers: ip })).json()) as Started;
+    const first = await begin();
+    const second = await begin();
+    spent = `poll:${first.id}`;
+    const poll = (st: Started) =>
+      s.request(`/api/link/${st.id}`, { headers: { ...ip, "X-Link-Secret": st.secret } });
+
+    expect((await poll(first)).status).toBe(429);
+    const other = await poll(second);
+    expect(other.status).toBe(200);
+    expect(await other.json()).toEqual({ state: "waiting" });
+    expect(seen).toEqual([
+      "start:203.0.113.7",
+      "start:203.0.113.7",
+      `poll:${first.id}`,
+      `poll:${second.id}`,
+    ]);
   });
 
   it("says 429 when the limit is reached", async () => {

@@ -368,6 +368,59 @@ describe("loading a profile", () => {
     expect(main.querySelectorAll(".saved-notes")).toHaveLength(1);
   });
 
+  it("shows nothing on the last step when the profile has no notes", async () => {
+    const client = fakeClient([payload({ name: "Lounge" })]);
+    client.signed = true;
+    await enterSaved(client);
+    cards()[0]?.click();
+    await vi.waitFor(() => expect(location.hash).toBe("#media"));
+    expect(loadedProfile()).toEqual({ name: "Lounge", notes: [] });
+    await enterLastStep();
+    expect(document.querySelector("#media-main .saved-notes")).toBeNull();
+  });
+
+  it("a load that finishes after the view is left shows no notes and does not move the page", async () => {
+    const client = fakeClient([
+      payload({ name: "Lounge", device_id: "rog-ally", ui_json: '{"wifiSsid":"home"}' }),
+    ]);
+    client.signed = true;
+    await enterSaved(client);
+    const bridge = createWebBridge(registry);
+    const gate = deferred<Awaited<ReturnType<typeof bridge.selectDevice>>>();
+    window.bootible = { ...bridge, selectDevice: vi.fn(() => gate.promise) };
+    cards()[0]?.click();
+    location.hash = "platform";
+    await vi.waitFor(() => expect(client.stop).toHaveBeenCalled());
+    gate.resolve(await bridge.selectDevice("rog-ally"));
+    await vi.waitFor(() => expect(session.deviceId).toBe("rog-ally"));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(location.hash).toBe("#platform");
+    expect(loadedProfile()).toBeNull();
+    await enterLastStep();
+    expect(document.querySelector("#media-main .saved-notes")).toBeNull();
+  });
+
+  it("a load that fails clears the notes of an earlier one", async () => {
+    const client = fakeClient([
+      payload({ name: "Lounge", device_id: "rog-ally", ui_json: '{"wifiSsid":"home"}' }),
+    ]);
+    client.signed = true;
+    await enterSaved(client);
+    cards()[0]?.click();
+    await vi.waitFor(() => expect(location.hash).toBe("#media"));
+    expect(loadedProfile()?.notes).toHaveLength(1);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    history.replaceState(null, "", "#saved");
+    await enterSaved(client);
+    window.bootible = { ...createWebBridge(registry), selectDevice: vi.fn(async () => null) };
+    cards()[0]?.click();
+    await vi.waitFor(() =>
+      expect(view().textContent).toContain("Couldn't load that profile. Try again."),
+    );
+    expect(loadedProfile()).toBeNull();
+  });
+
   it("forgets the notes once a device is picked by hand", async () => {
     const client = fakeClient([
       payload({ name: "Lounge", device_id: "rog-ally", ui_json: '{"wifiSsid":"home"}' }),

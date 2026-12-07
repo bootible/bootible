@@ -10,6 +10,9 @@ import { accountForToken } from "./db";
 
 const SCHEME = "Link ";
 
+/** Seconds a browser may reuse a preflight answer, so each poll and read is not two requests. */
+export const PREFLIGHT_MAX_AGE = "600";
+
 /** "Authorization: Link <token>" -> account id; null for any other header. */
 export async function linkReader(
   db: D1Like,
@@ -38,6 +41,7 @@ export const linkReadCors: MiddlewareHandler<Env> = async (c, next) => {
     c.header("Vary", "Origin");
     c.header("Access-Control-Allow-Methods", "GET");
     c.header("Access-Control-Allow-Headers", "Authorization");
+    c.header("Access-Control-Max-Age", PREFLIGHT_MAX_AGE);
     return c.body(null, 204);
   }
   if (c.req.header("Authorization")?.startsWith(SCHEME)) {

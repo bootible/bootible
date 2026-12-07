@@ -61,7 +61,7 @@ async function setup() {
       ...(origin ? { Origin: origin } : {}),
     },
   });
-  return { call, asLink, token: collected.token };
+  return { call, asLink, token: collected.token, db, env };
 }
 
 describe("profile reads with a link token", () => {
@@ -135,5 +135,57 @@ describe("profile reads with a link token", () => {
     });
     expect(res.headers.get("Access-Control-Allow-Origin")).toBe(SETUP);
     expect(res.headers.get("Access-Control-Allow-Headers")).toContain("Authorization");
+  });
+
+  it("lets the browser keep the preflight for ten minutes", async () => {
+    const { call } = await setup();
+    const res = await call("/api/profiles", {
+      method: "OPTIONS",
+      headers: { Origin: SETUP, "Access-Control-Request-Method": "GET" },
+    });
+    expect(res.headers.get("Access-Control-Max-Age")).toBe("600");
+  });
+
+  it("a link token's list holds no choices and no saved passwords", async () => {
+    const { call, asLink } = await setup();
+    const body = (await (await call("/api/profiles", asLink())).json()) as {
+      profiles: Record<string, unknown>[];
+    };
+    expect(body.profiles.length).toBeGreaterThan(0);
+    for (const item of body.profiles) {
+      expect(Object.keys(item).sort()).toEqual(["deleted", "id", "name", "updated_at", "version"]);
+    }
+  });
+
+  it("a signed-in session still reads deleted profiles and saved passwords", async () => {
+    const { db, env } = await setup();
+    const now = new Date().toISOString();
+    await db
+      .prepare(
+        `INSERT INTO "user" (id, name, email, emailVerified, createdAt, updatedAt) VALUES ('acct-1', 'U', 'u@example.com', 1, ?, ?)`,
+      )
+      .bind(now, now)
+      .run();
+    await db
+      .prepare(
+        `INSERT INTO "session" (id, expiresAt, token, createdAt, updatedAt, userId) VALUES ('s1', ?, 'tok-1', ?, ?, 'acct-1')`,
+      )
+      .bind(new Date(Date.now() + 3_600_000).toISOString(), now, now)
+      .run();
+    const session: RequestInit = { headers: { Authorization: "Bearer tok-1" } };
+    // index.ts keeps one better-auth per origin, bound to the first database it saw;
+    // an origin of this test's own reads its sessions from this test's database.
+    const call = (path: string, init: RequestInit) =>
+      app.request(`http://session-read.localhost${path}`, init, env);
+
+    const list = await call("/api/profiles", session);
+    expect(list.status).toBe(200);
+    const ids = ((await list.json()) as { profiles: { id: string }[] }).profiles.map((p) => p.id);
+    expect(ids).toContain("gone");
+    expect(ids).toContain("keep");
+
+    const one = await call("/api/profiles/keep", session);
+    expect(one.status).toBe(200);
+    expect(((await one.json()) as { secrets_enc: unknown }).secrets_enc).toBe("sealed");
   });
 });

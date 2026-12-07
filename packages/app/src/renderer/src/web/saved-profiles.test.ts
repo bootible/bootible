@@ -353,6 +353,39 @@ describe("loading a saved profile", () => {
     expect(defaults.notes).toEqual([]);
   });
 
+  it("does not wait on a GitHub lookup that never answers", async () => {
+    window.bootible = createWebBridge(registry, (() => new Promise(() => {})) as typeof fetch);
+    vi.useFakeTimers({
+      toFake: ["Date", "setTimeout", "clearTimeout"],
+      now: new Date("2026-12-07T09:00:00Z"),
+    });
+    const loading = loadSaved(payload({ ui_json: JSON.stringify({ githubUser: "octocat" }) }));
+    await vi.advanceTimersByTimeAsync(5_000);
+    await expect(loading).resolves.toEqual({ notes: [] });
+    expect(rog.github.failed).toBe(true);
+    expect(rog.github.keys).toEqual([]);
+
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-07T09:00:00Z") });
+    // With no keys found here, the script fetches the user's keys on the device.
+    expect(await scriptFrom(windowsDownload())).toContain("octocat");
+  });
+
+  it("drops a late answer for a user that is no longer the one chosen", async () => {
+    let answer: (r: Response) => void = () => {};
+    const lookup = vi.fn(() => new Promise<Response>((resolve) => (answer = resolve)));
+    window.bootible = createWebBridge(registry, lookup as unknown as typeof fetch);
+    const first = loadSaved(payload({ ui_json: JSON.stringify({ githubUser: "octocat" }) }));
+    await vi.waitFor(() => expect(lookup).toHaveBeenCalledTimes(1));
+
+    await loadSaved(payload({ ui_json: JSON.stringify({ hostname: "no-github" }) }));
+    expect(rog.githubUser).toBe("");
+    answer(new Response(JSON.stringify([{ id: 1, key: GITHUB_KEY }])));
+    await first;
+
+    expect(rog.github).toMatchObject({ fetchedFor: "", keys: [], failed: false });
+    expect(await scriptFrom(windowsDownload())).not.toContain(GITHUB_KEY);
+  });
+
   it("says passwords are left to the device when streaming is on", async () => {
     const windows = await loadSaved(
       payload({ ui_json: JSON.stringify({ ra: { sunshine: true }, wifiSsid: "Home" }) }),
