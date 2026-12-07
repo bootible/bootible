@@ -77,6 +77,15 @@ describe("link store", () => {
     expect(got).not.toHaveProperty("email");
   });
 
+  it("leaves the code collectable when the account's email cannot be read", async () => {
+    const s = await startLink(db, T);
+    await decideLink(db, s.id, "acct-1", true, T + 1);
+    await db.prepare('ALTER TABLE "user" RENAME TO user_away').run();
+    await expect(collectLink(db, s.id, s.secret, T + 2)).rejects.toThrow();
+    await db.prepare('ALTER TABLE user_away RENAME TO "user"').run();
+    expect((await collectLink(db, s.id, s.secret, T + 3)).state).toBe("approved");
+  });
+
   it("does not store the token", async () => {
     const s = await startLink(db, T);
     await decideLink(db, s.id, "acct-1", true, T + 1);

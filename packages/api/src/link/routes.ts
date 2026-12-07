@@ -2,7 +2,7 @@
  * The link request routes. A handheld starts a request and polls for the answer;
  * a signed-in phone approves or refuses it. The handheld's calls come from the
  * web page on an allowed origin and carry no cookies, so each sets its own CORS
- * headers (the request's origin, never "*") instead of the API's any-origin ones.
+ * headers (the request's origin, never "*"); the API's other routes send none.
  */
 import { type Context, Hono } from "hono";
 import type { Env } from "../env";
@@ -27,11 +27,15 @@ export function linkRoutes(account: (c: Ctx) => Promise<string | null>): Hono<En
 
   // Starts count per address, polls per request: only one handheld polls a
   // request, so two handhelds in one home never use up each other's polls.
-  async function overLimit(c: Ctx, key: string): Promise<boolean> {
-    if (!c.env.LINK_LIMIT) return false;
-    const { success } = await c.env.LINK_LIMIT.limit({ key });
+  // One address holding many requests is held by a second, looser limit on
+  // all its polls together.
+  async function overLimit(limiter: Ctx["env"]["LINK_LIMIT"], key: string): Promise<boolean> {
+    if (!limiter) return false;
+    const { success } = await limiter.limit({ key });
     return !success;
   }
+
+  const address = (c: Ctx): string => c.req.header("CF-Connecting-IP") ?? "unknown";
 
   app.options("/api/link", (c) => {
     if (!handheldOrigin(c)) return c.json({ error: "bad-origin" }, 403);
@@ -51,14 +55,20 @@ export function linkRoutes(account: (c: Ctx) => Promise<string | null>): Hono<En
 
   app.post("/api/link", async (c) => {
     if (!handheldOrigin(c)) return c.json({ error: "bad-origin" }, 403);
-    const ip = c.req.header("CF-Connecting-IP") ?? "unknown";
-    if (await overLimit(c, `start:${ip}`)) return c.json({ error: "rate" }, 429);
+    if (await overLimit(c.env.LINK_LIMIT, `start:${address(c)}`)) {
+      return c.json({ error: "rate" }, 429);
+    }
     return c.json(await startLink(c.env.DATABASE, Date.now()));
   });
 
   app.get("/api/link/:id", async (c) => {
     if (!handheldOrigin(c)) return c.json({ error: "bad-origin" }, 403);
-    if (await overLimit(c, `poll:${c.req.param("id")}`)) return c.json({ error: "rate" }, 429);
+    if (
+      (await overLimit(c.env.LINK_POLL_LIMIT, `polls:${address(c)}`)) ||
+      (await overLimit(c.env.LINK_LIMIT, `poll:${c.req.param("id")}`))
+    ) {
+      return c.json({ error: "rate" }, 429);
+    }
     c.header("Cache-Control", "no-store");
     const collected = await collectLink(
       c.env.DATABASE,

@@ -25,6 +25,8 @@ export interface Bindings {
   ALLOWED_ORIGINS?: string;
   /** Rate limit for link requests. Unbound in local dev and tests, where requests are allowed. */
   LINK_LIMIT?: { limit(o: { key: string }): Promise<{ success: boolean }> };
+  /** A looser limit on polls from one address, across every request it holds. Unbound in local dev and tests. */
+  LINK_POLL_LIMIT?: { limit(o: { key: string }): Promise<{ success: boolean }> };
 }
 
 export type Variables = { auth: ReturnType<typeof createAuth> };

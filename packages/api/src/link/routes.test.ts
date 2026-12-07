@@ -137,6 +137,24 @@ describe("link routes", () => {
     ]);
   });
 
+  it("says 429 when one address polls too much across its requests", async () => {
+    const seen: string[] = [];
+    const s = setup("acct-1", {
+      LINK_POLL_LIMIT: {
+        limit: async ({ key }: { key: string }) => {
+          seen.push(key);
+          return { success: false };
+        },
+      },
+    });
+    const st = await start(s);
+    const res = await s.request(`/api/link/${st.id}`, {
+      headers: { Origin: HANDHELD, "CF-Connecting-IP": "203.0.113.7", "X-Link-Secret": st.secret },
+    });
+    expect(res.status).toBe(429);
+    expect(seen).toEqual(["polls:203.0.113.7"]);
+  });
+
   it("says 429 when the limit is reached", async () => {
     const s = setup("acct-1", { LINK_LIMIT: { limit: async () => ({ success: false }) } });
     const res = await s.request("/api/link", { method: "POST", headers: { Origin: HANDHELD } });

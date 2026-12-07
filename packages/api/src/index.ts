@@ -1,5 +1,4 @@
 import { type Context, Hono } from "hono";
-import { cors } from "hono/cors";
 import { createAuth, socialProviders } from "./auth";
 import {
   deleteAccountData,
@@ -37,7 +36,8 @@ app.use("*", async (c, next) => {
   await next();
 });
 
-// Link routes answer their own origins, so they come before the any-origin CORS below.
+// Link routes answer the origins they allow. No other route sends CORS headers: the
+// desktop app calls from its main process, which needs none.
 app.route("/", linkRoutes(accountId));
 
 // The page a phone opens after scanning the code on a handheld: sign in, then approve.
@@ -69,17 +69,6 @@ app.get("/link/:id", async (c) => {
 // origin's CORS headers here, before anything else could answer it.
 app.use("/api/profiles", linkReadCors);
 app.use("/api/profiles/:id", linkReadCors);
-
-// CORS for the Electron client (reflect origin; tighten once the desktop origin is fixed).
-app.use(
-  "/api/**",
-  cors({
-    origin: (o) => o,
-    allowHeaders: ["Content-Type", "Authorization"],
-    allowMethods: ["GET", "PUT", "DELETE", "POST", "OPTIONS"],
-    credentials: true,
-  }),
-);
 
 // All better-auth endpoints (sign-in, callbacks, session).
 app.all("/api/auth/*", (c) => c.get("auth").handler(c.req.raw));

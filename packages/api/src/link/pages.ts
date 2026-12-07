@@ -38,7 +38,7 @@ const STYLE = `
 body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--bg);color:var(--ink);font:400 16px/1.45 system-ui,'Segoe UI',sans-serif}
 main{width:380px;max-width:100%;padding:24px}
 h1{font-size:22px;font-weight:800;line-height:1.1;margin:0 0 16px}
-p{margin:0 0 16px;color:var(--dim)}
+p{margin:0 0 16px;color:var(--dim);overflow-wrap:anywhere}
 label{display:block;font-size:14px;font-weight:600;margin:0 0 4px}
 input{width:100%;min-height:48px;padding:12px;margin:0 0 16px;border-radius:8px;border:1px solid var(--line-strong);background:var(--raised);color:var(--ink);font:inherit}
 button{width:100%;min-height:48px;padding:12px;margin:0 0 12px;border-radius:8px;border:1px solid var(--line-strong);background:var(--raised);color:var(--ink);font:inherit;font-weight:600;cursor:pointer}

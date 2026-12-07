@@ -36,7 +36,8 @@
       "routes": [{ "pattern": "api.staging.bootible.dev", "custom_domain": true }],
       // Match this to the subdomain you verify in Resend. RESEND_API_KEY is a secret.
       "ratelimits": [
-        { "name": "LINK_LIMIT", "namespace_id": "1003", "simple": { "limit": 30, "period": 60 } }
+        { "name": "LINK_LIMIT", "namespace_id": "1003", "simple": { "limit": 30, "period": 60 } },
+        { "name": "LINK_POLL_LIMIT", "namespace_id": "1005", "simple": { "limit": 300, "period": 60 } }
       ],
       "vars": {
         "EMAIL_FROM": "bootible <noreply@updates.bootible.dev>",
@@ -61,7 +62,8 @@
       "routes": [{ "pattern": "api.bootible.dev", "custom_domain": true }],
       // Match this to the subdomain you verify in Resend. RESEND_API_KEY is a secret.
       "ratelimits": [
-        { "name": "LINK_LIMIT", "namespace_id": "1004", "simple": { "limit": 30, "period": 60 } }
+        { "name": "LINK_LIMIT", "namespace_id": "1004", "simple": { "limit": 30, "period": 60 } },
+        { "name": "LINK_POLL_LIMIT", "namespace_id": "1006", "simple": { "limit": 300, "period": 60 } }
       ],
       "vars": {
         "EMAIL_FROM": "bootible <noreply@updates.bootible.dev>",
