@@ -84,8 +84,9 @@ One sitting; each comes with a recommendation.
       (the yellow B, plain at small sizes; "Continue without an account" is remembered).
 - [x] The missing background image: it was the Deck, where bootible sets no wallpaper.
       A Deck wallpaper choice is added to stage 4 (Gavin, 7 Dec 2026).
-- [ ] Leftovers: two Sunshine backup files on the test Ally, two staging exes of unknown
-      or stale content in Downloads.
+- [x] Leftovers: the old bootible exes in Downloads went to the Recycle Bin on
+      7 Dec 2026. The two Sunshine backup files on the test Ally are removed in the
+      real-device session (stage 3).
 
 ## Stage 2 — Small fixes
 
