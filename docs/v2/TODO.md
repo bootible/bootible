@@ -89,29 +89,31 @@ One sitting; each comes with a recommendation.
 
 One pull request, no device needed.
 
-Phone sign-in:
-- [ ] The poll route has no per-address limit.
-- [ ] The account's email is read after the code is claimed; read it before.
-- [ ] A long email can overflow the phone page.
-- [ ] `www.bootible.dev`, or any future alias, would use the staging API.
-- [ ] The `cors("/api/**")` rule never matches; a fix must keep the token-read paths out.
-- [ ] `.github/workflows/v2-ci.yml` does not watch `test/**`.
+Phone sign-in (#46):
+- [x] A per-address limit on polls (`LINK_POLL_LIMIT`). It takes effect on staging at
+      the next staging API deploy.
+- [x] The account's email is read before the code is claimed.
+- [x] A long email wraps on the phone page.
+- [x] The `cors("/api/**")` rule never matched; it is removed.
+- [x] CI watches `test/**`.
+- `www.bootible.dev` does not resolve, so it cannot reach the staging API by mistake.
+  If it is ever pointed at the site, treat it as production in `web/link.ts` and
+  `cloudflare/_worker.js`.
 
 Browser setup page:
-- [ ] The "On the Deck itself" card says something untrue.
-- [ ] Pasted SSH keys are not checked to be key lines.
-- [ ] At phone width the app list scrolls sideways.
-- [ ] A reload loses the choices.
+- [x] A pasted line that is not a public key, a private key included, was flagged but
+      still written into the setup. Only public keys are passed on now.
+- [x] At phone width the list of what the script will do scrolled sideways; it wraps.
 
 Tests:
-- [ ] The bash-run tests in `packages/core` (`deck-verify`, one in `deck-provision`) time
-      out on the Windows PC under load; they pass alone and in CI.
+- [x] The tests that run generated scripts under bash timed out on the Windows PC when
+      the whole suite ran. The timeout is 30s on Windows (#46).
 
 ## Stage 3 — One real-device session
 
-Gavin's hands, one checklist, shortest path first. Anything that fails is fixed before
-stage 4. The open lists are in
-[standards/test-run-2026-12-07.md](standards/test-run-2026-12-07.md),
+Gavin's hands, one checklist, shortest path first:
+[standards/device-session.md](standards/device-session.md). Anything that fails is
+fixed before stage 4. It draws on the 7 December test run,
 [standards/ui-overhaul-test-plan.md](standards/ui-overhaul-test-plan.md) and
 [plans/device-check-page.md](plans/device-check-page.md) (Task 6).
 
@@ -140,6 +142,9 @@ stage 4. The open lists are in
 - [ ] The "Send to my handheld" short code (slice two in
       [design-web-builder.md](design-web-builder.md)), with a rate limit and logging rule
       like the device check endpoint's.
+- [ ] Keep the choices on the browser setup page across a reload. Passwords must not be
+      kept, and it needs a decision on what a reload returns to, so it is a small
+      design of its own, not a quick fix.
 
 ## Stage 5 — macOS, then Linux (the go-live gate)
 
@@ -156,6 +161,9 @@ stage 4. The open lists are in
 - [ ] Production, in this order: migrate the database, deploy the API, confirm
       `POST https://api.bootible.dev/api/link` with `Origin: https://bootible.dev`
       answers 200; deploy the device check endpoint (`bootible-sightings`).
+- [ ] Check every claim on `/preview` against what shipped. It is written for launch:
+      "On the Deck itself" and "On the Thor itself" need the Linux and Android apps, and
+      "macOS is on the way" stops being true.
 - [ ] Promote `/preview` to the home page.
 - [ ] Renew the signing certificate if launch is near 2027-04-16.
 
