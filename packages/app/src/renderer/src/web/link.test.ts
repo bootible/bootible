@@ -29,6 +29,13 @@ function script(...answers: (Response | Error)[]) {
   return get as typeof get & typeof fetch;
 }
 
+/** The nth request the scripted fetch received; fails the test if there was none. */
+function callAt(get: ReturnType<typeof script>, n: number): [RequestInfo | URL, RequestInit?] {
+  const call = get.mock.calls[n];
+  if (!call) throw new Error(`fetch was not called ${n + 1} times`);
+  return call;
+}
+
 function collect() {
   const events: LinkEvent[] = [];
   return { events, onEvent: (e: LinkEvent) => events.push(e) };
@@ -74,11 +81,11 @@ describe("link client", () => {
     await vi.advanceTimersByTimeAsync(POLL_MS);
     client.stop();
 
-    const [startUrl, startInit] = get.mock.calls[0];
+    const [startUrl, startInit] = callAt(get, 0);
     expect(startUrl).toBe(`${BASE}/api/link`);
     expect(startInit?.method).toBe("POST");
     expect(startInit?.credentials).toBe("omit");
-    const [pollUrl, pollInit] = get.mock.calls[1];
+    const [pollUrl, pollInit] = callAt(get, 1);
     expect(pollUrl).toBe(`${BASE}/api/link/abc123`);
     expect(String(pollUrl)).not.toContain("the-secret");
     expect((pollInit?.headers as Record<string, string>)["X-Link-Secret"]).toBe("the-secret");
@@ -179,7 +186,7 @@ describe("link client", () => {
     await client.start(collect().onEvent);
     await vi.advanceTimersByTimeAsync(POLL_MS);
     expect(get).toHaveBeenCalledTimes(3);
-    expect(get.mock.calls[2][0]).toBe(`${BASE}/api/link/second`);
+    expect(callAt(get, 2)[0]).toBe(`${BASE}/api/link/second`);
     client.stop();
     await vi.advanceTimersByTimeAsync(POLL_MS * 3);
     expect(get).toHaveBeenCalledTimes(3);
@@ -205,11 +212,11 @@ describe("link client", () => {
     get.mockImplementationOnce(async () => reply(200, { id: "p1", name: "Deck" }));
     expect(await client.profiles()).toEqual([{ id: "p1" }]);
     expect(await client.profile("p1")).toEqual({ id: "p1", name: "Deck" });
-    const [listUrl, listInit] = get.mock.calls[2];
+    const [listUrl, listInit] = callAt(get, 2);
     expect(listUrl).toBe(`${BASE}/api/profiles`);
     expect((listInit?.headers as Record<string, string>).Authorization).toBe("Link tok-1");
     expect(listInit?.credentials).toBe("omit");
-    const [oneUrl, oneInit] = get.mock.calls[3];
+    const [oneUrl, oneInit] = callAt(get, 3);
     expect(oneUrl).toBe(`${BASE}/api/profiles/p1`);
     expect((oneInit?.headers as Record<string, string>).Authorization).toBe("Link tok-1");
   });
