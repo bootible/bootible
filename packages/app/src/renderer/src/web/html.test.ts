@@ -16,6 +16,7 @@ describe("webHtml", () => {
     const views = [...html.matchAll(/<main class="[^"]*" data-view="([a-z]+)"/g)].map((m) => m[1]);
     expect(views).toEqual([
       "platform",
+      "saved",
       "devices",
       "home",
       "configure",
@@ -44,6 +45,23 @@ describe("webHtml", () => {
     expect(html).toContain('src="./src/web/main.ts"');
     expect(html).not.toContain('src="./src/main.ts"');
     expect(html).toContain("Android handhelds are set up from the bootible desktop app");
+  });
+
+  it("has the saved-profile view and the button to it; the desktop app has neither", () => {
+    expect(html).toContain('data-view="saved"');
+    expect(html).toMatch(/<button class="btn-ghost[^"]*" type="button" data-go="saved">/);
+    expect(html).toContain("Use a saved profile");
+    const platform =
+      html.match(/<main class="[^"]*" data-view="platform"[\s\S]*?<\/main>/)?.[0] ?? "";
+    expect(platform).toContain('data-go="saved"');
+    expect(appHtml).not.toContain('data-view="saved"');
+    expect(appHtml).not.toContain('data-go="saved"');
+    expect(appHtml).not.toContain("Use a saved profile");
+  });
+
+  it("refuses markup with no platform screen to add the saved-profile view after", () => {
+    const changed = appHtml.replace('data-view="platform"', 'data-view="pick"');
+    expect(() => webHtml(changed, { csp: true })).toThrow(/platform/);
   });
 
   it("allows only its own files and the two public lists", () => {

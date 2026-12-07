@@ -23,7 +23,12 @@ export const VIEWS = [
   "verify",
   "done",
 ] as const;
-export type View = (typeof VIEWS)[number];
+
+/** Screens only the page on bootible.dev has. The app's own markup has none of
+ *  them (web/html adds them), so in the desktop app their names stay unknown. */
+export const WEB_VIEWS = ["saved"] as const;
+
+export type View = (typeof VIEWS)[number] | (typeof WEB_VIEWS)[number];
 
 const APP_NAME = "bootible";
 
@@ -93,7 +98,7 @@ export function syncFromHash(): void {
   const requested = location.hash.replace(/^#/, "");
   // A device screen reached by deep link or reload has lost its device, and an
   // unknown hash names no screen: resolveView picks where to go instead.
-  const view = resolveView(requested, VIEWS, {
+  const view = resolveView(requested, surface.web ? [...VIEWS, ...WEB_VIEWS] : VIEWS, {
     deviceId: session.deviceId,
     platformId: session.platformId,
     // The page on bootible.dev has no accounts, so no welcome screen either.
