@@ -27,7 +27,7 @@ Today this does not exist. The app saves profiles to the account, but the app on
 - Saving or editing profiles on the web. The app stays the place profiles are made.
 - Android profiles. The setup page makes no script for Android; they are listed, disabled, with a line pointing to the app.
 - Replacing the short code ("Send to my handheld" in [`design-web-builder.md`](design-web-builder.md)). That is for people with no account and is still not built.
-- Passkeys. The account system does not have them yet (`packages/api/src/auth.ts` notes them as a follow-up). They would suit the phone sign-in, and are proposed as their own change, not part of this one. *(Proposed; Gavin has not answered.)*
+- Passkeys. The account system does not have them yet (`packages/api/src/auth.ts` notes them as a follow-up). They would suit the phone sign-in, and are their own change, not part of this one. *(Gavin, 7 Dec 2026: passkeys are the last thing built before bootible goes live.)*
 - A bootible app for the Deck. That is the platform roadmap, not this.
 
 ## Anti-goals
@@ -76,7 +76,9 @@ Served by the API worker at `api.bootible.dev`, beside the pages it already serv
 - **Approve.** Shows the four characters and what is being allowed, in one sentence.
 - **Done.** "You can put your phone down."
 
-There is no sign-up on the phone. A new account has no profiles, so making one there leads nowhere. The sign-in page says "No account yet? Make one in the bootible app on your PC."
+The phone page has no sign-up form. A new account has no profiles, so making one there leads nowhere. The sign-in page says "No account yet? Make one in the bootible app on your PC." A provider button still makes an account for a person who has none, as it does in the app; that is allowed (Gavin, 7 Dec 2026), and the handheld then shows an empty list.
+
+An account with an authenticator app is asked for its 6-digit code. "Use a backup code" under the box takes one of the codes saved when two-factor was set up, for a person who has lost their authenticator (added 7 Dec 2026).
 
 ### From a profile to a script
 

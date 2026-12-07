@@ -74,10 +74,9 @@ No device needed.
 One sitting; each comes with a recommendation.
 
 - [ ] The wording chosen without him on the phone sign-in screens (about 16 lines).
-- [ ] Passkeys for phone sign-in.
-- [ ] A backup-code path for two-factor on the phone page.
-- [ ] Whether "Continue with Google" (and the other providers) may create a new account
-      from the phone page. The design says no sign-up on the phone.
+- [x] Passkeys: the last thing built before go-live (stage 6).
+- [x] A backup-code path for two-factor on the phone page: added.
+- [x] A provider button on the phone page may create a new account.
 - [ ] Which of Google, GitHub, Discord and Twitch have keys set on staging and production.
 - [ ] The small icon (four candidates rendered 2 Dec) and whether the welcome screen
       remembers "Continue without an account".
@@ -156,6 +155,9 @@ fixed before stage 4. It draws on the 7 December test run,
 
 ## Stage 6 — Launch
 
+- [ ] Passkeys, as the last build step: the account system (better-auth has a passkey
+      plugin; check its docs when planning), a way to register one in the app, and a
+      button on the phone sign-in page.
 - [ ] Check the 12 gaps in [personas.md](personas.md) ("What the current site and app
       get wrong") against the site and app, and close what is left.
 - [ ] Production, in this order: migrate the database, deploy the API, confirm
