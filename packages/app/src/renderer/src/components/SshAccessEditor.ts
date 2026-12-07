@@ -48,9 +48,18 @@ export function keyCount(n: number): string {
 
 const KEY_TYPE = /^(ssh-(ed25519|rsa|dss)|ecdsa-sha2-\S+|sk-\S+@openssh\.com)\s+\S+/;
 
+const PRIVATE_KEY = /PRIVATE KEY/;
+
+/** The pasted lines that are public keys. Only these reach a device: a line the
+ *  editor has flagged, a private key above all, is never written into a setup. */
+export function publicKeyLines(lines: readonly string[]): string[] {
+  if (lines.some((l) => PRIVATE_KEY.test(l))) return [];
+  return lines.filter((l) => KEY_TYPE.test(l));
+}
+
 /** Why the pasted text can't be used, or null when every line is a public key. */
 export function pastedKeysError(lines: readonly string[]): string | null {
-  if (lines.some((l) => l.includes("PRIVATE KEY"))) {
+  if (lines.some((l) => PRIVATE_KEY.test(l))) {
     return "That is a private key. Paste the public key instead (the file ending in .pub).";
   }
   const bad = lines.findIndex((l) => !KEY_TYPE.test(l));
@@ -253,12 +262,12 @@ export function SshAccessEditor(o: SshAccessOptions): HTMLElement {
   });
   paste.setError(pastedKeysError(v.pastedKeys));
   ta.addEventListener("input", () => {
-    const pastedKeys = ta.value
+    const lines = ta.value
       .split("\n")
       .map((k) => k.trim())
       .filter(Boolean);
-    paste.setError(pastedKeysError(pastedKeys));
-    emit({ pastedKeys });
+    paste.setError(pastedKeysError(lines));
+    emit({ pastedKeys: publicKeyLines(lines) });
   });
   root.append(paste.root);
 
