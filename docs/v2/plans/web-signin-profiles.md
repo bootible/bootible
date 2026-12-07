@@ -456,4 +456,4 @@ Nothing in this task is done without Gavin's go-ahead, and the Cloudflare accoun
   - download a Deck script and an Ally script and compare each with one made by hand from the same choices (same SHA256 shown on the page);
   - with the token from the page's memory (read in dev tools), confirm `PUT /api/profiles/x`, `DELETE /api/profiles/x`, `GET /api/keys` and `DELETE /api/account` each answer 401;
   - do the whole flow once in the Steam Deck's own browser in Desktop Mode and once on the Ally, leaving the screen to dim while the QR code is up.
-- [ ] **Step 5:** With go-ahead after the checks pass: merge, `npm run migrate:production -w @bootible/api`, `npm run deploy:production -w @bootible/api`, then confirm `https://bootible.dev/setup/` shows "Use a saved profile".
+- [ ] **Step 5:** With go-ahead after the checks pass, the API goes first, because the site's new button calls routes the production API does not have until then: `npm run migrate:production -w @bootible/api`, `npm run deploy:production -w @bootible/api`, then merge, then confirm `https://bootible.dev/setup/` shows "Use a saved profile".

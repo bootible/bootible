@@ -7,7 +7,7 @@ purpose: { design: 90, plan: 10 }
 
 # Saved profiles on the web: sign in with your phone
 
-*Status: DRAFT, 7 Dec 2026. All four decisions were made by Gavin on 7 Dec 2026; the design as a whole awaits his approval. Nothing is built. The decisions are listed under [Decisions needed](#decisions-needed).*
+*Status: APPROVED by Gavin and built, 7 Dec 2026 (first slice: phone sign-in, profile list, script without saved passwords). Not yet run on staging or on a real device; see [As built](#as-built). The decisions are listed under [Decisions needed](#decisions-needed).*
 
 ## Intent
 
@@ -52,19 +52,19 @@ The QR code lasts 10 minutes and works once *(my call)*. If it runs out, the pag
 
 ### The link request
 
-Three small additions to the API worker (`packages/api`), using its existing KV namespace.
+Three small additions to the API worker (`packages/api`), stored in its D1 database. KV was the first choice and was dropped: it does not promise that a read straight after a write sees the write, and the handheld asks straight after the phone approves.
 
 | Step | Who | Call | Result |
 |---|---|---|---|
 | Start | handheld | `POST /api/link` | a request id for the QR code, the four characters to show, and a secret the handheld keeps to itself |
-| Approve | phone, signed in | `POST /api/link/<id>/approve` | the request is tied to the signed-in account |
+| Decide | phone, signed in | `POST /api/link/<id>/decide` | allowed: the request is tied to the signed-in account. Refused: the handheld is told no |
 | Collect | handheld | `GET /api/link/<id>` with its secret | waiting, refused, expired, or a profile-reading token |
 
 The handheld asks every few seconds until the answer changes. The request id travels in the QR code; the secret never leaves the handheld, so a person who photographs the QR code cannot collect the token.
 
 ### What the handheld gets
 
-Not a bootible session. It gets a **profile-reading token**: a random value held in KV against the account id, accepted by `GET /api/profiles` and `GET /api/profiles/<id>` only. It cannot change or delete a profile, read or change the sync key material, change the password or delete the account. It ends after one hour *(my call)* and is kept in the page's memory, so closing the tab ends it sooner.
+Not a bootible session. It gets a **profile-reading token**: a random value whose hash is held in D1 against the account id, accepted by `GET /api/profiles` and `GET /api/profiles/<id>` only. It cannot change or delete a profile, read or change the sync key material, change the password or delete the account. It ends after one hour *(my call)* and is kept in the page's memory, so closing the tab ends it sooner.
 
 This is deliberately narrower than what the app holds. The handheld's browser may be a shared or borrowed device.
 
@@ -76,7 +76,7 @@ Served by the API worker at `api.bootible.dev`, beside the pages it already serv
 - **Approve.** Shows the four characters and what is being allowed, in one sentence.
 - **Done.** "You can put your phone down."
 
-A new person can make an account on the phone, but will see "No saved profiles yet. Save one from the bootible app on your PC."
+There is no sign-up on the phone. A new account has no profiles, so making one there leads nowhere. The sign-in page says "No account yet? Make one in the bootible app on your PC."
 
 ### From a profile to a script
 
@@ -106,8 +106,10 @@ B is the one that meets the project's rule. It is also the larger piece: the pho
 
 - The approve page shows the four characters and asks if the device shows the same. An attacker's QR code printed on a poster has no device beside it.
 - The token reads profiles and nothing else, for an hour.
-- Profile choices hold no passwords. They can hold a device name, a fixed network address, SSH public keys and a Sunshine user name. That is what would be exposed.
+- Profile choices hold no passwords. They can hold a device name, a fixed network address, SSH public keys, a Sunshine user name, the Wi-Fi name, the Windows account name and wallpaper paths. That is what would be exposed.
 - With choice B, passwords would be at stake too, so B adds a second, plainer confirmation before the phone sends them.
+
+**Someone approves a person's QR code with their own account.** The QR code is seen by someone else (a stream, a screen share, a person behind them), who scans it, signs in to their own bootible account and allows it first. The person's handheld then lists the other account's profiles, and a script made from one could turn SSH on with the other person's key. The handheld does not yet say whose account approved it; whether to show "Signed in as <email>" on the list and on the approve page is with Gavin.
 
 **The script.** Unchanged from the setup page: built in the browser from the choices, by code served from bootible.dev, not signed.
 
@@ -123,13 +125,34 @@ B is the one that meets the project's rule. It is also the larger piece: the pho
 1. Link request, phone pages, profile list, download without passwords (A).
 2. Unlock on the phone (B).
 
+## As built
+
+First slice, 7 Dec 2026. Plan: [`plans/web-signin-profiles.md`](plans/web-signin-profiles.md).
+
+| Part | Where |
+|---|---|
+| Tables `link_request`, `link_token` | `packages/api/migrations/0005_link.sql` |
+| Store: start, decide, collect, token lookup | `packages/api/src/link/db.ts` |
+| `POST /api/link`, `GET /api/link/<id>` (header `X-Link-Secret`), `POST /api/link/<id>/decide` | `packages/api/src/link/routes.ts` |
+| Token reads of `GET /api/profiles` and `GET /api/profiles/<id>` (`Authorization: Link <token>`) | `packages/api/src/link/reader.ts`, `packages/api/src/index.ts` |
+| Phone pages at `GET /link/<id>` | `packages/api/src/link/pages.ts` |
+| QR address `bootible.dev/l/<id>`, forwarded to the API | `cloudflare/_worker.js` |
+| Handheld: link client, profile loading, the view | `packages/app/src/renderer/src/web/link.ts`, `saved-profiles.ts`, `saved.ts` |
+
+Different from the design above:
+
+- A deleted profile is not listed. A profile the setup page cannot make a script for (Android) is listed, disabled, with "Set this one up from the bootible app."
+- The handheld gives up on a request after 10 seconds and on the GitHub key lookup after 5.
+- Starts are limited per address and collects per request, 30 a minute each.
+- A token read never returns `secrets_enc`.
+
 ## Verified and not
 
 Read in the code on 7 Dec 2026: the account system and its five ways in (`packages/api/src/auth.ts`), the profile and key routes and the any-origin rule (`packages/api/src/index.ts`), what a synced profile holds (`packages/core/src/cloud-sync-run.ts`, `docs/v2/cloud/design.md`), and that the setup page hides profiles today (`design-web-builder.md`).
 
 Not verified:
 
-- That a profile's `ui_json` loads into the setup page's screens with no conversion. The page reuses the app's screens, but its state has only ever been filled by hand.
+- That the flow works outside tests. Nothing has run on staging, on a phone, or in the Deck's or the Ally's browser. Tests show a loaded profile makes the same script as the same choices made by hand.
+- That the social buttons return to the approve page after the provider, and that the site sends `/l/<id>` to its worker.
 - Which providers have their client id and secret set in production. The code wires each one only when they are.
-- Whether the installed better-auth has a device-authorization plugin that could replace the three endpoints. To check before planning; the design does not depend on it.
 - How the Steam Deck's and the Ally's own browsers behave on a page that asks the API every few seconds while the screen dims.

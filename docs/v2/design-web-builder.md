@@ -22,12 +22,12 @@ It replaces the v1 route (a private GitHub repository holding a hand-edited `con
 - **Send to my handheld** saves the choices on bootible.dev under a short code. The code is typed on the handheld, either as one terminal command or as an address in its browser.
 - The script shows what it will do before it changes anything, and changes nothing until the owner confirms with one keypress.
 - The choosing screens are the app's own screens, not a copy.
-- No account.
+- No account needed. Signing in to use a saved profile is optional (`design-web-signin.md`).
 
 ## Non-goals
 
 - Android. It has no on-device script; setup runs from a computer over ADB. The device is shown, disabled in place, with a line pointing to the app.
-- Saved profiles. They need an account or the app. The profile section is hidden on the web.
+- Saving or editing profiles. They are made in the app. The setup page can load one that is already saved, after a sign-in on a phone (`design-web-signin.md`); the app's own profile section stays hidden on the web.
 - Clean installs, install media, Windows edition, the first Windows account and Wi-Fi at install time. The device already has its system on it.
 - Wallpaper and lock screen images. The app copies them from the PC's disk; the web has no equivalent in this design.
 - Finding the handheld on the network, verifying it afterwards, and anything else that needs the app to reach the device.
