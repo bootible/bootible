@@ -39,7 +39,7 @@
 2. **The person presses No, or scans someone else's code.** Refusal ends the request for good; the handheld says the phone refused; a second approve on a refused or collected request fails. (Task 2)
 3. **The token runs out while the list is on screen.** A profile press that gets 401 returns to the QR view with "Your sign-in has ended. Scan again." and loses no choices already loaded. (Tasks 7, 8)
 4. **A profile holds something the page cannot use** (a Windows base with no installed-system wording, an app id no longer in the catalogue, `ui_json` that is not an object). The profile still loads, the unusable part is dropped, and nothing throws. (Task 7)
-5. **The handheld loses its connection between polls.** A failed poll is retried on the next tick; three failures in a row show "Can't reach bootible. Check the connection." without ending the request. (Task 6)
+5. **The handheld loses its connection between polls.** A failed poll is retried on the next tick; three failures in a row show "Couldn't reach bootible. Check your connection and try again." without ending the request. (Task 6)
 
 ## File structure
 
@@ -401,7 +401,7 @@ Behaviour and exact copy:
 - QR state: heading "Scan this with your phone". The QR code at 240 px or more with a white quiet zone on any theme, the four characters beneath in large type with "Your phone will show this code", and "This code lasts 10 minutes." No input field anywhere on this view.
 - Refused: "Your phone said no." with button "Show a new code".
 - Run out: "This code has run out." with button "Show a new code".
-- Unreachable: "Can't reach bootible. Check the connection." shown above the QR code, removed on `reachable`.
+- Unreachable: "Couldn't reach bootible. Check your connection and try again." shown above the QR code, removed on `reachable`.
 - List state: heading "Your saved profiles". One card per `SavedRow`: name, device name; a disabled card shows `why`. No profiles: "No saved profiles yet. Save one from the bootible app on your PC."
 - Pressing a usable card: `loadSaved`, keep its notes for the last step, then `location.hash = "media"`. The last step shows the notes above the summary, headed "From your saved profile “<name>”".
 - `SignInEnded` at any point: back to the QR state with "Your sign-in has ended. Scan again."

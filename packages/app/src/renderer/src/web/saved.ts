@@ -69,7 +69,7 @@ function show(host: HTMLElement, message: HTMLElement): void {
 
 function startProblem(err: unknown): string {
   if (err instanceof LinkStartError && err.status === 0)
-    return "Can't reach bootible. Check the connection.";
+    return "Couldn't reach bootible. Check your connection and try again.";
   if (err instanceof LinkStartError && err.status === 429)
     return "Too many tries. Wait a minute, then try again.";
   return "Something went wrong. Try again.";
@@ -117,7 +117,10 @@ async function showQr(notice?: string): Promise<void> {
         ...(e.kind === "unreachable"
           ? [
               StatusMessage(
-                { kind: "warning", message: "Can't reach bootible. Check the connection." },
+                {
+                  kind: "warning",
+                  message: "Couldn't reach bootible. Check your connection and try again.",
+                },
                 { live: true },
               ),
             ]

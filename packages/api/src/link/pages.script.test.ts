@@ -9,6 +9,8 @@ const ID = "0123456789abcdef0123456789abcdef";
 interface PageNode {
   textContent: string | null;
   innerHTML: string;
+  value: string;
+  getAttribute(name: string): string | null;
   click(): void;
   dispatchEvent(event: Event): boolean;
 }
@@ -104,6 +106,45 @@ describe("sign-in page script", () => {
     submit("code-form");
     await vi.waitFor(() =>
       expect(msg.textContent).toBe("That code didn't match. Try the next one your app shows."),
+    );
+  });
+
+  it("takes a backup code in place of the authenticator code", async () => {
+    load({ status: 200 });
+    byId("code-switch").click();
+    expect(byId("code-label").textContent).toBe("Backup code");
+    expect(byId("code-switch").textContent).toBe("Use my authenticator app");
+    expect(byId("code").getAttribute("maxlength")).toBeNull();
+    expect(byId("code").getAttribute("inputmode")).toBe("text");
+    byId("code").value = " abcde-fghij ";
+    submit("code-form");
+    const calls = vi.mocked(fetch).mock.calls;
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.[0]).toBe("/api/auth/two-factor/verify-backup-code");
+    expect(JSON.parse(String(calls[0]?.[1]?.body))).toEqual({
+      code: "abcde-fghij",
+      trustDevice: false,
+    });
+  });
+
+  it("goes back to the authenticator code", async () => {
+    load({ status: 200 });
+    byId("code-switch").click();
+    byId("code-switch").click();
+    expect(byId("code-label").textContent).toBe("6-digit code");
+    expect(byId("code-switch").textContent).toBe("Use a backup code");
+    expect(byId("code").getAttribute("maxlength")).toBe("6");
+    byId("code").value = "123456";
+    submit("code-form");
+    expect(vi.mocked(fetch).mock.calls[0]?.[0]).toBe("/api/auth/two-factor/verify-totp");
+  });
+
+  it("says a backup code didn't match on 401", async () => {
+    const msg = load({ status: 401 });
+    byId("code-switch").click();
+    submit("code-form");
+    await vi.waitFor(() =>
+      expect(msg.textContent).toBe("That backup code didn't match. Each code works once."),
     );
   });
 

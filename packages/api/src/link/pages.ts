@@ -115,14 +115,31 @@ const SIGN_IN_SCRIPT = `
       .catch(function () { failed(emailForm); });
   });
 
+  // A person who has lost their authenticator signs in with one of the backup
+  // codes they saved when they set two-factor up. The same box takes either.
+  var backup = false;
+  var codeInput = document.getElementById("code");
+  var codeSwitch = document.getElementById("code-switch");
+  codeSwitch.addEventListener("click", function () {
+    backup = !backup;
+    say("");
+    document.getElementById("code-label").textContent = backup ? codeForm.dataset.backupLabel : codeForm.dataset.totpLabel;
+    codeSwitch.textContent = backup ? codeForm.dataset.backupSwitch : codeForm.dataset.totpSwitch;
+    codeInput.value = "";
+    if (backup) { codeInput.removeAttribute("maxlength"); } else { codeInput.setAttribute("maxlength", "6"); }
+    codeInput.setAttribute("inputmode", backup ? "text" : "numeric");
+    codeInput.setAttribute("autocomplete", backup ? "off" : "one-time-code");
+    codeInput.focus();
+  });
+
   codeForm.addEventListener("submit", function (e) {
     e.preventDefault();
     say("");
     busy(codeForm, true);
-    post("two-factor/verify-totp", { code: document.getElementById("code").value.trim(), trustDevice: false })
+    post(backup ? "two-factor/verify-backup-code" : "two-factor/verify-totp", { code: codeInput.value.trim(), trustDevice: false })
       .then(function (r) {
         if (r.ok) { reload(); return; }
-        refused(codeForm, r, root.dataset.badcode);
+        refused(codeForm, r, backup ? root.dataset.badbackup : root.dataset.badcode);
       })
       .catch(function () { failed(codeForm); });
   });
@@ -169,7 +186,7 @@ export function signInPage(id: string, providers: readonly Provider[], nonce = "
         `<button type="button" data-provider="${p}">Continue with ${PROVIDER_NAMES[p]}</button>`,
     )
     .join("\n    ");
-  const body = `<main id="app" data-id="${esc(id)}" data-wrong="${esc("That email or password isn't right.")}" data-verify="${esc("Check your email for the link we sent, then sign in again.")}" data-badcode="${esc("That code didn't match. Try the next one your app shows.")}" data-offline="${esc(OFFLINE)}" data-busy="${esc(BUSY)}">
+  const body = `<main id="app" data-id="${esc(id)}" data-wrong="${esc("That email or password isn't right.")}" data-verify="${esc("Check your email for the link we sent, then sign in again.")}" data-badcode="${esc("That code didn't match. Try the next one your app shows.")}" data-badbackup="${esc("That backup code didn't match. Each code works once.")}" data-offline="${esc(OFFLINE)}" data-busy="${esc(BUSY)}">
   <h1>Sign in to bootible</h1>
   ${social}
   <form id="email-form">
@@ -179,10 +196,11 @@ export function signInPage(id: string, providers: readonly Provider[], nonce = "
     <input id="password" name="password" type="password" autocomplete="current-password" required>
     <button type="submit" class="primary">Sign in</button>
   </form>
-  <form id="code-form" hidden>
-    <label for="code">6-digit code</label>
+  <form id="code-form" hidden data-totp-label="6-digit code" data-backup-label="Backup code" data-totp-switch="Use a backup code" data-backup-switch="Use my authenticator app">
+    <label for="code" id="code-label">6-digit code</label>
     <input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required>
     <button type="submit" class="primary">Continue</button>
+    <button type="button" id="code-switch">Use a backup code</button>
   </form>
   <p class="msg" id="msg" role="alert"></p>
   <p class="foot">No account yet? Make one in the bootible app on your PC.</p>

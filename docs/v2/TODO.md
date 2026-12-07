@@ -67,23 +67,26 @@ No device needed.
 - [ ] Delete the plans that are built (`plans/README.md`: deleted when realised). The
       browser setup page's plan is gone. `web-signin-profiles.md` goes once stage 3's
       checks pass; `device-check-page.md` once its staging checks are ticked.
-- [ ] Go through the open GitHub issues (8–18 and 20, mostly from v1): close or keep each.
+- [x] Go through the open GitHub issues: 8–12 and 14–18 (raised against v1) closed on
+      7 Dec 2026; 13 and 20 kept.
 
 ## Stage 1 — Decisions for Gavin
 
 One sitting; each comes with a recommendation.
 
-- [ ] The wording chosen without him on the phone sign-in screens (about 16 lines).
-- [ ] Passkeys for phone sign-in.
-- [ ] A backup-code path for two-factor on the phone page.
-- [ ] Whether "Continue with Google" (and the other providers) may create a new account
-      from the phone page. The design says no sign-up on the phone.
-- [ ] Which of Google, GitHub, Discord and Twitch have keys set on staging and production.
-- [ ] The small icon (four candidates rendered 2 Dec) and whether the welcome screen
-      remembers "Continue without an account".
-- [ ] The missing background image on the setup page.
-- [ ] Leftovers: two Sunshine backup files on the test Ally, two staging exes of unknown
-      or stale content in Downloads.
+- [x] The wording chosen without him on the phone sign-in screens: kept, with two fixes (7 Dec 2026).
+- [x] Passkeys: the last thing built before go-live (stage 6).
+- [x] A backup-code path for two-factor on the phone page: added.
+- [x] A provider button on the phone page may create a new account.
+- [x] Which of Google, GitHub, Discord and Twitch have keys set: all four, on staging
+      and production (secret names checked 7 Dec 2026).
+- [x] The small icon and the welcome screen: both were already settled in the UI overhaul
+      (the yellow B, plain at small sizes; "Continue without an account" is remembered).
+- [x] The missing background image: it was the Deck, where bootible sets no wallpaper.
+      A Deck wallpaper choice is added to stage 4 (Gavin, 7 Dec 2026).
+- [x] Leftovers: the old bootible exes in Downloads went to the Recycle Bin on
+      7 Dec 2026. The two Sunshine backup files on the test Ally are removed in the
+      real-device session (stage 3).
 
 ## Stage 2 — Small fixes
 
@@ -146,6 +149,15 @@ fixed before stage 4. It draws on the 7 December test run,
       kept, and it needs a decision on what a reload returns to, so it is a small
       design of its own, not a quick fix.
 
+- [ ] A desktop wallpaper choice for the Deck. Today wallpaper is Windows only, copied
+      onto the USB stick. Gaming mode has no wallpaper, so this is desktop mode. The
+      image has to reach the Deck without typing: the app can copy it over; the
+      browser page on the Deck needs a file picker or an image saved with the profile.
+- [ ] Answer yes or no with the controller (Gavin, 7 Dec 2026). Wherever a setup script
+      running on the handheld asks a yes or no question, A means yes and B means no,
+      beside the keyboard. Windows: controller A and B. Linux and the Deck: evtest
+      code 304 `BTN_SOUTH` (A) is yes, code 305 `BTN_EAST` (B) is no.
+
 ## Stage 5 — macOS, then Linux (the go-live gate)
 
 - [ ] macOS app, with notarization.
@@ -156,6 +168,11 @@ fixed before stage 4. It draws on the 7 December test run,
 
 ## Stage 6 — Launch
 
+- [ ] Set `RESEND_API_KEY` on the production API. Staging has it; production does not,
+      so verification and password-reset emails would not send there.
+- [ ] Passkeys, as the last build step: the account system (better-auth has a passkey
+      plugin; check its docs when planning), a way to register one in the app, and a
+      button on the phone sign-in page.
 - [ ] Check the 12 gaps in [personas.md](personas.md) ("What the current site and app
       get wrong") against the site and app, and close what is left.
 - [ ] Production, in this order: migrate the database, deploy the API, confirm
