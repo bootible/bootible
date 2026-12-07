@@ -58,4 +58,4 @@ Mechanical coverage checks per ODAD `references/verification.md`. Each layer is 
 
 - **D6 — RomM selective-pull API** unverified → Phase-3 spike (design §4, plan Phase 3).
 - **Version volatility** (PSP ARK-5 pre-release especially) → registry pins + CI upstream-release check (design §2).
-- **EARS plans** not yet written → authored per-phase; Phase 1 is next.
+- **EARS plans** are authored per-phase; the Phase 1 plans are in `plans/`. What is next is in `TODO.md`.

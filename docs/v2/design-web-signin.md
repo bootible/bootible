@@ -152,7 +152,11 @@ Read in the code on 7 Dec 2026: the account system and its five ways in (`packag
 
 Not verified:
 
-- That the flow works outside tests. Nothing has run on staging, on a phone, or in the Deck's or the Ally's browser. Tests show a loaded profile makes the same script as the same choices made by hand.
-- That the social buttons return to the approve page after the provider, and that the site sends `/l/<id>` to its worker.
+- That the social buttons return to the approve page after the provider.
+- Pressing No on the phone, a code running out, an account with an authenticator code, and the same code on a second phone, on real devices.
 - Which providers have their client id and secret set in production. The code wires each one only when they are.
 - How the Steam Deck's and the Ally's own browsers behave on a page that asks the API every few seconds while the screen dims.
+
+Run on 7 Dec 2026 against staging: scan, sign in with email and password, approve, pick a profile and download its script, on a PC with a phone, in the Steam Deck's browser and in a ROG Ally's browser. The site sends `/l/<id>` to its worker on a preview and on bootible.dev.
+
+Merged to `main` on 7 Dec 2026 without the production API: bootible.dev does not go live until the macOS and Linux apps are done, so on bootible.dev the button answers with an error until the production database is migrated and the API deployed.

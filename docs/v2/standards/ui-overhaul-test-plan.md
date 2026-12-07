@@ -1,6 +1,6 @@
 # UI overhaul test plan
 
-What to test in `Downloads\bootible-new-icon-staging.exe` (staging API, unsigned, built 5 December 2026) before the UI overhaul is committed. It covers what the overhaul and the first fix round changed. Nothing here has been run on real hardware or against the real service; the automated tests and an on-screen pass in the dev app are the only checks so far.
+What to test in a current staging exe (build one with the staging command in [`../TODO.md`](../TODO.md); this plan was written against `Downloads\bootible-new-icon-staging.exe`, built 5 December 2026, before the UI overhaul was committed). It covers what the overhaul and the first fix round changed. Nothing here has been run on real hardware or against the real service; the automated tests and an on-screen pass in the dev app are the only checks so far.
 
 Order is by risk: the parts that erase disks or touch accounts come first, because they are the ones only you can run.
 
