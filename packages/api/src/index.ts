@@ -13,7 +13,9 @@ import {
   upsertProfile,
 } from "./db";
 import type { Env } from "./env";
+import { forLinkReader, linkReadCors, linkReader } from "./link/reader";
 import { linkRoutes } from "./link/routes";
+import { originAllowed } from "./sightings/worker";
 
 type Ctx = Context<Env>;
 const app = new Hono<Env>();
@@ -35,6 +37,11 @@ app.use("*", async (c, next) => {
 
 // Link routes answer their own origins, so they come before the any-origin CORS below.
 app.route("/", linkRoutes(accountId));
+
+// A link token read comes from the setup page on an allowed origin, so it gets that
+// origin's CORS headers here, before anything else could answer it.
+app.use("/api/profiles", linkReadCors);
+app.use("/api/profiles/:id", linkReadCors);
 
 // CORS for the Electron client (reflect origin; tighten once the desktop origin is fixed).
 app.use(
@@ -209,18 +216,37 @@ const num = (v: unknown, d: number): number => (typeof v === "number" ? v : d);
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
 const strOrNull = (v: unknown): string | null => (typeof v === "string" ? v : null);
 
+/**
+ * The account for a profile read: the session first, then a link token. The token is
+ * accepted here and on no other route, and only from an allowed page.
+ */
+async function profileReader(
+  c: Ctx,
+): Promise<{ acct: string; viaLink: boolean } | { error: "unauthorized" | "bad-origin" }> {
+  const session = await accountId(c);
+  if (session) return { acct: session, viaLink: false };
+  const linked = await linkReader(c.env.DATABASE, c.req.header("Authorization"), Date.now());
+  if (!linked) return { error: "unauthorized" };
+  if (!originAllowed(c.req.header("Origin"), c.env.ALLOWED_ORIGINS ?? "")) {
+    return { error: "bad-origin" };
+  }
+  return { acct: linked, viaLink: true };
+}
+
 // ── Profiles ─────────────────────────────────────────────────────────────────
 app.get("/api/profiles", async (c) => {
-  const acct = await accountId(c);
-  if (!acct) return c.json({ error: "unauthorized" }, 401);
-  return c.json({ profiles: await listProfiles(c.env.DATABASE, acct) });
+  const reader = await profileReader(c);
+  if ("error" in reader) return c.json(reader, reader.error === "bad-origin" ? 403 : 401);
+  const profiles = await listProfiles(c.env.DATABASE, reader.acct);
+  return c.json({ profiles: reader.viaLink ? profiles.filter((p) => !p.deleted) : profiles });
 });
 
 app.get("/api/profiles/:id", async (c) => {
-  const acct = await accountId(c);
-  if (!acct) return c.json({ error: "unauthorized" }, 401);
-  const row = await getProfile(c.env.DATABASE, acct, c.req.param("id"));
-  return row ? c.json(row) : c.json({ error: "not-found" }, 404);
+  const reader = await profileReader(c);
+  if ("error" in reader) return c.json(reader, reader.error === "bad-origin" ? 403 : 401);
+  const row = await getProfile(c.env.DATABASE, reader.acct, c.req.param("id"));
+  if (!row) return c.json({ error: "not-found" }, 404);
+  return c.json(reader.viaLink ? forLinkReader(row) : row);
 });
 
 app.put("/api/profiles/:id", async (c) => {
