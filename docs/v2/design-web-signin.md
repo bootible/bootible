@@ -109,7 +109,7 @@ B is the one that meets the project's rule. It is also the larger piece: the pho
 - Profile choices hold no passwords. They can hold a device name, a fixed network address, SSH public keys, a Sunshine user name, the Wi-Fi name, the Windows account name and wallpaper paths. That is what would be exposed.
 - With choice B, passwords would be at stake too, so B adds a second, plainer confirmation before the phone sends them.
 
-**Someone approves a person's QR code with their own account.** The QR code is seen by someone else (a stream, a screen share, a person behind them), who scans it, signs in to their own bootible account and allows it first. The person's handheld then lists the other account's profiles, and a script made from one could turn SSH on with the other person's key. The handheld does not yet say whose account approved it; whether to show "Signed in as <email>" on the list and on the approve page is with Gavin.
+**Someone approves a person's QR code with their own account.** The QR code is seen by someone else (a stream, a screen share, a person behind them), who scans it, signs in to their own bootible account and allows it first. The person's handheld then lists the other account's profiles, and a script made from one could turn SSH on with the other person's key. So the handheld's list and the phone's approve page both say "Signed in as <email>", and a person can see the account is not theirs before pressing a profile (Gavin, 7 Dec 2026).
 
 **The script.** Unchanged from the setup page: built in the browser from the choices, by code served from bootible.dev, not signed.
 
