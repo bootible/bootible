@@ -1,6 +1,6 @@
 import { type Context, Hono } from "hono";
 import { cors } from "hono/cors";
-import { createAuth } from "./auth";
+import { createAuth, socialProviders } from "./auth";
 import {
   deleteAccountData,
   getKeys,
@@ -13,6 +13,8 @@ import {
   upsertProfile,
 } from "./db";
 import type { Env } from "./env";
+import { peekLink } from "./link/db";
+import { approvePage, goneLinkPage, type Provider, signInPage } from "./link/pages";
 import { forLinkReader, linkReadCors, linkReader } from "./link/reader";
 import { linkRoutes } from "./link/routes";
 import { originAllowed } from "./sightings/worker";
@@ -37,6 +39,30 @@ app.use("*", async (c, next) => {
 
 // Link routes answer their own origins, so they come before the any-origin CORS below.
 app.route("/", linkRoutes(accountId));
+
+// The page a phone opens after scanning the code on a handheld: sign in, then approve.
+app.get("/link/:id", async (c) => {
+  const id = c.req.param("id");
+  const nonceBytes = crypto.getRandomValues(new Uint8Array(16));
+  const nonce = btoa(String.fromCharCode(...nonceBytes));
+  const send = (html: string, status: 200 | 404 | 410) => {
+    c.header("Cache-Control", "no-store");
+    c.header("Referrer-Policy", "no-referrer");
+    c.header("X-Frame-Options", "DENY");
+    c.header(
+      "Content-Security-Policy",
+      `default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}'; connect-src 'self'; form-action 'none'; base-uri 'none'`,
+    );
+    return c.html(html, status);
+  };
+  if (!/^[a-f0-9]{32}$/.test(id)) return send(goneLinkPage(), 404);
+  const link = await peekLink(c.env.DATABASE, id, Date.now());
+  if (link?.status !== "waiting") return send(goneLinkPage(), 410);
+  if (!(await accountId(c))) {
+    return send(signInPage(id, Object.keys(socialProviders(c.env)) as Provider[], nonce), 200);
+  }
+  return send(approvePage(id, link.code, nonce), 200);
+});
 
 // A link token read comes from the setup page on an allowed origin, so it gets that
 // origin's CORS headers here, before anything else could answer it.
