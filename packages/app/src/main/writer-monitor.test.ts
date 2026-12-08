@@ -4,6 +4,7 @@ import { UAC_DECLINED } from "./errors";
 import type { JobOutcome } from "./jobs";
 import {
   buildFormatLauncher,
+  buildFormatScript,
   buildLauncherCommand,
   buildRunnerScript,
   CANCEL_SENTINEL,
@@ -34,6 +35,36 @@ describe("format launcher", () => {
     expect(cmd).toContain("if ($p -and $p.ExitCode) { exit $p.ExitCode }");
     // PowerShell rejects a ';' between a try block and its catch.
     expect(cmd).toMatch(/\} catch \{/);
+  });
+
+  it("makes a short drive again at the stick's full size", () => {
+    const script = buildFormatScript("E");
+    expect(script).toContain("($k.Size - $p.Size) -gt 1GB");
+    expect(script).toContain("New-Partition -DiskNumber $k.Number -UseMaximumSize;");
+    // Formatted before it has a letter, then given its old letter back.
+    expect(script.indexOf("$n | Format-Volume")).toBeLessThan(
+      script.indexOf("Set-Partition -NewDriveLetter E"),
+    );
+  });
+
+  it("rebuilds only the single drive of a USB stick", () => {
+    const script = buildFormatScript("E");
+    const guard = script.slice(script.indexOf("if ($k -and"), script.indexOf("Remove-Partition"));
+    expect(guard).toContain("$k.BusType -eq 'USB'");
+    expect(guard).toContain("$own.Count -eq 1");
+    // A drive Windows cannot look up as a partition is formatted where it is.
+    expect(script).toContain("Get-Partition -DriveLetter E -ErrorAction SilentlyContinue");
+    expect(script).toMatch(/\} else \{ Format-Volume -DriveLetter E -FileSystem exFAT/);
+  });
+
+  it("fails when the drive letter cannot be given back", () => {
+    expect(buildFormatScript("E")).toContain(
+      "catch { $n | Add-PartitionAccessPath -AssignDriveLetter; throw }",
+    );
+  });
+
+  it("carries no double quote, which the elevated command line would lose", () => {
+    expect(buildFormatScript("E")).not.toContain('"');
   });
 });
 

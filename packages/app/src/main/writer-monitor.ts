@@ -80,6 +80,43 @@ export function buildLauncherCommand(runnerPath: string): string {
  *  (Windows' own ERROR_CANCELLED). */
 export const FORMAT_DECLINED_EXIT = 1223;
 
+/** A drive this much smaller than its stick is rebuilt, not just reformatted. */
+const SHORT_DRIVE_GAP = "1GB";
+
+/**
+ * The elevated script that formats drive `d` (one A–Z letter) to exFAT.
+ *
+ * A stick bootible wrote Windows install media to keeps the 32 GB drive that
+ * write made (FAT32 cannot be larger), and formatting a drive never changes its
+ * size. So when the drive is the only one on a USB stick and is well short of the
+ * stick, it is removed and made again at full size. Anything else (a stick with
+ * several drives, a disk that is not USB, a stick with no partition table) is
+ * formatted where it is, as before.
+ *
+ * The new drive is formatted before it gets its letter, so Windows never offers
+ * to format an empty drive. If the letter cannot be given back, Windows picks one
+ * and the script fails, so the app does not go on to copy files to a letter that
+ * is no longer this stick.
+ *
+ * No double quotes: the script travels as one Start-Process argument, which
+ * PowerShell does not quote.
+ */
+export function buildFormatScript(d: string): string {
+  const format = "-FileSystem exFAT -NewFileSystemLabel BOOTIBLE -Confirm:$false";
+  return [
+    "$ErrorActionPreference = 'Stop';",
+    `$p = Get-Partition -DriveLetter ${d} -ErrorAction SilentlyContinue;`,
+    "$k = if ($p) { Get-Disk -Number $p.DiskNumber -ErrorAction SilentlyContinue };",
+    "$own = if ($k) { @(Get-Partition -DiskNumber $k.Number | Where-Object { $_.Type -ne 'Reserved' }) } else { @() };",
+    `if ($k -and $k.BusType -eq 'USB' -and $own.Count -eq 1 -and ($k.Size - $p.Size) -gt ${SHORT_DRIVE_GAP}) {`,
+    "Remove-Partition -DiskNumber $k.Number -PartitionNumber $p.PartitionNumber -Confirm:$false;",
+    "$n = New-Partition -DiskNumber $k.Number -UseMaximumSize;",
+    `$n | Format-Volume ${format} | Out-Null;`,
+    `try { $n | Set-Partition -NewDriveLetter ${d} } catch { $n | Add-PartitionAccessPath -AssignDriveLetter; throw }`,
+    `} else { Format-Volume -DriveLetter ${d} ${format} }`,
+  ].join(" ");
+}
+
 /**
  * The (non-elevated) PowerShell command that quick-formats a drive to exFAT by
  * starting an elevated PowerShell (one UAC prompt) and waiting for it. Returns
@@ -94,7 +131,7 @@ export function buildFormatLauncher(driveLetter: string): string | null {
   // let "C; <cmd>" through, and ';' starts a second statement in the elevated command.
   const d = (driveLetter.replace(/[^A-Za-z]/g, "")[0] ?? "").toUpperCase();
   if (!d) return null;
-  const inner = `Format-Volume -DriveLetter ${d} -FileSystem exFAT -NewFileSystemLabel BOOTIBLE -Confirm:$false`;
+  const inner = buildFormatScript(d);
   return [
     "$ErrorActionPreference = 'Stop';",
     `try { $p = Start-Process powershell -Verb RunAs -Wait -PassThru -WindowStyle Hidden -ArgumentList @('-NoProfile','-Command',${psQuote(inner)}) }`,
