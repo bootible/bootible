@@ -11,7 +11,7 @@ What's next, in the order to do it. Each stage is scoped to be picked up cold in
 session. Each build item in stages 4 and 5 gets its own design and plan when it starts;
 this file is the order of work, not those plans.
 
-## Status snapshot (7 Dec 2026)
+## Status snapshot (8 Dec 2026)
 
 - **Branch:** work lands on `main` by pull request.
 - **Go-live gate:** bootible.dev stays on the coming-soon page, and nothing new goes to
@@ -26,7 +26,9 @@ this file is the order of work, not those plans.
   [v2.0.0-alpha.1](https://github.com/bootible/bootible/releases/tag/v2.0.0-alpha.1).
 - **Hardware-validated:** Deck provision and full reimage, ROG clean install from a stick
   (27–29 Nov); the browser setup page on a real Ally (6–7 Dec); phone sign-in on a PC,
-  a phone, a Deck and an Ally against staging (7 Dec).
+  a phone, a Deck and an Ally against staging (7 Dec); the real-device session
+  (7–8 Dec), whose results are in
+  [standards/device-session.md](standards/device-session.md).
 - **Gate:** `npm test` (vitest) + Pester (`tests/*.Tests.ps1`). Run in a separate call
   before committing — the verify-gate stamps after the whole command.
 
@@ -120,22 +122,85 @@ fixed before stage 4. It draws on the 7 December test run,
 [standards/ui-overhaul-test-plan.md](standards/ui-overhaul-test-plan.md) and
 [plans/device-check-page.md](plans/device-check-page.md) (Task 6).
 
-- [ ] Phone sign-in on staging: press No; let a code run out; one provider; an account
-      with an authenticator code; the same code on a second phone; polling after the
-      handheld's screen sleeps; a portrait screen.
-- [ ] Deck: run the downloaded script end to end (the D list). It has never been run.
-- [ ] Ally: A3 (already-installed logging), A6 (Microsoft Store check), A7 (restart and
-      confirm the base), A8 (a Moonlight stream; do not pair again), and the Windows
-      Sunshine change for pairing by name and address.
-- [ ] Device check page on staging with the Android test phone: 204, 400 on an extra
-      `serial` key, 429 on the sixth post, no log entries, each failure state.
-- [ ] Windows app: USB write when the admin prompt is declined, Cancel at each phase,
-      Retry, closing the window mid-write, a second stick straight after; Deck provision
-      and reimage with the same checks; sign-in, a provider sign-in, the sync passphrase
-      and two-factor against the real service.
-- [ ] The unticked sections of the UI test plan: icon and window, setup and Access
-      screens, theme, colour-blindness, keyboard, 100–200% scaling, a real Windows
-      high-contrast theme.
+- [x] Phone sign-in on staging: all seven checks passed (7 Dec 2026).
+- [x] Deck: the downloaded script ran end to end with no warnings (8 Dec 2026).
+- [x] Ally: already-installed logging, the Microsoft Store check, restart and the base
+      all passed. Not run: pairing by name and address, which needs an Ally that has
+      never had Sunshine.
+- [x] Device check page on staging with the Android test phone: passed, once the staging
+      device check worker was deployed.
+- [x] Windows app: run on 8 Dec 2026. Declined prompt, a second write, erase first, the
+      Deck sticks and every sign-in route passed. Cancel during a Windows install write
+      and closing the app mid-write failed; the fixes are below.
+- [x] The UI test plan: icon and window, setup screens, Access screen and theme were
+      run. The rest is to be automated (below).
+
+### Fixes from the session
+
+All of these are done before stage 4. The results, with what each screen said, are in
+[standards/device-session.md](standards/device-session.md).
+
+USB writes:
+- [ ] Windows install write with a Media Creation Tool ISO: handle `install.esd` (it is
+      over FAT32's 4 GB limit and is not split today), check the chosen ISO before
+      erasing the stick, and stop the copy retrying without limit
+      (`resources/prepare-usb.ps1`).
+- [ ] Cancel stops a step that is running, not only between steps: the Windows media
+      copy and split, and the Deck flash loop (`resources/prepare-deck-usb.ps1`).
+- [ ] A write that is still running when the app starts is shown, and its drive cannot
+      be picked. "Stop and quit" waits for the write to stop, or says that it goes on.
+- [ ] Keep the downloaded Windows ISO and SteamOS image in the app's own folder, show
+      where, and use them again. Clear the app's old folders out of Temp. No automatic
+      retries against Microsoft.
+- [ ] The Microsoft download error: a button to Microsoft's Windows 11 download page,
+      the raw error under "Show details". Name the Media Creation Tool only once its
+      ISO works.
+- [ ] "Write USB" on "Full ROG, stripped" in place of "Copy to USB".
+- [ ] "Full ROG, stripped" does not prefill the clean install's account name. Ask for
+      the Microsoft account email and suggest the Windows account name from it
+      ([research-windows-msa-username.md](research-windows-msa-username.md), with its
+      test cases, into `packages/core`). The "e.g. ally" example changes with it.
+- [ ] Check why the Deck setup stick's drive was 32 GB on a 119.5 GB stick.
+
+Account:
+- [ ] A saved sync key is kept with its account and service address, checked against
+      the server before sync counts as unlocked, and dropped when a different account
+      signs in. Today a key outlives a session that ends by itself.
+- [ ] Account menu: a clearer two-factor line, and a sync passphrase entry. The wrong
+      passphrase message sits under the field.
+
+Screens:
+- [ ] A GitHub name that does not exist says so, not "has no public keys".
+- [ ] One switch for each remote-access tool, on the Access screen and in the apps list,
+      on every device. The ROG Access screen gains Tailscale.
+- [ ] The large and extra large Explorer icons are soft.
+- [ ] Starting the exe a second time takes about ten seconds to bring the window forward.
+
+Browser pages:
+- [ ] The run command on "Your script is in your downloads" is a code block with a copy
+      button.
+- [ ] The device check page opened on a handheld hides the button and says to open the
+      page on a computer.
+- [ ] The device check page sends screen sizes (`SEND_SCREENS` in
+      `packages/site/src/readout.ts`).
+- [ ] `deploy:staging` deploys the device check worker as well as the API, or the build
+      commands say that it does not.
+
+Tests:
+- [ ] Automated accessibility checks on every screen: names on fields and buttons, a
+      title on arrival, results and progress read out, no state shown by colour alone,
+      contrast in light and dark, a keyboard-only walk, a contrast theme, 200% scaling,
+      reduced motion, copy and paste.
+- [ ] A screen reader test that captures what is spoken and checks its order, by
+      driving a screen reader or by recording and transcribing it. One listen-through by
+      a person stays on the launch list.
+- [ ] A test with a slow fake writer for Cancel and for closing the app mid-write.
+
+Left over:
+- [ ] Remove the two Sunshine backup files on the test Ally.
+- [ ] Not run in the session: setting a sync passphrase for the first time; Cancel in
+      each phase of a healthy Windows install write; the script's "N" answer on the
+      Deck.
 
 ## Stage 4 — Finish "no typing on the handheld"
 
@@ -157,6 +222,12 @@ fixed before stage 4. It draws on the 7 December test run,
       running on the handheld asks a yes or no question, A means yes and B means no,
       beside the keyboard. Windows: controller A and B. Linux and the Deck: evtest
       code 304 `BTN_SOUTH` (A) is yes, code 305 `BTN_EAST` (B) is no.
+
+- [ ] A choice of streaming host and client (Gavin, 8 Dec 2026): Apollo beside
+      Sunshine, and Artemis beside Moonlight. Artemis Qt
+      (github.com/wjbeckett/artemis, GPL-3.0) has Windows, macOS, Linux, Flathub and
+      Steam Deck builds; Android is a separate project. Apollo's platforms and
+      install route are not checked yet.
 
 ## Stage 5 — macOS, then Linux (the go-live gate)
 
@@ -182,6 +253,7 @@ fixed before stage 4. It draws on the 7 December test run,
       "On the Deck itself" and "On the Thor itself" need the Linux and Android apps, and
       "macOS is on the way" stops being true.
 - [ ] Promote `/preview` to the home page.
+- [ ] One listen-through of the app with Narrator.
 - [ ] Renew the signing certificate if launch is near 2027-04-16.
 
 ## When the AYN Thor arrives
