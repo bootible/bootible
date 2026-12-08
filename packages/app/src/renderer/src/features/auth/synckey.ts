@@ -88,7 +88,9 @@ export async function afterSignIn(stillWanted: () => boolean = () => true): Prom
   void refreshAccount();
   const ks = await cloud.keyStatus();
   if (!stillWanted()) return;
-  if (!ks.signedIn || ks.unlocked) {
+  // A key saved on this PC that could not be checked yet (the service did not
+  // answer) needs nothing typed: carry on, and sync starts once it is checked.
+  if (!ks.signedIn || ks.unlocked || (ks.checkFailed && ks.keySaved)) {
     if (ks.unlocked) void cloud.syncNow(); // sync on entry when already unlocked
     location.hash = "platform";
     return;

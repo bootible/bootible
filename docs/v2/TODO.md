@@ -176,9 +176,12 @@ USB writes:
 - [ ] Check why the Deck setup stick's drive was 32 GB on a 119.5 GB stick.
 
 Account:
-- [ ] A saved sync key is kept with its account and service address, checked against
+- [x] A saved sync key is kept with its account and service address, checked against
       the server before sync counts as unlocked, and dropped when a different account
-      signs in. Today a key outlives a session that ends by itself.
+      signs in. Built on 9 December 2026: the key is saved with its account, the
+      service address and which key on the server it is. A session that ends by
+      itself keeps the key for the same account signing back in. A key saved by an
+      earlier build is removed, so the passphrase is asked for once after updating.
 - [ ] Account menu: a clearer two-factor line, and a sync passphrase entry. The wrong
       passphrase message sits under the field.
 
