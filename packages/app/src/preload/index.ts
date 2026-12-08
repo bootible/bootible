@@ -212,6 +212,9 @@ const api = {
       unlocked: boolean;
       /** The check itself failed: offer Retry, not Unlock. */
       checkFailed: boolean;
+      /** A key saved on this PC is waiting to be checked against the account:
+       *  there is nothing for the person to type. */
+      keySaved?: boolean;
       error?: string;
     }> => ipcRenderer.invoke(CHANNELS.cloudKeyStatus),
     setupKey: (

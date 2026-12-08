@@ -22,8 +22,21 @@ import {
   unlockWithRecovery,
 } from "@bootible/core";
 import { app, ipcMain, safeStorage, shell } from "electron";
-import { cloudFailure, httpFailure, REQUEST_TIMEOUT_MS, STATUS_TIMEOUT_MS } from "./cloud-errors";
+import {
+  cloudFailure,
+  httpFailure,
+  OFFLINE,
+  REQUEST_TIMEOUT_MS,
+  STATUS_TIMEOUT_MS,
+} from "./cloud-errors";
 import { makeLocalStore } from "./profiles-store";
+import {
+  decodeSavedKey,
+  encodeSavedKey,
+  type SavedKey,
+  savedKeyFits,
+  serverKeyId,
+} from "./sync-key-store";
 
 const API_BASE = process.env.BOOTIBLE_API_BASE ?? "https://api.bootible.dev";
 // better-auth rejects state-changing requests without an Origin; a native client
@@ -74,34 +87,69 @@ function api(): CloudApi {
 
 // ── E2E data key (DEK) — unwrapped key cached in the OS keychain, never sent ──
 const dekFile = () => join(app.getPath("userData"), "cloud-dek.bin");
+/** The key in use: set only once it is known to be the signed-in account's key. */
 let dek: Uint8Array | null = null;
+/** The key kept on this PC with whose it is. Not used until {@link useSavedKey}
+ *  has checked it against the account signed in and the key the server holds. */
+let savedKey: SavedKey | null = null;
+/** The account the current token belongs to, once the service has said. */
+let accountId: string | null = null;
 
-function saveDek(bytes: Uint8Array): void {
-  // Fail closed: the E2E data key never touches disk in plaintext. Without OS
-  // encryption it stays in-memory; the user re-unlocks with their passphrase next run.
-  if (!safeStorage.isEncryptionAvailable()) {
-    clearDek();
+/** Hold a key that was just unlocked, and keep it for the next run when it can be
+ *  kept safely: encrypted by the OS, and with the account it belongs to known. */
+function keepKey(bytes: Uint8Array, dto: KeyMaterialDTO, owner: string | null): void {
+  dek = bytes;
+  // Fail closed: the E2E data key never touches disk in plaintext, or without
+  // its owner. Otherwise it stays in memory and the passphrase is asked for next run.
+  if (!owner || !safeStorage.isEncryptionAvailable()) {
+    removeSavedKey();
     return;
   }
-  const b64 = Buffer.from(bytes).toString("base64");
-  writeFileSync(dekFile(), safeStorage.encryptString(b64));
+  savedKey = {
+    accountId: owner,
+    apiBase: API_BASE,
+    keyId: serverKeyId(dto),
+    dek: Buffer.from(bytes).toString("base64"),
+  };
+  writeFileSync(dekFile(), safeStorage.encryptString(encodeSavedKey(savedKey)));
 }
 
-function loadDek(): Uint8Array | null {
+function loadSavedKey(): SavedKey | null {
   const f = dekFile();
   if (!existsSync(f) || !safeStorage.isEncryptionAvailable()) return null;
   try {
-    const b64 = safeStorage.decryptString(readFileSync(f));
-    return new Uint8Array(Buffer.from(b64, "base64"));
+    return decodeSavedKey(safeStorage.decryptString(readFileSync(f)));
   } catch {
     return null;
   }
 }
 
-function clearDek(): void {
+function removeSavedKey(): void {
   const f = dekFile();
   if (existsSync(f)) rmSync(f);
+  savedKey = null;
+}
+
+/** Drop the key from memory and from this PC. */
+function forgetKey(): void {
+  removeSavedKey();
   dek = null;
+}
+
+/** A new sign-in: whose token this is, and whether the saved key is theirs, are
+ *  not known yet. The saved key stays on disk until that has been checked. */
+function onSignedIn(): void {
+  accountId = null;
+  dek = null;
+}
+
+/** The session ended (signed out by the service, or expired). The saved key stays:
+ *  it is only ever used again for the account it belongs to. */
+function endSession(): void {
+  token = null;
+  accountId = null;
+  dek = null;
+  clearToken();
 }
 
 /** KeyMaterial (core crypto) ⇄ the /api/keys row shape. */
@@ -133,6 +181,77 @@ const timeout = (): AbortSignal => AbortSignal.timeout(REQUEST_TIMEOUT_MS);
 const NOT_SIGNED_IN = "You're not signed in. Sign in, then try again.";
 const SIGN_IN_EXPIRED = "That sign-in has expired. Sign in again.";
 const SOCIAL_CANCELLED = "Sign-in was cancelled.";
+
+type Session =
+  | { state: "ok"; id: string; email?: string; twoFactorEnabled: boolean }
+  /** The service says the token is no longer a session. */
+  | { state: "gone" }
+  /** No answer, or a server fault: says nothing about the session. */
+  | { state: "unknown" };
+
+/** Ask the service whose session the token is. Records the account, and drops a
+ *  saved key that belongs to a different one. */
+async function readSession(timeoutMs: number): Promise<Session> {
+  if (!token) return { state: "gone" };
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}/api/auth/get-session`, {
+      signal: AbortSignal.timeout(timeoutMs),
+      headers: { Origin: ORIGIN, authorization: `Bearer ${token}` },
+    });
+  } catch {
+    return { state: "unknown" };
+  }
+  if (res.status >= 500) return { state: "unknown" };
+  const s = res.ok
+    ? ((await res.json().catch(() => null)) as {
+        user?: { id?: string; email?: string; twoFactorEnabled?: boolean };
+      } | null)
+    : null;
+  if (!s?.user?.id) {
+    endSession();
+    return { state: "gone" };
+  }
+  accountId = s.user.id;
+  if (savedKey && savedKey.accountId !== accountId) forgetKey();
+  return {
+    state: "ok",
+    id: accountId,
+    email: s.user.email,
+    twoFactorEnabled: !!s.user.twoFactorEnabled,
+  };
+}
+
+/** The signed-in account's id, asking the service when it is not known yet.
+ *  Null when it could not be found out. */
+async function whoAmI(): Promise<string | null> {
+  if (accountId) return accountId;
+  const s = await readSession(REQUEST_TIMEOUT_MS);
+  return s.state === "ok" ? s.id : null;
+}
+
+/**
+ * Start using the key saved on this PC, if it is the signed-in account's key:
+ * same account, same service address, and the same key the server holds (`dto`,
+ * null when the account has none). A key that is someone else's is dropped.
+ * Returns false when the account could not be found out, so nothing was decided.
+ */
+async function useSavedKey(dto: KeyMaterialDTO | null): Promise<boolean> {
+  if (dek || !savedKey) return true;
+  const owner = await whoAmI();
+  // whoAmI drops a key that belongs to another account, and the token when the
+  // session has gone: both are decisions. Only "no answer" is not.
+  if (!savedKey || !token) return true;
+  if (!owner) return false;
+  const fits = savedKeyFits(savedKey, {
+    accountId: owner,
+    apiBase: API_BASE,
+    keyId: dto ? serverKeyId(dto) : null,
+  });
+  if (fits) dek = new Uint8Array(Buffer.from(savedKey.dek, "base64"));
+  else forgetKey();
+  return true;
+}
 
 /** Persist a rotated bearer token from a response's set-auth-token header. */
 function captureToken(res: Response): void {
@@ -187,6 +306,7 @@ async function emailAuth(
     if (t) {
       token = t;
       saveToken(t);
+      onSignedIn();
     }
     return { ok: true };
   } catch (e) {
@@ -248,6 +368,7 @@ async function runSocialSignIn(provider: string): Promise<SocialResult> {
       if (tok) {
         token = decodeURIComponent(tok);
         saveToken(token);
+        onSignedIn();
         finish({ ok: true });
       } else {
         // The provider's own error text stays out of the app.
@@ -300,6 +421,7 @@ async function verifySecondFactor(
       return { ok: false, error: httpFailure(res.status, d.message, mismatch) };
     }
     captureToken(res);
+    onSignedIn();
     pendingCookie = null;
     return { ok: true };
   } catch (e) {
@@ -309,8 +431,12 @@ async function verifySecondFactor(
 
 /** Run a full profile sync when signed in + unlocked. Best-effort (offline-safe). */
 async function doSync(): Promise<SyncReport | null> {
-  if (!token || !dek) return null;
+  if (!token) return null;
   try {
+    // A key saved on this PC that has not been checked yet (the service could not
+    // be reached earlier) is checked now, before anything is encrypted with it.
+    if (!dek && savedKey) await useSavedKey(await api().getKeys());
+    if (!token || !dek) return null;
     return await runSync(api(), dek, makeLocalStore());
   } catch {
     return null;
@@ -319,40 +445,24 @@ async function doSync(): Promise<SyncReport | null> {
 
 export function registerCloudIpc(): void {
   token = loadToken();
-  dek = loadDek();
+  savedKey = loadSavedKey();
+  // An earlier build's key file, or one for another service address, says nothing
+  // this build can use: remove it, and the passphrase is asked for once.
+  if (!savedKey || savedKey.apiBase !== API_BASE) removeSavedKey();
 
   ipcMain.handle(CHANNELS.cloudStatus, async () => {
     if (!token) return { signedIn: false };
-    try {
-      const res = await fetch(`${API_BASE}/api/auth/get-session`, {
-        signal: AbortSignal.timeout(STATUS_TIMEOUT_MS),
-        headers: { Origin: ORIGIN, authorization: `Bearer ${token}` },
-      });
-      // A server fault says nothing about the session: keep it, like offline.
-      if (res.status >= 500) return { signedIn: true, offline: true };
-      if (!res.ok) {
-        token = null;
-        clearToken();
-        return { signedIn: false };
-      }
-      const s = (await res.json()) as {
-        user?: { id?: string; email?: string; twoFactorEnabled?: boolean };
-      } | null;
-      if (!s?.user?.id) {
-        token = null;
-        clearToken();
-        return { signedIn: false };
-      }
-      return {
-        signedIn: true,
-        accountId: s.user.id,
-        email: s.user.email,
-        twoFactorEnabled: !!s.user.twoFactorEnabled,
-      };
-    } catch {
-      // Network down or too slow: keep the cached session rather than signing out.
-      return { signedIn: true, offline: true };
-    }
+    const s = await readSession(STATUS_TIMEOUT_MS);
+    if (s.state === "gone") return { signedIn: false };
+    // Network down, too slow, or a server fault: keep the cached session rather
+    // than signing out.
+    if (s.state === "unknown") return { signedIn: true, offline: true };
+    return {
+      signedIn: true,
+      accountId: s.id,
+      email: s.email,
+      twoFactorEnabled: s.twoFactorEnabled,
+    };
   });
 
   ipcMain.handle(
@@ -368,20 +478,24 @@ export function registerCloudIpc(): void {
   );
 
   ipcMain.handle(CHANNELS.cloudSignOut, async (): Promise<AuthResult> => {
-    token = null;
+    endSession();
     pendingCookie = null;
     cancelSocialSignIn?.();
-    clearToken();
-    clearDek();
+    forgetKey();
     return { ok: true };
   });
 
   // ── Sync key (E2E) ─────────────────────────────────────────────────────────
   // Where the user is in the key lifecycle: needs setup, needs unlock, or ready.
   ipcMain.handle(CHANNELS.cloudKeyStatus, async () => {
-    if (!token) {
-      return { signedIn: false, hasServerKey: false, unlocked: false, checkFailed: false };
-    }
+    const signedOut = {
+      signedIn: false,
+      hasServerKey: false,
+      unlocked: false,
+      checkFailed: false,
+      keySaved: false,
+    };
+    if (!token) return signedOut;
     // Default to the NON-destructive path (unlock): only treat a key as absent on
     // a clean "no key" — never offer Setup just because a check failed, or "Generate
     // new" could overwrite an existing key and orphan the user's encrypted secrets.
@@ -391,12 +505,29 @@ export function registerCloudIpc(): void {
     let checkFailed = false;
     let error: string | undefined;
     try {
-      hasServerKey = (await api().getKeys()) !== null;
+      const dto = await api().getKeys();
+      hasServerKey = dto !== null;
+      // A key saved on this PC counts as unlocked only once it is known to be
+      // this account's key on this service.
+      if (!(await useSavedKey(dto))) {
+        checkFailed = true;
+        error = OFFLINE;
+      }
     } catch (e) {
       checkFailed = true;
       error = cloudFailure(e);
     }
-    return { signedIn: true, hasServerKey, unlocked: dek !== null, checkFailed, error };
+    // The session turned out to have ended while the key was being checked.
+    if (!token) return signedOut;
+    return {
+      signedIn: true,
+      hasServerKey,
+      unlocked: dek !== null,
+      checkFailed,
+      // A key is waiting to be checked: nothing for the person to type.
+      keySaved: dek === null && savedKey !== null,
+      error,
+    };
   });
 
   // First-ever: mint the DEK, wrap it by the passphrase + a recovery code, upload wrapped.
@@ -415,9 +546,9 @@ export function registerCloudIpc(): void {
           };
         }
         const setup = await createKeyMaterial(passphrase);
-        await api().putKeys(toKeyDTO(setup.material));
-        dek = setup.dek;
-        saveDek(dek);
+        const made = toKeyDTO(setup.material);
+        await api().putKeys(made);
+        keepKey(setup.dek, made, await whoAmI());
         void doSync();
         return { ok: true, recoveryCode: setup.recoveryCode };
       } catch (e) {
@@ -437,8 +568,7 @@ export function registerCloudIpc(): void {
         };
       const r = await unlockWithPassphrase(fromKeyDTO(dto), passphrase);
       if (!r.ok) return { ok: false, error: "That passphrase didn't match." };
-      dek = r.value;
-      saveDek(dek);
+      keepKey(r.value, dto, await whoAmI());
       void doSync();
       return { ok: true };
     } catch (e) {
@@ -457,8 +587,7 @@ export function registerCloudIpc(): void {
         };
       const r = await unlockWithRecovery(fromKeyDTO(dto), code);
       if (!r.ok) return { ok: false, error: "That recovery code didn't match." };
-      dek = r.value;
-      saveDek(dek);
+      keepKey(r.value, dto, await whoAmI());
       void doSync();
       return { ok: true };
     } catch (e) {
