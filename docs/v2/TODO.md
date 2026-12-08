@@ -199,8 +199,9 @@ Screens:
 - [ ] Starting the exe a second time takes about ten seconds to bring the window forward.
 
 Browser pages:
-- [ ] The run command on "Your script is in your downloads" is a code block with a copy
-      button.
+- [x] The run command on "Your script is in your downloads" is a code block with a copy
+      button. Done 9 Dec 2026 (the SteamOS script; the Windows one is double-clicked, so
+      it has no command).
 - [ ] The device check page opened on a handheld hides the button and says to open the
       page on a computer.
 - [ ] The device check page sends screen sizes (`SEND_SCREENS` in

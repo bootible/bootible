@@ -627,6 +627,45 @@ body[data-view="done"] .view[data-view="done"] {
   text-align: left;
 }
 
+/* A command to run on the device: set as typed, wrapping on a narrow screen. */
+.done-command {
+  width: 100%;
+  margin-top: var(--space-6);
+  display: grid;
+  justify-items: start;
+  gap: var(--space-3);
+  text-align: left;
+}
+
+.done-command[hidden] {
+  display: none;
+}
+
+.command-lines {
+  width: 100%;
+  margin: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.command-status {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+.command-status:empty {
+  display: none;
+}
+
 .done-actions {
   margin-top: var(--space-8);
   display: flex;

@@ -17,6 +17,14 @@ export interface MediaReceipt {
   rows: readonly (readonly [string, string])[];
   /** The file or folder "Open files" opens. */
   artifactPath?: string;
+  /** A command to run on the device, shown as a block with a Copy button. */
+  command?: MediaCommand;
+}
+
+export interface MediaCommand {
+  /** What the command is, for a screen reader: "The command to run in Konsole". */
+  label: string;
+  text: string;
 }
 
 /** How a one-step method (export, save a kit, run on this device) ended. */

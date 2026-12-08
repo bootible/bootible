@@ -164,7 +164,9 @@ describe("a Steam Deck on the web", () => {
     expect(result.kind).toBe("done");
     if (result.kind !== "done") return;
     expect(saved.map((s) => s.name)).toEqual(["bootible-setup.sh"]);
-    expect(result.receipt.sub).toContain("bash ~/Downloads/bootible-setup.sh");
+    // The command is its own block with a Copy button, not a sentence.
+    expect(result.receipt.command?.text).toBe("bash ~/Downloads/bootible-setup.sh");
+    expect(result.receipt.sub).toContain("run the command below");
   });
 });
 
