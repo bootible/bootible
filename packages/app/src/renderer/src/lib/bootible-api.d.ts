@@ -26,6 +26,8 @@ import type {
   GroupedProfiles,
   HostInstallResult,
   HostSshKey,
+  KeptDownload,
+  KeptRef,
   LanguageOption,
   OpResult,
   PasswordManager,
@@ -130,6 +132,12 @@ export interface BootibleApi {
   earlierWrite(): Promise<EarlierWrite | null>;
   /** Forget a finished earlier write once its result has been read. */
   dismissEarlierWrite(): Promise<void>;
+  /** A download kept on this computer to use again, or null. */
+  keptDownload(ref: KeptRef): Promise<KeptDownload | null>;
+  /** Delete a kept download. False when it could not be deleted. */
+  removeKeptDownload(ref: KeptRef): Promise<boolean>;
+  /** Show a kept download in the file manager. */
+  showKeptDownload(ref: KeptRef): Promise<void>;
   /** Long operations running right now (a USB write, an apply), by label. */
   activeJobs(): Promise<{ label: string }[]>;
   cloud: {

@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { copyFileSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 import {
@@ -29,7 +29,8 @@ import { registerWriteCancel, runElevatedWriter } from "./elevated-writer";
 import { explain } from "./errors";
 import { ISO_CATALOG } from "./iso";
 import { jobs } from "./jobs";
-import { prepareUsbScript } from "./paths";
+import { findKept, keptPath } from "./kept-downloads";
+import { downloadsDir, prepareUsbScript } from "./paths";
 import { profileFor, targetDevice } from "./registry";
 import { identityForKeys } from "./ssh";
 import { buildFormatLauncher, FORMAT_DECLINED_EXIT, psQuote } from "./writer-monitor";
@@ -339,9 +340,26 @@ export async function writeUsb(
   } else if (req.isoId) {
     const option = ISO_CATALOG.find((c) => c.id === req.isoId);
     if (option) {
-      callParts.push(
-        `-IsoRel ${psQuote(option.rel)} -IsoEd ${psQuote(option.ed)} -IsoLang ${psQuote(option.lang)} -IsoArch ${psQuote(option.arch)}`,
-      );
+      // A download of this language kept from an earlier write is used again.
+      // Otherwise the writer downloads it straight to where it is kept.
+      const ref = { kind: "windows-iso", isoId: option.id } as const;
+      const kept = await findKept(downloadsDir(), ref);
+      const keepAt = keptPath(downloadsDir(), ref);
+      if (kept) {
+        callParts.push(`-IsoPath ${psQuote(kept.path)}`);
+      } else {
+        callParts.push(
+          `-IsoRel ${psQuote(option.rel)} -IsoEd ${psQuote(option.ed)} -IsoLang ${psQuote(option.lang)} -IsoArch ${psQuote(option.arch)}`,
+        );
+        if (keepAt) {
+          try {
+            await mkdir(dirname(keepAt), { recursive: true });
+            callParts.push(`-IsoSavePath ${psQuote(keepAt)}`);
+          } catch {
+            // No folder to keep it in: the writer downloads to Temp, as before.
+          }
+        }
+      }
     }
   }
 
@@ -357,6 +375,7 @@ export async function writeUsb(
       kind: "usb-write",
       label,
       disk: { number: target.disk.number, name: target.disk.name, sizeGb: target.disk.sizeGb },
+      cleanup: [stagingPath],
     });
     cancel = run.cancel;
     registerWriteCancel(job, run.cancel);

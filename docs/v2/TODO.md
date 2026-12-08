@@ -155,7 +155,11 @@ USB writes:
       found again is still to be seen.
 - [ ] Keep the downloaded Windows ISO and SteamOS image in the app's own folder, show
       where, and use them again. Clear the app's old folders out of Temp. No automatic
-      retries against Microsoft.
+      retries against Microsoft. Built on 9 December 2026: downloads are kept in
+      `downloads` in the app's own folder, the image step says so with "Show in folder"
+      and "Delete the download", and the app's Temp leftovers go at launch. The app and
+      the SteamOS keep step were run with stand-ins; not ticked until a real Windows
+      download has been kept and used for a second write.
 - [ ] The Microsoft download error: a button to Microsoft's Windows 11 download page,
       the raw error under "Show details". Name the Media Creation Tool only once its
       ISO works.

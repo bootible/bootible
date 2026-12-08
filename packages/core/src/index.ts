@@ -57,6 +57,8 @@ export type {
   GithubKeysResult,
   HostInstallResult,
   HostSshKey,
+  KeptDownload,
+  KeptRef,
   LanguageOption,
   OpResult,
   PickStatus,

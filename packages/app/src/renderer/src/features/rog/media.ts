@@ -3,6 +3,7 @@ import type { DiskRow } from "../../components/DiskPicker";
 import { describeDisk } from "../../components/DiskPicker";
 import { confirmErase } from "../../components/EraseDialog";
 import { Field } from "../../components/Field";
+import { KeptDownloadRow, keptSummary } from "../../components/KeptDownload";
 import type {
   MediaActionMethod,
   MediaActionResult,
@@ -108,20 +109,30 @@ function windowsSource(changed: () => void): HTMLElement {
   useDownload.dataset.action = "use-download";
   const imageActions = el("div", "media-actions");
   imageActions.append(browse, useDownload);
-  image.append(imageLabel, imageText, imageActions);
+  // A download kept from an earlier write: where it is, and a way to delete it.
+  const keptRow = KeptDownloadRow(window.bootible, () => {
+    syncImage();
+    browse.focus();
+  });
+  image.append(imageLabel, imageText, imageActions, keptRow.root);
 
   const syncImage = (): void => {
     const local = rog.usbState.isoPath;
     imageText.textContent = local
       ? `Using your file: ${local}`
-      : "bootible downloads the official Windows 11 image for this language (about 6 GB).";
+      : "bootible downloads the official Windows 11 image for this language (about 6 GB) and keeps it on this computer for next time.";
     useDownload.hidden = !local;
     changed();
+    const isoId = rog.usbState.isoId;
+    void keptRow.load(!local && isoId ? { kind: "windows-iso", isoId } : null).then((kept) => {
+      if (!kept) return;
+      imageText.textContent = `Using the Windows 11 image for this language that bootible downloaded earlier (${keptSummary(kept)}). Nothing is downloaded again.`;
+    });
   };
 
   lang.addEventListener("change", () => {
     rog.usbState.isoId = lang.value;
-    changed();
+    syncImage();
   });
   region.addEventListener("change", () => {
     rog.usbState.regionId = region.value;
@@ -170,7 +181,8 @@ function windowsSource(changed: () => void): HTMLElement {
     );
     if (regions.some((r) => r.id === rog.usbState.regionId)) region.value = rog.usbState.regionId;
     else rog.usbState.regionId = region.value;
-    changed();
+    // The language is known now, and with it which kept download applies.
+    syncImage();
   })();
 
   root.append(langField.root, regionField.root, image);

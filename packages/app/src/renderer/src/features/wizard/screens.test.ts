@@ -502,6 +502,90 @@ describe("media: one shell, the device's methods as tabs (findings 27, 48)", () 
     expect(image()).toContain("about 6 GB");
   });
 
+  it("a Windows image kept from an earlier write is used again, and can be deleted", async () => {
+    let there = true;
+    const keptDownload = vi.fn(async () =>
+      there
+        ? {
+            path: "C:\\app\\downloads\\windows\\en-us.iso",
+            sizeBytes: 5.4 * 1024 ** 3,
+            savedAt: "2026-12-08T03:00:00.000Z",
+          }
+        : null,
+    );
+    const removeKeptDownload = vi.fn(async () => {
+      there = false;
+      return true;
+    });
+    stubApi({ keptDownload, removeKeptDownload });
+    await rogWithBase();
+    rog.usbState.isoPath = "";
+    await enterMedia();
+    await tick();
+    await tick();
+    const panel = panelOf("Build USB");
+    const image = () => panel.querySelector("[data-field=image]")?.textContent ?? "";
+    expect(keptDownload).toHaveBeenLastCalledWith({ kind: "windows-iso", isoId: "en-us" });
+    expect(image()).toContain("bootible downloaded earlier");
+    expect(image()).toContain("5.4 GB");
+    expect(image()).toContain("Nothing is downloaded again.");
+    expect(panel.querySelector("[data-field=kept-path]")?.textContent).toBe(
+      "Kept at C:\\app\\downloads\\windows\\en-us.iso",
+    );
+    panel.querySelector<HTMLButtonElement>("[data-action=delete-kept]")?.click();
+    await tick();
+    await tick();
+    expect(removeKeptDownload).toHaveBeenCalledWith({ kind: "windows-iso", isoId: "en-us" });
+    expect(image()).toContain("about 6 GB");
+    expect(image()).toContain("keeps it on this computer for next time");
+    expect(panel.querySelector<HTMLElement>(".kept-download")?.hidden).toBe(true);
+  });
+
+  it("a local ISO is used as it is, whatever has been kept", async () => {
+    const keptDownload = vi.fn(async () => ({
+      path: "C:\\app\\downloads\\windows\\en-us.iso",
+      sizeBytes: 1,
+      savedAt: "2026-12-08T03:00:00.000Z",
+    }));
+    stubApi({ keptDownload });
+    await rogWithBase();
+    rog.usbState.isoPath = "D:\\Mine.iso";
+    await enterMedia();
+    await tick();
+    await tick();
+    const panel = panelOf("Build USB");
+    expect(panel.querySelector("[data-field=image]")?.textContent).toBe(
+      "Using your file: D:\\Mine.iso",
+    );
+    expect(panel.querySelector<HTMLElement>(".kept-download")?.hidden).toBe(true);
+    rog.usbState.isoPath = "";
+  });
+
+  it("Steam Deck: an image kept from an earlier write is used again", async () => {
+    const keptDownload = vi.fn(async () => ({
+      path: "C:\\app\\downloads\\steamos\\steamdeck-repair.img",
+      sizeBytes: 7.5 * 1024 ** 3,
+      savedAt: "2026-12-08T03:00:00.000Z",
+    }));
+    asDeck();
+    stubApi({ keptDownload });
+    await enterMedia();
+    await tick();
+    await tick();
+    const panel = panelOf("Full reimage");
+    expect(keptDownload).toHaveBeenCalledWith({
+      kind: "steamos-image",
+      name: "steamdeck-repair.img.zip",
+    });
+    const image = panel.querySelector("[data-field=image]")?.textContent ?? "";
+    expect(image).toContain("steamdeck-repair.img.zip (the latest recovery image).");
+    expect(image).toContain("7.5 GB");
+    expect(image).toContain("so nothing is downloaded again.");
+    expect(panel.querySelector("[data-field=kept-path]")?.textContent).toContain(
+      "steamdeck-repair.img",
+    );
+  });
+
   it("Windows Export sends the full request and says what it does: a local file (finding 32)", async () => {
     const exportConfig = vi.fn(async (_req: UsbBuildRequest) => ({
       ok: true as const,

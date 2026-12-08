@@ -27,6 +27,8 @@ import type {
   GroupedProfiles,
   HostInstallResult,
   HostSshKey,
+  KeptDownload,
+  KeptRef,
   LanguageOption,
   OpResult,
   PasswordManager,
@@ -141,6 +143,12 @@ const api = {
   cancelWrite: (): Promise<CancelWriteResult> => ipcRenderer.invoke(CHANNELS.usbCancel),
   earlierWrite: (): Promise<EarlierWrite | null> => ipcRenderer.invoke(CHANNELS.usbEarlier),
   dismissEarlierWrite: (): Promise<void> => ipcRenderer.invoke(CHANNELS.usbEarlierDismiss),
+  keptDownload: (ref: KeptRef): Promise<KeptDownload | null> =>
+    ipcRenderer.invoke(CHANNELS.downloadsKept, ref),
+  removeKeptDownload: (ref: KeptRef): Promise<boolean> =>
+    ipcRenderer.invoke(CHANNELS.downloadsRemove, ref),
+  showKeptDownload: (ref: KeptRef): Promise<void> =>
+    ipcRenderer.invoke(CHANNELS.downloadsShow, ref),
   saveStripKitDisk: (req: UsbBuildRequest): Promise<SaveResult | null> =>
     ipcRenderer.invoke(CHANNELS.stripkitDisk, req),
   saveStripKitUsb: (req: UsbBuildRequest, drive: string): Promise<SaveResult> =>

@@ -30,6 +30,11 @@
 .PARAMETER IsoPath
     Path to an existing Windows 11 ISO. If omitted, Fido downloads one.
 
+.PARAMETER IsoSavePath
+    Where a downloaded ISO is kept so the app can use it again. Without it the
+    download goes to Temp. The file only appears there once the download is
+    complete.
+
 .PARAMETER DriverPath
     Folder containing the extracted MT7922 driver (.inf/.sys). If omitted, the
     Microsoft Update Catalog is searched (best-effort) by DriverQuery.
@@ -49,6 +54,7 @@
 param(
     [string]$BundleDir = $PSScriptRoot,
     [string]$IsoPath,
+    [string]$IsoSavePath,
     [string]$DriverPath,
     [int]$DiskNumber = -1,
     [string]$DriverQuery = "MediaTek Wi-Fi 6E MT7922",
@@ -112,7 +118,7 @@ function Resolve-WindowsIso {
         return (Resolve-Path $IsoPath).Path
     }
     Send-Progress 3 "Asking Microsoft for a download link (Fido): $IsoRel $IsoEd $IsoLang $IsoArch"
-    $fido = Join-Path $env:TEMP "Fido.ps1"
+    $fido = Join-Path $env:TEMP ("bootible-fido-{0}.ps1" -f [guid]::NewGuid().ToString("N").Substring(0, 12))
     Invoke-WebRequest "https://github.com/pbatard/Fido/raw/master/Fido.ps1" -OutFile $fido
     # Fido prints a genuine microsoft.com download URL for the chosen edition.
     # Capture ALL streams (*>&1) -- Fido reports errors via Write-Host, which 2>&1
@@ -120,7 +126,11 @@ function Resolve-WindowsIso {
     # Fido matches -Lang as a regex against each name and takes the first hit, so
     # "Portuguese" would pick "Brazilian Portuguese". Anchor it to the whole name
     # (Fido escapes the parentheses itself).
-    $fidoOut = & $fido -Win "11" -Rel $IsoRel -Ed $IsoEd -Lang "^$IsoLang$" -Arch $IsoArch -GetUrl *>&1
+    try {
+        $fidoOut = & $fido -Win "11" -Rel $IsoRel -Ed $IsoEd -Lang "^$IsoLang$" -Arch $IsoArch -GetUrl *>&1
+    } finally {
+        Remove-Item $fido -Force -ErrorAction SilentlyContinue
+    }
     $url = $fidoOut | Where-Object { "$_" -match "^https" } | Select-Object -First 1
     if (-not $url) {
         $reason = (($fidoOut | Out-String).Trim() -replace '\s*\r?\n\s*', ' ').TrimEnd('.')
@@ -134,7 +144,10 @@ function Resolve-WindowsIso {
         throw "Couldn't get a download link from Microsoft: $reason. $hint"
     }
     $url = "$url"
-    $iso = Join-Path $env:TEMP "Win11.iso"
+    $iso = if ($IsoSavePath) { $IsoSavePath } else { Join-Path $env:TEMP "Win11.iso" }
+    New-Item -ItemType Directory -Force -Path (Split-Path $iso -Parent) | Out-Null
+    # Anything already at that path is not a finished download the app chose to use.
+    Remove-Item $iso -Force -ErrorAction SilentlyContinue
 
     # Download asynchronously so we can report live progress (BytesTransferred /
     # BytesTotal) as it runs, mapped onto the 4..40 band of the overall bar.
@@ -172,6 +185,7 @@ function Resolve-Driver {
     }
     Write-Step "Searching the Microsoft Update Catalog for: $DriverQuery"
     $dest = Join-Path $env:TEMP "bootible-mt7922"
+    $script:DriverTempDir = $dest
     try {
         $search = Invoke-WebRequest "https://www.catalog.update.microsoft.com/Search.aspx?q=$([uri]::EscapeDataString($DriverQuery))" -UseBasicParsing
         $id = ([regex]::Match($search.Content, 'updateIDs=.*?"([0-9a-f-]{36})"')).Groups[1].Value
@@ -393,5 +407,8 @@ try {
     # The converted image is several GB: never leave it behind.
     if ($script:ConvertedImageDir) {
         Remove-Item $script:ConvertedImageDir -Recurse -Force -ErrorAction SilentlyContinue
+    }
+    if ($script:DriverTempDir) {
+        Remove-Item $script:DriverTempDir -Recurse -Force -ErrorAction SilentlyContinue
     }
 }

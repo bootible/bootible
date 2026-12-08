@@ -54,6 +54,9 @@ export interface ElevatedWriterOptions {
   kind: JobKind;
   label: string;
   disk: { number: number; name: string; sizeGb: number };
+  /** Files and folders to delete once the write has ended, such as the staged
+   *  bundle (it holds the account password and the Wi-Fi key). */
+  cleanup?: string[];
 }
 
 /** Where the notes of running writes live (see run-record.ts). Not Temp: a
@@ -142,6 +145,9 @@ export async function runElevatedWriter(o: ElevatedWriterOptions): Promise<Eleva
         ? [recordPath, runnerPath, progressFile, lockFile, cancelFile]
         : [recordPath, runnerPath, progressFile];
       for (const file of leftovers) void rm(file, { force: true }).catch(() => {});
+      for (const path of o.cleanup ?? []) {
+        void rm(path, { recursive: true, force: true }).catch(() => {});
+      }
     },
   });
 

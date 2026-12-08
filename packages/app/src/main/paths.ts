@@ -5,6 +5,8 @@ import { app } from "electron";
 // script under packages/app/resources. In a packaged app they're shipped as
 // extraResources under process.resourcesPath (see electron-builder config).
 export const repoRoot = join(__dirname, "../../../../");
+/** Where the Windows ISO and the SteamOS image are kept between writes. */
+export const downloadsDir = (): string => join(app.getPath("userData"), "downloads");
 export const dataRoot = app.isPackaged ? process.resourcesPath : repoRoot;
 export const prepareUsbScript = app.isPackaged
   ? join(process.resourcesPath, "prepare-usb.ps1")

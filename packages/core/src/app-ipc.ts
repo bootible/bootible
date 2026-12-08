@@ -72,6 +72,9 @@ export const CHANNELS = {
   devicesList: "devices:list",
   discoveryStart: "discovery:start",
   discoveryStop: "discovery:stop",
+  downloadsKept: "downloads:kept",
+  downloadsRemove: "downloads:remove",
+  downloadsShow: "downloads:show",
   hostInstallStreaming: "host:install-streaming",
   imageBrowse: "image:browse",
   isoBrowse: "iso:browse",
@@ -372,6 +375,20 @@ export interface EarlierWrite {
   pct: number;
   message: string;
   status: UsbProgress["status"];
+}
+
+/** Which kept download is meant: the Windows ISO for a language choice, or a
+ *  SteamOS recovery image by its file name. */
+export type KeptRef =
+  | { kind: "windows-iso"; isoId: string }
+  | { kind: "steamos-image"; name: string };
+
+/** A download bootible has kept on this computer, to use again. */
+export interface KeptDownload {
+  path: string;
+  sizeBytes: number;
+  /** When it was downloaded (ISO 8601). */
+  savedAt: string;
 }
 
 /** Whether a media write started. When it didn't, `error` says why. */
