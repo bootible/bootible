@@ -12,8 +12,10 @@
     "migrate:local": "wrangler d1 migrations apply bootible-local --local",
     "migrate:staging": "wrangler d1 migrations apply bootible-staging --remote --env staging",
     "migrate:production": "wrangler d1 migrations apply bootible --remote --env production",
-    "deploy:staging": "wrangler deploy --env staging",
-    "deploy:production": "wrangler deploy --env production",
+    "deploy:staging": "npm run deploy:api:staging && npm run deploy:sightings:staging",
+    "deploy:production": "npm run deploy:api:production && npm run deploy:sightings:production",
+    "deploy:api:staging": "wrangler deploy --env staging",
+    "deploy:api:production": "wrangler deploy --env production",
     "deploy:sightings:staging": "wrangler deploy -c wrangler.sightings.jsonc --env staging",
     "deploy:sightings:production": "wrangler deploy -c wrangler.sightings.jsonc --env production"
   },

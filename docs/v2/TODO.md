@@ -210,8 +210,10 @@ Browser pages:
 - [x] The device check page sends screen sizes (`SEND_SCREENS` in
       `packages/site/src/readout.ts`). Done 9 Dec 2026: the flag is gone and the default
       display's size is sent. A second screen is still to be read (the Thor item below).
-- [ ] `deploy:staging` deploys the device check worker as well as the API, or the build
-      commands say that it does not.
+- [x] `deploy:staging` deploys the device check worker as well as the API, or the build
+      commands say that it does not. Done 9 Dec 2026: `deploy:staging` and
+      `deploy:production` each deploy both workers; `deploy:api:*` and
+      `deploy:sightings:*` deploy one.
 
 Tests:
 - [ ] Automated accessibility checks on every screen: names on fields and buttons, a
