@@ -103,10 +103,8 @@ export function renderAccount(state: AccountState): void {
   session.signedIn = state.signedIn;
   btn.hidden = false;
   if (label) label.textContent = state.signedIn ? (state.email ?? "Signed in") : "No account";
-  btn.setAttribute(
-    "aria-label",
-    state.signedIn ? `Account: ${state.email ?? "signed in"}` : "Account: not signed in",
-  );
+  // The spoken name holds the words on the button, so asking for it by voice works.
+  btn.setAttribute("aria-label", `Account menu: ${label?.textContent ?? "No account"}`);
   if (twofa) {
     twofa.hidden = !state.signedIn;
     // The label is what pressing it does, so it cannot be read as a status.

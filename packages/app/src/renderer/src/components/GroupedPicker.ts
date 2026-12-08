@@ -60,6 +60,8 @@ interface Entry {
 }
 
 interface GroupView {
+  /** The group as laid out: its select-all checkbox, then its disclosure. */
+  row: HTMLElement;
   details: HTMLDetailsElement;
   entries: Entry[];
   /** The open state the user chose (a search opens groups without changing it). */
@@ -160,7 +162,8 @@ export function GroupedPicker(o: GroupedPickerOptions): HTMLElement {
     const details = el("details", "app-group");
     details.dataset.group = group.id;
     details.open = Boolean(group.open);
-    const view: GroupView = { details, entries: [], userOpen: details.open };
+    const row = el("div", "app-group-row");
+    const view: GroupView = { row, details, entries: [], userOpen: details.open };
     details.addEventListener("toggle", () => {
       // A search opens matching groups itself; that isn't the user's choice.
       if (query || details.open === view.userOpen) return;
@@ -170,10 +173,9 @@ export function GroupedPicker(o: GroupedPickerOptions): HTMLElement {
 
     const gcb = el("input", "app-group-check");
     gcb.type = "checkbox";
-    gcb.dataset.group = group.id;
+    // Not data-group: that names the disclosure, which comes after this in the page.
+    gcb.dataset.groupCheck = group.id;
     gcb.setAttribute("aria-label", `Select all ${group.label}`);
-    // A click on the header checkbox must not also collapse the <summary>.
-    gcb.addEventListener("click", (e) => e.stopPropagation());
     const countEl = el("span", "app-group-count", "");
 
     const refreshHead = (): void => {
@@ -207,11 +209,14 @@ export function GroupedPicker(o: GroupedPickerOptions): HTMLElement {
     if (group.note) items.append(el("p", "app-note", group.note));
 
     const summary = el("summary", "app-group-sum");
-    summary.append(gcb, el("span", "app-group-name", group.label), countEl);
+    summary.append(el("span", "app-group-name", group.label), countEl);
     details.append(summary, items);
+    // The checkbox sits beside the disclosure, not inside its <summary>: a control
+    // inside another control is not reliably offered to a screen reader.
+    row.append(gcb, details);
     refreshHead();
     views.push(view);
-    return details;
+    return row;
   };
 
   const list = el("div", "picker-list");
@@ -233,6 +238,7 @@ export function GroupedPicker(o: GroupedPickerOptions): HTMLElement {
     for (const v of views) {
       const any = v.entries.some((e) => !e.node.hidden);
       v.details.hidden = !any;
+      v.row.hidden = !any;
       v.details.open = q === "" ? v.userOpen : any;
     }
     const none = q !== "" && all.every((e) => e.node.hidden);

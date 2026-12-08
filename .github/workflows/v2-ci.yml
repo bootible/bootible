@@ -55,3 +55,16 @@ jobs:
           test -z "$(git status --porcelain -- cloudflare/setup)"
       - run: npm run validate:schemas
       - run: npm run -w @bootible/cli compile # single-file binary smoke build
+
+  a11y:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+      - run: npm ci
+      - run: npm run build:app -w @bootible/app
+      - name: Accessibility checks on every screen
+        run: npm run test:a11y

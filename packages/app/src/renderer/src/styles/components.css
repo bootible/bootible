@@ -232,7 +232,16 @@ textarea.form-control {
 /* A component's `hidden` attribute always wins over its display rule. */
 :where(.grouped-picker, .disk-picker, .profile-bar, .network-settings, .ssh-access, .tabs, .choice-cards, .password-field, .form-field, .status-line, .device-reach-form)
   [hidden],
-:where(.form-field, .status-msg, .tabs-panel, .picker-status, .picker-item, .app-row, .app-group)[hidden] {
+:where(
+    .form-field,
+    .status-msg,
+    .tabs-panel,
+    .picker-status,
+    .picker-item,
+    .app-row,
+    .app-group,
+    .app-group-row
+  )[hidden] {
   display: none;
 }
 
