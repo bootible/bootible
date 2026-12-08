@@ -3,7 +3,7 @@
 // screen, shows how far it has got, and offers to stop it. Once it has ended the
 // bar holds the result until it is dismissed.
 import type { CancelWriteResult, EarlierWrite } from "@bootible/core";
-import { StatusMessage, type StatusKind } from "../components/StatusMessage";
+import { type StatusKind, StatusMessage } from "../components/StatusMessage";
 import { el } from "../lib/dom";
 
 export interface EarlierWriteApi {
