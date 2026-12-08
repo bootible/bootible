@@ -190,7 +190,9 @@ Account:
       sync passphrase", "Unlock sync" or "Check sync again".
 
 Screens:
-- [ ] A GitHub name that does not exist says so, not "has no public keys".
+- [x] A GitHub name that does not exist says so, not "has no public keys". Built on
+      9 December 2026, in the app and the browser version: "GitHub has no account
+      named <name>. Check the spelling."
 - [ ] One switch for each remote-access tool, on the Access screen and in the apps list,
       on every device. The ROG Access screen gains Tailscale.
 - [ ] The large and extra large Explorer icons are soft.

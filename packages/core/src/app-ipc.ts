@@ -429,8 +429,11 @@ export interface OpResult {
 }
 
 /** A GitHub user's public SSH keys, or why they couldn't be looked up. A lookup
- *  that failed is never reported as "no keys". */
-export type GithubKeysResult = { ok: true; keys: string[] } | { ok: false; error: UserError };
+ *  that failed is never reported as "no keys". `notFound` is set when GitHub has
+ *  no account of that name, which is a mistyped name and not an account without keys. */
+export type GithubKeysResult =
+  | { ok: true; keys: string[]; notFound?: boolean }
+  | { ok: false; error: UserError };
 
 /** Whether a profile was saved. When it wasn't, `error` says why in plain words. */
 export interface ProfileSaveResult {

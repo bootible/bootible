@@ -7,10 +7,11 @@ const LOOKUP_FAILED =
  * Fetch a user's public SSH keys from github.com/<user>.keys (the ssh-import-id
  * endpoint). The username is sanitised to GitHub's charset.
  *
- * "No keys" and "couldn't find out" are different answers: an account that
- * doesn't exist (404) or has no keys is `{ ok: true, keys: [] }`; a lookup that
- * failed (offline, GitHub erroring) is `{ ok: false, error }`, so the editor can
- * say so and offer a retry instead of showing "0 keys".
+ * "No keys", "no such account" and "couldn't find out" are different answers:
+ * an account that has no keys is `{ ok: true, keys: [] }`; a name GitHub does not
+ * know (404) adds `notFound`; a lookup that failed (offline, GitHub erroring) is
+ * `{ ok: false, error }`, so the editor can say so and offer a retry instead of
+ * showing "0 keys".
  */
 export async function fetchGithubKeys(
   user: string,
@@ -20,7 +21,7 @@ export async function fetchGithubKeys(
   if (!name) return { ok: true, keys: [] };
   try {
     const res = await get(`https://github.com/${name}.keys`);
-    if (res.status === 404) return { ok: true, keys: [] };
+    if (res.status === 404) return { ok: true, keys: [], notFound: true };
     if (!res.ok) {
       return {
         ok: false,

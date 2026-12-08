@@ -432,6 +432,14 @@ describe("SSH: a GitHub lookup that failed is not 'no keys'", () => {
     expect(rog.github.failed).toBe(false);
   });
 
+  it("a name GitHub does not know says so, not that it has no keys", async () => {
+    await lookUp({ ok: true, keys: [], notFound: true });
+    expect(ssh().textContent).toContain("GitHub has no account named octocat");
+    expect(ssh().textContent).not.toContain("no public keys");
+    expect(ssh().querySelector("[data-action=github-retry]")).toBeNull();
+    expect(rog.github.failed).toBe(false);
+  });
+
   it("keys that were found are counted", async () => {
     await lookUp({ ok: true, keys: ["ssh-ed25519 AAAA one", "ssh-ed25519 BBBB two"] });
     expect(rog.github.keys).toHaveLength(2);
