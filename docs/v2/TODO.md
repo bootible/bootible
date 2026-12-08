@@ -144,9 +144,11 @@ USB writes:
 - [ ] Windows install write with a Media Creation Tool ISO: handle `install.esd` (it is
       over FAT32's 4 GB limit and is not split today), check the chosen ISO before
       erasing the stick, and stop the copy retrying without limit
-      (`resources/prepare-usb.ps1`).
-- [ ] Cancel stops a step that is running, not only between steps: the Windows media
+      (`resources/prepare-usb.ps1`). Built on 8 December 2026; not ticked until a real
+      write with a Media Creation Tool ISO has installed Windows on an Ally.
+- [x] Cancel stops a step that is running, not only between steps: the Windows media
       copy and split, and the Deck flash loop (`resources/prepare-deck-usb.ps1`).
+      Tested with a stand-in program; a Cancel during a real write is still to be seen.
 - [ ] A write that is still running when the app starts is shown, and its drive cannot
       be picked. "Stop and quit" waits for the write to stop, or says that it goes on.
 - [ ] Keep the downloaded Windows ISO and SteamOS image in the app's own folder, show

@@ -1,0 +1,109 @@
+# Helpers shared by the elevated media writers (prepare-usb.ps1 and
+# prepare-deck-usb.ps1). Dot-sourced: it only defines functions, so it can be
+# loaded and tested without elevation (tests/WriterCommon.Tests.ps1).
+#
+# ASCII only: Windows PowerShell 5.1 reads a script with no BOM as ANSI.
+
+# What a writer throws when the app has asked it to stop. The app's monitor
+# (writer-monitor.ts) knows the same string.
+$script:BootibleCancelSentinel = "BOOTIBLE_CANCELLED"
+
+# The largest file FAT32 can hold: 4 GB less one byte.
+$script:Fat32MaxFileBytes = [long]4294967295
+
+function Test-CancelRequested {
+    param([string]$CancelFile)
+    return [bool]($CancelFile -and (Test-Path -LiteralPath $CancelFile))
+}
+
+# Build one Windows command line from arguments. An argument with a space is
+# quoted, and backslashes before the closing quote are doubled, because a single
+# one there would escape the quote ("C:\my dir\" reads as an unfinished string).
+function Join-NativeArguments {
+    param([string[]]$ArgumentList)
+    $parts = foreach ($arg in $ArgumentList) {
+        if ($arg -eq "") {
+            '""'
+        } elseif ($arg -notmatch '[\s"]') {
+            $arg
+        } else {
+            $escaped = $arg -replace '(\\*)"', '$1$1\"'
+            $escaped = $escaped -replace '(\\+)$', '$1$1'
+            '"' + $escaped + '"'
+        }
+    }
+    return ($parts -join " ")
+}
+
+# Run a program and wait for it, looking for the cancel file while it runs. On a
+# cancel the program and its children are ended and the cancel sentinel is
+# thrown. Otherwise returns the program's exit code.
+#
+# robocopy and dism can run for many minutes; without this a cancel was only seen
+# after they returned, and never if they did not return at all.
+function Invoke-CancellableProcess {
+    param(
+        [Parameter(Mandatory)][string]$FilePath,
+        [string[]]$ArgumentList = @(),
+        [string]$CancelFile,
+        [int]$PollMs = 500
+    )
+    $info = New-Object System.Diagnostics.ProcessStartInfo
+    $info.FileName = $FilePath
+    $info.Arguments = Join-NativeArguments $ArgumentList
+    $info.UseShellExecute = $false
+    $info.CreateNoWindow = $true
+    $process = [System.Diagnostics.Process]::Start($info)
+    try {
+        while (-not $process.WaitForExit($PollMs)) {
+            if (Test-CancelRequested $CancelFile) {
+                # /T ends the children too (dism starts DismHost.exe). Started as
+                # a process, not with "&": under Windows PowerShell 5.1 a native
+                # command's error output becomes a terminating error.
+                $kill = New-Object System.Diagnostics.ProcessStartInfo
+                $kill.FileName = "taskkill.exe"
+                $kill.Arguments = "/PID $($process.Id) /T /F"
+                $kill.UseShellExecute = $false
+                $kill.CreateNoWindow = $true
+                $killer = [System.Diagnostics.Process]::Start($kill)
+                $killer.WaitForExit(10000) | Out-Null
+                $killer.Dispose()
+                $process.WaitForExit(10000) | Out-Null
+                throw $script:BootibleCancelSentinel
+            }
+        }
+        return $process.ExitCode
+    } finally {
+        $process.Dispose()
+    }
+}
+
+# robocopy's exit code is a set of flags; 8 and above mean files were not copied.
+function Test-RobocopyFailed {
+    param([int]$ExitCode)
+    return ($ExitCode -ge 8)
+}
+
+# Decide how the Windows image in an ISO's "sources" folder reaches a FAT32 stick:
+#   wim          install.wim: split onto the stick (it is over 4 GB on current ISOs)
+#   esd-copy     install.esd that fits: copied as it is, Windows Setup reads it
+#   esd-convert  install.esd over the limit: converted to a wim first, then split
+# Media Creation Tool ISOs carry install.esd; Microsoft's direct downloads carry
+# install.wim. Throws when the folder holds neither, before anything is erased.
+function Get-InstallImagePlan {
+    param(
+        [Parameter(Mandatory)][string]$SourcesDir,
+        [long]$MaxFileBytes = $script:Fat32MaxFileBytes
+    )
+    $wim = Join-Path $SourcesDir "install.wim"
+    $esd = Join-Path $SourcesDir "install.esd"
+    if (Test-Path -LiteralPath $wim) {
+        return @{ Kind = "wim"; Path = $wim; Size = (Get-Item -LiteralPath $wim).Length }
+    }
+    if (Test-Path -LiteralPath $esd) {
+        $size = (Get-Item -LiteralPath $esd).Length
+        $kind = if ($size -le $MaxFileBytes) { "esd-copy" } else { "esd-convert" }
+        return @{ Kind = $kind; Path = $esd; Size = $size }
+    }
+    throw "This file is not a Windows install ISO: it has no sources\install.wim or sources\install.esd. Choose a different ISO."
+}

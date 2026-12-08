@@ -26,6 +26,8 @@ extraResources:
     to: prepare-deck-usb.ps1
   - from: resources/deck-gpt.ps1
     to: deck-gpt.ps1
+  - from: resources/writer-common.ps1
+    to: writer-common.ps1
 win:
   # bootible mark, multi-res (16–256) — exe, taskbar, and window icon.
   icon: build/icon.ico

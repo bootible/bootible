@@ -9,6 +9,10 @@
     select, lays down the Windows installer, and copies the bootible bundle
     (autounattend.xml + bootstrap + config + WiFi) onto it.
 
+    The ISO may carry install.wim (Microsoft's direct download) or install.esd
+    (the Media Creation Tool). An install.esd over FAT32's 4 GB file limit is
+    converted to a wim first, which takes a while and needs free disk space.
+
     SAFETY: this ERASES the chosen USB. It only ever lists removable USB disks,
     never auto-picks, and requires you to type ERASE to confirm. Supports
     -WhatIf to print the plan without touching anything.
@@ -63,6 +67,9 @@ $ErrorActionPreference = "Stop"
 # those native exit codes as terminating errors.
 $PSNativeCommandUseErrorActionPreference = $false
 
+# Cancel-aware process runner, robocopy exit codes, the install image plan.
+. (Join-Path $PSScriptRoot "writer-common.ps1")
+
 function Write-Step($msg) { Write-Host "==> $msg" -ForegroundColor Cyan }
 function Write-Warn($msg) { Write-Host "  ! $msg" -ForegroundColor Yellow }
 
@@ -81,13 +88,14 @@ function Send-Progress {
 }
 
 # Cooperative cancel. The bootible app can't stop this elevated process itself, so
-# it creates the -CancelFile; this checks for it ONLY at points where stopping
-# leaves nothing half-done (between steps, and on each download tick) -- never in
-# the middle of a format, a copy or a raw write. It throws a sentinel that the
-# handler below reports as "cancelled" instead of "error".
+# it creates the -CancelFile. It is looked for between steps, on each download
+# tick, and while robocopy or dism runs (Invoke-CancellableProcess ends them).
+# The format is the one step that is never interrupted. A cancel throws a
+# sentinel that the handler below reports as "cancelled" instead of "error".
 $script:DriveErased = $false
+$script:ConvertedImageDir = $null
 function Stop-IfCancelled {
-    if ($CancelFile -and (Test-Path -LiteralPath $CancelFile)) { throw "BOOTIBLE_CANCELLED" }
+    if (Test-CancelRequested $CancelFile) { throw $script:BootibleCancelSentinel }
 }
 function Send-Cancelled {
     if ($script:DriveErased) {
@@ -229,18 +237,82 @@ function Format-UsbDisk($disk) {
     return "$($part.DriveLetter):"
 }
 
-# --- 5. Lay down Windows media (split install.wim onto FAT32) ---------------
-function Copy-WindowsMedia($iso, $usb) {
+# --- 5. The Windows image, and getting it onto FAT32 ------------------------
+# Look inside the ISO before anything is erased: say now if it is not a Windows
+# install ISO, and convert an install.esd that is too big for FAT32 into a wim
+# that can be split. Returns the plan from Get-InstallImagePlan, with WimPath set
+# when a converted copy was made.
+function Resolve-InstallImage($iso) {
+    $mount = Mount-DiskImage -ImagePath $iso -PassThru
+    try {
+        $src = ($mount | Get-Volume).DriveLetter + ":"
+        $plan = Get-InstallImagePlan -SourcesDir "$src\sources"
+        if ($plan.Kind -eq "esd-convert") {
+            $plan.WimPath = Convert-EsdToWim $plan.Path $plan.Size
+        }
+        return $plan
+    } finally {
+        Dismount-DiskImage -ImagePath $iso | Out-Null
+    }
+}
+
+# dism cannot split an esd, so each edition in it is exported into one wim.
+# The editions keep their order, so the edition the answer file picks is the same.
+function Convert-EsdToWim($esd, [long]$esdSize) {
+    $dir = Join-Path $env:TEMP "bootible-install-image"
+    Remove-Item $dir -Recurse -Force -ErrorAction SilentlyContinue
+    New-Item -ItemType Directory -Force -Path $dir | Out-Null
+    $script:ConvertedImageDir = $dir
+
+    # A wim is larger than the esd it came from: ask for twice the esd's size.
+    $root = [System.IO.Path]::GetPathRoot($dir)
+    $free = (New-Object System.IO.DriveInfo $root).AvailableFreeSpace
+    $need = 2 * $esdSize
+    if ($free -lt $need) {
+        $needGb = [math]::Ceiling($need / 1GB)
+        $freeGb = [math]::Floor($free / 1GB)
+        throw "Not enough free space on $root to prepare this ISO: $needGb GB needed, $freeGb GB free. Free some space and try again."
+    }
+
+    $count = @(Get-WindowsImage -ImagePath $esd).Count
+    if ($count -lt 1) { throw "Couldn't read the Windows image in this ISO." }
+    $wim = Join-Path $dir "install.wim"
+    for ($i = 1; $i -le $count; $i++) {
+        Stop-IfCancelled
+        Send-Progress 41 "Converting the Windows image so it fits on the USB drive -- part $i of $count (this takes a while)"
+        $code = Invoke-CancellableProcess -FilePath "dism.exe" -CancelFile $CancelFile -ArgumentList @(
+            "/Export-Image", "/SourceImageFile:$esd", "/SourceIndex:$i",
+            "/DestinationImageFile:$wim", "/Compress:max", "/CheckIntegrity")
+        if ($code -ne 0) { throw "Converting the Windows image failed (dism exit code $code)." }
+    }
+    return $wim
+}
+
+# --- 5b. Lay down Windows media (split the image onto FAT32) -----------------
+function Copy-WindowsMedia($iso, $usb, $image) {
     Write-Step "Mounting ISO and copying Windows media..."
     $mount = Mount-DiskImage -ImagePath $iso -PassThru
     try {
         $src = ($mount | Get-Volume).DriveLetter + ":"
-        # everything except install.wim (too big for FAT32)
-        robocopy "$src\" "$usb\" /E /XF install.wim /NFL /NDL /NJH /NJS | Out-Null
-        $wim = "$src\sources\install.wim"
-        if (Test-Path $wim) {
-            Write-Step "Splitting install.wim under the FAT32 4 GB limit..."
-            & dism.exe /Split-Image /ImageFile:"$wim" /SWMFile:"$usb\sources\install.swm" /FileSize:3800 | Out-Null
+        # Everything except the image that is split below. Two retries, two seconds
+        # apart: robocopy's own default is a million retries thirty seconds apart,
+        # which on a file that can never be copied is a hang.
+        $skip = @("install.wim")
+        if ($image.Kind -eq "esd-convert") { $skip += "install.esd" }
+        $copyArgs = @("$src\", "$usb\", "/E", "/XF") + $skip + @("/R:2", "/W:2", "/NFL", "/NDL", "/NJH", "/NJS")
+        $code = Invoke-CancellableProcess -FilePath "robocopy.exe" -ArgumentList $copyArgs -CancelFile $CancelFile
+        if (Test-RobocopyFailed $code) {
+            throw "Copying the Windows files to the USB drive failed (robocopy exit code $code). Check the drive and try again."
+        }
+
+        $wim = $null
+        if ($image.Kind -eq "wim") { $wim = "$src\sources\install.wim" }
+        if ($image.Kind -eq "esd-convert") { $wim = $image.WimPath }
+        if ($wim) {
+            Send-Progress 70 "Splitting the Windows image onto the USB drive..."
+            $code = Invoke-CancellableProcess -FilePath "dism.exe" -CancelFile $CancelFile -ArgumentList @(
+                "/Split-Image", "/ImageFile:$wim", "/SWMFile:$usb\sources\install.swm", "/FileSize:3800")
+            if ($code -ne 0) { throw "Splitting the Windows image onto the USB drive failed (dism exit code $code)." }
         }
     } finally {
         Dismount-DiskImage -ImagePath $iso | Out-Null
@@ -258,7 +330,11 @@ function Copy-Driver($driverDir, $usb) {
 function Copy-Bundle($usb) {
     Write-Step "Copying the bootible bundle..."
     # Merges autounattend.xml to the root and sources/$OEM$/... into sources\.
-    robocopy "$BundleDir" "$usb" /E /NFL /NDL /NJH /NJS | Out-Null
+    $code = Invoke-CancellableProcess -FilePath "robocopy.exe" -CancelFile $CancelFile -ArgumentList @(
+        "$BundleDir", "$usb", "/E", "/R:2", "/W:2", "/NFL", "/NDL", "/NJH", "/NJS")
+    if (Test-RobocopyFailed $code) {
+        throw "Copying your setup to the USB drive failed (robocopy exit code $code). Check the drive and try again."
+    }
 }
 
 # --- main ------------------------------------------------------------------
@@ -267,6 +343,9 @@ if (-not (Test-Path $BundleDir)) { throw "BundleDir not found: $BundleDir" }
 try {
     Send-Progress 2 "Resolving the Windows 11 ISO..."
     $iso = Resolve-WindowsIso
+    Stop-IfCancelled
+    Send-Progress 41 "Checking the Windows ISO..."
+    $image = Resolve-InstallImage $iso
     Stop-IfCancelled
     Send-Progress 42 "Resolving the WiFi driver..."
     # Non-fatal: if the driver can't be fetched, the install still completes --
@@ -289,7 +368,7 @@ try {
 
     Stop-IfCancelled
     Send-Progress 55 "Copying Windows media (this takes a few minutes)..."
-    Copy-WindowsMedia $iso $usb
+    Copy-WindowsMedia $iso $usb $image
     Stop-IfCancelled
     if ($driver) {
         Send-Progress 88 "Staging the WiFi driver..."
@@ -304,10 +383,15 @@ try {
     Write-Host ""
     Send-Progress 100 "Done. Boot the Ally from $usb to wipe, install and configure it." "done"
 } catch {
-    if ($_.Exception.Message -eq "BOOTIBLE_CANCELLED") {
+    if ($_.Exception.Message -eq $script:BootibleCancelSentinel) {
         Send-Cancelled
         return
     }
     Send-Progress 0 $_.Exception.Message "error"
     throw
+} finally {
+    # The converted image is several GB: never leave it behind.
+    if ($script:ConvertedImageDir) {
+        Remove-Item $script:ConvertedImageDir -Recurse -Force -ErrorAction SilentlyContinue
+    }
 }
