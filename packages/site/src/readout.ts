@@ -61,10 +61,6 @@ export interface RegistryDevice {
   adb_detect?: { models: string[]; vendor?: string; resolutions?: string[] };
 }
 
-/** Whether a sighting carries screen sizes. Off until the second display read is
- *  confirmed on a Thor, so a sighting is make, model, device, chip and platform only. */
-export const SEND_SCREENS = false;
-
 function facts(outputs: Outputs): AndroidFacts {
   return parseAndroidFacts("", outputs);
 }
@@ -114,9 +110,12 @@ export function knownName(outputs: Outputs): string | null {
   return knownHandheld(f.manufacturer, f.model)?.name ?? null;
 }
 
-/** The sighting to send: make, model, device, chip and platform, plus screens only when SEND_SCREENS. */
+/**
+ * The sighting to send: make, model, device, chip, platform and screen size. The
+ * size is the default display's; a second screen is not read yet.
+ */
 export function sightingFor(outputs: Outputs): SightingResult {
   return buildSighting(parseGetprop(outputs.getprop ?? ""), buildReadOut(outputs).screens, {
-    sendScreens: SEND_SCREENS,
+    sendScreens: true,
   });
 }

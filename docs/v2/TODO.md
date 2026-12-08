@@ -207,8 +207,9 @@ Browser pages:
 - [x] The device check page opened on a handheld hides the button and says to open the
       page on a computer. Done 9 Dec 2026: any Android browser, and any small touch
       screen.
-- [ ] The device check page sends screen sizes (`SEND_SCREENS` in
-      `packages/site/src/readout.ts`).
+- [x] The device check page sends screen sizes (`SEND_SCREENS` in
+      `packages/site/src/readout.ts`). Done 9 Dec 2026: the flag is gone and the default
+      display's size is sent. A second screen is still to be read (the Thor item below).
 - [ ] `deploy:staging` deploys the device check worker as well as the API, or the build
       commands say that it does not.
 
@@ -294,8 +295,8 @@ Shipped 5 Dec 2026, not in hand. Slots in whenever it lands. Research:
       `wm size` and the button-layout keys, correct `registry/devices/ayn-thor.yml`, then
       lift the preview.
 - [ ] Device check page: record the real make, model and codename; find the command that
-      reports both screens; extend the redaction list from the dump; Gavin's yes or no on
-      sending screen sizes (`SEND_SCREENS`).
+      reports both screens; extend the redaction list from the dump. (Screen sizes are
+      sent: Gavin, 8 Dec 2026.)
 - [ ] Wireless pairing (`adb pair`) in the app; USB and an already-connected Wi-Fi device
       work now.
 - [ ] Verify for Android.
