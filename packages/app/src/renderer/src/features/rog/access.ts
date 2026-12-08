@@ -4,6 +4,7 @@ import type { SummaryRow } from "../../lib/device-adapter";
 import { rog } from "../../lib/rog-state";
 import { session } from "../../lib/session";
 import { surface } from "../../lib/surface";
+import { rogAccessTools } from "./access-tools";
 import { rogProfile } from "./profile";
 import { isCleanInstall } from "./request";
 
@@ -170,7 +171,7 @@ export function rogAccess(): Partial<Capabilities> {
         sunshinePass: rog.sunshinePromptPass ? undefined : rog.sunshinePass || undefined,
         sunshinePromptPass: rog.sunshinePromptPass,
         sunshineHost: rog.sunshineHost,
-        moonlight: rog.moonlight,
+        moonlight: rogAccessTools.moonlight.on(),
         moonlightHost: rog.moonlightHost,
       }),
       set: (next) => {
@@ -179,7 +180,7 @@ export function rogAccess(): Partial<Capabilities> {
         rog.sunshinePromptPass = Boolean(next.sunshinePromptPass);
         rog.sunshinePass = next.sunshinePromptPass ? "" : (next.sunshinePass ?? "");
         rog.sunshineHost = Boolean(next.sunshineHost);
-        rog.moonlight = next.moonlight;
+        rogAccessTools.moonlight.set(next.moonlight);
         rog.moonlightHost = Boolean(next.moonlightHost);
       },
     };
@@ -199,9 +200,16 @@ export function rogAccess(): Partial<Capabilities> {
             ? undefined
             : "Needs Windows Pro.",
       },
+      {
+        id: "tailscale",
+        label: "Tailscale",
+        desc: "A private network to reach this device from anywhere. Sign in to Tailscale on the device after setup.",
+        enabled: rogAccessTools.tailscale.on(),
+      },
     ],
-    toggle: (_id, on) => {
-      rog.rdp = on;
+    toggle: (id, on) => {
+      if (id === "rdp") rog.rdp = on;
+      else if (id === "tailscale") rogAccessTools.tailscale.set(on);
     },
   };
 
@@ -240,9 +248,10 @@ export function rogAccess(): Partial<Capabilities> {
 /** What is chosen on the access screen, for the summary rail. */
 export function rogAccessSummary(): SummaryRow[] {
   const keys = rog.selectedKeyIds.size + rog.pastedKeys.length + rog.github.keys.length;
-  const streaming = [rog.sunshineEnabled && "Sunshine", rog.moonlight && "Moonlight"].filter(
-    Boolean,
-  );
+  const streaming = [
+    rog.sunshineEnabled && "Sunshine",
+    rogAccessTools.moonlight.on() && "Moonlight",
+  ].filter(Boolean);
   const rows: SummaryRow[] = [
     { key: "name", value: windowsComputerName(rog.hostname) || "Windows picks one" },
   ];
