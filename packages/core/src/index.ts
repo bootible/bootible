@@ -53,6 +53,7 @@ export type {
   DiscoveredDevice,
   DiscoveryStartResult,
   DiskIdentity,
+  EarlierWrite,
   GithubKeysResult,
   HostInstallResult,
   HostSshKey,

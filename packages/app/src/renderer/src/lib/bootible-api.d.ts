@@ -20,6 +20,7 @@ import type {
   DeviceVerifyResult,
   DiscoveredDevice,
   DiscoveryStartResult,
+  EarlierWrite,
   FlatpakApp,
   GithubKeysResult,
   GroupedProfiles,
@@ -125,6 +126,10 @@ export interface BootibleApi {
   saveProfile(p: Profile): Promise<ProfileSaveResult>;
   loadProfile(name: string): Promise<Profile | null>;
   deleteProfile(name: string): Promise<{ ok: boolean }>;
+  /** A write that was still running when the app was last closed, or null. */
+  earlierWrite(): Promise<EarlierWrite | null>;
+  /** Forget a finished earlier write once its result has been read. */
+  dismissEarlierWrite(): Promise<void>;
   /** Long operations running right now (a USB write, an apply), by label. */
   activeJobs(): Promise<{ label: string }[]>;
   cloud: {

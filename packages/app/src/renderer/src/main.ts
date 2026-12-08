@@ -18,6 +18,7 @@ import "./features/rog/adapter";
 import appIcon from "./assets/app-icon.svg";
 import appIconSmall from "./assets/app-icon-32.svg";
 import { afterSignIn, cloud, refreshAccount } from "./features/auth";
+import { watchEarlierWrite } from "./features/earlier-write";
 import { hydrateDevices, hydratePlatforms } from "./features/rog/device";
 import { startWatching } from "./features/rog/watch";
 import { hydrateVerifyExisting } from "./features/verify/existing";
@@ -49,6 +50,10 @@ document.addEventListener("click", (event) => {
   const path = artifactPath();
   if (path) void window.bootible?.openPath?.(path);
 });
+
+// A write left running by the last copy of the app is shown on every screen.
+const earlierHost = document.querySelector<HTMLElement>("#earlier-write");
+if (earlierHost && window.bootible) watchEarlierWrite(earlierHost, window.bootible);
 
 // Route registry: each view's on-enter handler. Views without one are just
 // shown; their interactions are wired by global listeners.

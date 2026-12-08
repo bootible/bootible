@@ -17,7 +17,7 @@
  */
 import { type ChildProcess, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
   type CancelWriteResult,
@@ -27,7 +27,8 @@ import {
 } from "@bootible/core";
 import { app, type WebContents } from "electron";
 import type { ErrorContext } from "./errors";
-import type { JobHandle } from "./jobs";
+import type { JobHandle, JobKind } from "./jobs";
+import { serializeRunRecord } from "./run-record";
 import {
   buildLauncherCommand,
   buildRunnerScript,
@@ -49,7 +50,15 @@ export interface ElevatedWriterOptions {
    *  -CancelFile (both are added here). */
   call: string;
   job: JobHandle;
+  /** For the note that lets a later launch find this write still running. */
+  kind: JobKind;
+  label: string;
+  disk: { number: number; name: string; sizeGb: number };
 }
+
+/** Where the notes of running writes live (see run-record.ts). Not Temp: a
+ *  cleanup there must not hide a write that is still running. */
+export const runsDir = (): string => join(app.getPath("userData"), "runs");
 
 /** Send one progress event to the renderer, if its window is still there. */
 export function sendProgress(sender: WebContents, event: UsbProgress): void {
@@ -79,19 +88,40 @@ const POLL_MS = 500;
 const SETTLE_MS = 750;
 
 export async function runElevatedWriter(o: ElevatedWriterOptions): Promise<ElevatedRun> {
-  const base = join(app.getPath("temp"), `bootible-run-${randomBytes(6).toString("hex")}`);
+  const id = randomBytes(6).toString("hex");
+  const base = join(app.getPath("temp"), `bootible-run-${id}`);
   const progressFile = `${base}.ndjson`;
   const cancelFile = `${base}.cancel`;
+  const lockFile = `${base}.lock`;
   const runnerPath = `${base}.ps1`;
+  const recordPath = join(runsDir(), `${id}.json`);
 
   await writeFile(progressFile, "");
   const runner = buildRunnerScript({
     call: `${o.call} -ProgressFile ${psQuote(progressFile)}`,
     progressFile,
     cancelFile,
+    lockFile,
   });
   // BOM so Windows PowerShell 5.1 reads the file as UTF-8 (paths can be non-ASCII).
   await writeFile(runnerPath, `\uFEFF${runner}`, "utf8");
+  // Left in place if the app closes before the write ends; removed when it ends.
+  await mkdir(runsDir(), { recursive: true });
+  await writeFile(
+    recordPath,
+    serializeRunRecord({
+      writer: o.writer,
+      kind: o.kind,
+      context: o.context === "deck-write" ? "deck-write" : "usb-write",
+      label: o.label,
+      disk: o.disk,
+      eraseFromPct: o.eraseFromPct,
+      progressFile,
+      cancelFile,
+      lockFile,
+      runnerPath,
+    }),
+  );
 
   let timer: NodeJS.Timeout | undefined;
   let child: ChildProcess | undefined;
@@ -109,8 +139,8 @@ export async function runElevatedWriter(o: ElevatedWriterOptions): Promise<Eleva
       // Keep the cancel flag of a run that never started: if its admin prompt is
       // still open and gets a Yes later, the runner must find the flag and stop.
       const leftovers = monitor.started
-        ? [runnerPath, progressFile, cancelFile]
-        : [runnerPath, progressFile];
+        ? [recordPath, runnerPath, progressFile, lockFile, cancelFile]
+        : [recordPath, runnerPath, progressFile];
       for (const file of leftovers) void rm(file, { force: true }).catch(() => {});
     },
   });

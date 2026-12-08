@@ -254,6 +254,19 @@ describe("runner script", () => {
     call: `${psQuote("C:\\res\\prepare-usb.ps1")} -DiskNumber 3 -Force`,
     progressFile: "C:\\Users\\O'Neil\\Temp\\p.ndjson",
     cancelFile: "C:\\Temp\\run.cancel",
+    lockFile: "C:\\Temp\\run.lock",
+  });
+
+  it("holds the lock file open from before the writer runs until the end", () => {
+    const take = script.indexOf(
+      "[System.IO.File]::Open($lockFile, 'OpenOrCreate', 'ReadWrite', 'None')",
+    );
+    const call = script.indexOf("& 'C:\\res\\prepare-usb.ps1'");
+    const release = script.indexOf("$lock.Dispose()");
+    expect(take).toBeGreaterThan(-1);
+    expect(call).toBeGreaterThan(take);
+    expect(release).toBeGreaterThan(call);
+    expect(script).toContain("$lockFile = 'C:\\Temp\\run.lock'");
   });
 
   it("checks the cancel flag before it runs the writer", () => {

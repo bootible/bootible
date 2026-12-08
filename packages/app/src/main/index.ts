@@ -2,6 +2,7 @@ import { join } from "node:path";
 import { CHANNELS } from "@bootible/core";
 import { app, BrowserWindow, ipcMain, nativeTheme, screen, shell } from "electron";
 import { registerCloudIpc } from "./cloud";
+import { recoverEarlierWrites } from "./earlier-write";
 import { registerIpc } from "./ipc";
 import { attachJobShell, claimSingleInstance } from "./job-shell";
 import { jobs } from "./jobs";
@@ -117,7 +118,7 @@ app.setAppUserModelId("dev.bootible.app");
 // launch focuses the first window and exits.
 const isPrimary = claimSingleInstance(() => BrowserWindow.getAllWindows()[0]);
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   if (!isPrimary) return;
   nativeTheme.themeSource = loadTheme(themeFile());
   installAppMenu(themeFile());
@@ -126,6 +127,9 @@ app.whenReady().then(() => {
   // What is running right now, so the renderer can refuse Sign out and the
   // brand "home" button mid-job. Labels only: a job's cancel hook stays here.
   ipcMain.handle(CHANNELS.jobsActive, () => jobs.active().map((j) => ({ label: j.label })));
+  // A write left running by the last copy of the app: found before the window
+  // opens, so its drive is never offered and the close guard knows about it.
+  await recoverEarlierWrites(jobs);
   createWindow();
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();

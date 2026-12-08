@@ -149,8 +149,10 @@ USB writes:
 - [x] Cancel stops a step that is running, not only between steps: the Windows media
       copy and split, and the Deck flash loop (`resources/prepare-deck-usb.ps1`).
       Tested with a stand-in program; a Cancel during a real write is still to be seen.
-- [ ] A write that is still running when the app starts is shown, and its drive cannot
+- [x] A write that is still running when the app starts is shown, and its drive cannot
       be picked. "Stop and quit" waits for the write to stop, or says that it goes on.
+      Run against a stand-in for the elevated writer; a real write left running and
+      found again is still to be seen.
 - [ ] Keep the downloaded Windows ISO and SteamOS image in the app's own folder, show
       where, and use them again. Clear the app's old folders out of Temp. No automatic
       retries against Microsoft.

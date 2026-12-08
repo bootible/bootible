@@ -35,11 +35,15 @@ export function buildRunnerScript(o: {
   call: string;
   progressFile: string;
   cancelFile: string;
+  /** Held open for as long as this script lives, so a copy of the app opened
+   *  later can tell that the write is still running (see earlier-write.ts). */
+  lockFile: string;
 }): string {
   return [
     "$ErrorActionPreference = 'Stop'",
     `$progressFile = ${psQuote(o.progressFile)}`,
     `$cancelFile = ${psQuote(o.cancelFile)}`,
+    `$lockFile = ${psQuote(o.lockFile)}`,
     "function Write-RunnerLine([int]$Pct, [string]$Message, [string]$Status) {",
     "  $line = @{ pct = $Pct; message = $Message; status = $Status } | ConvertTo-Json -Compress",
     "  [System.IO.File]::AppendAllText($progressFile, $line + [Environment]::NewLine)",
@@ -48,6 +52,8 @@ export function buildRunnerScript(o: {
     "  Write-RunnerLine 0 'Cancelled before anything was written.' 'cancelled'",
     "  exit 0",
     "}",
+    "$lock = $null",
+    "try { $lock = [System.IO.File]::Open($lockFile, 'OpenOrCreate', 'ReadWrite', 'None') } catch { }",
     "Write-RunnerLine 1 'Permission granted. Starting' 'running'",
     "try {",
     `  & ${o.call} -CancelFile $cancelFile`,
@@ -56,6 +62,7 @@ export function buildRunnerScript(o: {
     "    Write-RunnerLine 0 $_.Exception.Message 'error'",
     "  }",
     "}",
+    "if ($lock) { $lock.Dispose() }",
   ].join("\r\n");
 }
 
@@ -162,7 +169,7 @@ export interface WriterMonitor {
 
 const STOP_BEFORE_ERASE = "Stopping. Nothing on the USB drive has been changed yet.";
 const STOP_AFTER_ERASE =
-  "Stopping after the current step. The USB drive has already been erased, so it won't be usable until you write it again.";
+  "Stopping. The USB drive has already been erased, so it won't be usable until you write it again.";
 
 export function createWriterMonitor(o: WriterMonitorOptions): WriterMonitor {
   const promptWaitMs = o.promptWaitMs ?? PROMPT_WAIT_MS;
