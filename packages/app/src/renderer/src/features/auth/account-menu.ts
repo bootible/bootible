@@ -13,6 +13,26 @@ export interface AccountState {
   twoFactorEnabled?: boolean;
 }
 
+/** What the service says about the account's sync passphrase. */
+export interface SyncKeyState {
+  signedIn: boolean;
+  hasServerKey: boolean;
+  unlocked: boolean;
+  checkFailed: boolean;
+}
+
+/**
+ * The menu's sync lines: how sync stands, and the one thing that can be done
+ * about it (null when there is nothing to do). Null without an account.
+ */
+export function syncEntry(key: SyncKeyState): { state: string; action: string | null } | null {
+  if (!key.signedIn) return null;
+  if (key.unlocked) return { state: "Sync is on", action: null };
+  if (key.checkFailed) return { state: "Sync couldn't be checked", action: "Check sync again" };
+  if (key.hasServerKey) return { state: "Sync is locked on this PC", action: "Unlock sync" };
+  return { state: "Sync is off", action: "Set a sync passphrase" };
+}
+
 /** How long the "can't do that right now" note stays in the header. */
 const NOTE_MS = 6000;
 
@@ -71,7 +91,8 @@ function closeMenu(): void {
 }
 
 /** Reflect the account in the header menu: the email with two-factor and Sign
- *  out when signed in, "No account" with Sign in otherwise. */
+ *  out when signed in, "No account" with Sign in otherwise. The sync lines are
+ *  {@link renderSync}'s. */
 export function renderAccount(state: AccountState): void {
   const btn = document.querySelector<HTMLButtonElement>("#account-btn");
   const label = document.querySelector<HTMLElement>("#account-email");
@@ -88,10 +109,40 @@ export function renderAccount(state: AccountState): void {
   );
   if (twofa) {
     twofa.hidden = !state.signedIn;
-    twofa.textContent = state.twoFactorEnabled ? "Two-factor: on — manage" : "Set up two-factor";
+    // The label is what pressing it does, so it cannot be read as a status.
+    twofa.textContent = state.twoFactorEnabled
+      ? "Turn off two-factor sign-in"
+      : "Turn on two-factor sign-in";
   }
   if (signOut) signOut.hidden = !state.signedIn;
   if (signIn) signIn.hidden = state.signedIn;
+  // The sync lines belong to an account: gone with it, and filled in by renderSync.
+  if (!state.signedIn) renderSync(null);
+}
+
+/** Show how sync stands in the menu, with the item that sets it up or unlocks it. */
+export function renderSync(key: SyncKeyState | null): void {
+  const line = document.querySelector<HTMLElement>("#account-sync-state");
+  const item = document.querySelector<HTMLButtonElement>("#account-sync");
+  const entry = key ? syncEntry(key) : null;
+  if (line) {
+    line.textContent = entry?.state ?? "";
+    line.hidden = !entry;
+  }
+  if (item) {
+    item.textContent = entry?.action ?? "";
+    item.hidden = !entry?.action;
+  }
+}
+
+/** Ask the service how sync stands and reflect it in the menu. */
+export async function refreshSync(): Promise<void> {
+  if (!cloud) return;
+  try {
+    renderSync(await cloud.keyStatus());
+  } catch {
+    // Leave the lines as they were: a failed look-up is not news about sync.
+  }
 }
 
 /** Ask the service who is signed in and reflect it in the header. */
@@ -150,6 +201,11 @@ document.querySelector<HTMLButtonElement>("#brand-home")?.addEventListener("clic
     if (!(await canLeave())) return;
     location.hash = "platform";
   })();
+});
+
+// The sync lines are read when the menu opens, so they are never stale.
+document.querySelector<HTMLElement>("#account-menu")?.addEventListener("toggle", (event) => {
+  if ((event as ToggleEvent).newState === "open") void refreshSync();
 });
 
 // Any choice in the menu closes it.

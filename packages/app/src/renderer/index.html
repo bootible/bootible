@@ -16,7 +16,9 @@
             <span class="acct-btn-label" id="account-email">Account</span><svg class="icon icon-chevron-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6" /></svg>
           </button>
           <div class="acct-menu" id="account-menu" popover>
-            <button class="acct-item" id="account-2fa" type="button" hidden>Set up two-factor</button>
+            <p class="acct-state" id="account-sync-state" hidden></p>
+            <button class="acct-item" id="account-sync" type="button" hidden></button>
+            <button class="acct-item" id="account-2fa" type="button" hidden>Turn on two-factor sign-in</button>
             <button class="acct-item" id="account-signout" type="button" hidden>Sign out</button>
             <button class="acct-item" id="account-signin" type="button" hidden>Sign in</button>
           </div>

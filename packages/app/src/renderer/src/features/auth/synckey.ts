@@ -1,6 +1,6 @@
 import { registerRoute } from "../../lib/router";
 import wordlistRaw from "../../wordlist.txt?raw";
-import { refreshAccount } from "./account-menu";
+import { canLeave, refreshAccount, refreshSync, renderSync } from "./account-menu";
 import {
   clearMessage,
   cloud,
@@ -87,6 +87,7 @@ export async function afterSignIn(stillWanted: () => boolean = () => true): Prom
   }
   void refreshAccount();
   const ks = await cloud.keyStatus();
+  renderSync(ks);
   if (!stillWanted()) return;
   // A key saved on this PC that could not be checked yet (the service did not
   // answer) needs nothing typed: carry on, and sync starts once it is checked.
@@ -202,6 +203,7 @@ async function submitSyncKey(): Promise<void> {
       setMessage("synckey", "error", r.error ?? "Couldn't set the passphrase. Try again.");
       return;
     }
+    void refreshSync();
     if (syncMode === "reset") {
       location.hash = "platform"; // recovery code unchanged — straight in
       return;
@@ -227,13 +229,37 @@ async function submitSyncKey(): Promise<void> {
   }
   const r = syncMode === "recovery" ? await cloud.unlockRecovery(pass) : await cloud.unlock(pass);
   if (!r.ok) {
-    setMessage("synckey", "error", r.error ?? "That didn't unlock it. Check it and try again.");
+    const text = r.error ?? "That didn't unlock it. Check it and try again.";
+    // What was typed is wrong: say so under the field, where it is fixed. Anything
+    // else (the service did not answer) is about the whole form.
+    if (r.mismatch) {
+      fieldError("synckey-pass", text);
+      passInput?.focus();
+      passInput?.select();
+    } else {
+      setMessage("synckey", "error", text);
+    }
     return;
   }
+  void refreshSync();
   // Recovered → make them set a fresh passphrase; a plain unlock goes straight in.
   if (syncMode === "recovery") configureSyncKey("reset");
   else location.hash = "platform";
 }
+
+/** The account menu's sync item: open this screen in the mode the account
+ *  needs. Unlike afterSignIn it never moves the person when there is nothing to do. */
+async function openFromMenu(): Promise<void> {
+  if (!cloud || !(await canLeave())) return;
+  const ks = await cloud.keyStatus();
+  renderSync(ks);
+  if (!ks.signedIn || ks.unlocked) return;
+  if (ks.checkFailed) configureSyncKey("check", ks.error);
+  else configureSyncKey(ks.hasServerKey ? "unlock" : "setup");
+  location.hash = "synckey";
+}
+
+syncEl<HTMLButtonElement>("#account-sync")?.addEventListener("click", () => void openFromMenu());
 
 // Reached by a reload, the screen has no mode yet: ask the service which one
 // applies (or leave, when nobody is signed in) rather than showing a guess.

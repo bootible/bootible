@@ -176,8 +176,9 @@ export interface BootibleApi {
       error?: string;
     }>;
     setupKey(passphrase: string): Promise<{ ok: boolean; error?: string; recoveryCode?: string }>;
-    unlock(passphrase: string): Promise<{ ok: boolean; error?: string }>;
-    unlockRecovery(code: string): Promise<{ ok: boolean; error?: string }>;
+    /** `mismatch`: what was typed is wrong, so the message belongs under the field. */
+    unlock(passphrase: string): Promise<{ ok: boolean; error?: string; mismatch?: boolean }>;
+    unlockRecovery(code: string): Promise<{ ok: boolean; error?: string; mismatch?: boolean }>;
     resetPassphrase(passphrase: string): Promise<{ ok: boolean; error?: string }>;
     verifyTotp(code: string): Promise<{ ok: boolean; error?: string; expired?: boolean }>;
     verifyBackupCode(code: string): Promise<{ ok: boolean; error?: string; expired?: boolean }>;

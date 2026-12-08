@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from "vitest";
 import { session } from "../../lib/session";
-import { canLeave, leaveBlocker, renderAccount } from "./account-menu";
+import { canLeave, leaveBlocker, renderAccount, renderSync, syncEntry } from "./account-menu";
 
 beforeEach(() => {
   session.signedIn = false;
@@ -10,6 +10,8 @@ beforeEach(() => {
     <span id="shell-note" role="status"></span>
     <button id="account-btn" hidden><span id="account-email">Account</span></button>
     <div id="account-menu">
+      <p id="account-sync-state" hidden></p>
+      <button id="account-sync" hidden></button>
       <button id="account-2fa" hidden></button>
       <button id="account-signout" hidden>Sign out</button>
       <button id="account-signin" hidden>Sign in</button>
@@ -50,15 +52,15 @@ describe("renderAccount", () => {
     expect(byId("account-btn").hidden).toBe(false);
     expect(byId("account-email").textContent).toBe("me@example.com");
     expect(byId("account-2fa").hidden).toBe(false);
-    expect(byId("account-2fa").textContent).toBe("Set up two-factor");
+    expect(byId("account-2fa").textContent).toBe("Turn on two-factor sign-in");
     expect(byId("account-signout").hidden).toBe(false);
     expect(byId("account-signin").hidden).toBe(true);
     expect(session.signedIn).toBe(true);
   });
 
-  it("says two-factor is on, as the way to manage it", () => {
+  it("labels the two-factor item with what pressing it does", () => {
     renderAccount({ signedIn: true, email: "me@example.com", twoFactorEnabled: true });
-    expect(byId("account-2fa").textContent).toBe("Two-factor: on — manage");
+    expect(byId("account-2fa").textContent).toBe("Turn off two-factor sign-in");
   });
 
   it("offers Sign in, and nothing else, without an account", () => {
@@ -69,6 +71,58 @@ describe("renderAccount", () => {
     expect(byId("account-signout").hidden).toBe(true);
     expect(byId("account-2fa").hidden).toBe(true);
     expect(session.signedIn).toBe(false);
+  });
+});
+
+describe("the sync lines", () => {
+  const key = (over: Partial<Parameters<typeof syncEntry>[0]> = {}) => ({
+    signedIn: true,
+    hasServerKey: true,
+    unlocked: false,
+    checkFailed: false,
+    ...over,
+  });
+
+  it("offers to set a passphrase when the account has none", () => {
+    expect(syncEntry(key({ hasServerKey: false }))).toEqual({
+      state: "Sync is off",
+      action: "Set a sync passphrase",
+    });
+  });
+
+  it("offers to unlock when the account has one and this PC is locked", () => {
+    expect(syncEntry(key())).toEqual({
+      state: "Sync is locked on this PC",
+      action: "Unlock sync",
+    });
+  });
+
+  it("says sync is on, with nothing to press", () => {
+    renderSync(key({ unlocked: true }));
+    expect(byId("account-sync-state").textContent).toBe("Sync is on");
+    expect(byId("account-sync-state").hidden).toBe(false);
+    expect(byId("account-sync").hidden).toBe(true);
+  });
+
+  it("never offers to set or unlock when the check itself failed", () => {
+    expect(syncEntry(key({ checkFailed: true, hasServerKey: true }))).toEqual({
+      state: "Sync couldn't be checked",
+      action: "Check sync again",
+    });
+  });
+
+  it("shows the line and its item together", () => {
+    renderSync(key());
+    expect(byId("account-sync-state").textContent).toBe("Sync is locked on this PC");
+    expect(byId("account-sync").textContent).toBe("Unlock sync");
+    expect(byId("account-sync").hidden).toBe(false);
+  });
+
+  it("goes when the account goes", () => {
+    renderSync(key());
+    renderAccount({ signedIn: false });
+    expect(byId("account-sync-state").hidden).toBe(true);
+    expect(byId("account-sync").hidden).toBe(true);
   });
 });
 

@@ -267,6 +267,10 @@ interface AuthResult {
   error?: string;
 }
 
+/** An unlock that failed because what was typed is wrong (`mismatch`), as
+ *  opposed to the service not answering: the screen marks the field. */
+type UnlockResult = AuthResult & { mismatch?: boolean };
+
 /** Email sign-up/in: capture the bearer token, or signal a required 2FA step. */
 async function emailAuth(
   path: string,
@@ -558,7 +562,7 @@ export function registerCloudIpc(): void {
   );
 
   // New device: unwrap the DEK with the sync passphrase.
-  ipcMain.handle(CHANNELS.cloudUnlock, async (_e, passphrase: string): Promise<AuthResult> => {
+  ipcMain.handle(CHANNELS.cloudUnlock, async (_e, passphrase: string): Promise<UnlockResult> => {
     try {
       const dto = await api().getKeys();
       if (!dto)
@@ -567,7 +571,7 @@ export function registerCloudIpc(): void {
           error: "There's no sync passphrase on this account yet. Go back and set one.",
         };
       const r = await unlockWithPassphrase(fromKeyDTO(dto), passphrase);
-      if (!r.ok) return { ok: false, error: "That passphrase didn't match." };
+      if (!r.ok) return { ok: false, mismatch: true, error: "That passphrase didn't match." };
       keepKey(r.value, dto, await whoAmI());
       void doSync();
       return { ok: true };
@@ -577,7 +581,7 @@ export function registerCloudIpc(): void {
   });
 
   // Forgot the passphrase: unwrap with the recovery code.
-  ipcMain.handle(CHANNELS.cloudUnlockRecovery, async (_e, code: string): Promise<AuthResult> => {
+  ipcMain.handle(CHANNELS.cloudUnlockRecovery, async (_e, code: string): Promise<UnlockResult> => {
     try {
       const dto = await api().getKeys();
       if (!dto)
@@ -586,7 +590,9 @@ export function registerCloudIpc(): void {
           error: "There's no sync passphrase on this account yet. Go back and set one.",
         };
       const r = await unlockWithRecovery(fromKeyDTO(dto), code);
-      if (!r.ok) return { ok: false, error: "That recovery code didn't match." };
+      if (!r.ok) {
+        return { ok: false, mismatch: true, error: "That recovery code didn't match." };
+      }
       keepKey(r.value, dto, await whoAmI());
       void doSync();
       return { ok: true };

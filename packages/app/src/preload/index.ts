@@ -221,9 +221,10 @@ const api = {
       passphrase: string,
     ): Promise<{ ok: boolean; error?: string; recoveryCode?: string }> =>
       ipcRenderer.invoke(CHANNELS.cloudSetupKey, passphrase),
-    unlock: (passphrase: string): Promise<{ ok: boolean; error?: string }> =>
+    /** `mismatch`: what was typed is wrong, so the message belongs under the field. */
+    unlock: (passphrase: string): Promise<{ ok: boolean; error?: string; mismatch?: boolean }> =>
       ipcRenderer.invoke(CHANNELS.cloudUnlock, passphrase),
-    unlockRecovery: (code: string): Promise<{ ok: boolean; error?: string }> =>
+    unlockRecovery: (code: string): Promise<{ ok: boolean; error?: string; mismatch?: boolean }> =>
       ipcRenderer.invoke(CHANNELS.cloudUnlockRecovery, code),
     resetPassphrase: (passphrase: string): Promise<{ ok: boolean; error?: string }> =>
       ipcRenderer.invoke(CHANNELS.cloudResetPassphrase, passphrase),

@@ -182,8 +182,12 @@ Account:
       service address and which key on the server it is. A session that ends by
       itself keeps the key for the same account signing back in. A key saved by an
       earlier build is removed, so the passphrase is asked for once after updating.
-- [ ] Account menu: a clearer two-factor line, and a sync passphrase entry. The wrong
-      passphrase message sits under the field.
+- [x] Account menu: a clearer two-factor line, and a sync passphrase entry. The wrong
+      passphrase message sits under the field. Built on 9 December 2026: the
+      two-factor item reads "Turn on two-factor sign-in" or "Turn off two-factor
+      sign-in". The menu says how sync stands ("Sync is on", "Sync is off", "Sync is
+      locked on this PC", "Sync couldn't be checked") with one item under it: "Set a
+      sync passphrase", "Unlock sync" or "Check sync again".
 
 Screens:
 - [ ] A GitHub name that does not exist says so, not "has no public keys".
