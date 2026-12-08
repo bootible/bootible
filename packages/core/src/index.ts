@@ -54,6 +54,7 @@ export type {
   DiscoveryStartResult,
   DiskIdentity,
   EarlierWrite,
+  ErrorLink,
   GithubKeysResult,
   HostInstallResult,
   HostSshKey,

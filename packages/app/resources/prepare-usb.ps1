@@ -134,14 +134,10 @@ function Resolve-WindowsIso {
     $url = $fidoOut | Where-Object { "$_" -match "^https" } | Select-Object -First 1
     if (-not $url) {
         $reason = (($fidoOut | Out-String).Trim() -replace '\s*\r?\n\s*', ' ').TrimEnd('.')
-        # Only blame Microsoft's anti-bot for its own errors: Sentinel, or the
-        # 715-123130 "unable to complete your request" ban page.
-        $hint = if ($reason -match 'Sentinel|715-123130|unable to complete your request') {
-            "Microsoft's anti-bot is rejecting automated downloads, and it can block an IP for a while. Wait and retry, or download a Windows 11 ISO yourself and use 'Use a local ISO instead'."
-        } else {
-            "Pick a different Windows language and retry, or download a Windows 11 ISO yourself and use 'Use a local ISO instead'."
-        }
-        throw "Couldn't get a download link from Microsoft: $reason. $hint"
+        # The app matches on this opening and writes the message people see, with
+        # a button to Microsoft's download page. What follows the colon is Fido's
+        # own text and is shown under "Show details".
+        throw "Couldn't get a download link from Microsoft: $reason"
     }
     $url = "$url"
     $iso = if ($IsoSavePath) { $IsoSavePath } else { Join-Path $env:TEMP "Win11.iso" }

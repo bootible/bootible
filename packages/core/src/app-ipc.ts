@@ -113,6 +113,14 @@ export const CHANNELS = {
 export interface UserError {
   message: string;
   detail?: string;
+  /** A page that is the next step, offered as a button beside the message. */
+  link?: ErrorLink;
+}
+
+/** A web page an error sends the user to. `label` is the button text. */
+export interface ErrorLink {
+  label: string;
+  url: string;
 }
 
 export interface PlanModule {
@@ -365,6 +373,8 @@ export interface UsbProgress {
   writer?: UsbWriterKind;
   /** The raw system text behind an error, for a "Show details" disclosure. */
   detail?: string;
+  /** For an error whose next step is a web page: the button that opens it. */
+  link?: ErrorLink;
 }
 
 /** A media write that was still running when the app was last closed, found
