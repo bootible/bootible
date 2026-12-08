@@ -1,0 +1,226 @@
+// Automated accessibility checks on the built desktop app, screen by screen.
+//
+//   npm run test:a11y                 every screen
+//   npm run test:a11y -- configure    only screens whose name contains "configure"
+//
+// What is checked on each screen is listed in README.md beside this file, with
+// what is left to a person.
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { launch } from "./app.mjs";
+import {
+  arrival,
+  clipboard,
+  focusNow,
+  motion,
+  overflow,
+  plantFaults,
+  states,
+  tabbables,
+} from "./page.mjs";
+
+const require = createRequire(import.meta.url);
+const AXE = readFileSync(require.resolve("axe-core/axe.min.js"), "utf8");
+
+// A 1080p handheld at 200% display scaling leaves this much room for a window.
+const SCALED = { width: 960, height: 540, deviceScaleFactor: 2, mobile: false };
+
+/** The walk: how each screen is reached from the one before. */
+const WALK = [
+  { name: "welcome", steps: [{ hash: "welcome" }] },
+  { name: "platform", steps: [{ hash: "platform" }] },
+  { name: "verifymail", steps: [{ hash: "verifymail" }] },
+  { name: "twofa", steps: [{ hash: "twofa" }] },
+  { name: "windows / devices", steps: [{ hash: "platform" }, { click: "Windows handheld" }] },
+  { name: "windows / home", steps: [{ css: ".view[data-view=devices] button:not(.bundle-back)" }] },
+  { name: "windows / configure", steps: [{ hash: "configure" }] },
+  { name: "windows / apps", steps: [{ hash: "apps" }] },
+  {
+    name: "windows / access",
+    steps: [
+      { hash: "configure" },
+      // A Windows handheld needs its base chosen before it can go on.
+      { css: ".view[data-view=configure] input.choice-card-radio" },
+      { css: ".view[data-view=configure] [data-action=continue]" },
+    ],
+  },
+  {
+    name: "windows / media",
+    steps: [
+      // Made-up account details: the Access screen will not go on without them.
+      { fill: ".view[data-view=access] [data-field=username]", value: "player" },
+      { fill: ".view[data-view=access] [data-field=password]", value: "not-a-real-password" },
+      { css: ".view[data-view=access] [data-action=continue]" },
+    ],
+  },
+  { name: "windows / watch", steps: [{ hash: "watch" }] },
+  { name: "windows / verify", steps: [{ hash: "verify" }] },
+  { name: "linux / devices", steps: [{ hash: "platform" }, { click: "Linux handheld" }] },
+  { name: "linux / home", steps: [{ css: ".view[data-view=devices] button:not(.bundle-back)" }] },
+  { name: "linux / configure", steps: [{ hash: "configure" }] },
+  { name: "linux / apps", steps: [{ hash: "apps" }] },
+  {
+    name: "linux / access",
+    steps: [{ hash: "configure" }, { css: ".view[data-view=configure] [data-action=continue]" }],
+  },
+  { name: "linux / media", steps: [{ css: ".view[data-view=access] [data-action=continue]" }] },
+];
+
+const only = process.argv.slice(2).filter((a) => !a.startsWith("-"));
+const verbose = process.argv.includes("--verbose");
+// --plant breaks each screen on purpose, to prove the checks can fail.
+const plant = process.argv.includes("--plant");
+const app = await launch({ view: "platform" });
+const inPage = (fn, ...args) => app.evaluate(`(${fn})(${args.map((a) => JSON.stringify(a)).join(",")})`);
+const media = (features) => app.send("Emulation.setEmulatedMedia", { features });
+const feature = (name, value) => ({ name, value });
+
+async function take(step) {
+  if (step.hash) await app.evaluate(`location.hash = ${JSON.stringify(step.hash)}`);
+  else if (step.fill) {
+    const filled = await app.evaluate(`(() => {
+      const field = [...document.querySelectorAll(${JSON.stringify(step.fill)})].find((e) => e.checkVisibility());
+      if (!field) return false;
+      field.value = ${JSON.stringify(step.value)};
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+      field.dispatchEvent(new Event("change", { bubbles: true }));
+      return true;
+    })()`);
+    if (!filled) throw new Error(`No field to fill for ${step.fill}`);
+    return;
+  } else {
+    const found = await app.evaluate(`(() => {
+      const shown = (e) => e.checkVisibility({ checkVisibilityCSS: true });
+      const css = ${JSON.stringify(step.css ?? null)};
+      const text = ${JSON.stringify(step.click ?? null)};
+      const hit = css
+        ? [...document.querySelectorAll(css)].find(shown)
+        : [...document.querySelectorAll("button, a, [role=radio], label")]
+            .filter(shown)
+            .find((e) => e.textContent.includes(text));
+      hit?.click();
+      return hit !== undefined;
+    })()`);
+    if (!found) throw new Error(`Nothing to press for ${JSON.stringify(step)}`);
+  }
+  await app.sleep(900);
+}
+
+async function key(name, code, virtual) {
+  const base = { key: name, code, windowsVirtualKeyCode: virtual };
+  await app.send("Input.dispatchKeyEvent", { type: "keyDown", ...base });
+  await app.send("Input.dispatchKeyEvent", { type: "keyUp", ...base });
+}
+
+/** axe-core's own rules: names, roles, contrast and the rest of WCAG A and AA. */
+async function axe(theme) {
+  await media([
+    feature("prefers-color-scheme", theme),
+    feature("prefers-reduced-motion", "reduce"),
+  ]);
+  await app.sleep(250);
+  const violations = await app.evaluate(`(async () => {
+    if (!window.axe) { ${AXE} }
+    const r = await window.axe.run(document, {
+      runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"] },
+      resultTypes: ["violations"],
+    });
+    return r.violations.map((v) => ({
+      id: v.id,
+      help: v.help,
+      nodes: v.nodes.map((n) => n.target.join(" ") + (n.any[0]?.message ? " (" + n.any[0].message + ")" : "")),
+    }));
+  })()`);
+  return violations.flatMap((v) => v.nodes.map((n) => `${theme}: ${v.id}: ${v.help}: ${n}`));
+}
+
+/** Tab from the heading through the whole screen and back round. */
+async function keyboardWalk(label) {
+  const out = [];
+  const expected = await inPage(tabbables);
+  await app.evaluate(
+    `document.querySelector('.view[data-view="' + document.body.dataset.view + '"] h1')?.focus()`,
+  );
+  const reached = [];
+  const limit = expected.length * 3 + 20;
+  let first = "";
+  for (let i = 0; i < limit; i++) {
+    await key("Tab", "Tab", 9);
+    const now = await inPage(focusNow);
+    if (now.body) {
+      if (reached.length === 0) continue;
+      break;
+    }
+    if (now.at === first && reached.length > 1) break;
+    if (!first) first = now.at;
+    reached.push(now.at);
+    if (!now.visible) out.push(`${label}: focus goes to something not on show: ${now.at}`);
+    else if (!now.ring) out.push(`${label}: no visible focus ring on ${now.at}`);
+    if (i === limit - 1) out.push(`${label}: Tab never comes back round (focus is trapped)`);
+  }
+  if (verbose) console.log(`      (${label}: ${reached.length} stops, ${expected.length} expected)`);
+  const seen = new Set(reached);
+  for (const want of expected) {
+    if (!seen.has(want)) out.push(`${label}: Tab never reaches ${want}`);
+  }
+  return out;
+}
+
+const report = [];
+let failed = 0;
+try {
+  await app.send("Emulation.setFocusEmulationEnabled", { enabled: true });
+  for (const screen of WALK) {
+    for (const step of screen.steps) await take(step);
+    if (only.length > 0 && !only.some((o) => screen.name.includes(o))) continue;
+    const findings = [];
+    if (plant) await inPage(plantFaults);
+
+    // A title on arrival, and focus on the heading so reading starts at the top.
+    const here = await inPage(arrival);
+    const want = screen.name.split(" / ").pop();
+    if (here.view !== want) throw new Error(`Meant to be on ${want}, but the app shows ${here.view}.`);
+    if (!here.heading) findings.push("the screen has no heading");
+    if (!here.title.startsWith(here.named) || !here.named) {
+      findings.push(`the window title "${here.title}" does not name the screen "${here.named}"`);
+    }
+    if (!here.focusOnHeading) findings.push("focus is not on the heading on arrival");
+
+    findings.push(...(await axe("light")), ...(await axe("dark")));
+    await media([]);
+
+    findings.push(...(await inPage(states)), ...(await inPage(clipboard)));
+    findings.push(...(await keyboardWalk("keyboard")));
+
+    // A Windows contrast theme: the same walk, where colours are the system's.
+    await media([feature("forced-colors", "active")]);
+    await app.sleep(200);
+    findings.push(...(await keyboardWalk("contrast theme")));
+    await media([]);
+
+    await media([feature("prefers-reduced-motion", "reduce")]);
+    await app.sleep(200);
+    findings.push(...(await inPage(motion)).map((f) => `reduced motion: ${f}`));
+    await media([]);
+
+    await app.send("Emulation.setDeviceMetricsOverride", SCALED);
+    await app.sleep(400);
+    findings.push(...(await inPage(overflow)).map((f) => `200% scaling: ${f}`));
+    await app.send("Emulation.clearDeviceMetricsOverride");
+    await app.sleep(300);
+
+    failed += findings.length;
+    report.push({ screen: screen.name, view: here.view, findings });
+    console.log(`${findings.length === 0 ? "pass" : "FAIL"}  ${screen.name}`);
+    for (const f of findings) console.log(`      ${f}`);
+  }
+} finally {
+  await app.close();
+}
+
+console.log(
+  failed === 0
+    ? `\n${report.length} screens checked, no findings.`
+    : `\n${failed} findings on ${report.filter((r) => r.findings.length > 0).length} of ${report.length} screens.`,
+);
+process.exit(failed === 0 ? 0 : 1);

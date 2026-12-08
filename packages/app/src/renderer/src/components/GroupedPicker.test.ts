@@ -9,6 +9,9 @@ const get = <T extends Element>(r: Element, s: string): T => {
 };
 const all = <T extends Element>(r: Element, s: string): T[] => [...r.querySelectorAll<T>(s)];
 const fire = (el: Element, t: string) => el.dispatchEvent(new Event(t, { bubbles: true }));
+/** A group's select-all checkbox: it sits beside the group's disclosure, not in it. */
+const headCheck = (r: Element, group: string) =>
+  get<HTMLInputElement>(r, `.app-group-check[data-group-check="${group}"]`);
 
 const groups: PickerGroup[] = [
   {
@@ -41,8 +44,8 @@ describe("GroupedPicker", () => {
     const root = GroupedPicker({ groups, onToggleItem: vi.fn(), onToggleGroup: vi.fn() });
     const media = get<HTMLDetailsElement>(root, '[data-group="media"]');
     expect(get(media, ".app-group-count").textContent).toBe("1 / 2");
-    expect(get<HTMLInputElement>(media, ".app-group-check").indeterminate).toBe(true);
-    expect(get<HTMLInputElement>(media, ".app-group-check").checked).toBe(false);
+    expect(headCheck(root, "media").indeterminate).toBe(true);
+    expect(headCheck(root, "media").checked).toBe(false);
   });
 
   it("renders the sublabel, note and icon when provided", () => {
@@ -68,15 +71,15 @@ describe("GroupedPicker", () => {
     expect(onToggleItem).toHaveBeenCalledWith("media", "spotify", true);
     // Head now reflects 2/2 → checked, not indeterminate (self-maintained).
     expect(get(media, ".app-group-count").textContent).toBe("2 / 2");
-    expect(get<HTMLInputElement>(media, ".app-group-check").checked).toBe(true);
-    expect(get<HTMLInputElement>(media, ".app-group-check").indeterminate).toBe(false);
+    expect(headCheck(root, "media").checked).toBe(true);
+    expect(headCheck(root, "media").indeterminate).toBe(false);
   });
 
   it("select-all ticks every item and emits onToggleGroup", () => {
     const onToggleGroup = vi.fn();
     const root = GroupedPicker({ groups, onToggleItem: vi.fn(), onToggleGroup });
     const media = get<HTMLDetailsElement>(root, '[data-group="media"]');
-    const head = get<HTMLInputElement>(media, ".app-group-check");
+    const head = headCheck(root, "media");
     head.checked = true;
     fire(head, "change");
     expect(onToggleGroup).toHaveBeenCalledWith("media", true);
@@ -127,7 +130,7 @@ describe("GroupedPicker: names, counts and tags", () => {
     spotify.checked = true;
     fire(spotify, "change");
     expect(status.textContent).toBe("2 selected");
-    const head = get<HTMLInputElement>(root, '[data-group="media"] .app-group-check');
+    const head = headCheck(root, "media");
     head.checked = false;
     fire(head, "change");
     expect(status.textContent).toBe("0 selected");

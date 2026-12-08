@@ -104,7 +104,7 @@ describe("one switch for each remote-access tool on a SteamOS handheld", () => {
 
   it("ticking the whole Streaming group turns on Sunshine and Moonlight", async () => {
     await openApps();
-    const group = document.querySelector<HTMLInputElement>('input[data-group="Streaming"]');
+    const group = document.querySelector<HTMLInputElement>('input[data-group-check="Streaming"]');
     if (!group) throw new Error("no group checkbox");
     group.checked = true;
     group.dispatchEvent(new Event("change", { bubbles: true }));

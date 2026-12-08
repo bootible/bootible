@@ -392,10 +392,25 @@ body:is([data-view="welcome"], [data-view="verifymail"], [data-view="twofa"]) .a
   align-items: center;
 }
 
-/* Group select-all checkboxes: keep the 18px box, widen the hit area to 32px. */
+/* A group's select-all checkbox sits over the left of its header, beside the
+   disclosure and not inside it. 24px is the smallest target WCAG 2.2 allows. */
+.app-group-row {
+  position: relative;
+}
+
 .app-group-check {
+  position: absolute;
+  z-index: 1;
+  top: var(--space-3);
+  left: var(--space-4);
+  width: var(--space-6);
+  height: var(--space-6);
+  margin: 0;
   outline-offset: 2px;
-  margin: 7px;
+}
+
+.app-group-sum {
+  padding-left: calc(var(--space-4) + var(--space-6) + var(--space-3));
 }
 
 /* On a very short window (200% display scaling) the footer gives its space to the page. */
