@@ -137,6 +137,15 @@
   display: none;
 }
 
+/* The page an error sends the user to: a link that looks like its buttons. */
+.media-progress-link {
+  text-decoration: none;
+}
+
+.media-progress-link[hidden] {
+  display: none;
+}
+
 /* Stalled: still running, but worth a look. */
 .media-progress[data-state="stalled"] {
   border-color: var(--warning);

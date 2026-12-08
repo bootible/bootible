@@ -160,9 +160,10 @@ USB writes:
       and "Delete the download", and the app's Temp leftovers go at launch. The app and
       the SteamOS keep step were run with stand-ins; not ticked until a real Windows
       download has been kept and used for a second write.
-- [ ] The Microsoft download error: a button to Microsoft's Windows 11 download page,
+- [x] The Microsoft download error: a button to Microsoft's Windows 11 download page,
       the raw error under "Show details". Name the Media Creation Tool only once its
-      ISO works.
+      ISO works. Built on 9 December 2026: the button reads "Open Microsoft's download
+      page", and the message does not name the Media Creation Tool.
 - [ ] "Write USB" on "Full ROG, stripped" in place of "Copy to USB".
 - [ ] "Full ROG, stripped" does not prefill the clean install's account name. Ask for
       the Microsoft account email and suggest the Windows account name from it

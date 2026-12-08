@@ -4,7 +4,7 @@
  * raw text is kept in `detail` for a "Show details" disclosure, never shown as the
  * message. No Electron imports, so it runs under vitest.
  */
-import type { UserError } from "@bootible/core";
+import type { ErrorLink, UserError } from "@bootible/core";
 
 /** What was being done when it failed; picks the fallback copy. */
 export type ErrorContext =
@@ -42,7 +42,18 @@ interface Rule {
   /** Only for these contexts; all when omitted. */
   only?: ErrorContext[];
   message: string | ((raw: string) => string);
+  /** A page that is the next step, shown as a button. */
+  link?: ErrorLink;
 }
+
+/** Microsoft's own page for downloading Windows 11, opened from the error below. */
+export const WINDOWS_DOWNLOAD_PAGE: ErrorLink = {
+  label: "Open Microsoft's download page",
+  url: "https://www.microsoft.com/software-download/windows11",
+};
+
+const USE_LOCAL_ISO =
+  "download the Windows 11 disk image (ISO) from Microsoft's page yourself, then choose it with “Use a local ISO instead…”";
 
 /** The message shown when Windows' admin prompt was answered No. */
 export const UAC_DECLINED =
@@ -56,9 +67,17 @@ const RULES: Rule[] = [
     message: UAC_DECLINED,
   },
   {
-    // prepare-usb.ps1 already writes this one for people: keep its wording.
+    // Microsoft turning automated downloads away: its Sentinel check, or the
+    // 715-123130 "unable to complete your request" page. Trying again soon gets
+    // the same answer, so the next step is Microsoft's page, not a retry.
+    test: /^Couldn't get a download link from Microsoft.*(Sentinel|715-123130|unable to complete your request)/is,
+    message: `Microsoft refused to give bootible a download link for Windows 11. It does this to downloads made by a program, and it can keep refusing for a while. To carry on now, ${USE_LOCAL_ISO}.`,
+    link: WINDOWS_DOWNLOAD_PAGE,
+  },
+  {
     test: /^Couldn't get a download link from Microsoft/,
-    message: (raw) => raw,
+    message: `Microsoft didn't give bootible a download link for Windows 11 in this language. Choose a different Windows language and try again, or ${USE_LOCAL_ISO}.`,
+    link: WINDOWS_DOWNLOAD_PAGE,
   },
   {
     test: /download did not complete|BitsTransfer|0x80200/i,
@@ -157,5 +176,9 @@ export function explain(context: ErrorContext, error: unknown): UserError {
       ? rule.message
       : rule.message(raw)
     : FALLBACK[context];
-  return raw && raw !== message ? { message, detail: raw } : { message };
+  return {
+    message,
+    ...(raw && raw !== message ? { detail: raw } : {}),
+    ...(rule?.link ? { link: rule.link } : {}),
+  };
 }

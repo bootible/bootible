@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { explain, rawText, UAC_DECLINED } from "./errors";
+import { explain, rawText, UAC_DECLINED, WINDOWS_DOWNLOAD_PAGE } from "./errors";
 
 describe("explain", () => {
   it("maps a declined admin prompt to a next step and keeps the raw text", () => {
@@ -16,10 +16,35 @@ describe("explain", () => {
     expect(e.detail).toBe(raw);
   });
 
-  it("keeps the writer script's own Microsoft-download explanation", () => {
+  it("sends a download Microsoft refused to Microsoft's own page, raw text under details", () => {
     const raw =
-      "Couldn't get a download link from Microsoft: Sentinel. Wait and retry, or use a local ISO.";
-    expect(explain("usb-write", raw)).toEqual({ message: raw });
+      "Couldn't get a download link from Microsoft: Error: Sentinel marked this request as rejected";
+    const e = explain("usb-write", raw);
+    expect(e.message).toMatch(/^Microsoft refused to give bootible a download link/);
+    expect(e.message).toContain("“Use a local ISO instead…”");
+    expect(e.message).not.toMatch(/Sentinel|Error:|Media Creation Tool/);
+    expect(e.detail).toBe(raw);
+    expect(e.link).toEqual(WINDOWS_DOWNLOAD_PAGE);
+    expect(e.link?.url).toBe("https://www.microsoft.com/software-download/windows11");
+  });
+
+  it("knows Microsoft's block page by its number, on any line of Fido's output", () => {
+    const raw =
+      "Couldn't get a download link from Microsoft: We are unable to complete your request at this time.\nMessage code 715-123130";
+    expect(explain("usb-write", raw).message).toMatch(/^Microsoft refused/);
+  });
+
+  it("offers another language when Microsoft gave no link for some other reason", () => {
+    const raw = "Couldn't get a download link from Microsoft: Invalid Windows language provided";
+    const e = explain("usb-write", raw);
+    expect(e.message).toMatch(/Choose a different Windows language and try again/);
+    expect(e.message).not.toMatch(/refused/);
+    expect(e.detail).toBe(raw);
+    expect(e.link).toEqual(WINDOWS_DOWNLOAD_PAGE);
+  });
+
+  it("gives no link to an error that has no page to go to", () => {
+    expect(explain("usb-write", "Access to the path is denied.").link).toBeUndefined();
   });
 
   it("tells a vanished drive apart from a blocked one", () => {

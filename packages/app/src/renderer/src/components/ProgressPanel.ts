@@ -50,7 +50,7 @@ export function splitCount(message: string): { step: string; count: string } {
  * - stalled: still running; a warning line says no progress has arrived.
  * - cancelling: Cancel is disabled and the line says when it will stop.
  * - failed: the message (what went wrong and what to do), the raw text behind
- *   "Show details", and "Try again".
+ *   "Show details", "Try again", and the error's own link when it has one.
  * - cancelled / done: the closing message.
  */
 export function ProgressPanel(o: ProgressPanelOptions): ProgressPanelHandle {
@@ -86,7 +86,12 @@ export function ProgressPanel(o: ProgressPanelOptions): ProgressPanelHandle {
   const retry = el("button", "btn-ghost media-progress-retry", "Try again");
   retry.type = "button";
   retry.hidden = true;
-  actions.append(cancel, retry);
+  // The page a failure sends the user to. A link, so it opens in the browser.
+  const link = el("a", "btn-ghost media-progress-link");
+  link.target = "_blank";
+  link.rel = "noreferrer";
+  link.hidden = true;
+  actions.append(cancel, link, retry);
 
   root.append(msg, barRow, note, details, actions);
 
@@ -115,6 +120,8 @@ export function ProgressPanel(o: ProgressPanelOptions): ProgressPanelHandle {
     if (next !== "failed") {
       details.hidden = true;
       details.open = false;
+      link.hidden = true;
+      link.removeAttribute("href");
     }
   };
 
@@ -181,8 +188,15 @@ export function ProgressPanel(o: ProgressPanelOptions): ProgressPanelHandle {
           setText(note, "");
           setText(raw, event.detail ?? "");
           details.hidden = !event.detail;
+          link.hidden = !event.link;
+          if (event.link) {
+            link.href = event.link.url;
+            setText(link, event.link.label);
+          } else {
+            link.removeAttribute("href");
+          }
           // Don't strand keyboard focus on the Cancel button that just went away.
-          if (hadFocus) retry.focus();
+          if (hadFocus) (event.link ? link : retry).focus();
           break;
       }
     },

@@ -130,6 +130,35 @@ describe("ProgressPanel", () => {
     expect(m.details.hidden).toBe(true);
   });
 
+  it("an error with a page to go to shows it as a link beside Try again", () => {
+    const m = mount();
+    const link = m.panel.root.querySelector<HTMLAnchorElement>(".media-progress-link");
+    expect(link?.hidden).toBe(true);
+    m.panel.update(ev("running", 3, "Asking Microsoft for a download link"));
+    m.cancel.focus();
+    m.panel.update({
+      ...ev("error", 3, "Microsoft refused to give bootible a download link.", "Sentinel"),
+      link: { label: "Open Microsoft's download page", url: "https://example.test/windows11" },
+    });
+    expect(link?.hidden).toBe(false);
+    expect(link?.textContent).toBe("Open Microsoft's download page");
+    expect(link?.getAttribute("href")).toBe("https://example.test/windows11");
+    expect(link?.target).toBe("_blank");
+    expect(m.retry.hidden).toBe(false);
+    expect(document.activeElement).toBe(link);
+
+    // The next failure has no page: the link goes, and so does where it pointed.
+    m.panel.update(ev("error", 3, "It failed."));
+    expect(link?.hidden).toBe(true);
+    expect(link?.hasAttribute("href")).toBe(false);
+    m.panel.update({
+      ...ev("error", 3, "Refused again."),
+      link: { label: "Open Microsoft's download page", url: "https://example.test/windows11" },
+    });
+    m.panel.reset();
+    expect(link?.hidden).toBe(true);
+  });
+
   it("moves focus from the vanished Cancel button to Try again", () => {
     const m = mount();
     m.panel.update(ev("running", 5, "Starting"));

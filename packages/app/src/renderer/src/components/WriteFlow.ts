@@ -288,6 +288,7 @@ export function WriteFlow(o: WriteFlowOptions): WriteFlowHandle {
         status: "error",
         message: result.error?.message ?? GENERIC_START_ERROR,
         detail: result.error?.detail,
+        link: result.error?.link,
       });
     }
   };
