@@ -204,8 +204,9 @@ Browser pages:
 - [x] The run command on "Your script is in your downloads" is a code block with a copy
       button. Done 9 Dec 2026 (the SteamOS script; the Windows one is double-clicked, so
       it has no command).
-- [ ] The device check page opened on a handheld hides the button and says to open the
-      page on a computer.
+- [x] The device check page opened on a handheld hides the button and says to open the
+      page on a computer. Done 9 Dec 2026: any Android browser, and any small touch
+      screen.
 - [ ] The device check page sends screen sizes (`SEND_SCREENS` in
       `packages/site/src/readout.ts`).
 - [ ] `deploy:staging` deploys the device check worker as well as the API, or the build

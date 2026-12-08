@@ -26,6 +26,7 @@ import {
   sightingFor,
 } from "./readout";
 import { redactReport } from "./redact";
+import { onHandheld, SMALL_TOUCH_SCREEN } from "./where";
 
 type State = "before" | "reading" | "result";
 
@@ -370,14 +371,19 @@ async function send(button: HTMLButtonElement): Promise<void> {
 
 // ── Start ──
 
-if (webUsbAvailable()) {
+const here = {
+  userAgent: navigator.userAgent,
+  smallTouchScreen: matchMedia(SMALL_TOUCH_SCREEN).matches,
+};
+if (onHandheld(here)) {
+  // The page reads a device from a computer: here there is nothing to press.
+  ui.check.hidden = true;
+  ui.onHandheld.hidden = false;
+} else if (webUsbAvailable()) {
   ui.check.addEventListener("click", () => void check());
 } else {
   ui.check.hidden = true;
   say(ui.unsupported, checkFailureCopy("unsupported"));
-}
-if (matchMedia("(pointer: coarse) and (max-width: 760px)").matches) {
-  ui.onHandheld.hidden = false;
 }
 ui.stopWaiting.addEventListener("click", () => waiting?.abort());
 ui.saveReport.addEventListener("click", () => void saveReport());
