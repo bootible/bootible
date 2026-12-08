@@ -9,14 +9,13 @@ import { countSelectedInView } from "../../lib/app-selection";
 import type { PickerKind } from "../../lib/capabilities";
 import type { PickerBinding } from "../../lib/device-adapter";
 import { el } from "../../lib/dom";
+import { deckAccessTools } from "./access-tools";
 import { deckState } from "./config";
 
 // The Steam Deck's lists for the shared picker screen: apps, emulators, Decky
 // plugins and password managers. Each count describes only its own list.
 
 const EMULATOR = "Emulator";
-// Moonlight pairs with Sunshine on the access screen, so it is not in Apps.
-const STREAMING_CLIENT = "moonlight";
 
 // The Flatpak catalog, loaded once: it says which ids are emulators.
 let catalog: FlatpakApp[] | null = null;
@@ -30,7 +29,9 @@ export async function loadDeckApps(): Promise<FlatpakApp[]> {
   return catalog;
 }
 
-const inApps = (a: FlatpakApp): boolean => a.category !== EMULATOR && a.id !== STREAMING_CLIENT;
+// Moonlight is in Apps as well as on the Access screen: both show the app
+// selection, so it is one switch seen in two places.
+const inApps = (a: FlatpakApp): boolean => a.category !== EMULATOR;
 const inEmulators = (a: FlatpakApp): boolean => a.category === EMULATOR;
 
 function setFlatpak(id: string, on: boolean): void {
@@ -53,32 +54,50 @@ const apps: PickerBinding = {
   noun: "app",
   loading: "Loading apps…",
   failed: "Couldn't load the app list.",
-  count: () => countSelectedInView((catalog ?? []).filter(inApps), deckState.flatpakApps),
+  count: () =>
+    countSelectedInView((catalog ?? []).filter(inApps), deckState.flatpakApps) +
+    deckAccessTools.filter((t) => t.on()).length,
   async load(changed) {
     const visible = (await loadDeckApps()).filter(inApps);
-    const byCat = new Map<string, FlatpakApp[]>();
-    for (const app of visible) {
-      const list = byCat.get(app.category);
-      if (list) list.push(app);
-      else byCat.set(app.category, [app]);
+    // A row is a Flatpak (its switch is the app selection) or a remote-access
+    // tool (its switch is the one the Access screen shows).
+    interface Row {
+      id: string;
+      label: string;
+      on(): boolean;
+      set(on: boolean): void;
     }
+    const byCat = new Map<string, Row[]>();
+    const place = (category: string, row: Row): void => {
+      const list = byCat.get(category);
+      if (list) list.push(row);
+      else byCat.set(category, [row]);
+    };
+    for (const app of visible) {
+      place(app.category, {
+        id: app.id,
+        label: app.name,
+        on: () => deckState.flatpakApps.includes(app.id),
+        set: (on) => setFlatpak(app.id, on),
+      });
+    }
+    for (const tool of deckAccessTools) place(tool.category, tool);
     return [
       GroupedPicker({
         groups: [...byCat].map(([cat, list]) => ({
           id: cat,
           label: cat,
-          items: list.map((a) => ({
-            id: a.id,
-            label: a.name,
-            checked: deckState.flatpakApps.includes(a.id),
-          })),
+          items: list.map((row) => ({ id: row.id, label: row.label, checked: row.on() })),
         })),
-        onToggleItem: (_group, id, on) => {
-          setFlatpak(id, on);
+        onToggleItem: (group, id, on) => {
+          byCat
+            .get(group)
+            ?.find((row) => row.id === id)
+            ?.set(on);
           changed();
         },
         onToggleGroup: (group, on) => {
-          for (const a of byCat.get(group) ?? []) setFlatpak(a.id, on);
+          for (const row of byCat.get(group) ?? []) row.set(on);
           changed();
         },
       }),

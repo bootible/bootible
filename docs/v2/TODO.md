@@ -193,8 +193,10 @@ Screens:
 - [x] A GitHub name that does not exist says so, not "has no public keys". Built on
       9 December 2026, in the app and the browser version: "GitHub has no account
       named <name>. Check the spelling."
-- [ ] One switch for each remote-access tool, on the Access screen and in the apps list,
-      on every device. The ROG Access screen gains Tailscale.
+- [x] One switch for each remote-access tool, on the Access screen and in the apps list,
+      on every device. The ROG Access screen gains Tailscale. Done 9 Dec 2026: Sunshine,
+      Moonlight and Tailscale on Windows handhelds and on SteamOS, each one switch seen
+      in both places. Android has no Access screen.
 - [ ] The large and extra large Explorer icons are soft.
 - [ ] Starting the exe a second time takes about ten seconds to bring the window forward.
 
