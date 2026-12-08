@@ -4,6 +4,7 @@ import type { PickerKind } from "../../lib/capabilities";
 import type { PickerBinding } from "../../lib/device-adapter";
 import { APP_LOGOS, LOGO_SCALE, logoEl, logoTone } from "../../lib/logos";
 import { rog } from "../../lib/rog-state";
+import { rogAccessTool, withAccessTools } from "./access-tools";
 
 // The Windows app and emulator lists for the shared picker screen. Both come
 // from one catalog; the emulator group is its own list, so each count describes
@@ -12,13 +13,22 @@ import { rog } from "../../lib/rog-state";
 const EMU_GROUP = "emulators";
 
 /** An entry is "on" if its winget pick is selected, or, for a module entry like
- *  EmuDeck, its module is enabled. */
+ *  EmuDeck, its module is enabled. A remote-access tool answers from its one
+ *  switch, the same one the Access screen shows. */
 function entryOn(a: AppEntry): boolean {
+  const tool = rogAccessTool(a.id);
+  if (tool) return tool.on();
   return a.module ? rog.enabledExtras.has(a.module) : rog.selectedApps.has(a.id);
 }
 
-/** Apply a toggle to the right set (winget app or module entry). */
+/** Apply a toggle to the right set (winget app or module entry), or to a
+ *  remote-access tool's one switch. */
 function applyToggle(a: AppEntry, on: boolean): void {
+  const tool = rogAccessTool(a.id);
+  if (tool) {
+    tool.set(on);
+    return;
+  }
   const set = a.module ? rog.enabledExtras : rog.selectedApps;
   const key = a.module ?? a.id;
   if (on) set.add(key);
@@ -28,7 +38,7 @@ function applyToggle(a: AppEntry, on: boolean): void {
 function groupsFor(kind: PickerKind): AppGroup[] {
   return kind === "emulators"
     ? rog.appGroups.filter((g) => g.id === EMU_GROUP)
-    : rog.appGroups.filter((g) => g.id !== EMU_GROUP);
+    : withAccessTools(rog.appGroups.filter((g) => g.id !== EMU_GROUP));
 }
 
 /** How many entries are picked in one list. */
@@ -72,7 +82,7 @@ function binding(
       for (const g of groups) {
         if (groups.length === 1 || g.apps.some(entryOn)) rog.openGroups.add(g.id);
       }
-      const find = (groupId: string) => rog.appGroups.find((x) => x.id === groupId);
+      const find = (groupId: string) => groups.find((x) => x.id === groupId);
       return [
         GroupedPicker({
           groups: groups.map((g) => ({
