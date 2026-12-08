@@ -125,7 +125,7 @@ describe("knownName", () => {
 });
 
 describe("sightingFor", () => {
-  it("builds the sighting without screens or the serial", () => {
+  it("builds the sighting with the screen size and without the serial", () => {
     const result = sightingFor(outputs);
     expect(result).toEqual({
       ok: true,
@@ -135,7 +135,7 @@ describe("sightingFor", () => {
         device: "thor",
         soc: "SM8550",
         platform: "kalama",
-        screens: [],
+        screens: ["1080x1920"],
       },
     });
     expect(JSON.stringify(result)).not.toContain("AB12CD34EF");
