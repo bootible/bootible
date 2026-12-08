@@ -226,7 +226,9 @@ Tests:
       setup, done, the write progress panel, and the Edit menu's copy and paste.
 - [ ] A screen reader test that captures what is spoken and checks its order, by
       driving a screen reader or by recording and transcribing it. One listen-through by
-      a person stays on the launch list.
+      a person stays on the launch list. Researched 9 Dec 2026 in
+      `research-screen-reader-capture.md`: drive real NVDA with Guidepup, not audio.
+      Next is a trial of Guidepup reading the app's window, which nobody has published.
 - [ ] A test with a slow fake writer for Cancel and for closing the app mid-write.
 
 Left over:
