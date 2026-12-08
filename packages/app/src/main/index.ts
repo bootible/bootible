@@ -6,6 +6,7 @@ import { recoverEarlierWrites } from "./earlier-write";
 import { registerIpc } from "./ipc";
 import { attachJobShell, claimSingleInstance } from "./job-shell";
 import { jobs } from "./jobs";
+import { sweepTemp } from "./kept-downloads";
 import { attachContextMenu, installAppMenu } from "./menu";
 import { isExternalHttpUrl, isSameAppPage } from "./nav-guard";
 import { repoRoot } from "./paths";
@@ -130,6 +131,9 @@ app.whenReady().then(async () => {
   // A write left running by the last copy of the app: found before the window
   // opens, so its drive is never offered and the close guard knows about it.
   await recoverEarlierWrites(jobs);
+  // What earlier runs left in Temp. Not while a write is still going: it is
+  // reading some of it.
+  if (jobs.active().length === 0) void sweepTemp(app.getPath("temp"));
   createWindow();
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();

@@ -1,4 +1,5 @@
 import type { DiskRow } from "../../components/DiskPicker";
+import { KeptDownloadRow, keptSummary } from "../../components/KeptDownload";
 import type {
   MediaActionMethod,
   MediaActionResult,
@@ -68,13 +69,29 @@ function steamOsSource(): HTMLElement {
   const text = el("p", "media-image-text", "Finding the latest image…");
   text.dataset.field = "image";
   text.setAttribute("role", "status");
-  root.append(el("p", "media-step-label", "SteamOS image"), text);
+  // Focus lands here when the kept download is deleted and its buttons go.
+  text.tabIndex = -1;
+  let willDownload = "";
+  const keptRow = KeptDownloadRow(window.bootible, () => {
+    text.textContent = willDownload;
+    text.focus();
+  });
+  root.append(el("p", "media-step-label", "SteamOS image"), text, keptRow.root);
   const failed =
     "Couldn't reach the image server. Check your connection, then open this screen again.";
   void (async () => {
     try {
       const image = await window.bootible?.resolveDeckImage?.();
-      text.textContent = image ? `${image.name} (the latest recovery image).` : failed;
+      if (!image) {
+        text.textContent = failed;
+        return;
+      }
+      willDownload = `${image.name} (the latest recovery image). bootible downloads it and keeps it on this computer for next time.`;
+      text.textContent = willDownload;
+      const kept = await keptRow.load({ kind: "steamos-image", name: image.name });
+      if (kept) {
+        text.textContent = `${image.name} (the latest recovery image). bootible downloaded it earlier (${keptSummary(kept)}), so nothing is downloaded again.`;
+      }
     } catch {
       text.textContent = failed;
     }

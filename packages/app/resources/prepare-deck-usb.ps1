@@ -22,6 +22,11 @@
 .PARAMETER ImagePath
     Path to the decompressed SteamOS recovery .img (the app decompresses .img.bz2).
 
+.PARAMETER ImageSavePath
+    With -ImageUrl: where the decompressed .img is kept so the app can use it
+    again. Without it the image stays in Temp. The file only appears there once
+    it is complete.
+
 .PARAMETER DiskNumber
     Target USB disk number (Get-Disk). If omitted, USB disks are listed + prompted.
 
@@ -40,6 +45,7 @@ param(
     # downloaded + unzipped here). The app passes -ImageUrl from resolveDeckImage.
     [string]$ImagePath,
     [string]$ImageUrl,
+    [string]$ImageSavePath,
     [int]$DiskNumber = -1,
     [string]$BundleDir = $PSScriptRoot,
     [string]$ProgressFile,
@@ -98,7 +104,9 @@ trap {
 # --- 0. Acquire the image (download + native unzip) when only a URL is given ----
 if (-not $ImagePath) {
     if (-not $ImageUrl) { throw "Provide -ImagePath or -ImageUrl." }
-    $zip = Join-Path $env:TEMP "bootible-steamos.img.zip"
+    $zip = if ($ImageSavePath) { "$ImageSavePath.zip" } else { Join-Path $env:TEMP "bootible-steamos.img.zip" }
+    New-Item -ItemType Directory -Force -Path (Split-Path $zip -Parent) | Out-Null
+    Remove-Item $zip -Force -ErrorAction SilentlyContinue
     Send-Progress 2 "Downloading SteamOS recovery image (several GB)..."
     $job = Start-BitsTransfer -Source $ImageUrl -Destination $zip -Asynchronous -DisplayName "bootible-deck-img"
     try {
@@ -119,12 +127,19 @@ if (-not $ImagePath) {
 
     Stop-IfCancelled
     Send-Progress 39 "Decompressing the image (zip)..."
-    $imgDir = Join-Path $env:TEMP "bootible-steamos-img"
+    $imgDir = if ($ImageSavePath) { "$ImageSavePath.extract" } else { Join-Path $env:TEMP "bootible-steamos-img" }
     Remove-Item $imgDir -Recurse -Force -ErrorAction SilentlyContinue
     Expand-Archive -Path $zip -DestinationPath $imgDir -Force   # native, no bz2 dep
     $ImagePath = (Get-ChildItem $imgDir -Filter *.img -Recurse | Select-Object -First 1).FullName
     Remove-Item $zip -Force -ErrorAction SilentlyContinue
     if (-not $ImagePath) { throw "No .img found in the downloaded archive." }
+    if ($ImageSavePath) {
+        # Kept for next time. A rename within one folder, so the kept file is
+        # either whole or not there.
+        Move-Item -LiteralPath $ImagePath -Destination $ImageSavePath -Force
+        Remove-Item $imgDir -Recurse -Force -ErrorAction SilentlyContinue
+        $ImagePath = $ImageSavePath
+    }
     Send-Progress 46 ("Image ready: {0}" -f (Split-Path $ImagePath -Leaf))
 }
 

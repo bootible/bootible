@@ -18,6 +18,7 @@ import {
   fetchDeckyPlugins,
   groupProfilesForDevice,
   KEYBOARD_REGIONS,
+  type KeptRef,
   type OpResult,
   PASSWORD_MANAGERS,
   REMOVAL_CATALOG,
@@ -45,6 +46,8 @@ import { fetchGithubKeys } from "./github-keys";
 import { installHostStreaming } from "./host";
 import { browseIso } from "./iso";
 import { jobs } from "./jobs";
+import { findKept, removeKept } from "./kept-downloads";
+import { downloadsDir } from "./paths";
 // Config profiles (save/load the whole setup, DPAPI-encrypted secrets) + the
 // cloud-sync LocalStore now live in ./profiles-store.
 import {
@@ -220,6 +223,15 @@ export function registerIpc(): void {
   ipcMain.handle(CHANNELS.usbDisks, async () => markBusy(await listUsbDisks()));
   ipcMain.handle(CHANNELS.usbEarlier, () => earlierWrite());
   ipcMain.handle(CHANNELS.usbEarlierDismiss, () => dismissEarlierWrite());
+  // The kept Windows ISO and SteamOS image. A reference names one, never a path.
+  ipcMain.handle(CHANNELS.downloadsKept, (_event, ref: KeptRef) => findKept(downloadsDir(), ref));
+  ipcMain.handle(CHANNELS.downloadsRemove, (_event, ref: KeptRef) =>
+    removeKept(downloadsDir(), ref),
+  );
+  ipcMain.handle(CHANNELS.downloadsShow, async (_event, ref: KeptRef) => {
+    const kept = await findKept(downloadsDir(), ref);
+    if (kept) shell.showItemInFolder(kept.path);
+  });
   ipcMain.handle(CHANNELS.deckApps, () => FLATPAK_APPS);
   ipcMain.handle(CHANNELS.androidApps, (): AndroidAppOption[] =>
     androidCatalog().flatMap((a) =>

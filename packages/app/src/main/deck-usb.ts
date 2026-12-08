@@ -22,7 +22,8 @@ import { diskLabel } from "./disk-target";
 import { registerWriteCancel, runElevatedWriter, sendProgress } from "./elevated-writer";
 import { explain } from "./errors";
 import { jobs } from "./jobs";
-import { prepareDeckUsbScript } from "./paths";
+import { findKept, keptPath, pruneDeckImages } from "./kept-downloads";
+import { downloadsDir, prepareDeckUsbScript } from "./paths";
 import { confirmTarget, formatUsbDrive, psQuote, validDiskNumber, WRITER_QUIT_NOTE } from "./usb";
 
 // ── Steam Deck / SteamOS carrier (Path A: provision-only USB) ────────────────
@@ -271,9 +272,26 @@ export async function writeDeckReimageUsb(
 
   // Values are baked in (PowerShell-quoted) and run by a generated runner, exactly
   // like the Windows writer (see writer-monitor.ts buildRunnerScript).
+  // This image kept from an earlier write is used again. Otherwise the writer
+  // downloads it straight to where it is kept, and the older one goes.
+  const ref = { kind: "steamos-image", name: img.name } as const;
+  const kept = await findKept(downloadsDir(), ref);
+  const keepAt = keptPath(downloadsDir(), ref);
+  let image = `-ImageUrl ${psQuote(img.url)}`;
+  if (kept) {
+    image = `-ImagePath ${psQuote(kept.path)}`;
+  } else if (keepAt) {
+    try {
+      await mkdir(dirname(keepAt), { recursive: true });
+      await pruneDeckImages(keepAt);
+      image += ` -ImageSavePath ${psQuote(keepAt)}`;
+    } catch {
+      // No folder to keep it in: the writer downloads to Temp, as before.
+    }
+  }
   const call = [
     psQuote(prepareDeckUsbScript),
-    `-ImageUrl ${psQuote(img.url)}`,
+    image,
     `-DiskNumber ${diskNumber}`,
     `-BundleDir ${psQuote(staging)}`,
     "-Force",
@@ -292,6 +310,7 @@ export async function writeDeckReimageUsb(
       kind: "deck-reimage",
       label,
       disk: { number: target.disk.number, name: target.disk.name, sizeGb: target.disk.sizeGb },
+      cleanup: [staging],
     });
     cancel = run.cancel;
     registerWriteCancel(job, run.cancel);
