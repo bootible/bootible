@@ -459,7 +459,7 @@ describe("media: one shell, the device's methods as tabs (findings 27, 48)", () 
     await rogWithBase("full-rog");
     await enterMedia();
     expect(tabs()).toEqual(["Build USB", "Save kit", "Run on device"]);
-    expect(panelOf("Build USB").querySelector(".btn-primary")?.textContent).toBe("Copy to USB");
+    expect(panelOf("Build USB").querySelector(".btn-primary")?.textContent).toBe("Write USB");
   });
 
   it("Steam Deck: the same first label, then its own methods", async () => {

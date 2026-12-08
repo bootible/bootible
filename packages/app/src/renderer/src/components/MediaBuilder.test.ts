@@ -205,7 +205,6 @@ describe("MediaBuilder: writing", () => {
         writer: undefined,
         mode: "letter",
         erase: "optional",
-        writeLabel: "Copy to USB",
         doneTitle: "Kit copied",
         cancel: undefined,
         start: async () => ({ started: true, finished: true, message: "Copied to E:\\." }),
@@ -214,7 +213,7 @@ describe("MediaBuilder: writing", () => {
     await m.builder.enter();
     m.panel("usb").querySelector<HTMLInputElement>(".disk-radio")?.click();
     const write = m.panel("usb").querySelector<HTMLButtonElement>(".btn-primary");
-    expect(write?.textContent).toBe("Copy to USB");
+    expect(write?.textContent).toBe("Write USB");
     // Erasing is optional here, so the copy can start without the tick.
     expect(write?.disabled).toBe(false);
     write?.click();
