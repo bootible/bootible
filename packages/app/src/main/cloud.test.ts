@@ -207,6 +207,27 @@ describe("the sync key saved on this PC", () => {
     expect(await keyStatus()).toMatchObject({ hasServerKey: true, unlocked: false });
   });
 
+  it("tells a wrong passphrase apart from a service that did not answer", async () => {
+    await samWithSavedKey();
+    await call(CHANNELS.cloudSignOut);
+    await signIn("sam");
+    const wrong = await call<{ ok: boolean; mismatch?: boolean }>(CHANNELS.cloudUnlock, "not it");
+    expect(wrong).toMatchObject({ ok: false, mismatch: true });
+
+    service.reachable = false;
+    const down = await call<{ ok: boolean; mismatch?: boolean }>(
+      CHANNELS.cloudUnlock,
+      "correct horse battery",
+    );
+    expect(down.ok).toBe(false);
+    expect(down.mismatch).toBeUndefined();
+
+    service.reachable = true;
+    const right = await call<{ ok: boolean }>(CHANNELS.cloudUnlock, "correct horse battery");
+    expect(right.ok).toBe(true);
+    expect(await keyStatus()).toMatchObject({ unlocked: true });
+  });
+
   it("is not used on a build that talks to a different service address", async () => {
     await samWithSavedKey();
     process.env.BOOTIBLE_API_BASE = "https://api.staging.example.test";

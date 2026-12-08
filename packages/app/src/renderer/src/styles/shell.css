@@ -129,6 +129,14 @@ body:is([data-view="welcome"], [data-view="verifymail"], [data-view="twofa"]) .a
     background: var(--raised);
   }
 }
+/* A line that says how something stands, above the item that changes it. */
+.acct-state {
+  margin: 0;
+  padding: var(--space-2) var(--space-3) 0;
+  color: var(--dim);
+  font-size: var(--text-xs);
+  line-height: var(--leading-body);
+}
 
 /* ── Danger button: an action that takes protection or access away ────────── */
 .btn-danger {
