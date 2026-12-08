@@ -53,6 +53,8 @@ $PSNativeCommandUseErrorActionPreference = $false
 
 # GPT surgery (relocate the backup header to the disk end + add BOOTIBLE).
 . (Join-Path $PSScriptRoot "deck-gpt.ps1")
+# The cancel check and its sentinel.
+. (Join-Path $PSScriptRoot "writer-common.ps1")
 
 function Write-Step($msg) { Write-Host "==> $msg" -ForegroundColor Cyan }
 function Write-Warn($msg) { Write-Host "  ! $msg" -ForegroundColor Yellow }
@@ -68,13 +70,13 @@ function Send-Progress {
 }
 
 # Cooperative cancel. The bootible app can't stop this elevated process itself, so
-# it creates the -CancelFile; this checks for it ONLY at points where stopping
-# leaves nothing half-done (between steps, and on each download tick) -- never in
-# the middle of a format, a copy or a raw write. It throws a sentinel that the
-# handler below reports as "cancelled" instead of "error".
+# it creates the -CancelFile. It is looked for between steps, on each download
+# tick and between blocks of the raw write, never in the middle of a format or
+# the partition table update. It throws a sentinel that the handler below
+# reports as "cancelled" instead of "error".
 $script:DriveErased = $false
 function Stop-IfCancelled {
-    if ($CancelFile -and (Test-Path -LiteralPath $CancelFile)) { throw "BOOTIBLE_CANCELLED" }
+    if (Test-CancelRequested $CancelFile) { throw $script:BootibleCancelSentinel }
 }
 function Send-Cancelled {
     if ($script:DriveErased) {
@@ -85,7 +87,7 @@ function Send-Cancelled {
 }
 
 trap {
-    if ($_.Exception.Message -eq "BOOTIBLE_CANCELLED") {
+    if ($_.Exception.Message -eq $script:BootibleCancelSentinel) {
         Send-Cancelled
     } else {
         Send-Progress 100 "Failed: $($_.Exception.Message)" "error"
@@ -150,9 +152,9 @@ if (-not $Force -and -not $PSCmdlet.ShouldProcess("Disk $DiskNumber ($($disk.Fri
 }
 
 # --- 2. Flash the recovery image (raw, block-level) ----------------------------
-# Last chance to stop with the drive untouched. From here to the end of the GPT
-# update there is no cancel check: a half-flashed disk left offline is worse than
-# finishing the step.
+# Last chance to stop with the drive untouched. After this the drive is erased;
+# a cancel during the raw write stops it between blocks, brings the disk back
+# online and reports the drive as unfinished.
 Stop-IfCancelled
 $script:DriveErased = $true
 Send-Progress 47 "Preparing disk $DiskNumber ($($disk.FriendlyName), $sizeGb GB)"
@@ -183,7 +185,11 @@ try {
     $buf = New-Object byte[] (4 * 1024 * 1024)
     $written = [long]0
     $lastPct = -1
+    $stopped = $false
     while (($n = $src.Read($buf, 0, $buf.Length)) -gt 0) {
+        # Between 4 MB blocks, so a cancel takes effect in about a second and not
+        # after the whole image. The streams are closed in the finally below.
+        if (Test-CancelRequested $CancelFile) { $stopped = $true; break }
         $dev.Write($buf, 0, $n)
         $written += $n
         # map the flash onto the 48..80 band of the overall bar
@@ -195,16 +201,24 @@ try {
     }
     $dev.Flush()
 
-    # --- 3. Make the GPT span the disk + add the BOOTIBLE entry -----------------
-    # The image's GPT describes a disk the size of the IMAGE (backup header at its
-    # end). Left like that, Windows sees a corrupt table and New-Partition would
-    # re-initialise it, wiping SteamOS. Fix it on this raw handle before Windows
-    # rescans, so Windows only ever formats a partition that already exists.
-    Send-Progress 82 "Extending the partition table to the whole disk"
-    $plan = Invoke-GptRelocation -Stream $dev -DiskSectors $diskSectors -SectorSize $sectorSize -Label "BOOTIBLE"
+    if (-not $stopped) {
+        # --- 3. Make the GPT span the disk + add the BOOTIBLE entry -------------
+        # The image's GPT describes a disk the size of the IMAGE (backup header at
+        # its end). Left like that, Windows sees a corrupt table and New-Partition
+        # would re-initialise it, wiping SteamOS. Fix it on this raw handle before
+        # Windows rescans, so Windows only ever formats a partition that already
+        # exists.
+        Send-Progress 82 "Extending the partition table to the whole disk"
+        $plan = Invoke-GptRelocation -Stream $dev -DiskSectors $diskSectors -SectorSize $sectorSize -Label "BOOTIBLE"
+    }
 }
 finally {
     $dev.Dispose(); $src.Dispose()
+}
+if ($stopped) {
+    # Do not leave the disk offline: the next write has to be able to find it.
+    Set-Disk -Number $DiskNumber -IsOffline $false -ErrorAction SilentlyContinue
+    throw $script:BootibleCancelSentinel
 }
 
 # --- 4. Let Windows pick up the table + format the BOOTIBLE partition ----------
