@@ -273,7 +273,6 @@ function kitUsb(ctx: MediaContext): MediaWriteMethod {
       // it first is the user's choice.
       mode: "letter",
       erase: "optional",
-      writeLabel: "Copy to USB",
       fetchDisks,
       confirm: async (disk, erase) =>
         !erase ||

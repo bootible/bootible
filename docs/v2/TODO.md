@@ -164,7 +164,7 @@ USB writes:
       the raw error under "Show details". Name the Media Creation Tool only once its
       ISO works. Built on 9 December 2026: the button reads "Open Microsoft's download
       page", and the message does not name the Media Creation Tool.
-- [ ] "Write USB" on "Full ROG, stripped" in place of "Copy to USB".
+- [x] "Write USB" on "Full ROG, stripped" in place of "Copy to USB".
 - [ ] "Full ROG, stripped" does not prefill the clean install's account name. Ask for
       the Microsoft account email and suggest the Windows account name from it
       ([research-windows-msa-username.md](research-windows-msa-username.md), with its

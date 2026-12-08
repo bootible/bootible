@@ -42,8 +42,6 @@ export interface WriteFlowOptions {
   nextSteps: string | (() => string);
   /** Completion panel: extra actions (the shared "Find my device"). */
   completionExtra?(): HTMLElement;
-  /** The primary button. Defaults to "Write USB". */
-  writeLabel?: string;
   /** The completion panel's title. Defaults to "USB ready". */
   doneTitle?: string;
   /** A write started or ended, so a host can lock what must not change. */
@@ -103,7 +101,7 @@ export function WriteFlow(o: WriteFlowOptions): WriteFlowHandle {
   confirmLabel.append(confirm, confirmText);
   const why = el("p", "media-blocked");
   const actions = el("div", "media-actions");
-  const writeBtn = el("button", "btn-primary", o.writeLabel ?? "Write USB");
+  const writeBtn = el("button", "btn-primary", "Write USB");
   writeBtn.type = "button";
   const ejectBtn = el("button", "btn-ghost", "Eject");
   ejectBtn.type = "button";
