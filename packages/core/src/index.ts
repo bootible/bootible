@@ -66,6 +66,7 @@ export type {
   RegionOption,
   SaveResult,
   UsbBuildRequest,
+  EarlierWrite,
   UsbDisk,
   UsbProgress,
   UsbWriteRequest,

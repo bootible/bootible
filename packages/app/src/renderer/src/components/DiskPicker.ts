@@ -10,6 +10,8 @@ export interface DiskRow {
   sizeGb: number;
   letters: string;
   label: string;
+  /** Why this drive can't be chosen right now (a write is still using it). */
+  busy?: string;
 }
 
 export interface DiskPickerOptions {
@@ -101,6 +103,7 @@ export function DiskPicker(o: DiskPickerOptions): DiskPickerHandle {
   /** Why a listed drive can't be chosen, or "" when it can. A drive reporting
    *  no size is a card reader's empty slot: there is nothing in it to write. */
   const unusable = (disk: DiskRow): string => {
+    if (disk.busy) return disk.busy;
     if (!(disk.sizeGb > 0)) return NO_MEDIA;
     if (o.mode === "letter" && letterOf(disk) === "") return NO_LETTER;
     return "";

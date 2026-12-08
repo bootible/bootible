@@ -40,7 +40,7 @@ const execFileAsync = promisify(execFile);
 
 /** What quitting the app does to a running elevated write (for the close dialog). */
 export const WRITER_QUIT_NOTE =
-  "Quitting asks it to stop at its next safe point. If the drive has already been erased, it won't be usable until you write it again.";
+  '"Stop and quit" stops it first. If the drive has already been erased, it won\'t be usable until you write it again.';
 
 /** The exit code and stderr of a child that failed, whatever shape it threw. */
 function exitOf(error: unknown): { code: number | null; stderr: string } {
@@ -309,7 +309,8 @@ export async function writeUsb(
 
   const target = await confirmTarget({ number: diskNumber }, req.expect);
   if (!target.ok) return refuse(target.error);
-  job.relabel(`Writing the USB drive (${diskLabel(target.disk)})`);
+  const label = `Writing the USB drive (${diskLabel(target.disk)})`;
+  job.relabel(label);
 
   let stagingPath: string | null;
   try {
@@ -353,6 +354,9 @@ export async function writeUsb(
       eraseFromPct: 50,
       call: callParts.join(" "),
       job,
+      kind: "usb-write",
+      label,
+      disk: { number: target.disk.number, name: target.disk.name, sizeGb: target.disk.sizeGb },
     });
     cancel = run.cancel;
     registerWriteCancel(job, run.cancel);

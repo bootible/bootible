@@ -15,6 +15,7 @@ import type {
   DeckImage,
   DeckProvisionUsbRequest,
   DeckReimageUsbRequest,
+  EarlierWrite,
   DeckyStorePlugin,
   DeviceOption,
   DeviceSummary,
@@ -138,6 +139,8 @@ const api = {
     ipcRenderer.invoke(CHANNELS.usbWrite, req),
   /** Ask the running media write (any of the three writers) to stop. */
   cancelWrite: (): Promise<CancelWriteResult> => ipcRenderer.invoke(CHANNELS.usbCancel),
+  earlierWrite: (): Promise<EarlierWrite | null> => ipcRenderer.invoke(CHANNELS.usbEarlier),
+  dismissEarlierWrite: (): Promise<void> => ipcRenderer.invoke(CHANNELS.usbEarlierDismiss),
   saveStripKitDisk: (req: UsbBuildRequest): Promise<SaveResult | null> =>
     ipcRenderer.invoke(CHANNELS.stripkitDisk, req),
   saveStripKitUsb: (req: UsbBuildRequest, drive: string): Promise<SaveResult> =>

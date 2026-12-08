@@ -93,6 +93,8 @@ export const CHANNELS = {
   stripkitUsb: "stripkit:usb",
   usbCancel: "usb:cancel",
   usbDisks: "usb:disks",
+  usbEarlier: "usb:earlier",
+  usbEarlierDismiss: "usb:earlier-dismiss",
   usbEject: "usb:eject",
   usbEjectDisk: "usb:eject-disk",
   usbFormat: "usb:format",
@@ -338,6 +340,8 @@ export interface UsbDisk {
   sizeGb: number;
   letters: string;
   label: string;
+  /** Why this drive can't be chosen right now (a write is still using it). */
+  busy?: string;
 }
 
 /** Which media writer a progress event belongs to (they share one channel). */
@@ -347,7 +351,7 @@ export type UsbWriterKind = "windows-install" | "deck-provision" | "deck-reimage
  * One progress event from a media write.
  * - running: working; `message` is the current step.
  * - stalled: still running, but no progress line has arrived for a long while.
- * - cancelling: a cancel was asked for and will be honoured at the next safe point.
+ * - cancelling: a cancel was asked for and the write is stopping.
  * - done / error / cancelled: finished. Nothing follows.
  */
 export interface UsbProgress {
@@ -358,6 +362,16 @@ export interface UsbProgress {
   writer?: UsbWriterKind;
   /** The raw system text behind an error, for a "Show details" disclosure. */
   detail?: string;
+}
+
+/** A media write that was still running when the app was last closed, found
+ *  again at launch: what it is and where it has got to. */
+export interface EarlierWrite {
+  /** "Writing the USB drive (SanDisk Ultra 32 GB)". */
+  label: string;
+  pct: number;
+  message: string;
+  status: UsbProgress["status"];
 }
 
 /** Whether a media write started. When it didn't, `error` says why. */

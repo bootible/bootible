@@ -120,6 +120,31 @@ export function notificationText(
   };
 }
 
+/** Wait until nothing is running. Resolves true when the list is empty, or false
+ *  when `ms` passes first. */
+export function waitForIdle(
+  registry: Pick<JobRegistry, "active" | "subscribe">,
+  ms: number,
+): Promise<boolean> {
+  return new Promise((resolve) => {
+    if (registry.active().length === 0) {
+      resolve(true);
+      return;
+    }
+    let off = (): void => {};
+    const timer = setTimeout(() => {
+      off();
+      resolve(false);
+    }, ms);
+    off = registry.subscribe((_event, active) => {
+      if (active.length > 0) return;
+      clearTimeout(timer);
+      off();
+      resolve(true);
+    });
+  });
+}
+
 export function createJobRegistry(): JobRegistry {
   const jobs = new Map<number, Job>();
   const listeners = new Set<(event: JobEvent, active: Job[]) => void>();

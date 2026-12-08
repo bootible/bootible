@@ -5,7 +5,9 @@
  *   focused again),
  * - notify when a job finishes while the window isn't focused,
  * - and guard the window's close button: with a job running, closing asks first,
- *   names what is running, and defaults to keeping it running.
+ *   names what is running, and defaults to keeping it running. "Stop and quit"
+ *   waits for the jobs to stop; if one has not stopped in time it says so, and
+ *   that it carries on, before the window closes.
  */
 import { app, type BrowserWindow, dialog, Notification, powerSaveBlocker } from "electron";
 import {
@@ -14,10 +16,14 @@ import {
   type JobRegistry,
   notificationText,
   taskbarProgress,
+  waitForIdle,
 } from "./jobs";
 
-/** How long to wait for jobs to acknowledge a cancel before quitting anyway. */
+/** How long to wait for jobs to acknowledge a cancel. */
 const CANCEL_WAIT_MS = 3000;
+/** How long "Stop and quit" waits for the jobs to have stopped before it asks
+ *  whether to quit with one still running. */
+const STOP_WAIT_MS = 30_000;
 
 function notify(event: Extract<JobEvent, { type: "ended" }>): void {
   if (!event.job.notify || !Notification.isSupported()) return;
@@ -91,14 +97,36 @@ export function attachJobShell(win: BrowserWindow, registry: JobRegistry): void 
         detail: `${describeActiveJobs(active)}\n\nKeep bootible open until it finishes, or stop and quit.`,
       })
       .then(async ({ response }) => {
-        asking = false;
         if (response !== 1) return;
         await Promise.race([
           registry.cancelAll(),
           new Promise((resolve) => setTimeout(resolve, CANCEL_WAIT_MS)),
         ]);
+        // The window stays open, showing each job stopping, until they have.
+        while (!(await waitForIdle(registry, STOP_WAIT_MS))) {
+          if (win.isDestroyed()) return;
+          const left = registry.active();
+          const answer = await dialog.showMessageBox(win, {
+            type: "warning",
+            buttons: ["Keep waiting", "Quit anyway"],
+            defaultId: 0,
+            cancelId: 0,
+            noLink: true,
+            title: "bootible is still working",
+            message:
+              left.length === 1
+                ? `${left[0]?.label} has not stopped yet.`
+                : `${left.length} things have not stopped yet.`,
+            detail:
+              "If you quit now it carries on without bootible. Leave the USB drive plugged in. Open bootible again to see how it is going, or to stop it.",
+          });
+          if (answer.response === 1) break;
+        }
         allowClose = true;
         if (!win.isDestroyed()) win.close();
+      })
+      .finally(() => {
+        asking = false;
       });
   });
 

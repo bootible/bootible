@@ -396,3 +396,22 @@ body:is([data-view="welcome"], [data-view="verifymail"], [data-view="twofa"]) .a
     display: none;
   }
 }
+
+/* ── A write left running by the last copy of the app ─────────────────────── */
+.earlier-write {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-6);
+  border-bottom: 1px solid var(--line);
+  font-size: var(--text-sm);
+  line-height: var(--leading-body);
+}
+.earlier-write[hidden] {
+  display: none;
+}
+.earlier-write-action {
+  flex: none;
+  min-height: var(--control-sm);
+}

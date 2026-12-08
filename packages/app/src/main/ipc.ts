@@ -38,6 +38,7 @@ import {
 import { applyDevice, exportConfig } from "./apply";
 import { resolveDeckImageUrl, writeDeckProvisionUsb, writeDeckReimageUsb } from "./deck-usb";
 import { startDiscovery, stopDiscovery } from "./discovery";
+import { dismissEarlierWrite, earlierWrite, markBusy } from "./earlier-write";
 import { cancelActiveWrite } from "./elevated-writer";
 import { explain } from "./errors";
 import { fetchGithubKeys } from "./github-keys";
@@ -215,7 +216,10 @@ export function registerIpc(): void {
       return { ok: false, error: explain("format", error) };
     }
   });
-  ipcMain.handle(CHANNELS.usbDisks, () => listUsbDisks());
+  // A drive that a write started earlier is still using is listed, but marked.
+  ipcMain.handle(CHANNELS.usbDisks, async () => markBusy(await listUsbDisks()));
+  ipcMain.handle(CHANNELS.usbEarlier, () => earlierWrite());
+  ipcMain.handle(CHANNELS.usbEarlierDismiss, () => dismissEarlierWrite());
   ipcMain.handle(CHANNELS.deckApps, () => FLATPAK_APPS);
   ipcMain.handle(CHANNELS.androidApps, (): AndroidAppOption[] =>
     androidCatalog().flatMap((a) =>

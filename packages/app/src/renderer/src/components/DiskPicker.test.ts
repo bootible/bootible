@@ -296,6 +296,21 @@ describe("DiskPicker: native radios and its own Refresh (findings 49, 72)", () =
     ).toEqual([false, true]);
   });
 
+  it("won't let a drive be chosen while a write is still using it, and says why", async () => {
+    const busy = "A write started earlier is still using this drive.";
+    const { root, refresh } = DiskPicker({
+      fetch: async () => [{ ...rows[0], busy } as DiskRow],
+      mode: "number",
+      selected: "1",
+      onSelect: vi.fn(),
+    });
+    await refresh();
+    const radio = root.querySelector<HTMLInputElement>(".disk-radio");
+    expect(radio?.disabled).toBe(true);
+    expect(radio?.checked).toBe(false);
+    expect(root.querySelector(".disk-option-reason")?.textContent).toBe(busy);
+  });
+
   it("says why a drive with no letter can't be chosen, read with its radio", async () => {
     const m = mount("letter");
     await m.picker.refresh();

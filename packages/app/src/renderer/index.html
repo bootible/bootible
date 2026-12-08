@@ -37,6 +37,10 @@
         </form>
       </dialog>
 
+      <!-- A write that was still running when the app was last closed
+           (see features/earlier-write.ts). -->
+      <div class="earlier-write" id="earlier-write" hidden></div>
+
       <!-- Shown while the launch-time session check is slow (see main.ts boot). -->
       <div class="boot-wait" id="boot-wait" hidden>
         <p class="boot-wait-text" role="status"><span class="boot-spinner" aria-hidden="true"></span>Connecting…</p>

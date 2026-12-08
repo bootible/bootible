@@ -239,7 +239,8 @@ export async function writeDeckReimageUsb(
 
   const target = await confirmTarget({ number: diskNumber }, req.expect);
   if (!target.ok) return refuse(target.error);
-  job.relabel(`Writing the SteamOS USB drive (${diskLabel(target.disk)})`);
+  const label = `Writing the SteamOS USB drive (${diskLabel(target.disk)})`;
+  job.relabel(label);
 
   sendProgress(sender, {
     pct: 0,
@@ -288,6 +289,9 @@ export async function writeDeckReimageUsb(
       eraseFromPct: 47,
       call,
       job,
+      kind: "deck-reimage",
+      label,
+      disk: { number: target.disk.number, name: target.disk.name, sizeGb: target.disk.sizeGb },
     });
     cancel = run.cancel;
     registerWriteCancel(job, run.cancel);

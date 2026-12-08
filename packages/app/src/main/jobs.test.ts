@@ -6,6 +6,7 @@ import {
   type JobEvent,
   notificationText,
   taskbarProgress,
+  waitForIdle,
 } from "./jobs";
 
 describe("notificationText", () => {
@@ -151,5 +152,35 @@ describe("taskbarProgress", () => {
     expect(taskbarProgress([{}])).toBe("indeterminate");
     expect(taskbarProgress([{}, { pct: 25 }])).toBe(0.25);
     expect(taskbarProgress([{ pct: 0 }])).toBe(0);
+  });
+});
+
+describe("waitForIdle", () => {
+  const spec = { kind: "usb-write", label: "Writing the USB drive" } as const;
+
+  it("is true at once when nothing is running", async () => {
+    expect(await waitForIdle(createJobRegistry(), 1000)).toBe(true);
+  });
+
+  it("is true as soon as the last job ends", async () => {
+    vi.useFakeTimers();
+    const registry = createJobRegistry();
+    const begun = registry.begin(spec);
+    if (!begun.ok) throw new Error("not begun");
+    const waiting = waitForIdle(registry, 30_000);
+    await vi.advanceTimersByTimeAsync(5000);
+    begun.job.end("cancelled");
+    expect(await waiting).toBe(true);
+    vi.useRealTimers();
+  });
+
+  it("is false when a job is still running after the wait", async () => {
+    vi.useFakeTimers();
+    const registry = createJobRegistry();
+    registry.begin(spec);
+    const waiting = waitForIdle(registry, 30_000);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(await waiting).toBe(false);
+    vi.useRealTimers();
   });
 });
