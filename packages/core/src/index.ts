@@ -292,5 +292,6 @@ export { parseValidatedYaml, validateYamlAgainstSchema } from "./validate-schema
 export type { CheckStatus, VerifyCheck } from "./verify";
 export { parseVerifyOutput, summarizeChecks } from "./verify";
 export { verifyPlan } from "./verify-plan";
+export { suggestWindowsAccountName, windowsMsaUsernameCandidate } from "./windows-account-name";
 export { getWindowsDefaultsCommands } from "./windows-defaults";
 export { getWingetInstallCommands } from "./winget";

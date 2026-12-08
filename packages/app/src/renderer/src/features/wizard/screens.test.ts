@@ -255,7 +255,7 @@ describe("access, Windows", () => {
       "[data-field=username]",
     ) as HTMLInputElement;
     expect(user.value).toBe("");
-    expect(section("access", "account")?.textContent).toContain("e.g. ally");
+    expect(section("access", "account")?.textContent).toContain("e.g. sam");
     history.replaceState(null, "", "#access");
     go("access").click();
     expect(location.hash).toBe("#access");

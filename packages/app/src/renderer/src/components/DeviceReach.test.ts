@@ -129,4 +129,76 @@ describe("DeviceReach", () => {
     find?.click();
     expect(onFind).toHaveBeenCalledOnce();
   });
+
+  describe("with something to suggest the account name from", () => {
+    const type = (input: HTMLInputElement, value: string) => {
+      input.value = value;
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    };
+    function mountWithSource(value = "", user = "") {
+      const set = vi.fn();
+      const root = DeviceReach({
+        onVerify: vi.fn(async () => ok),
+        user,
+        userSource: {
+          label: "Microsoft account email",
+          help: "Fills in the account name.",
+          value,
+          set,
+          suggest: (typed) => (typed.includes("@") ? typed.slice(0, 3) : null),
+        },
+      });
+      document.body.append(root);
+      const source = root.querySelector<HTMLInputElement>("[data-field=user-source]");
+      const name = root.querySelector<HTMLInputElement>("[data-field=user]");
+      if (!source || !name) throw new Error("fields missing");
+      return { root, source, name, set };
+    }
+
+    it("has no such field unless the device needs one", () => {
+      expect(mount().root.querySelector("[data-field=user-source]")).toBeNull();
+    });
+
+    it("is a labelled email field, before the account name", () => {
+      const m = mountWithSource();
+      expect(m.root.querySelector(`label[for="${m.source.id}"]`)?.textContent).toBe(
+        "Microsoft account email",
+      );
+      expect(m.source.type).toBe("email");
+      const fields = [...m.root.querySelectorAll<HTMLInputElement>("form input")];
+      expect(fields.indexOf(m.source)).toBeLessThan(fields.indexOf(m.name));
+      expect(m.name.getAttribute("aria-describedby")).toBeTruthy();
+    });
+
+    it("fills in the account name as the email is typed, and records the email", () => {
+      const m = mountWithSource();
+      type(m.source, "doc");
+      expect(m.name.value).toBe("");
+      type(m.source, "doc@live.com");
+      expect(m.name.value).toBe("doc");
+      expect(m.set).toHaveBeenLastCalledWith("doc@live.com");
+      type(m.source, "sam@live.com");
+      expect(m.name.value).toBe("sam");
+      type(m.source, "sam");
+      expect(m.name.value).toBe("");
+    });
+
+    it("leaves a name the user typed alone", () => {
+      const m = mountWithSource();
+      type(m.source, "doc@live.com");
+      m.name.value = "docjo_000";
+      type(m.source, "sam@live.com");
+      expect(m.name.value).toBe("docjo_000");
+    });
+
+    it("starts from the email typed last time", () => {
+      const m = mountWithSource("doc@live.com");
+      expect(m.source.value).toBe("doc@live.com");
+      expect(m.name.value).toBe("doc");
+    });
+
+    it("does not replace a name the app already knows", () => {
+      expect(mountWithSource("doc@live.com", "gavin").name.value).toBe("gavin");
+    });
+  });
 });

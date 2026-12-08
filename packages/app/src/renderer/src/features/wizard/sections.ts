@@ -496,7 +496,7 @@ function accountSection(binding: AccountBinding, ctx: ScreenContext): SectionHan
     const userField = Field({
       label: "Username",
       control: user,
-      help: "The Windows account bootible creates. Required, e.g. ally.",
+      help: "The Windows account bootible creates. Required, e.g. sam.",
       className: "span-all",
     });
     user.addEventListener("input", () => {
@@ -517,7 +517,7 @@ function accountSection(binding: AccountBinding, ctx: ScreenContext): SectionHan
     rows.push(userField.root, pass);
     invalid = () => {
       if (user.value.trim()) return null;
-      userField.setError("Enter the username for the Windows account, e.g. ally.");
+      userField.setError("Enter the username for the Windows account, e.g. sam.");
       return user;
     };
   }
