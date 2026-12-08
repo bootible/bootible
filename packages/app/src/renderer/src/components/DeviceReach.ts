@@ -5,6 +5,19 @@ import { Field, textInput } from "./Field";
 import { statusLine } from "./StatusMessage";
 import { VerifyReport } from "./VerifyReport";
 
+/** Something the user can type that the account name can be worked out from
+ *  (Windows: the Microsoft account email). */
+export interface UserSource {
+  label: string;
+  help: string;
+  placeholder?: string;
+  /** What was typed last time, filled in. */
+  value: string;
+  set(value: string): void;
+  /** The account name for what is typed so far, or null when there is none. */
+  suggest(typed: string): string | null;
+}
+
 export interface DeviceReachOptions {
   /** Navigate to the Watch (find-my-device) screen. Omit for a device set up a
    *  while ago: its beacon only runs for ~10 minutes after setup, so the
@@ -18,6 +31,9 @@ export interface DeviceReachOptions {
   user?: string;
   /** The address or name the app already knows for the device, filled in. */
   address?: string;
+  /** For a device whose account name the app does not know: a field the
+   *  name is suggested from. */
+  userSource?: UserSource;
 }
 
 /**
@@ -73,11 +89,41 @@ export function DeviceReach(opts: DeviceReachOptions): HTMLElement {
   ipIn.dataset.field = "address";
   ipIn.placeholder = "192.168.1.50 or my-handheld";
   ipIn.value = opts.address ?? "";
+  const source = opts.userSource;
   const userField = Field({
     label: "Account name",
     control: userIn,
+    help: source
+      ? "A suggestion. Windows can use a different name, so change it if this one is refused."
+      : undefined,
     className: "device-reach-user",
   });
+  let sourceField: HTMLElement | null = null;
+  if (source) {
+    const sourceIn = textInput("email");
+    sourceIn.dataset.field = "user-source";
+    sourceIn.placeholder = source.placeholder ?? "";
+    sourceIn.value = source.value;
+    let suggested = source.suggest(source.value);
+    if (!userIn.value && suggested) userIn.value = suggested;
+    sourceIn.addEventListener("input", () => {
+      source.set(sourceIn.value);
+      const next = source.suggest(sourceIn.value);
+      // Only while the name is empty or still our own suggestion: a name the
+      // user typed is theirs.
+      if (userIn.value === "" || userIn.value === suggested) {
+        userIn.value = next ?? "";
+        if (next) userField.setError(null);
+      }
+      suggested = next;
+    });
+    sourceField = Field({
+      label: source.label,
+      control: sourceIn,
+      help: source.help,
+      className: "device-reach-source",
+    }).root;
+  }
   const ipField = Field({
     label: "Device address",
     control: ipIn,
@@ -86,6 +132,7 @@ export function DeviceReach(opts: DeviceReachOptions): HTMLElement {
   });
   const verifyBtn = withIcon(el("button", "btn-ghost", "Verify"), "arrow-right", "after");
   verifyBtn.type = "submit";
+  if (sourceField) form.append(sourceField);
   form.append(userField.root, ipField.root, verifyBtn);
 
   const out = el("div", "device-reach-status");

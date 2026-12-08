@@ -1,4 +1,4 @@
-import { windowsComputerName } from "@bootible/core/browser";
+import { suggestWindowsAccountName, windowsComputerName } from "@bootible/core/browser";
 import { type DeviceAdapter, registerAdapter } from "../../lib/device-adapter";
 import { rog } from "../../lib/rog-state";
 import { surface } from "../../lib/surface";
@@ -12,6 +12,7 @@ import {
 } from "./configure";
 import { rogMedia, rogMediaBlockers } from "./media";
 import { rogPickers } from "./pickers";
+import { isCleanInstall } from "./request";
 
 /**
  * The Windows handheld adapter: it binds the shared wizard screens to the
@@ -56,11 +57,29 @@ const windowsAdapter: DeviceAdapter = {
   pickers: () => rogPickers,
   summary: (step) =>
     step === "configure" ? rogConfigureSummary() : step === "access" ? rogAccessSummary() : [],
-  reach: () => ({
-    user: rog.accountMode === "local" ? rog.acctUser.trim() : "",
-    address: rog.staticIp?.ip || windowsComputerName(rog.hostname),
-    userPlaceholder: "the Windows account name",
-  }),
+  reach: () => {
+    // bootible only knows the account name when it creates the account: a
+    // clean install with a local account. A Microsoft sign-in, or the account
+    // already on a restored factory image, was named by Windows.
+    const ours = isCleanInstall() && rog.accountMode === "local";
+    return {
+      user: ours ? rog.acctUser.trim() : "",
+      address: rog.staticIp?.ip || windowsComputerName(rog.hostname),
+      userPlaceholder: "the Windows account name",
+      userSource: ours
+        ? undefined
+        : {
+            label: "Microsoft account email",
+            help: "If the device signs in with a Microsoft account, enter its email and bootible fills in the account name Windows makes from it. The email is not saved or sent anywhere.",
+            placeholder: "name@example.com",
+            value: rog.msEmail,
+            set: (value) => {
+              rog.msEmail = value;
+            },
+            suggest: suggestWindowsAccountName,
+          },
+    };
+  },
 };
 
 registerAdapter("windows", windowsAdapter);

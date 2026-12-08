@@ -165,10 +165,14 @@ USB writes:
       ISO works. Built on 9 December 2026: the button reads "Open Microsoft's download
       page", and the message does not name the Media Creation Tool.
 - [x] "Write USB" on "Full ROG, stripped" in place of "Copy to USB".
-- [ ] "Full ROG, stripped" does not prefill the clean install's account name. Ask for
+- [x] "Full ROG, stripped" does not prefill the clean install's account name. Ask for
       the Microsoft account email and suggest the Windows account name from it
       ([research-windows-msa-username.md](research-windows-msa-username.md), with its
       test cases, into `packages/core`). The "e.g. ally" example changes with it.
+      Built on 9 December 2026: "Find your device" asks for the email wherever
+      bootible did not create the account (also a clean install with a Microsoft
+      account). The email is kept for that run of the app only. The example is now
+      "e.g. sam".
 - [ ] Check why the Deck setup stick's drive was 32 GB on a 119.5 GB stick.
 
 Account:

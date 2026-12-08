@@ -1,3 +1,4 @@
+import type { UserSource } from "../components/DeviceReach";
 import type { MediaMethod } from "../components/MediaBuilder";
 import type { AsyncStatus } from "../components/StatusMessage";
 import type { Capabilities, PickerKind } from "./capabilities";
@@ -72,7 +73,13 @@ export interface DeviceAdapter {
   /** What was chosen on ONE step, for that step's group in the summary rail. */
   summary(step: WizardStep): SummaryRow[];
   /** What the app already knows about reaching the device once it is set up. */
-  reach(): { user: string; address: string; userPlaceholder: string };
+  reach(): {
+    user: string;
+    address: string;
+    userPlaceholder: string;
+    /** When the app does not know the account name: what to suggest it from. */
+    userSource?: UserSource;
+  };
 }
 
 const adapters = new Map<string, DeviceAdapter>();

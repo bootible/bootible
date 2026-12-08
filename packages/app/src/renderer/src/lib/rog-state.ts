@@ -39,6 +39,9 @@ export const rog = {
   accountMode: "local" as "local" | "microsoft",
   acctUser: "", // clean-install local admin: required, never defaulted
   acctPass: "",
+  // Typed on "Find your device" to suggest the account name Windows made.
+  // Kept for this run of the app only: not in a profile, not sent anywhere.
+  msEmail: "",
   wifiSsid: "",
   wifiPass: "",
   // ── base / catalog / customise ──

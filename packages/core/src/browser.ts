@@ -69,3 +69,4 @@ export { buildSighting, parseSighting } from "./sighting";
 export { generateStripScript } from "./strip";
 export type { SetupFile, WebWindowsRequest } from "./web-setup";
 export { buildDeckSetup, buildWindowsSetup } from "./web-setup";
+export { suggestWindowsAccountName, windowsMsaUsernameCandidate } from "./windows-account-name";

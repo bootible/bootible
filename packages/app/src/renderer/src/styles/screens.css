@@ -638,6 +638,11 @@
   flex: 1 1 220px;
 }
 
+/* What the account name is suggested from: a row to itself, above it. */
+.device-reach-form .device-reach-source {
+  flex: 1 1 100%;
+}
+
 /* Lines the Verify button up with the inputs, under their labels. */
 .device-reach-form > button {
   margin-top: var(--space-6);

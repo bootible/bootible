@@ -26,6 +26,7 @@ export function hydrateVerifyExisting(): void {
         window.bootible?.verifyDevice?.(ip, user, mode) ??
         Promise.resolve({ reachable: false, output: "unavailable" }),
       userPlaceholder: known?.userPlaceholder,
+      userSource: known?.userSource,
     }),
   );
 }
