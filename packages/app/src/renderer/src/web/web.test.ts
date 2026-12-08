@@ -81,7 +81,7 @@ describe("the web bridge", () => {
       registry,
       (async () => new Response("", { status: 404 })) as unknown as typeof fetch,
     );
-    expect(await missing.githubKeys("nobody")).toEqual({ ok: true, keys: [] });
+    expect(await missing.githubKeys("nobody")).toEqual({ ok: true, keys: [], notFound: true });
     const down = createWebBridge(registry, (async () => {
       throw new Error("offline");
     }) as unknown as typeof fetch);

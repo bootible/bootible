@@ -32,6 +32,8 @@ export interface SshAccessOptions {
   /** The GitHub key check for the current username failed (no connection, GitHub
    *  down). Not the same as an account with no keys, and shown differently. */
   githubError?: boolean;
+  /** GitHub has no account of that name: a mistyped name, said on the field. */
+  githubNotFound?: boolean;
   onChange(next: SshAccessValue): void;
   /** Fired when the GitHub username changes, so the host can fetch a live count. */
   onGithubUser?(user: string): void;
@@ -228,6 +230,9 @@ export function SshAccessEditor(o: SshAccessOptions): HTMLElement {
     retry.dataset.action = "github-retry";
     retry.addEventListener("click", () => o.onGithubUser?.(v.githubUser ?? ""));
     gh.root.append(retry);
+  } else if (v.githubUser && o.githubNotFound) {
+    // Not "no public keys": there is no such account, so the name is what to fix.
+    gh.setError(`GitHub has no account named ${v.githubUser}. Check the spelling.`);
   } else if (v.githubUser && o.githubKeyCount === 0) {
     const none = StatusMessage({
       kind: "warning",

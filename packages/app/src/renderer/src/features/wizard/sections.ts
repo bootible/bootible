@@ -665,6 +665,7 @@ function sshSection(binding: SshBinding, ctx: ScreenContext): SectionHandle {
   const fetchKeys = (user: string): void => {
     github.fetchedFor = user; // set before the await so the re-mount doesn't re-trigger
     github.failed = false;
+    github.notFound = false;
     github.keys = [];
     if (!user) {
       github.pending = undefined;
@@ -672,14 +673,17 @@ function sshSection(binding: SshBinding, ctx: ScreenContext): SectionHandle {
       ctx.changed();
       return;
     }
-    const ask = async (): Promise<{ keys: string[]; failed: boolean }> => {
+    const unknown = { keys: [] as string[], failed: true, notFound: false };
+    const ask = async (): Promise<typeof unknown> => {
       try {
         const result = await window.bootible?.githubKeys?.(user);
         // A lookup that failed is unknown, not "no keys": the editor shows it
         // as an error with a retry.
-        return result?.ok ? { keys: result.keys, failed: false } : { keys: [], failed: true };
+        return result?.ok
+          ? { keys: result.keys, failed: false, notFound: result.notFound === true }
+          : unknown;
       } catch {
-        return { keys: [], failed: true };
+        return unknown;
       }
     };
     const lookup: Promise<void> = ask().then((found) => {
@@ -687,6 +691,7 @@ function sshSection(binding: SshBinding, ctx: ScreenContext): SectionHandle {
       if (github.pending !== lookup) return;
       github.keys = found.keys;
       github.failed = found.failed;
+      github.notFound = found.notFound;
       github.pending = undefined;
     });
     github.pending = lookup;
@@ -707,6 +712,7 @@ function sshSection(binding: SshBinding, ctx: ScreenContext): SectionHandle {
         // would otherwise show a stale "0 keys" before the fetch runs).
         githubKeyCount: fetched ? github.keys.length : null,
         githubError: fetched && github.failed,
+        githubNotFound: fetched && github.notFound === true,
         onChange: (next) => {
           binding.set(next);
           ctx.changed();

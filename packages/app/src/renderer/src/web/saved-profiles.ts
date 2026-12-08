@@ -91,7 +91,13 @@ const GITHUB_LOOKUP_MS = 5_000;
  *  script to fetch them on the device, so a blocked GitHub never holds up the
  *  load. */
 async function lookUpGithubKeys(user: string): Promise<void> {
-  Object.assign(rog.github, { fetchedFor: user, keys: [], failed: false, pending: undefined });
+  Object.assign(rog.github, {
+    fetchedFor: user,
+    keys: [],
+    failed: false,
+    notFound: false,
+    pending: undefined,
+  });
   if (!user) return;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const slow = new Promise<null>((resolve) => {
@@ -107,8 +113,12 @@ async function lookUpGithubKeys(user: string): Promise<void> {
   }
   // Another profile was loaded while this lookup was out; its keys are not this one's.
   if (rog.github.fetchedFor !== user) return;
-  if (found?.ok) rog.github.keys = found.keys;
-  else rog.github.failed = true;
+  if (found?.ok) {
+    rog.github.keys = found.keys;
+    rog.github.notFound = found.notFound === true;
+  } else {
+    rog.github.failed = true;
+  }
 }
 
 /** Selects the profile's device, loads bases for Windows, applies the profile. Returns notes to show. */

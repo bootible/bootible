@@ -108,7 +108,7 @@ export function createWebBridge(
       if (!name) return { ok: true, keys: [] };
       try {
         const res = await get(`https://api.github.com/users/${name}/keys`);
-        if (res.status === 404) return { ok: true, keys: [] };
+        if (res.status === 404) return { ok: true, keys: [], notFound: true };
         if (!res.ok) {
           return {
             ok: false,

@@ -14,9 +14,16 @@ describe("fetchGithubKeys: a failed lookup is never 'no keys'", () => {
     expect(get).toHaveBeenCalledWith("https://github.com/octocat.keys");
   });
 
-  it("an account with no keys, or that doesn't exist, is an empty list", async () => {
+  it("an account with no keys is an empty list", async () => {
     expect(await fetchGithubKeys("nokeys", reply(200, ""))).toEqual({ ok: true, keys: [] });
-    expect(await fetchGithubKeys("nobody", reply(404))).toEqual({ ok: true, keys: [] });
+  });
+
+  it("a name GitHub does not know is told apart from an account with no keys", async () => {
+    expect(await fetchGithubKeys("nobody", reply(404))).toEqual({
+      ok: true,
+      keys: [],
+      notFound: true,
+    });
   });
 
   it("GitHub erroring is a failure, with the raw status kept as detail", async () => {

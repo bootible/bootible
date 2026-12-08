@@ -187,8 +187,15 @@ export interface SshBinding {
   set(next: SshAccessValue): void;
   /** The last GitHub key lookup: who it was for, what came back, whether it
    *  failed. Owned by the adapter so it survives a re-render and can be baked. */
-  /** `pending` is the lookup still in flight; while it is set the count is unknown. */
-  github: { fetchedFor: string; keys: string[]; failed: boolean; pending?: Promise<void> };
+  /** `pending` is the lookup still in flight; while it is set the count is unknown.
+   *  `notFound`: GitHub has no account of that name. */
+  github: {
+    fetchedFor: string;
+    keys: string[];
+    failed: boolean;
+    notFound?: boolean;
+    pending?: Promise<void>;
+  };
   /** Create a key on this PC and select it. Resolves false when it couldn't. */
   generateKey?(): Promise<boolean>;
 }

@@ -219,6 +219,24 @@ describe("SshAccessEditor: failures are visible", () => {
     expect(onGithubUser).toHaveBeenCalledWith("octocat");
   });
 
+  it("a GitHub name that does not exist says so on the field", () => {
+    const root = SshAccessEditor({
+      hostKeys: [],
+      value: { ...empty, githubUser: "octocta" },
+      githubKeyCount: 0,
+      githubNotFound: true,
+      onChange: vi.fn(),
+    });
+    expect(get(root, "[data-field=github]").getAttribute("aria-invalid")).toBe("true");
+    expect(get(root, ".form-field-error").textContent).toContain(
+      "GitHub has no account named octocta. Check the spelling.",
+    );
+    expect(root.textContent).not.toContain("no public keys");
+    // Trying again would get the same answer: the name is what to change.
+    expect(root.querySelector("[data-action=github-retry]")).toBeNull();
+    expect(get(root, "[data-field=summary]").textContent).toContain("SSH is off");
+  });
+
   it("an account with no keys is a warning, not an error", () => {
     const root = SshAccessEditor({
       hostKeys: [],

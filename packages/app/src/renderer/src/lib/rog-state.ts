@@ -16,6 +16,8 @@ export const rog = {
     fetchedFor: "",
     keys: [] as string[],
     failed: false,
+    // GitHub has no account of that name (a mistyped name).
+    notFound: false,
     pending: undefined as Promise<void> | undefined,
   },
   pastedKeys: [] as string[],
