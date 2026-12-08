@@ -5,7 +5,11 @@ import {
   planLines,
   type SetupFile,
 } from "@bootible/core/browser";
-import type { MediaActionMethod, MediaActionResult } from "../components/MediaBuilder";
+import type {
+  MediaActionMethod,
+  MediaActionResult,
+  MediaCommand,
+} from "../components/MediaBuilder";
 import { deckState } from "../features/deck/config";
 import { gatherUsbRequest } from "../features/rog/request";
 import { el } from "../lib/dom";
@@ -90,6 +94,7 @@ function download(
   make: (entry: DeviceEntry) => SetupFile,
   intro: string,
   howToRun: (name: string) => string,
+  command?: MediaCommand,
 ): MediaActionMethod {
   return {
     kind: "action",
@@ -109,6 +114,7 @@ function download(
           eyebrow: "Downloaded",
           title: "Your script is in your downloads",
           sub: `${howToRun(session.deviceName || entry.name)} Nothing on the device has changed yet.`,
+          command,
           rows: [
             ["device", session.deviceName || entry.name],
             ["file", file.filename],
@@ -136,6 +142,7 @@ export function deckDownload(): MediaActionMethod {
     deckFile,
     "Makes one script from your choices, here in your browser. Nothing is uploaded. Run it on the handheld in Desktop Mode: it shows what it will do and waits for you before it changes anything.",
     (name) =>
-      `Get bootible-setup.sh onto your ${name}. In Desktop Mode, open Konsole and run: bash ~/Downloads/bootible-setup.sh. It lists what it will do and waits for you to type the letter Y on the keyboard.`,
+      `Get bootible-setup.sh onto your ${name}. In Desktop Mode, open Konsole and run the command below. It lists what it will do and waits for you to type the letter Y on the keyboard.`,
+    { label: "The command to run in Konsole", text: "bash ~/Downloads/bootible-setup.sh" },
   );
 }
