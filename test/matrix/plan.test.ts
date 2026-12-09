@@ -62,6 +62,13 @@ describe("renderSummary", () => {
     expect(rest).toContain("`bazzite-deck` L2 rootfs");
   });
 
+  it("runs a host's app smoke test but lists its writer test as not run", () => {
+    const [running, rest] = md.split("### Not run: writer test not built yet");
+    expect(running).toContain("- host `win-x64` on `windows-latest`: app build and smoke test");
+    expect(running).not.toContain("writer (");
+    expect(rest).toContain("- host `win-x64` writer (`diskpart-vdisk`)");
+  });
+
   it("lists rows that aren't supported, with the reason", () => {
     expect(md).toContain("- target `nextui` L1 payload: not tested while research");
   });

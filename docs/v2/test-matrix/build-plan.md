@@ -52,7 +52,7 @@ flowchart LR
 | `renovate.json` | Regex manager on `# renovate:` comments |
 | `.github/workflows/bake.yml` | On PRs changing `os-versions.yaml` (same-repo branches only) and `workflow_dispatch`: bake only the changed OS, upload to R2, move old `latest` to `previous`, commit to the PR |
 | `.github/workflows/matrix.yml` | Builds the job matrix from the YAML by trigger (pr / nightly / weekly / release) and runs L1–L3 |
-| `.github/workflows/hosts.yml` | App build, smoke and writer tests per host runner |
+| `.github/workflows/matrix.yml` (`host` job) | App build, smoke and writer tests per host runner |
 | R2 bucket `bootible-test-images` | Private; keys `<target>/<version>/<artifact>`; 90-day lifecycle |
 | `test/e2e` | Gains `--backend qemu|ti|android-emulator` so cases run in CI and locally |
 

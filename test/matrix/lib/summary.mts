@@ -1,7 +1,12 @@
-import type { CiLayer, MatrixPlan, MatrixTrigger, TargetJob } from "@bootible/core";
+import type { CiLayer, HostWriter, MatrixPlan, MatrixTrigger, TargetJob } from "@bootible/core";
 
 /** Layers with a CI job behind them. The rest are listed, never run or passed. */
 export const BUILT_LAYERS: ReadonlySet<CiLayer> = new Set<CiLayer>(["l1"]);
+
+/** Writers with a test on their host runner. The writer tests on a real
+ *  virtual disk come with each host's roadmap stage; until then a host runs its
+ *  app build and smoke test only, and its writer test is listed as not run. */
+export const BUILT_WRITERS: ReadonlySet<HostWriter> = new Set<HostWriter>();
 
 const LAYER_NAMES: Record<CiLayer, string> = {
   l0: "L0 unit",
@@ -30,11 +35,19 @@ export function renderSummary(trigger: MatrixTrigger, plan: MatrixPlan): string 
   lines.push("### Running", "");
   if (run.length === 0 && plan.hosts.length === 0) lines.push("Nothing for this trigger.");
   for (const job of run) lines.push(jobLine(job));
-  for (const host of plan.hosts) lines.push(`- host \`${host.host}\` on \`${host.runner}\``);
+  for (const host of plan.hosts) {
+    lines.push(`- host \`${host.host}\` on \`${host.runner}\`: app build and smoke test`);
+  }
 
   if (notBuilt.length > 0) {
     lines.push("", "### Not run: layer not built yet", "");
     for (const job of notBuilt) lines.push(jobLine(job));
+  }
+
+  const noWriterTest = plan.hosts.filter((h) => !BUILT_WRITERS.has(h.writer));
+  if (noWriterTest.length > 0) {
+    lines.push("", "### Not run: writer test not built yet", "");
+    for (const host of noWriterTest) lines.push(`- host \`${host.host}\` writer (\`${host.writer}\`)`);
   }
 
   if (plan.skipped.length > 0) {

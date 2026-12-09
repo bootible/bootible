@@ -236,6 +236,7 @@ export { restore } from "./orchestrator";
 export type {
   CiLayer,
   HostJob,
+  HostWriter,
   L3Backend,
   MatrixCadence,
   MatrixHost,

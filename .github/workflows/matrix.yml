@@ -33,6 +33,7 @@ jobs:
     outputs:
       trigger: ${{ steps.trigger.outputs.trigger }}
       l1: ${{ steps.plan.outputs.l1 }}
+      hosts: ${{ steps.plan.outputs.hosts }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -101,3 +102,40 @@ jobs:
             gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" \
               --body "The scheduled L1 check for \`$TARGET\` failed: $RUN_URL"
           fi
+
+  host:
+    # Builds the app on each supported host's runner and smoke-tests the
+    # packaged build. Writer tests on a virtual disk come with each host's
+    # roadmap stage; until then the summary lists them as not run.
+    name: Host ${{ matrix.host.host }}
+    needs: plan
+    if: needs.plan.outputs.hosts != '[]'
+    runs-on: ${{ matrix.host.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        host: ${{ fromJSON(needs.plan.outputs.hosts) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+      - run: npm ci
+      - run: npm run build:app -w @bootible/app
+      - name: Package the app
+        # Unpacked, so the smoke test starts the same files the release exe
+        # carries. No certificate here, so the build is unsigned.
+        working-directory: packages/app
+        shell: bash
+        env:
+          HOST: ${{ matrix.host.host }}
+        run: |
+          case "$HOST" in
+            win-x64) npx electron-builder --win dir --x64 --publish never
+                     echo "APP_DIR=packages/app/dist/win-unpacked" >> "$GITHUB_ENV" ;;
+            *) echo "::error::No packaging step for host $HOST yet"; exit 1 ;;
+          esac
+      - name: Smoke test the packaged app
+        shell: bash
+        run: npx tsx test/matrix/hosts/smoke.mts "$APP_DIR"
