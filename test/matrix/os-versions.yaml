@@ -1,0 +1,516 @@
+# yaml-language-server: $schema=../../schemas/os-versions.schema.json
+#
+# The one list of OS targets bootible is tested against.
+# Policy: docs/v2/test-matrix/support-policy.md
+# Plan:   docs/v2/test-matrix/build-plan.md
+#
+# Seeded 2026-12-09 from research. Anything marked `verify: true` came from a
+# secondary source or an unconfirmed repo slug / tag format: the first bake
+# records the real version and checksum, and fixes the entry.
+#
+# Field notes
+#   versions.latest    bumped by Renovate (the `# renovate:` comment must sit
+#                      directly above `latest:`)
+#   versions.previous  moved down by the bake workflow when `latest` changes
+#   versions.minimum   changed by a person only, with a release note
+#   layers             l0 unit | l1 payload | l2 rootfs | l3 vm | l4 hardware
+#                      value = cadence: pr | nightly | weekly | release
+#   priority           P1 (PR gate) | P2 (nightly, non-blocking) | P3 (weekly) | skip
+
+schemaVersion: 1
+
+# ---------------------------------------------------------------------------
+# Hosts: where the bootible desktop app runs
+# ---------------------------------------------------------------------------
+hosts:
+  win-x64:
+    name: Windows 11 x64
+    priority: P1
+    status: supported
+    runner: windows-latest        # Windows Server 2025, not Windows 11 client
+    cadence: pr
+    supported: ["25H2", "24H2"]
+    minimum: "24H2"
+    writer: diskpart-vdisk
+  win10-x64:
+    name: Windows 10 22H2 x64
+    priority: P3
+    status: research              # open decision: best-effort or unsupported
+    runner: null                  # no GitHub runner exists
+    cadence: manual
+    supported: []
+    minimum: null
+    writer: diskpart-vdisk
+  win-arm64:
+    name: Windows 11 arm64
+    priority: P2
+    status: planned
+    runner: windows-11-arm
+    cadence: nightly
+    supported: ["25H2", "24H2"]
+    minimum: "24H2"
+    writer: diskpart-vdisk
+  mac-arm64:
+    name: macOS on Apple Silicon
+    priority: P1
+    status: planned
+    runner: macos-latest
+    cadence: pr
+    supported: ["26", "15"]
+    minimum: "13"                 # Electron 44 drops macOS 12
+    writer: hdiutil
+  mac-x64:
+    name: macOS on Intel
+    priority: P2
+    status: planned
+    runner: macos-15-intel        # last Intel image; retires fall 2027
+    cadence: nightly
+    supported: ["15"]
+    minimum: "13"
+    writer: hdiutil
+  linux-x64:
+    name: Linux x64
+    priority: P2
+    status: planned
+    runner: ubuntu-latest
+    cadence: pr
+    supported: ["glibc>=2.35"]
+    minimum: "ubuntu-22.04"
+    writer: losetup
+  linux-arm64:
+    name: Linux arm64
+    priority: P3
+    status: planned
+    runner: ubuntu-24.04-arm
+    cadence: nightly
+    supported: ["glibc>=2.35"]
+    minimum: "ubuntu-22.04"
+    writer: losetup
+
+# ---------------------------------------------------------------------------
+# Targets: OSes bootible sets up or writes onto a device
+# ---------------------------------------------------------------------------
+targets:
+
+  # --- Windows (on-device) ---------------------------------------------------
+  win11-home:
+    name: Windows 11 Home
+    family: windows
+    model: on-device
+    arch: x86_64
+    priority: P1
+    status: supported
+    versions: { latest: "25H2", previous: "24H2", minimum: "24H2" }
+    layers: { l1: pr, l3: release, l4: release }
+    l3_backend: ti                # local Hyper-V only (Home/Pro can't run on GitHub runners)
+    source: { kind: manual }
+  win11-pro:
+    name: Windows 11 Pro
+    family: windows
+    model: on-device
+    arch: x86_64
+    priority: P1
+    status: supported
+    versions: { latest: "25H2", previous: "24H2", minimum: "24H2" }
+    layers: { l1: pr, l3: release, l4: release }
+    l3_backend: ti
+    source: { kind: manual }
+  win11-enterprise-eval:
+    name: Windows 11 Enterprise (90-day evaluation)
+    family: windows
+    model: on-device
+    arch: x86_64
+    priority: P2
+    status: planned
+    versions: { latest: "25H2", previous: null, minimum: null }
+    layers: { l3: nightly }
+    l3_backend: qemu
+    rebake_days: 60               # evaluation expires after 90 days
+    source: { kind: manual, note: "Microsoft Evaluation Center ISO; testing only" }
+
+  # --- SteamOS ---------------------------------------------------------------
+  steamos-stable:
+    name: SteamOS (stable)
+    family: steamos
+    model: on-device
+    arch: x86_64
+    priority: P1
+    status: supported
+    versions:
+      # renovate: datasource=custom.steamos depName=stable
+      latest: "3.9.5"
+      previous: "3.8.0"           # placeholder; verify
+      minimum: previous
+    layers: { l1: pr, l3: nightly, l4: release }
+    l3_backend: qemu              # desktop mode only; Gaming Mode/Decky need a real Deck
+    source: { kind: valve-cdn, channel: stable }
+    verify: true
+  steamos-beta:
+    name: SteamOS (beta)
+    family: steamos
+    model: on-device
+    arch: x86_64
+    priority: P2
+    status: planned
+    versions:
+      # renovate: datasource=custom.steamos depName=beta
+      latest: "3.9.6"
+      previous: null
+      minimum: null
+    layers: { l3: nightly }
+    l3_backend: qemu
+    source: { kind: valve-cdn, channel: beta }
+    verify: true
+  steamos-preview:
+    name: SteamOS (preview)
+    family: steamos
+    model: on-device
+    arch: x86_64
+    priority: P3
+    status: planned
+    versions:
+      # renovate: datasource=custom.steamos depName=preview
+      latest: "3.10.1"
+      previous: null
+      minimum: null
+    layers: { l3: weekly }
+    l3_backend: qemu
+    source: { kind: valve-cdn, channel: preview }
+    verify: true
+
+  # --- Bazzite and other PC-handheld Linux -----------------------------------
+  bazzite-deck:
+    name: Bazzite (handheld / Deck image)
+    family: fedora-atomic
+    model: on-device
+    arch: x86_64
+    priority: P1
+    status: supported
+    versions:
+      # renovate: datasource=docker depName=ghcr.io/ublue-os/bazzite-deck
+      latest: "44.20261006.1"
+      previous: null              # set on first bake
+      minimum: previous
+    layers: { l2: pr, l3: nightly, l4: release }
+    l3_backend: qemu              # ti also has a bazzite VM
+    source: { kind: oci, image: ghcr.io/ublue-os/bazzite-deck }
+    verify: true                  # check image name and tag format
+  cachyos-handheld:
+    name: CachyOS Handheld
+    family: arch
+    model: on-device
+    arch: x86_64
+    priority: P3
+    status: research
+    versions: { latest: null, previous: null, minimum: null }
+    layers: { l3: weekly }
+    l3_backend: qemu
+    source: { kind: manual }
+  chimeraos:
+    name: ChimeraOS
+    family: arch
+    model: on-device
+    arch: x86_64
+    priority: P3
+    status: research
+    versions:
+      # renovate: datasource=github-releases depName=ChimeraOS/chimeraos
+      latest: null
+      previous: null
+      minimum: null
+    layers: { l3: weekly }
+    l3_backend: qemu
+    source: { kind: github-releases, repo: ChimeraOS/chimeraos }
+    verify: true
+
+  # --- Android (android-host, over ADB) --------------------------------------
+  android-11:
+    name: Android 11 (API 30)
+    family: android
+    model: android-host
+    arch: x86_64-emulator         # devices are arm64
+    priority: P1
+    status: planned
+    versions: { latest: "30", previous: null, minimum: "30" }
+    layers: { l3: nightly }
+    l3_backend: android-emulator
+    source: { kind: android-sdk, api: 30 }
+  android-13:
+    name: Android 13 (API 33)
+    family: android
+    model: android-host
+    arch: x86_64-emulator
+    priority: P1
+    status: planned
+    versions: { latest: "33", previous: null, minimum: "30" }
+    layers: { l3: pr, l4: release }
+    l3_backend: android-emulator
+    source: { kind: android-sdk, api: 33 }
+  android-14:
+    name: Android 14 (API 34)
+    family: android
+    model: android-host
+    arch: x86_64-emulator
+    priority: P2
+    status: planned
+    versions: { latest: "34", previous: null, minimum: "30" }
+    layers: { l3: nightly }
+    l3_backend: android-emulator
+    source: { kind: android-sdk, api: 34 }
+  android-15:
+    name: Android 15 (API 35)
+    family: android
+    model: android-host
+    arch: x86_64-emulator
+    priority: P2
+    status: planned
+    versions: { latest: "35", previous: null, minimum: "30" }
+    layers: { l3: nightly }
+    l3_backend: android-emulator
+    source: { kind: android-sdk, api: 35 }
+  android-16:
+    name: Android 16 (API 36)
+    family: android
+    model: android-host
+    arch: x86_64-emulator
+    priority: P2
+    status: planned
+    versions: { latest: "36", previous: null, minimum: "30" }
+    layers: { l3: nightly }
+    l3_backend: android-emulator
+    source: { kind: android-sdk, api: 36 }
+  android-17:
+    name: Android 17 (API 37)
+    family: android
+    model: android-host
+    arch: x86_64-emulator
+    priority: P3
+    status: research
+    versions: { latest: "37", previous: null, minimum: "30" }
+    layers: { l3: weekly }
+    l3_backend: android-emulator
+    source: { kind: android-sdk, api: 37 }
+    verify: true                  # add only once an emulator image exists
+
+  # --- Retro custom firmware (host-media-prep) -------------------------------
+  nextui:
+    name: NextUI
+    family: minui
+    model: host-media-prep
+    install: file-extract
+    filesystem: [fat32-mbr, exfat-mbr]
+    arch: aarch64
+    priority: P1
+    status: research
+    versions:
+      # renovate: datasource=github-releases depName=LoveRetro/NextUI
+      latest: "v6.15.0"
+      previous: null
+      minimum: previous
+    layers: { l1: pr, l4: release }
+    source: { kind: github-releases, repo: LoveRetro/NextUI }
+    licence: PolyForm-Noncommercial-1.0.0
+  knulli:
+    name: Knulli
+    family: batocera
+    model: host-media-prep
+    install: image-flash
+    arch: aarch64
+    priority: P1
+    status: research
+    versions:
+      # renovate: datasource=github-releases depName=knulli-cfw/knulli-linux
+      latest: "20260511"
+      previous: "gladiator-ii"
+      minimum: "20260511"         # Gladiator II won't boot on revised H700 units
+    layers: { l1: pr, l2: nightly, l4: release }
+    source: { kind: github-releases, repo: knulli-cfw/knulli-linux, checksum: sha256 }
+    verify: true                  # tag format
+  muos:
+    name: muOS (MustardOS)
+    family: muos
+    model: host-media-prep
+    install: image-flash
+    arch: aarch64
+    priority: P1
+    status: research
+    versions:
+      # renovate: datasource=custom.muos depName=muos
+      latest: "2606.0"
+      previous: null
+      minimum: previous
+    layers: { l1: pr, l4: release }
+    source: { kind: manual, note: "No stable download URL; partial mirror at MustardOS/release" }
+    verify: true
+  rocknix:
+    name: ROCKNIX
+    family: jelos
+    model: host-media-prep
+    install: image-flash
+    arch: aarch64
+    priority: P1
+    status: research
+    representative_images: [RK3566, H700, SM8550]
+    versions:
+      # renovate: datasource=github-releases depName=ROCKNIX/distribution
+      latest: "20261101"
+      previous: null
+      minimum: previous
+    layers: { l1: pr, l2: nightly, l4: release }
+    source: { kind: github-releases, repo: ROCKNIX/distribution, checksum: sha256 }
+  spruce:
+    name: spruceOS
+    family: overlay
+    model: host-media-prep
+    install: file-extract
+    filesystem: [fat32-mbr]
+    arch: [aarch64, armhf]
+    priority: P2
+    status: research
+    versions:
+      # renovate: datasource=github-releases depName=spruceUI/spruceOS
+      latest: "v4.6.0"
+      previous: null
+      minimum: previous
+    layers: { l1: pr, l4: release }
+    source: { kind: github-releases, repo: spruceUI/spruceOS }
+  minui:
+    name: MinUI
+    family: minui
+    model: host-media-prep
+    install: file-extract
+    filesystem: [fat32-mbr]
+    arch: [aarch64, armhf]
+    priority: P2
+    status: research
+    versions:
+      # renovate: datasource=github-releases depName=shauninman/MinUI
+      latest: "20251127-1"
+      previous: null
+      minimum: previous
+    layers: { l1: nightly }
+    source: { kind: github-releases, repo: shauninman/MinUI }
+  trimui-stock:
+    name: TrimUI stock firmware
+    family: vendor
+    model: host-media-prep
+    install: file-extract+recovery-flash
+    arch: aarch64
+    priority: P2
+    status: research
+    versions:
+      # renovate: datasource=github-tags depName=trimui/firmware_brick
+      latest: null
+      previous: null
+      minimum: latest
+    layers: { l1: nightly, l4: release }
+    source: { kind: github, repo: trimui/firmware_brick, assets_repo: trimui/assets_brick }
+    verify: true
+  darkos:
+    name: dArkOS
+    family: debian
+    model: host-media-prep
+    install: image-flash
+    arch: aarch64
+    priority: P2
+    status: research
+    versions:
+      # renovate: datasource=github-releases depName=christianhaitian/dArkOS
+      latest: "v08272026"
+      previous: null
+      minimum: previous
+    layers: { l1: nightly, l2: nightly }
+    source: { kind: github-releases, repo: christianhaitian/dArkOS }
+    verify: true                  # repo slug and release state
+  r36s-forks:
+    name: ArkOS4Clone / dArkOSRE-R36
+    family: arkos-fork
+    model: host-media-prep
+    install: image-flash
+    arch: aarch64
+    priority: P3
+    status: research
+    versions:
+      # renovate: datasource=github-releases depName=lcdyk0517/arkos4clone
+      latest: null
+      previous: null
+      minimum: null
+    layers: { l1: weekly }
+    source: { kind: github-releases, repo: lcdyk0517/arkos4clone }
+  onion:
+    name: Onion OS
+    family: overlay
+    model: host-media-prep
+    install: file-extract
+    filesystem: [fat32-mbr]
+    arch: armhf
+    priority: P3
+    status: research
+    versions:
+      # renovate: datasource=github-releases depName=OnionUI/Onion
+      latest: "v4.3.1-1"
+      previous: null
+      minimum: "v4.3.1-1"
+    layers: { l1: weekly }
+    source: { kind: github-releases, repo: OnionUI/Onion }
+  batocera:
+    name: Batocera
+    family: batocera
+    model: host-media-prep
+    install: image-flash
+    arch: [aarch64, x86_64]
+    priority: P3
+    status: research
+    versions: { latest: "44", previous: null, minimum: null }
+    layers: { l1: weekly }
+    source: { kind: manual, note: "batocera.org; not on GitHub releases" }
+  amberelec:
+    name: AmberELEC
+    family: emuelec
+    model: host-media-prep
+    install: image-flash
+    arch: aarch64
+    priority: P3
+    status: research
+    versions:
+      # renovate: datasource=github-releases depName=AmberELEC/AmberELEC
+      latest: null
+      previous: null
+      minimum: null
+    layers: { l1: weekly }
+    source: { kind: github-releases, repo: AmberELEC/AmberELEC }
+    verify: true
+  crossmix:
+    name: CrossMix-OS
+    family: overlay
+    model: host-media-prep
+    install: file-extract
+    arch: aarch64
+    priority: P3
+    status: research
+    versions: { latest: "v1.3.0", previous: null, minimum: null }
+    layers: { l1: weekly }
+    source: { kind: manual }
+    verify: true                  # repo slug; not Brick-compatible at v1.3.0
+
+  # --- Guided (PSP, 3DS) -----------------------------------------------------
+  guided-psp-3ds:
+    name: PSP and 3DS guides
+    family: guided
+    model: guided
+    priority: P2
+    status: research
+    versions: { latest: null, previous: null, minimum: null }
+    layers: { l0: weekly }        # pinned releases exist + guide URLs answer
+    source: { kind: registry-pins }
+
+# ---------------------------------------------------------------------------
+# Retired: detected and redirected, never tested
+# ---------------------------------------------------------------------------
+retired:
+  jelos:      { successor: rocknix }
+  arkos:      { successor: darkos, note: "repo archived 2025-12-30" }
+  holoiso:    { successor: [steamos-stable, bazzite-deck], note: "archived 2024-02" }
+  steamfork:  { successor: [steamos-stable, bazzite-deck] }
+  351elec:    { successor: amberelec }
+  garlicos:   { successor: null, note: "original RG35XX only" }

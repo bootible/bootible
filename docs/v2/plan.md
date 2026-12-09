@@ -128,4 +128,6 @@ purpose: { plan: 100 }
 
 **P1** (core + artifact + Ally) → **P1b** (Deck) → **P2** (3DS → PSP → TrimUI) → **P3** (sync backends) → **P4** (app + site).
 
+> Host and device support from here on follows [test-matrix/roadmap.md](test-matrix/roadmap.md): macOS → Linux → Android → retro (Linux firmwares first, then the PSP and 3DS guides).
+
 *P3 and the bootible.dev site can overlap once the **SyncTarget interface** + **managed-target stub (3.6)** exist.*
