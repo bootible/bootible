@@ -1,0 +1,103 @@
+name: Test matrix
+
+# Runs the OS test matrix from test/matrix/os-versions.yaml.
+# Design: docs/v2/test-matrix/build-plan.md · Order: docs/v2/test-matrix/roadmap.md
+# Only `supported` targets run. Every other row, and every layer without a job
+# yet, is listed in the run summary and never counted as passed.
+
+on:
+  pull_request:
+  schedule:
+    - cron: "0 14 * * *" # nightly, 03:00 NZDT
+    - cron: "0 15 * * 0" # weekly, Monday 04:00 NZDT
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      trigger:
+        description: Which rows to run
+        type: choice
+        options: [pr, nightly, weekly, release]
+        default: nightly
+
+permissions:
+  contents: read
+
+concurrency:
+  group: matrix-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      trigger: ${{ steps.trigger.outputs.trigger }}
+      l1: ${{ steps.plan.outputs.l1 }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+      - run: npm ci
+      - id: trigger
+        env:
+          EVENT: ${{ github.event_name }}
+          SCHEDULE: ${{ github.event.schedule }}
+          INPUT: ${{ inputs.trigger }}
+        run: |
+          case "$EVENT" in
+            pull_request) t=pr ;;
+            push) t=release ;;
+            workflow_dispatch) t="$INPUT" ;;
+            schedule) if [ "$SCHEDULE" = "0 15 * * 0" ]; then t=weekly; else t=nightly; fi ;;
+            *) echo "unexpected event $EVENT"; exit 1 ;;
+          esac
+          echo "trigger=$t" >> "$GITHUB_OUTPUT"
+      - id: plan
+        env:
+          TRIGGER: ${{ steps.trigger.outputs.trigger }}
+        run: npx tsx test/matrix/plan.mts "$TRIGGER"
+
+  l1:
+    name: L1 ${{ matrix.target }}
+    needs: plan
+    if: needs.plan.outputs.l1 != '[]'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJSON(needs.plan.outputs.l1) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+      - run: npm ci
+      - name: Install disk tools
+        run: sudo apt-get update -q && sudo apt-get install -y -q gdisk dosfstools exfatprogs
+      - name: L1 payload check
+        env:
+          TARGET: ${{ matrix.target }}
+        run: npx tsx test/matrix/l1/run.mts "$TARGET"
+      - name: Open or update the failure issue
+        # Nightly and weekly failures open one issue per target; they never block merges.
+        if: failure() && (needs.plan.outputs.trigger == 'nightly' || needs.plan.outputs.trigger == 'weekly')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET: ${{ matrix.target }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="Test matrix: $TARGET L1 failing"
+          number=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$title\" in:title" --json number,title \
+            --jq "map(select(.title == \"$title\")) | .[0].number // empty")
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --repo "$GITHUB_REPOSITORY" --body "Still failing: $RUN_URL"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" \
+              --body "The scheduled L1 check for \`$TARGET\` failed: $RUN_URL"
+          fi
