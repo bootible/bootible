@@ -43,6 +43,9 @@ purpose: { plan: 100 }
 - When a PR changes a target's `versions.latest`, `bake.yml` **shall** bake only that target.
 - When `bake.yml` sees `latest` change, it **shall** move the old `latest` into `previous` and commit that to the PR branch.
 - The bake **shall** verify the upstream checksum where the source publishes one, and record `sha256` in the YAML.
+- Where the source publishes no checksum (Valve's repair images), the bake **shall** record its own checksum of the download in the image's R2 manifest.
+- Because Renovate can't follow SteamOS, the weekly bake **shall** update the image to the newest build on its channel and, when the version it reaches differs from `latest`, open a PR recording it.
+- If a version is already in R2, then the bake **shall not** upload it again and **shall** record the checksum from its manifest.
 - If a PR comes from a fork, then `bake.yml` **shall not** run and **shall not** receive R2 secrets.
 - `bake.yml` **shall** never change `versions.minimum`.
 
