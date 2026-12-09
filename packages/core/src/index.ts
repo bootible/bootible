@@ -226,6 +226,14 @@ export type { OnboardOptions, OnboardReceipt } from "./onboard";
 export { FRESH_RESTORE_POINT, onboard, POST_CONFIG_RESTORE_POINT } from "./onboard";
 export { getServiceTrimCommands } from "./optimization";
 export type {
+  ApplyContext,
+  Executor,
+  ExecutorReceipt,
+  Receipt,
+  RestoreOptions,
+} from "./orchestrator";
+export { restore } from "./orchestrator";
+export type {
   CiLayer,
   HostJob,
   L3Backend,
@@ -245,14 +253,6 @@ export type {
   TargetJob,
 } from "./os-versions";
 export { matrixPlan, parseOsVersions, resolveMinimum } from "./os-versions";
-export type {
-  ApplyContext,
-  Executor,
-  ExecutorReceipt,
-  Receipt,
-  RestoreOptions,
-} from "./orchestrator";
-export { restore } from "./orchestrator";
 export type { DevicePlatform, PlatformId, RoadmapDevice } from "./platforms";
 export { PLATFORMS, platformById, platformForOs, ROADMAP_DEVICES } from "./platforms";
 export type { PowerOptions } from "./power";

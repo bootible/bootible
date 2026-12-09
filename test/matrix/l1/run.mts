@@ -116,7 +116,10 @@ function usbFat32(files: BundleFile[], work: string): void {
     const part = `${dev}p1`;
     run("mkfs.vfat", ["-F", "32", "-n", "BOOTIBLE", part], true);
     check(blkid(part, "TYPE") === "vfat", "BOOTIBLE is not FAT");
-    check(blkid(part, "VERSION") === "FAT32", "BOOTIBLE is not FAT32");
+    // blkid doesn't report the FAT width on every util-linux, so read the boot
+    // sector: a FAT32 volume names its type at byte 82.
+    const first = gptParts(image).find((p) => p.index === 1)?.first ?? 0;
+    check(readBytes(image, first * SECTOR + 82, 8).toString("ascii") === "FAT32   ", "BOOTIBLE is not FAT32");
     check(blkid(part, "LABEL") === "BOOTIBLE", "partition label is not BOOTIBLE");
     roundTrip(part, files, work, true);
   } finally {
@@ -141,14 +144,19 @@ function gptParts(image: string): GptPart[] {
   }));
 }
 
-function hashSectors(image: string, part: GptPart): string {
-  const bytes = Buffer.alloc((part.last - part.first + 1) * SECTOR);
+function readBytes(image: string, offset: number, length: number): Buffer {
+  const bytes = Buffer.alloc(length);
   const fd = openSync(image, "r");
   try {
-    readSync(fd, bytes, 0, bytes.length, part.first * SECTOR);
+    readSync(fd, bytes, 0, length, offset);
   } finally {
     closeSync(fd);
   }
+  return bytes;
+}
+
+function hashSectors(image: string, part: GptPart): string {
+  const bytes = readBytes(image, part.first * SECTOR, (part.last - part.first + 1) * SECTOR);
   return createHash("sha256").update(bytes).digest("hex");
 }
 
