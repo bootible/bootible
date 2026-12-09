@@ -107,7 +107,9 @@ export function buildFormatScript(d: string): string {
     "$ErrorActionPreference = 'Stop';",
     `$p = Get-Partition -DriveLetter ${d} -ErrorAction SilentlyContinue;`,
     "$k = if ($p) { Get-Disk -Number $p.DiskNumber -ErrorAction SilentlyContinue };",
-    "$own = if ($k) { @(Get-Partition -DiskNumber $k.Number | Where-Object { $_.Type -ne 'Reserved' }) } else { @() };",
+    // @() goes round the whole `if`: assigning from an `if` unwraps a one-item
+    // array, and Windows PowerShell 5.1 gives a lone partition no Count.
+    "$own = @(if ($k) { Get-Partition -DiskNumber $k.Number | Where-Object { $_.Type -ne 'Reserved' } });",
     `if ($k -and $k.BusType -eq 'USB' -and $own.Count -eq 1 -and ($k.Size - $p.Size) -gt ${SHORT_DRIVE_GAP}) {`,
     "Remove-Partition -DiskNumber $k.Number -PartitionNumber $p.PartitionNumber -Confirm:$false;",
     "$n = New-Partition -DiskNumber $k.Number -UseMaximumSize;",

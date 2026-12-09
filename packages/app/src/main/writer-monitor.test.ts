@@ -57,6 +57,14 @@ describe("format launcher", () => {
     expect(script).toMatch(/\} else \{ Format-Volume -DriveLetter E -FileSystem exFAT/);
   });
 
+  it("counts the stick's drives as a list, so one drive counts as one", () => {
+    // Windows PowerShell 5.1 gives a lone partition no Count. On a real stick the
+    // guard was false for that reason and the drive stayed 32 GB.
+    const script = buildFormatScript("E");
+    expect(script).toContain("$own = @(if ($k) { Get-Partition -DiskNumber $k.Number |");
+    expect(script).not.toMatch(/\$own = if /);
+  });
+
   it("fails when the drive letter cannot be given back", () => {
     expect(buildFormatScript("E")).toContain(
       "catch { $n | Add-PartitionAccessPath -AssignDriveLetter; throw }",
