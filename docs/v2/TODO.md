@@ -173,12 +173,15 @@ USB writes:
       bootible did not create the account (also a clean install with a Microsoft
       account). The email is kept for that run of the app only. The example is now
       "e.g. sam".
-- [ ] Check why the Deck setup stick's drive was 32 GB on a 119.5 GB stick. Cause: the
+- [x] Check why the Deck setup stick's drive was 32 GB on a 119.5 GB stick. Cause: the
       Windows install write makes a 32 GB drive (FAT32 cannot be larger), and the erase
       for the Deck setup stick and the kit only reformatted that drive. Built on
       9 December 2026: the erase makes the drive again at the stick's full size when it
-      is the only drive on a USB stick and is over 1 GB short of it. Not ticked until
-      it has been run on a real stick.
+      is the only drive on a USB stick and is over 1 GB short of it. Run on a real
+      119.5 GB stick the same day: a single 32 GB drive came out at 119.5 GB with its
+      letter kept, and a stick with several partitions was formatted where it was. The
+      first run left the drive at 32 GB because Windows PowerShell 5.1 gives a lone
+      partition no Count; fixed before the passing run.
 
 Account:
 - [ ] A saved sync key is kept with its account and service address, checked against
