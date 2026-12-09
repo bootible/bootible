@@ -1,4 +1,4 @@
-# yaml-language-server: $schema=../../schemas/os-versions.schema.json
+# yaml-language-server: $schema=https://raw.githubusercontent.com/bootible/bootible/main/schemas/os-versions.schema.json
 #
 # The one list of OS targets bootible is tested against.
 # Policy: docs/v2/test-matrix/support-policy.md

@@ -7,7 +7,7 @@ import { basename, extname, join } from "node:path";
 import { findSchemaUrl, validateYamlAgainstSchema } from "@bootible/core";
 
 const ROOT = process.cwd();
-const SCAN_DIRS = ["registry"]; // where $schema-headed YAML will live
+const SCAN_DIRS = ["registry", "test/matrix"]; // where $schema-headed YAML lives
 const SCHEMA_DIR = join(ROOT, "schemas");
 
 function yamlFiles(): string[] {

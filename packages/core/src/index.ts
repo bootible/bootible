@@ -226,6 +226,26 @@ export type { OnboardOptions, OnboardReceipt } from "./onboard";
 export { FRESH_RESTORE_POINT, onboard, POST_CONFIG_RESTORE_POINT } from "./onboard";
 export { getServiceTrimCommands } from "./optimization";
 export type {
+  CiLayer,
+  HostJob,
+  L3Backend,
+  MatrixCadence,
+  MatrixHost,
+  MatrixLayer,
+  MatrixPlan,
+  MatrixPriority,
+  MatrixSource,
+  MatrixStatus,
+  MatrixTarget,
+  MatrixTrigger,
+  MatrixVersions,
+  OsVersions,
+  RetiredOs,
+  SkippedRow,
+  TargetJob,
+} from "./os-versions";
+export { matrixPlan, parseOsVersions, resolveMinimum } from "./os-versions";
+export type {
   ApplyContext,
   Executor,
   ExecutorReceipt,
