@@ -1,6 +1,9 @@
 /** How long one app install may run before setup stops it and moves on. */
 const INSTALL_LIMIT_SECONDS = 1200;
 
+/** How many sign-ins the installs left for sign-in are tried at before stopping. */
+const SIGN_IN_TRIES = 3;
+
 /**
  * Emit a PowerShell two-pass installer for a set of `winget install` command
  * arrays. Pass 1 runs each elevated (machine-scope apps land). Any that exit
@@ -71,6 +74,7 @@ if ($bootRetry.Count -gt 0) {
   $rRoot = ${rootExpr}
   $rScript = Join-Path $rRoot 'user-installs.ps1'
   $rLog = Join-Path $rRoot 'user-installs.log'
+  $rTries = Join-Path $rRoot 'user-installs.tries'
   $rLines = @()
   # RunOnce starts this in System32 too.
   $rLines += 'Set-Location $env:TEMP'
@@ -78,14 +82,34 @@ if ($bootRetry.Count -gt 0) {
   # resolve its real path; log each result for diagnosis.
   $rLines += '$wg = "$env:LOCALAPPDATA\\Microsoft\\WindowsApps\\winget.exe"'
   $rLines += 'if (-not (Test-Path $wg)) { $wg = (Get-Command winget.exe -ErrorAction SilentlyContinue).Source }'
-  $rLines += ('"bootible user-scope installs $(Get-Date -Format o) as $(whoami)" | Set-Content "' + $rLog + '"')
+  $rLines += ('$log = "' + $rLog + '"')
+  # How many times this queue has run, so a failure is tried again but not forever.
+  $rLines += ('$triesFile = "' + $rTries + '"')
+  $rLines += '$try = 1 + [int](Get-Content $triesFile -ErrorAction SilentlyContinue | Select-Object -First 1)'
+  $rLines += 'Set-Content $triesFile $try'
+  $rLines += '"bootible sign-in installs, try $try, $(Get-Date -Format o) as $(whoami)" | Add-Content $log'
+  $rLines += '$failed = @()'
   foreach ($a in $bootRetry) {
-    $rLines += ('& $wg install ' + ($a -join ' ') + ' *>> "' + $rLog + '"')
-    $rLines += ('"' + $a[1] + ' exit $LASTEXITCODE" | Add-Content "' + $rLog + '"')
+    # Through Add-Content, like every other line: ">>" wrote winget's lines as
+    # UTF-16 into a log whose other lines were not, and it could not be read.
+    $rLines += ('& $wg install ' + ($a -join ' ') + ' *>&1 | Add-Content $log')
+    $rLines += ('$code = $LASTEXITCODE; $id = "' + $a[1] + '"')
+    $rLines += 'if ($code -eq 0) { "$($id): installed" | Add-Content $log } elseif ($code -eq -1978335189) { "$($id): already installed" | Add-Content $log } else { $failed += $id; "$($id): did not install (winget exit $code)" | Add-Content $log }'
   }
+${
+  deferVia === "runonce"
+    ? `  # A failure here is often short-lived (winget's listing behind a new release),
+  # so the queue runs again at the next sign-in, ${SIGN_IN_TRIES} tries at most.
+  $rLines += 'if ($failed.Count -gt 0 -and $try -lt ${SIGN_IN_TRIES}) {'
+  $rLines += '  New-ItemProperty -Path "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce" -Name "BootibleUserInstall" -Value ("powershell -NoProfile -ExecutionPolicy Bypass -File " + [char]34 + $PSCommandPath + [char]34) -PropertyType String -Force | Out-Null'
+  $rLines += '  "Trying again at the next sign-in: $($failed -join ", ")" | Add-Content $log'
+  $rLines += '} elseif ($failed.Count -gt 0) { "Stopped after ${SIGN_IN_TRIES} tries. Not installed: $($failed -join ", ")" | Add-Content $log }'`
+    : `  $rLines += 'if ($failed.Count -gt 0) { "Not installed: $($failed -join ", ")" | Add-Content $log }'`
+}
   # Sweep desktop icons these installers dumped (against the pre-install snapshot).
   $rLines += '$keep = @(Get-Content "$env:SystemDrive\\bootible\\desktop-keep.txt" -ErrorAction SilentlyContinue)'
   $rLines += 'foreach ($d in @("$env:PUBLIC\\Desktop","$env:USERPROFILE\\Desktop")) { Get-ChildItem "$d\\*.lnk" -ErrorAction SilentlyContinue | Where-Object { $keep -notcontains $_.FullName } | Remove-Item -Force -ErrorAction SilentlyContinue }'
+  Remove-Item -LiteralPath $rTries -Force -ErrorAction SilentlyContinue
   Set-Content -Path $rScript -Value $rLines -Encoding ascii
 ${
   deferVia === "runonce"

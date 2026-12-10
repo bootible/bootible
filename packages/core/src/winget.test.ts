@@ -89,6 +89,30 @@ describe("generateTwoPassInstall", () => {
     expect(block).toContain("Start-Sleep -Seconds 1200");
     expect(block).toContain("still going after 20 minutes");
   });
+  // Seen on a real Ally: Chrome failed at sign-in too (winget exit 0x8a150011),
+  // was never tried again, and the queue was gone, so nothing said it had failed.
+  it("queues the sign-in installs again when one fails, three tries at most", () => {
+    const block = generateTwoPassInstall(getWingetInstallCommands(["A"]), "$Root");
+    const perApp = block.indexOf("$rLines += ('& $wg install '");
+    const again = block.indexOf("$failed.Count -gt 0 -and $try -lt 3");
+    expect(again).toBeGreaterThan(perApp);
+    expect(block.slice(again)).toContain("BootibleUserInstall");
+    expect(block).toContain("Stopped after 3 tries. Not installed:");
+    // A new queue starts its count again.
+    expect(block.indexOf("Remove-Item -LiteralPath $rTries")).toBeLessThan(
+      block.indexOf("Set-Content -Path $rScript"),
+    );
+  });
+  it("does not queue a sign-in run when the launcher finishes the installs itself", () => {
+    const block = generateTwoPassInstall(
+      getWingetInstallCommands(["A"]),
+      "$Root",
+      "Write-Strip",
+      "launcher",
+    );
+    expect(block).not.toContain("BootibleUserInstall");
+    expect(block).toContain("Not installed:");
+  });
 });
 
 function powershell(): string | null {
@@ -145,6 +169,93 @@ describe.skipIf(!PS)("generateTwoPassInstall (PowerShell)", () => {
     expect(log).toContain("still going after 5 seconds -- stopped it");
     expect(log).toContain("install --id Quick.App");
     expect(log).not.toMatch(/Quick\.App[\s\S]*(still going|deferring)/);
+  }, 90000);
+
+  it("says in one readable log which sign-in installs worked and which did not", () => {
+    const dir = mkdtempSync(join(tmpdir(), "bootible-wg-"));
+    // A stand-in winget.exe: prints a line, fails for Fail.App, refuses Twice.App
+    // once (as an elevated run is refused) and installs it the second time.
+    const fake = join(dir, "winget.exe");
+    const marker = join(dir, "twice.txt").replace(/\\/g, "\\\\");
+    execFileSync(PS as string, [
+      "-NoProfile",
+      "-Command",
+      `Add-Type -OutputType ConsoleApplication -OutputAssembly '${fake}' -TypeDefinition 'public static class P { public static int Main(string[] a) { System.Console.WriteLine("winget says hello"); if (System.Array.IndexOf(a, "Fail.App") >= 0) return 7; if (System.Array.IndexOf(a, "Twice.App") >= 0 && !System.IO.File.Exists("${marker}")) { System.IO.File.WriteAllText("${marker}", "x"); return 86; } return 0; } }'`,
+    ]);
+    const block = generateTwoPassInstall(
+      getWingetInstallCommands(["Fail.App", "Twice.App"]),
+      `'${dir}'`,
+      "Write-Strip",
+      "launcher",
+    );
+    const script = join(dir, "run.ps1");
+    writeFileSync(
+      script,
+      [
+        `$env:PATH = '${dir};' + $env:PATH`,
+        // So the sign-in script finds the stand-in, not this PC's own winget.
+        `$env:LOCALAPPDATA = '${dir}'`,
+        "function Write-Strip($m) { }",
+        block,
+        `& '${join(dir, "user-installs.ps1")}'`,
+      ].join("\n"),
+      "ascii",
+    );
+    spawnSync(PS as string, ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script], {
+      encoding: "utf8",
+      timeout: 60000,
+    });
+    const raw = readFileSync(join(dir, "user-installs.log"));
+    // One encoding throughout: winget's own lines used to land as UTF-16.
+    expect(raw.includes(0)).toBe(false);
+    const log = raw.toString("latin1");
+    expect(log).toContain("winget says hello");
+    expect(log).toContain("Fail.App: did not install (winget exit 7)");
+    expect(log).toContain("Twice.App: installed");
+    expect(log).toContain("Not installed: Fail.App");
+  }, 90000);
+
+  it("queues a failed sign-in install for two more sign-ins, then stops", () => {
+    const dir = mkdtempSync(join(tmpdir(), "bootible-wg-"));
+    const fake = join(dir, "winget.exe");
+    execFileSync(PS as string, [
+      "-NoProfile",
+      "-Command",
+      `Add-Type -OutputType ConsoleApplication -OutputAssembly '${fake}' -TypeDefinition 'public static class P { public static int Main(string[] a) { return 7; } }'`,
+    ]);
+    const block = generateTwoPassInstall(getWingetInstallCommands(["Fail.App"]), `'${dir}'`);
+    const queued = join(dir, "queued.txt");
+    const signIn = `& '${join(dir, "user-installs.ps1")}'`;
+    const script = join(dir, "run.ps1");
+    writeFileSync(
+      script,
+      [
+        `$env:PATH = '${dir};' + $env:PATH`,
+        `$env:LOCALAPPDATA = '${dir}'`,
+        "function Write-Strip($m) { }",
+        // Stands in for the registry, so the test leaves this PC's sign-in alone.
+        `function New-ItemProperty { Add-Content -LiteralPath '${queued}' -Value ($args -join ' ') }`,
+        block,
+        signIn,
+        signIn,
+        signIn,
+      ].join("\n"),
+      "ascii",
+    );
+    spawnSync(PS as string, ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script], {
+      encoding: "utf8",
+      timeout: 60000,
+    });
+    const log = readFileSync(join(dir, "user-installs.log"), "latin1");
+    expect(log.match(/Trying again at the next sign-in: Fail\.App/g)).toHaveLength(2);
+    expect(log).toContain("Stopped after 3 tries. Not installed: Fail.App");
+    // Once by setup, then once after each of the first two sign-ins.
+    const queue = readFileSync(queued, "latin1").trim().split(/\r?\n/);
+    expect(queue).toHaveLength(3);
+    for (const line of queue) {
+      expect(line).toContain("BootibleUserInstall");
+      expect(line).toContain("user-installs.ps1");
+    }
   }, 90000);
 });
 

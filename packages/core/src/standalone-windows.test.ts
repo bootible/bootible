@@ -46,8 +46,10 @@ describe("generateStripScript without the standalone option", () => {
     );
     // Changed once on purpose, 7 December 2026: the kit's script also sets the
     // addresses Sunshine's web page is allowed from. `full` chooses Sunshine.
+    // And on purpose again, 10 December 2026: the installs left for the
+    // non-elevated run say per app how they went, in a log with one encoding.
     expect(sha(generateStripScript(full))).toBe(
-      "9f10aa2f9d132ec745e8f929504ddcc04fa7058d9992ccdbf5f72b00ca6c4e55",
+      "ae809a1ed9f2d2d5705e75d2c255ae1318bcd47b1c1c9e803f2f7526d01cae1d",
     );
   });
 });
