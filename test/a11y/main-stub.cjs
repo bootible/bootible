@@ -21,6 +21,8 @@ dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [saved] });
 // open on a screen that is not the main one, without taking the keyboard. The
 // checks talk to the window directly, so they need neither.
 require("electron").app.on("browser-window-created", (_event, win) => {
+  // The screen reader test needs the window in front, with the keyboard.
+  if (process.env.BOOTIBLE_TEST_IN_FRONT) return;
   const { screen } = require("electron");
   const main = screen.getPrimaryDisplay();
   const other = screen.getAllDisplays().find((display) => display.id !== main.id);
