@@ -108,6 +108,13 @@ export async function launch({ view = "platform", port = 9412, inFront = false }
   };
 
   // Let the first screen settle (fonts, the account check).
+  // The app hides its screens behind a "booting" class until the account check is
+  // done. A fixed pause alone was not always enough on a cold build machine.
+  for (let i = 0; i < 60; i++) {
+    const booting = await evaluate(`document.body.classList.contains("booting")`).catch(() => true);
+    if (!booting) break;
+    await sleep(500);
+  }
   await sleep(2500);
   return { send, evaluate, close, sleep, pid: child.pid };
 }
