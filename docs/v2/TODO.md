@@ -245,8 +245,10 @@ Left over:
 - [x] Remove the two Sunshine backup files on the test Ally. Removed on
       10 December 2026: the old settings folder and the saved pairings file are gone
       from `C:\bootible`.
-- [ ] Not run in the session: setting a sync passphrase for the first time. The
-      script's "N" answer on the Deck was run on 10 December 2026 and said "Nothing
+- [x] Not run in the session, all run on 10 December 2026. Setting a sync passphrase
+      for the first time passed on a new staging account: set a generated passphrase,
+      sign out, sign in and enter it, sign out, sign in with the recovery code and set
+      a new passphrase. The script's "N" answer on the Deck was run on 10 December 2026 and said "Nothing
       was changed." Cancel in each phase of a healthy Windows
       install write was run on 10 December 2026 and passed: during the download (the
       stick was not changed), during the copy and during the image conversion (both
