@@ -284,7 +284,13 @@ Left over:
       gave "Cancelled. The USB drive was erased and is not finished, so write it again
       before you use it."). After each one nothing was left running and the ISO was
       unmounted.
-- [ ] Tell the person on the device when an app left for sign-in still has not
+- [ ] See the sign-in install notice on a real handheld. Built 11 Dec 2026 (Gavin
+      chose both a notification and a window): after the third failed try the
+      handheld shows a Windows notification and a window that stays in front until OK
+      is pressed, naming the apps by their winget ids. The script and its wording are
+      tested; the notification and the window have not been seen on a screen, and
+      the notification appears under the name Windows PowerShell.
+- [x] Tell the person on the device when an app left for sign-in still has not
       installed. Seen on 10 December 2026: Chrome failed in setup and again at sign-in
       (winget exit -1978335215) and nothing on the Ally said so. The sign-in installs
       now try again at the next two sign-ins and write a readable log, and Verify in

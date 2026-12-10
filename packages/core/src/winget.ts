@@ -4,6 +4,46 @@ const INSTALL_LIMIT_SECONDS = 1200;
 /** How many sign-ins the installs left for sign-in are tried at before stopping. */
 const SIGN_IN_TRIES = 3;
 
+/** What the handheld says when apps left for sign-in still have not installed.
+ *  APPS is replaced on the device with the apps' winget ids. */
+export const INSTALL_NOTICE_TEXT =
+  'bootible could not install: APPS. Open bootible on your PC and choose "Verify existing device" to check again.';
+
+/**
+ * The lines that write install-notice.ps1 beside the sign-in installs. It reads
+ * the apps that did not install from user-installs.failed, then tells the person
+ * twice: a Windows notification, and a window that stays in front until OK is
+ * pressed (a notification alone is missed in a game or the full-screen Xbox
+ * experience). A notification that cannot be shown does not stop the window.
+ */
+function generateInstallNotice(): string {
+  const lines = [
+    "$failed = @(Get-Content $failedFile -ErrorAction SilentlyContinue | Where-Object { $_ })",
+    "if ($failed.Count -eq 0) { exit }",
+    `$text = '${INSTALL_NOTICE_TEXT.replace(/'/g, "''")}'.Replace('APPS', ($failed -join ', '))`,
+    "try {",
+    "  [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null",
+    "  $xml = [Windows.UI.Notifications.ToastNotificationManager]::GetTemplateContent([Windows.UI.Notifications.ToastTemplateType]::ToastText02)",
+    "  $slots = $xml.GetElementsByTagName('text')",
+    "  $slots.Item(0).AppendChild($xml.CreateTextNode('bootible')) | Out-Null",
+    "  $slots.Item(1).AppendChild($xml.CreateTextNode($text)) | Out-Null",
+    // Windows shows a notification only for an app it knows; PowerShell is one.
+    "  $from = '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\WindowsPowerShell\\v1.0\\powershell.exe'",
+    "  [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($from).Show([Windows.UI.Notifications.ToastNotification]::new($xml))",
+    "} catch { }",
+    // 0x30 is the warning icon, 0x1000 keeps the window in front of everything.
+    "(New-Object -ComObject WScript.Shell).Popup($text, 0, 'bootible', 0x1030) | Out-Null",
+  ];
+  const q = (s: string) => `'${s.replace(/'/g, "''")}'`;
+  return [
+    "  $nLines = @()",
+    `  $nLines += ('$failedFile = "' + $rFailed + '"')`,
+    ...lines.map((line) => `  $nLines += ${q(line)}`),
+    "  Set-Content -Path $rNotice -Value $nLines -Encoding ascii",
+    "  Remove-Item -LiteralPath $rFailed -Force -ErrorAction SilentlyContinue",
+  ].join("\n");
+}
+
 /**
  * Emit a PowerShell two-pass installer for a set of `winget install` command
  * arrays. Pass 1 runs each elevated (machine-scope apps land). Any that exit
@@ -100,10 +140,19 @@ ${
   deferVia === "runonce"
     ? `  # A failure here is often short-lived (winget's listing behind a new release),
   # so the queue runs again at the next sign-in, ${SIGN_IN_TRIES} tries at most.
+  $rFailed = Join-Path $rRoot 'user-installs.failed'
+  $rNotice = Join-Path $rRoot 'install-notice.ps1'
   $rLines += 'if ($failed.Count -gt 0 -and $try -lt ${SIGN_IN_TRIES}) {'
   $rLines += '  New-ItemProperty -Path "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce" -Name "BootibleUserInstall" -Value ("powershell -NoProfile -ExecutionPolicy Bypass -File " + [char]34 + $PSCommandPath + [char]34) -PropertyType String -Force | Out-Null'
   $rLines += '  "Trying again at the next sign-in: $($failed -join ", ")" | Add-Content $log'
-  $rLines += '} elseif ($failed.Count -gt 0) { "Stopped after ${SIGN_IN_TRIES} tries. Not installed: $($failed -join ", ")" | Add-Content $log }'`
+  $rLines += '} elseif ($failed.Count -gt 0) {'
+  $rLines += '  "Stopped after ${SIGN_IN_TRIES} tries. Not installed: $($failed -join ", ")" | Add-Content $log'
+  # Say so on the device's own screen. In its own process, so the window waiting
+  # for OK does not hold up the rest of this script.
+  $rLines += ('  Set-Content "' + $rFailed + '" $failed')
+  $rLines += ('  Start-Process -FilePath "powershell.exe" -WindowStyle Hidden -ArgumentList ("-NoProfile -ExecutionPolicy Bypass -File " + [char]34 + "' + $rNotice + '" + [char]34)')
+  $rLines += '}'
+${generateInstallNotice()}`
     : `  $rLines += 'if ($failed.Count -gt 0) { "Not installed: $($failed -join ", ")" | Add-Content $log }'`
 }
   # Sweep desktop icons these installers dumped (against the pre-install snapshot).
