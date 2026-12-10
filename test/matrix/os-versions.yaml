@@ -141,6 +141,7 @@ targets:
       latest: "3.9.5"
       previous: "3.8.0"           # placeholder; verify
       minimum: previous
+      sha256: "27110f8b9edab26646815f4f12196e93c8d395073d0be6ed7bc642fd36b3ca05"
     layers: { l1: pr, l3: nightly, l4: release }
     l3_backend: qemu              # desktop mode only; Gaming Mode/Decky need a real Deck
     source: { kind: valve-cdn, channel: stable }
