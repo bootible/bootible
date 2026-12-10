@@ -9,13 +9,44 @@ purpose: { research: 85, findings: 15 }
 
 The TODO asks for "a screen reader test that captures what is spoken and checks its order, by driving a screen reader or by recording and transcribing it." This document compares the ways to do that for the Electron app on Windows 11.
 
-*Research date: 9 Dec 2026, web only, by one research agent. Nothing here was run.*
+*Research date: 9 Dec 2026, web only, by one research agent. Nothing was run then. The trial it asks for was run on 11 Dec 2026 and is written up first.*
 
 ## How far to trust this
 
 - Every claim with a link was read on the linked page on the research date.
 - Claims marked *(inferred)* are deductions. Claims marked *(unverified)* are from memory.
 - No tool below was run against bootible. The main open question, whether Guidepup can read an Electron window, has no published answer.
+
+## Trial, 11 December 2026
+
+The trial in "First step" below was run on a Windows 11 PC against the app's sign-in screen (a dev run of the built app, Electron 42). This section is what was seen; the rest of the document is still the web research.
+
+**Result: it works.** Guidepup 0.41.0 with its pinned NVDA 2026.3.2 reads the Electron window and hands back what was spoken, in order.
+
+| What was done | What NVDA said |
+|---|---|
+| Tab to the password field | "Password, edit, protected, At least 8 characters., blank" |
+| Tab | "Show password, toggle button, not pressed" |
+| Tab | "Sign in, button" |
+| Tab | "Create account, button" |
+| Down Arrow through the rest | "OR CONTINUE WITH", "button, Continue with Google", and on to "button, Continue without an account" |
+
+What the trial settled:
+
+- **Open question 1:** yes. Tab (`press`) and Down Arrow (`next`) both work in the Electron window, and `spokenPhraseLog()` returns the phrases in order.
+- **Open question 2:** keyboard navigation was not affected by NVDA issue 17190 in this run.
+- **Setup changed since the research.** `npx guidepup install nvda` downloads the pinned copy into the user's local app data and checks it against a checksum in Guidepup's own manifest. `guidepup setup` does nothing on Windows now: no registry values are set.
+- `start()` took 6.5 to 8 seconds. `stop()` left no NVDA process behind in five runs.
+
+What got in the way:
+
+- **A firewall prompt on the first start.** Windows asked whether NVDA may be reached from the network. The prompt holds the keyboard, so NVDA read the prompt's buttons, not the app. It has to be answered once by a person. Speech was captured while it was unanswered, so either answer should do. A hosted runner would need this handled; that was not tried.
+- **The app's window does not get the keyboard by itself.** The test has to bring it to the front, and should check which window has the keyboard before each key, or its key presses go to whatever the person is using.
+- **The first phrase arrives late.** Nothing was captured on arrival; the screen's heading ("main landmark, bootible, heading, level 1") came back with the first key press. A test should match phrases as a sequence, not one per key.
+
+One thing to listen to by ear: on the Email field NVDA's captured speech was only "Sign in, region" (or "main landmark" when coming back to it), without "Email, edit". The password field beside it was read in full. Either NVDA does not name the field or the capture dropped that phrase; the log cannot tell which.
+
+Not tried: the packaged exe, any screen past sign-in, a hosted runner, and Narrator.
 
 ## Short answer
 

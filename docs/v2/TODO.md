@@ -252,7 +252,12 @@ Tests:
       driving a screen reader or by recording and transcribing it. One listen-through by
       a person stays on the launch list. Researched 9 Dec 2026 in
       `research-screen-reader-capture.md`: drive real NVDA with Guidepup, not audio.
-      Next is a trial of Guidepup reading the app's window, which nobody has published.
+      The trial was run on 11 Dec 2026 and it works: NVDA reads the app's window and
+      Guidepup returns the speech in order (written up at the top of that file).
+      Next is the test itself, run on a Windows PC before a release.
+- [ ] Listen to the Email field on the sign-in screen with NVDA. The trial's speech log
+      has "Sign in, region" there and no "Email, edit", though the password field is
+      read in full. The log cannot say whether NVDA skips the name or the capture did.
 - [ ] A test with a slow fake writer for Cancel and for closing the app mid-write.
 
 Left over:
