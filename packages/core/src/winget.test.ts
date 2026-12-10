@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -225,6 +225,7 @@ describe.skipIf(!PS)("generateTwoPassInstall (PowerShell)", () => {
     ]);
     const block = generateTwoPassInstall(getWingetInstallCommands(["Fail.App"]), `'${dir}'`);
     const queued = join(dir, "queued.txt");
+    const started = join(dir, "started.txt");
     const signIn = `& '${join(dir, "user-installs.ps1")}'`;
     const script = join(dir, "run.ps1");
     writeFileSync(
@@ -236,8 +237,13 @@ describe.skipIf(!PS)("generateTwoPassInstall (PowerShell)", () => {
         // Stands in for the registry, so the test leaves this PC's sign-in alone.
         `function New-ItemProperty { Add-Content -LiteralPath '${queued}' -Value ($args -join ' ') }`,
         block,
+        // After setup's own installs, which start their watchdog for real: stands
+        // in for starting the notice, so no window opens on this PC.
+        `function Start-Process { Add-Content -LiteralPath '${started}' -Value ($args -join ' '); Add-Content -LiteralPath '${started}' -Value ('failed: ' + ((Get-Content '${join(dir, "user-installs.failed")}' -ErrorAction SilentlyContinue) -join ',')) }`,
         signIn,
+        `Add-Content -LiteralPath '${started}' -Value 'after try 1'`,
         signIn,
+        `Add-Content -LiteralPath '${started}' -Value 'after try 2'`,
         signIn,
       ].join("\n"),
       "ascii",
@@ -256,6 +262,68 @@ describe.skipIf(!PS)("generateTwoPassInstall (PowerShell)", () => {
       expect(line).toContain("BootibleUserInstall");
       expect(line).toContain("user-installs.ps1");
     }
+    // The person is told on the device once, after the last try and not before,
+    // and the notice is handed the app that did not install.
+    const notice = join(dir, "install-notice.ps1");
+    expect(readFileSync(started, "latin1").trim().split(/\r?\n/)).toEqual([
+      "after try 1",
+      "after try 2",
+      `-FilePath powershell.exe -WindowStyle Hidden -ArgumentList -NoProfile -ExecutionPolicy Bypass -File "${notice}"`,
+      "failed: Fail.App",
+    ]);
+    const written = readFileSync(notice, "latin1");
+    expect(written).toContain(join(dir, "user-installs.failed"));
+    expect(written).toContain("bootible could not install: APPS.");
+    // What the notice script works out, without showing anything.
+    const text = spawnSync(
+      PS as string,
+      [
+        "-NoProfile",
+        "-Command",
+        `$failed = @('Fail.App', 'Other.App'); ${written.split(/\r?\n/).find((l) => l.startsWith("$text ="))}; $text`,
+      ],
+      { encoding: "utf8", timeout: 30000 },
+    );
+    expect(text.stdout.trim()).toBe(
+      'bootible could not install: Fail.App, Other.App. Open bootible on your PC and choose "Verify existing device" to check again.',
+    );
+  }, 90000);
+
+  it("says nothing on the device when the sign-in installs worked", () => {
+    const dir = mkdtempSync(join(tmpdir(), "bootible-wg-"));
+    const fake = join(dir, "winget.exe");
+    const marker = join(dir, "once.txt").replace(/\\/g, "\\\\");
+    // Refused once (as an elevated run is), then installs at sign-in.
+    execFileSync(PS as string, [
+      "-NoProfile",
+      "-Command",
+      `Add-Type -OutputType ConsoleApplication -OutputAssembly '${fake}' -TypeDefinition 'public static class P { public static int Main(string[] a) { if (!System.IO.File.Exists("${marker}")) { System.IO.File.WriteAllText("${marker}", "x"); return 86; } return 0; } }'`,
+    ]);
+    const block = generateTwoPassInstall(getWingetInstallCommands(["Later.App"]), `'${dir}'`);
+    const started = join(dir, "started.txt");
+    const script = join(dir, "run.ps1");
+    writeFileSync(
+      script,
+      [
+        `$env:PATH = '${dir};' + $env:PATH`,
+        `$env:LOCALAPPDATA = '${dir}'`,
+        "function Write-Strip($m) { }",
+        "function New-ItemProperty { }",
+        block,
+        `function Start-Process { Add-Content -LiteralPath '${started}' -Value ($args -join ' ') }`,
+        `& '${join(dir, "user-installs.ps1")}'`,
+      ].join("\n"),
+      "ascii",
+    );
+    spawnSync(PS as string, ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script], {
+      encoding: "utf8",
+      timeout: 60000,
+    });
+    expect(readFileSync(join(dir, "user-installs.log"), "latin1")).toContain(
+      "Later.App: installed",
+    );
+    expect(existsSync(started)).toBe(false);
+    expect(existsSync(join(dir, "user-installs.failed"))).toBe(false);
   }, 90000);
 });
 
