@@ -211,7 +211,13 @@ Screens:
       10 December 2026 and closed as not a bootible fault: the exe carries its own
       image at 96 and 256 pixels, the image Windows hands out for the exe is sharp at
       both, and in Explorer other programs' icons are just as soft beside it.
-- [ ] Starting the exe a second time takes about ten seconds to bring the window forward.
+- [x] Starting the exe a second time takes about ten seconds to bring the window forward.
+      Found on 10 December 2026 to be worse than slow: the packager's launcher
+      deleted and unpacked its folder on every start, so a second start removed most
+      of the open copy's files (85 down to 8, the USB writer scripts among them). The
+      launcher now checks for an open copy first and hands over to it. Measured on
+      the fixed exe: the second start ends in 0.15 seconds and all 85 files stay.
+      The first start still unpacks, about 6 seconds.
 
 Browser pages:
 - [x] The run command on "Your script is in your downloads" is a code block with a copy

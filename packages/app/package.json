@@ -15,7 +15,7 @@
     "dev:web": "vite --config vite.web.config.ts",
     "refresh:decky": "tsx scripts/refresh-decky.mts",
     "preview": "electron-vite preview",
-    "dist": "electron-vite build && electron-builder --win portable"
+    "dist": "electron-vite build && tsx scripts/patch-portable-launcher.mts && electron-builder --win portable"
   },
   "devDependencies": {
     "@bootible/core": "*",
