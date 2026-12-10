@@ -141,11 +141,13 @@ All of these are done before stage 4. The results, with what each screen said, a
 [standards/device-session.md](standards/device-session.md).
 
 USB writes:
-- [ ] Windows install write with a Media Creation Tool ISO: handle `install.esd` (it is
+- [x] Windows install write with a Media Creation Tool ISO: handle `install.esd` (it is
       over FAT32's 4 GB limit and is not split today), check the chosen ISO before
       erasing the stick, and stop the copy retrying without limit
-      (`resources/prepare-usb.ps1`). Built on 8 December 2026; not ticked until a real
-      write with a Media Creation Tool ISO has installed Windows on an Ally.
+      (`resources/prepare-usb.ps1`). Built on 8 December 2026. Proven on
+      10 December 2026: a Media Creation Tool ISO with a 6.35 GB `install.esd` was
+      written as three `install*.swm` parts, none over 4 GB, and an Ally installed
+      Windows 11 Home from the stick and started its setup with nothing typed.
 - [x] Cancel stops a step that is running, not only between steps: the Windows media
       copy and split, and the Deck flash loop (`resources/prepare-deck-usb.ps1`).
       Tested with a stand-in program; a Cancel during a real write is still to be seen.
