@@ -241,8 +241,13 @@ Tests:
       reduced motion, copy and paste. Done 9 Dec 2026: `npm run test:a11y` walks 18
       screens of the built app and runs on every pull request. `test/a11y/README.md`
       lists what it checks and what it does not reach.
-- [ ] Accessibility checks for the screens the walk does not reach: sync key, two-step
+- [x] Accessibility checks for the screens the walk does not reach: sync key, two-step
       setup, done, the write progress panel, and the Edit menu's copy and paste.
+      Done 11 Dec 2026: the walk now checks 27 screens and found nothing to fix. It
+      reaches these through a stand-in account service, USB drive and write, listed in
+      `test/a11y/README.md` with what is still not reached (the sync key's unlock and
+      reset modes, turning two-step off, the Deck and Android progress panels). The
+      Edit menu is checked by `packages/app/src/main/menu.test.ts`.
 - [ ] A screen reader test that captures what is spoken and checks its order, by
       driving a screen reader or by recording and transcribing it. One listen-through by
       a person stays on the launch list. Researched 9 Dec 2026 in

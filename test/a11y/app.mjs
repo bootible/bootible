@@ -8,6 +8,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { startService } from "./service.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const appDir = join(here, "../../packages/app");
@@ -21,10 +22,28 @@ export async function launch({ view = "platform", port = 9412 } = {}) {
   const temp = join(work, "temp");
   await mkdir(temp, { recursive: true });
   const electron = require("electron");
+  // The account service and the USB drive are stand-ins: see service.mjs and
+  // main-stub.cjs. The app is pointed at them; its own code is not changed.
+  const service = await startService();
   const child = spawn(
     electron,
-    [appDir, `--user-data-dir=${join(work, "profile")}`, `--remote-debugging-port=${port}`],
-    { env: { ...process.env, BOOTIBLE_VIEW: view, TEMP: temp, TMP: temp }, stdio: "ignore" },
+    [
+      "-r",
+      join(here, "main-stub.cjs"),
+      appDir,
+      `--user-data-dir=${join(work, "profile")}`,
+      `--remote-debugging-port=${port}`,
+    ],
+    {
+      env: {
+        ...process.env,
+        BOOTIBLE_VIEW: view,
+        BOOTIBLE_API_BASE: service.url,
+        TEMP: temp,
+        TMP: temp,
+      },
+      stdio: "ignore",
+    },
   );
 
   let target;
@@ -37,6 +56,7 @@ export async function launch({ view = "platform", port = 9412 } = {}) {
   }
   if (!target) {
     child.kill();
+    await service.stop();
     throw new Error("The app did not open a window.");
   }
 
@@ -79,6 +99,7 @@ export async function launch({ view = "platform", port = 9412 } = {}) {
   const close = async () => {
     ws.close();
     child.kill();
+    await service.stop();
     await sleep(500);
     await rm(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 }).catch(
       () => {},
