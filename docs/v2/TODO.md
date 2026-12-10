@@ -248,13 +248,18 @@ Tests:
       `test/a11y/README.md` with what is still not reached (the sync key's unlock and
       reset modes, turning two-step off, the Deck and Android progress panels). The
       Edit menu is checked by `packages/app/src/main/menu.test.ts`.
-- [ ] A screen reader test that captures what is spoken and checks its order, by
+- [x] A screen reader test that captures what is spoken and checks its order, by
       driving a screen reader or by recording and transcribing it. One listen-through by
       a person stays on the launch list. Researched 9 Dec 2026 in
       `research-screen-reader-capture.md`: drive real NVDA with Guidepup, not audio.
       The trial was run on 11 Dec 2026 and it works: NVDA reads the app's window and
       Guidepup returns the speech in order (written up at the top of that file).
-      Next is the test itself, run on a Windows PC before a release.
+      Built 11 Dec 2026: `npm run test:sr` takes NVDA through sign-in, the platform
+      screen and into the model list, and passed three runs in a row. It needs the
+      keyboard, so a person runs it on a Windows PC before a release; it is not on
+      pull requests. `test/sr/README.md` has the setup and what it does not cover.
+- [ ] Take the screen reader test past the model list: configure, apps, access and
+      build media, and the account screens.
 - [ ] Listen to the Email field on the sign-in screen with NVDA. The trial's speech log
       has "Sign in, region" there and no "Email, edit", though the password field is
       read in full. The log cannot say whether NVDA skips the name or the capture did.

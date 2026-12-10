@@ -17,7 +17,7 @@ const require = createRequire(import.meta.url);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** Launch the app at a screen and connect to its window. */
-export async function launch({ view = "platform", port = 9412 } = {}) {
+export async function launch({ view = "platform", port = 9412, inFront = false } = {}) {
   const work = await mkdtemp(join(tmpdir(), "bootible-a11y-"));
   const temp = join(work, "temp");
   await mkdir(temp, { recursive: true });
@@ -39,6 +39,7 @@ export async function launch({ view = "platform", port = 9412 } = {}) {
         ...process.env,
         BOOTIBLE_VIEW: view,
         BOOTIBLE_API_BASE: service.url,
+        ...(inFront ? { BOOTIBLE_TEST_IN_FRONT: "1" } : {}),
         TEMP: temp,
         TMP: temp,
       },
@@ -108,5 +109,5 @@ export async function launch({ view = "platform", port = 9412 } = {}) {
 
   // Let the first screen settle (fonts, the account check).
   await sleep(2500);
-  return { send, evaluate, close, sleep };
+  return { send, evaluate, close, sleep, pid: child.pid };
 }
