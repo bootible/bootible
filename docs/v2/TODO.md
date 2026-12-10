@@ -245,9 +245,17 @@ Left over:
 - [x] Remove the two Sunshine backup files on the test Ally. Removed on
       10 December 2026: the old settings folder and the saved pairings file are gone
       from `C:\bootible`.
-- [ ] Not run in the session: setting a sync passphrase for the first time; Cancel in
-      each phase of a healthy Windows install write; the script's "N" answer on the
-      Deck.
+- [ ] Not run in the session: setting a sync passphrase for the first time; the
+      script's "N" answer on the Deck. Cancel in each phase of a healthy Windows
+      install write was run on 10 December 2026 and passed: during the download (the
+      stick was not changed), during the copy and during the image conversion (both
+      gave "Cancelled. The USB drive was erased and is not finished, so write it again
+      before you use it."). After each one nothing was left running and the ISO was
+      unmounted.
+- [ ] The app's own Windows download was very slow in one real run on
+      10 December 2026 (reported as 0.4% in five minutes on a 1 Gbps wired link), and
+      Microsoft then refused a download link. Not measured and not explained; measure
+      the transfer the next time Microsoft gives a link.
 
 ## Stage 4 — Finish "no typing on the handheld"
 
