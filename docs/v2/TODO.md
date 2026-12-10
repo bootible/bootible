@@ -263,7 +263,12 @@ Tests:
 - [ ] Listen to the Email field on the sign-in screen with NVDA. The trial's speech log
       has "Sign in, region" there and no "Email, edit", though the password field is
       read in full. The log cannot say whether NVDA skips the name or the capture did.
-- [ ] A test with a slow fake writer for Cancel and for closing the app mid-write.
+- [x] A test with a slow fake writer for Cancel and for closing the app mid-write.
+      Built 11 Dec 2026 in `packages/app/src/main/elevated-writer.test.ts`: Cancel
+      before the erase, after it and at the Windows permission prompt, and closing
+      the window with Keep running and with Stop and quit. Not covered: "Quit
+      anyway" after a write has not stopped for 30 seconds, and the real PowerShell
+      writer scripts.
 
 Left over:
 - [x] Remove the two Sunshine backup files on the test Ally. Removed on
