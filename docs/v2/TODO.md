@@ -255,6 +255,12 @@ Left over:
       gave "Cancelled. The USB drive was erased and is not finished, so write it again
       before you use it."). After each one nothing was left running and the ISO was
       unmounted.
+- [ ] Tell the person on the device when an app left for sign-in still has not
+      installed. Seen on 10 December 2026: Chrome failed in setup and again at sign-in
+      (winget exit -1978335215) and nothing on the Ally said so. The sign-in installs
+      now try again at the next two sign-ins and write a readable log, and Verify in
+      the app reports the app as not installed; there is still nothing on the device's
+      own screen.
 - [ ] The app's own Windows download was very slow in one real run on
       10 December 2026 (reported as 0.4% in five minutes on a 1 Gbps wired link), and
       Microsoft then refused a download link. Not measured and not explained; measure
