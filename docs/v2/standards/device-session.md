@@ -32,7 +32,7 @@ The script has been downloaded on a Deck and never run on one.
 - [x] D2. Tick three or four apps, at least one the Deck does not have. Leave streaming off if Sunshine already works on this Deck. The list on the page names everything chosen.
 - [x] D3. Download. Note the browser and any warning.
 - [x] D4. In Konsole, run the line the page shows. It shows a heading that starts "bootible setup for", then a list that matches the page.
-- [ ] D5. Press N. It says "Nothing was changed." **Not run: the script was run straight through with Y.**
+- [x] D5. Press N. It says "Nothing was changed." Run on 10 December 2026, after the first session, which went straight through with Y.
 - [x] D6. Run it again and type Y. With no password set for the Deck, it says to run `passwd` and stops. Otherwise it asks for the sudo password once.
 - [ ] D7. Only with Sunshine chosen: note when it asks for the Sunshine password, straight after Y or part-way through. **Not applicable: Sunshine was not chosen.**
 - [x] D8. It runs to the end and says "Done. Restart to Gaming Mode to see your apps + Decky." Note any step that sat still for more than a minute.
