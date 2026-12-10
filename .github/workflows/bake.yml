@@ -12,6 +12,7 @@ on:
   pull_request:
     paths:
       - test/matrix/bake/**
+      - "!test/matrix/bake/**/*.test.ts" # tests don't change the image
       - .github/workflows/bake.yml
   schedule:
     - cron: "0 16 * * 6" # weekly, Sunday 05:00 NZDT
@@ -151,7 +152,15 @@ jobs:
               source: {name: $source, url: $source_url, sha256: $source_sha256}, commit: $commit, run: $run}' \
             > "$WORK/manifest.json"
           cat "$WORK/manifest.json"
-          s3 s3 cp --no-progress "$QCOW2" "s3://$R2_BUCKET/$prefix/$file"
+          # Fewer, larger parts, and a retry: R2 has rejected a 6 GB multipart
+          # upload with InvalidPart on CompleteMultipartUpload.
+          aws configure set default.s3.multipart_chunksize 64MB
+          for try in 1 2 3; do
+            s3 s3 cp --no-progress "$QCOW2" "s3://$R2_BUCKET/$prefix/$file" && break
+            [ "$try" -lt 3 ] || { echo "::error::Upload to R2 failed three times"; exit 1; }
+            echo "Upload attempt $try failed; retrying."
+            sleep 30
+          done
           # The manifest goes last: its presence means the image is complete.
           s3 s3 cp --no-progress "$WORK/manifest.json" "s3://$R2_BUCKET/$prefix/manifest.json"
           echo "UPLOADED=true" >> "$GITHUB_ENV"
