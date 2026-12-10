@@ -18,6 +18,7 @@ import {
   states,
   tabbables,
 } from "./page.mjs";
+import { ACCOUNT } from "./service.mjs";
 
 const require = createRequire(import.meta.url);
 const AXE = readFileSync(require.resolve("axe-core/axe.min.js"), "utf8");
@@ -53,6 +54,36 @@ const WALK = [
       { css: ".view[data-view=access] [data-action=continue]" },
     ],
   },
+  // The drive and the write are stand-ins (main-stub.cjs): the first write stays
+  // part-way until Cancel, the second finishes.
+  {
+    name: "windows / media (writing)",
+    see: "Copying Windows to the USB drive.",
+    steps: [
+      { css: ".view[data-view=media] input.disk-radio" },
+      { css: ".view[data-view=media] .media-confirm input[type=checkbox]" },
+      { click: "Write USB" },
+    ],
+  },
+  {
+    name: "windows / media (cancelled)",
+    see: "Cancelled. The USB drive was not changed.",
+    steps: [{ css: ".media-progress-cancel" }],
+  },
+  {
+    name: "windows / media (written)",
+    see: "USB ready",
+    steps: [
+      { css: ".view[data-view=media] .media-confirm input[type=checkbox]" },
+      { click: "Write USB" },
+    ],
+  },
+  // The save window is answered by the stand-in, into the walk's own folder.
+  {
+    name: "windows / done",
+    see: "Config file saved",
+    steps: [{ click: "Export" }, { click: "Save config file" }],
+  },
   { name: "windows / watch", steps: [{ hash: "watch" }] },
   { name: "windows / verify", steps: [{ hash: "verify" }] },
   { name: "linux / devices", steps: [{ hash: "platform" }, { click: "Linux handheld" }] },
@@ -64,6 +95,38 @@ const WALK = [
     steps: [{ hash: "configure" }, { css: ".view[data-view=configure] [data-action=continue]" }],
   },
   { name: "linux / media", steps: [{ css: ".view[data-view=access] [data-action=continue]" }] },
+  // Signed in to the stand-in account service (service.mjs), whose one account
+  // has no sync key and no two-step sign-in yet.
+  {
+    name: "account / synckey",
+    see: "Set a sync passphrase",
+    steps: [
+      { hash: "welcome" },
+      { fill: "#welcome-email", value: ACCOUNT.email },
+      { fill: "#welcome-pass", value: ACCOUNT.password },
+      { css: "[data-auth=signin]" },
+    ],
+  },
+  {
+    name: "account / synckey (recovery code)",
+    see: "Save your recovery code",
+    steps: [{ css: "#synckey-submit" }],
+  },
+  {
+    name: "account / twofasetup",
+    see: "Set up two-factor",
+    steps: [{ css: "#synckey-done" }, { css: "#account-btn" }, { css: "#account-2fa" }],
+  },
+  {
+    name: "account / twofasetup (scan the code)",
+    see: "Scan the code",
+    steps: [{ fill: "#twofa-pass", value: ACCOUNT.password }, { css: "#twofa-enable" }],
+  },
+  {
+    name: "account / twofasetup (backup codes)",
+    see: "Save your backup codes",
+    steps: [{ fill: "#twofa-confirm-code", value: "123456" }, { css: "#twofa-confirm" }],
+  },
 ];
 
 const only = process.argv.slice(2).filter((a) => !a.startsWith("-"));
@@ -178,13 +241,25 @@ try {
 
     // A title on arrival, and focus on the heading so reading starts at the top.
     const here = await inPage(arrival);
-    const want = screen.name.split(" / ").pop();
+    // "media (writing)" is a state of the media screen, reached without leaving it.
+    const [want, state] = screen.name.split(" / ").pop().split(" (");
     if (here.view !== want) throw new Error(`Meant to be on ${want}, but the app shows ${here.view}.`);
+    // Where an entry says what the screen shows, a walk that drifted stops here.
+    if (screen.see) {
+      const text = await app.evaluate("document.body.innerText");
+      if (!text.includes(screen.see)) {
+        throw new Error(`${screen.name}: the screen does not show "${screen.see}".`);
+      }
+    }
     if (!here.heading) findings.push("the screen has no heading");
     if (!here.title.startsWith(here.named) || !here.named) {
       findings.push(`the window title "${here.title}" does not name the screen "${here.named}"`);
     }
-    if (!here.focusOnHeading) findings.push("focus is not on the heading on arrival");
+    if (state) {
+      // The screen changed under the person: focus may be on the next thing to
+      // do, but it must not have fallen out of the screen.
+      if (!here.focusInScreen) findings.push("focus fell out of the screen when it changed");
+    } else if (!here.focusOnHeading) findings.push("focus is not on the heading on arrival");
 
     findings.push(...(await axe("light")), ...(await axe("dark")));
     await media([]);
