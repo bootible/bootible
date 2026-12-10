@@ -240,7 +240,9 @@ Tests:
 - [ ] A test with a slow fake writer for Cancel and for closing the app mid-write.
 
 Left over:
-- [ ] Remove the two Sunshine backup files on the test Ally.
+- [x] Remove the two Sunshine backup files on the test Ally. Removed on
+      10 December 2026: the old settings folder and the saved pairings file are gone
+      from `C:\bootible`.
 - [ ] Not run in the session: setting a sync passphrase for the first time; Cancel in
       each phase of a healthy Windows install write; the script's "N" answer on the
       Deck.
