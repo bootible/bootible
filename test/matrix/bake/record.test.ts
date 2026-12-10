@@ -20,6 +20,19 @@ function changedLines(a: string, b: string): string[] {
   return b.split("\n").filter((line, i) => line !== left[i]);
 }
 
+/** The file with one target's sha256 line taken out, whether or not a bake has
+ *  recorded one yet. */
+function withoutSha(text: string, target: string): string {
+  const lines = text.split("\n");
+  const start = lines.findIndex((l) => l.trimEnd() === `  ${target}:`);
+  if (start < 0) throw new Error(`no target ${target}`);
+  const after = lines.slice(start + 1).findIndex((l) => /^ {2}[a-z0-9-]+:/.test(l));
+  const end = after < 0 ? lines.length : start + 1 + after;
+  const sha = lines.slice(start, end).findIndex((l) => /^ +sha256: /.test(l));
+  if (sha >= 0) lines.splice(start + sha, 1);
+  return lines.join("\n");
+}
+
 describe("recordBake", () => {
   const latest = versionsOf(yamlText, "steamos-stable")?.latest as string;
 
@@ -49,16 +62,27 @@ describe("recordBake", () => {
     expect(recordBake(once, "steamos-stable", latest, SHA_B).changed).toBe(true);
   });
 
-  it("keeps every other line of the file, including the renovate comment", () => {
-    const r = recordBake(yamlText, "steamos-stable", "9.9.9", SHA_A);
-    const added = r.text.split("\n").length - yamlText.split("\n").length;
+  it("adds the sha256 line after the versions when there is none, keeping every other line", () => {
+    const bare = withoutSha(yamlText, "steamos-stable");
+    expect(versionsOf(bare, "steamos-stable")?.sha256).toBeUndefined();
+    const r = recordBake(bare, "steamos-stable", "9.9.9", SHA_A);
+    const added = r.text.split("\n").length - bare.split("\n").length;
     expect(added).toBe(1); // the new sha256 line
-    const withoutSha = r.text.replace(/^ +sha256: .*\n/m, "");
-    expect(changedLines(yamlText, withoutSha)).toEqual([
+    expect(changedLines(bare, withoutSha(r.text, "steamos-stable"))).toEqual([
       '      latest: "9.9.9"',
       `      previous: "${latest}"`,
     ]);
-    expect(r.text).toContain("# renovate: datasource=custom.steamos depName=stable\n      latest:");
+    expect(r.text).toMatch(/# renovate: datasource=custom\.steamos depName=stable\r?\n {6}latest:/);
+  });
+
+  it("replaces an existing sha256 line in place, keeping every other line", () => {
+    const withSha = recordBake(withoutSha(yamlText, "steamos-stable"), "steamos-stable", latest, SHA_A).text;
+    const r = recordBake(withSha, "steamos-stable", "9.9.9", SHA_B);
+    expect(changedLines(withSha, r.text)).toEqual([
+      '      latest: "9.9.9"',
+      `      previous: "${latest}"`,
+      `      sha256: "${SHA_B}"`,
+    ]);
   });
 
   it("refuses an unknown target or a bad checksum", () => {

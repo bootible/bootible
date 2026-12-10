@@ -33,6 +33,7 @@ jobs:
     outputs:
       trigger: ${{ steps.trigger.outputs.trigger }}
       l1: ${{ steps.plan.outputs.l1 }}
+      l3: ${{ steps.plan.outputs.l3 }}
       hosts: ${{ steps.plan.outputs.hosts }}
     steps:
       - uses: actions/checkout@v4
@@ -101,6 +102,108 @@ jobs:
           else
             gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" \
               --body "The scheduled L1 check for \`$TARGET\` failed: $RUN_URL"
+          fi
+
+  l3:
+    # Boots the target's baked image (bake.yml) in QEMU and runs the real
+    # provision cases against it: test/e2e with --backend qemu. Each case starts
+    # from a fresh overlay of the image, so no case sees another's changes.
+    name: L3 ${{ matrix.target }}
+    needs: plan
+    # R2 secrets: never for a pull request from a fork.
+    if: >-
+      needs.plan.outputs.l3 != '[]' &&
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    permissions:
+      contents: read
+      issues: write
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJSON(needs.plan.outputs.l3) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+      - run: npm ci
+      - name: Install QEMU and network tools
+        run: sudo apt-get update -q && sudo apt-get install -y -q qemu-system-x86 qemu-utils ovmf dnsmasq-base
+      - name: Enable KVM
+        run: |
+          if [ ! -e /dev/kvm ]; then
+            echo "::error::This runner has no /dev/kvm, so the L3 VM can't run."
+            exit 1
+          fi
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm
+      - name: Find the image
+        id: image
+        env:
+          TARGET: ${{ matrix.target }}
+        run: npx tsx test/matrix/l3/image.mts "$TARGET"
+      - name: Download the image from R2
+        env:
+          TARGET: ${{ matrix.target }}
+          KEY: ${{ steps.image.outputs.key }}
+          SHA256: ${{ steps.image.outputs.sha256 }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+        run: |
+          images="$RUNNER_TEMP/images"
+          mkdir -p "$images"
+          aws --endpoint-url "https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com" \
+            s3 cp --no-progress "s3://$R2_BUCKET/$KEY" "$images/$TARGET.qcow2"
+          echo "$SHA256  $images/$TARGET.qcow2" | sha256sum -c -
+          echo "BOOTIBLE_QEMU_IMAGES=$images" >> "$GITHUB_ENV"
+      - name: Write the test key
+        env:
+          BAKE_SSH_KEY: ${{ secrets.BAKE_SSH_KEY }}
+        run: |
+          key="$RUNNER_TEMP/bake_key"
+          install -m 600 /dev/null "$key"
+          printf '%s\n' "$BAKE_SSH_KEY" > "$key"
+          echo "BOOTIBLE_QEMU_KEY=$key" >> "$GITHUB_ENV"
+      - name: Make the VM network
+        run: sudo test/matrix/qemu/net-up.sh "$USER"
+      - name: L3 provision cases
+        env:
+          TARGET: ${{ matrix.target }}
+          BOOTIBLE_QEMU_WORK: ${{ runner.temp }}/qemu
+        run: npx tsx test/e2e/run.mts --backend qemu --vm "$TARGET"
+      - name: Keep the VM's serial log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: l3-${{ matrix.target }}-serial
+          path: ${{ runner.temp }}/qemu/serial.log
+          if-no-files-found: ignore
+      - name: Open or update the failure issue
+        # Nightly and weekly failures open one issue per target; they never block merges.
+        if: failure() && (needs.plan.outputs.trigger == 'nightly' || needs.plan.outputs.trigger == 'weekly')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET: ${{ matrix.target }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="Test matrix: $TARGET L3 failing"
+          number=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$title\" in:title" --json number,title \
+            --jq "map(select(.title == \"$title\")) | .[0].number // empty")
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --repo "$GITHUB_REPOSITORY" --body "Still failing: $RUN_URL"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" \
+              --body "The scheduled L3 check for \`$TARGET\` failed: $RUN_URL"
           fi
 
   host:

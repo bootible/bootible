@@ -55,7 +55,9 @@ flowchart LR
 | `.github/workflows/matrix.yml` | Builds the job matrix from the YAML by trigger (pr / nightly / weekly / release) and runs L1–L3 |
 | `.github/workflows/matrix.yml` (`host` job) | App build, smoke and writer tests per host runner |
 | R2 bucket `bootible-test-images` | Private; keys `<target>/<version>/<artifact>`; 90-day lifecycle |
-| `test/e2e` | Gains `--backend qemu|ti|android-emulator` so cases run in CI and locally |
+| `test/e2e` | `--backend ti|qemu` (`android-emulator` comes with phase 4). Under `qemu`, each case boots a fresh overlay of a baked image, and the Linux cases run on any Linux VM the backend has |
+| `test/matrix/qemu/net-up.sh` | The tap network the `qemu` backend uses: dnsmasq pins the guest to `10.77.0.10`, with NAT out. QEMU's user network drops the beacon broadcast that the discovery case listens for |
+| `.github/workflows/matrix.yml` (`l3` job) | For each qemu target with a baked image: downloads it from R2, checks its `sha256` against the YAML, and runs the `deck-provision` and `discovery` cases. A qemu target with no image yet is listed as not run |
 
 | Bake input | Artifact | Stored in | Used by |
 | --- | --- | --- | --- |

@@ -1,11 +1,11 @@
 import type { Case } from "./payload.mts";
 import type { CaseResult } from "../lib/report.mts";
-import { loadConfig } from "../lib/config.mts";
+import { type Machine, needContext } from "../lib/backend.mts";
 import { withTiKey, genDeckProvision } from "../lib/generate.mts";
-import { push, runBash, waitForSsh } from "../lib/remote.mts";
-import { pristine } from "../lib/ti.mts";
+import { RUN_PROVISION, push, runBash } from "../lib/remote.mts";
 import { receiptHasOk } from "../lib/assert.mts";
 import { deepVerify } from "../lib/deepverify.mts";
+import { outputTail } from "../lib/vmcase.mts";
 import { writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -15,31 +15,33 @@ function deckCase(
   config: any,
   expectOk: string[],
   timeoutMs = 240_000,
+  /** Fit the config to the VM it runs on (e.g. its own network). */
+  adapt: (config: any, m: Machine) => any = (c) => c,
 ): Case & { config: any } {
   return {
     id,
     vm: "bazzite",
+    os: "linux",
     kind: "deck-provision",
     tier: "auto",
     timeoutMs,
     config: withTiKey(config),
-    async run(): Promise<CaseResult> {
-      const cfg = loadConfig();
-      const t = cfg.targets.bazzite;
-      await pristine(cfg.tiModule, "bazzite");
-      await waitForSsh(t, cfg.keyPath);
-      const sh = genDeckProvision(config);
+    async run(ctx): Promise<CaseResult> {
+      const { backend, vm } = needContext(ctx, id);
+      const m = await backend.pristine(vm);
+      const t = m.target;
+      const sh = genDeckProvision(adapt(config, m), [m.pubkey]);
       const tmp = join(tmpdir(), `${id.replace(/[:]/g, "_")}.sh`);
       writeFileSync(tmp, sh);
-      await push(t, tmp, "~/provision.sh", cfg.keyPath);
-      const r = await runBash(t, "bash ~/provision.sh; echo EXIT=$?", cfg.keyPath, timeoutMs);
-      const receipt = (await runBash(t, "cat ~/.bootible/receipt", cfg.keyPath)).out;
+      await push(t, tmp, "~/provision.sh", m.key);
+      const r = await runBash(t, RUN_PROVISION, m.key, timeoutMs);
+      const receipt = (await runBash(t, "cat ~/.bootible/receipt", m.key)).out;
       const failures = [
-        r.out.includes("EXIT=0") ? null : `provision exited non-zero`,
+        r.out.includes("EXIT=0") ? null : `provision exited non-zero${outputTail(r.out)}`,
         ...expectOk.map((step) => receiptHasOk(receipt, step)),
-        ...(await deepVerify(t, cfg.keyPath, "linux")),
+        ...(await deepVerify(t, m.key, "linux")),
       ].filter((f): f is string => !!f);
-      return { id, vm: "bazzite", tier: "auto", pass: failures.length === 0, failures };
+      return { id, vm, tier: "auto", pass: failures.length === 0, failures };
     },
   };
 }
@@ -75,14 +77,17 @@ export const deckCases: (Case & { config: any })[] = [
   deckCase("deck:vnc", { ...base, vnc: true }, ["flatpak apps done"]),
   deckCase(
     "deck:static-ip",
-    // The VM has only eth0 (no Wi-Fi), and the provisioner skips an iface it
-    // can't find — so pin Ethernet to the VM's own ti address. Same values the
-    // ti golden image already uses, so applying them never drops the ssh link.
+    // The VM has only one wired NIC (no Wi-Fi), and the provisioner skips an
+    // iface it can't find — so pin Ethernet to the VM's own address (the ti
+    // values below; adapt swaps in the backend's). These are the values the VM
+    // already has, so applying them never drops the ssh link.
     {
       ...base,
       staticIp: { iface: "ethernet", ip: "172.30.90.13", prefix: 24, gateway: "172.30.90.1", dns: "1.1.1.1" },
     },
     ["static IP"],
+    240_000,
+    (c, m) => ({ ...c, staticIp: { iface: "ethernet", ...m.net } }),
   ),
   deckCase("deck:stickdeck", { ...base, stickdeck: true }, ["StickDeck installed"]),
   deckCase(

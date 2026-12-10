@@ -73,3 +73,35 @@ describe("renderSummary", () => {
     expect(md).toContain("- target `nextui` L1 payload: not tested while research");
   });
 });
+
+describe("L3 on the qemu backend", () => {
+  const plan: MatrixPlan = {
+    targets: [
+      { target: "steamos-stable", layer: "l3", backend: "qemu", verify: false },
+      { target: "cachyos-handheld", layer: "l3", backend: "qemu", verify: false },
+      { target: "win11-pro", layer: "l3", backend: "ti", verify: false },
+    ],
+    hosts: [],
+    skipped: [],
+  };
+  const md = renderSummary("nightly", plan);
+
+  it("runs a target that has a baked image", () => {
+    expect(targetsFor(plan, "l3")).toEqual(["steamos-stable"]);
+    expect(md.split("### Not run")[0]).toContain("`steamos-stable` L3 VM (qemu)");
+  });
+
+  it("lists a qemu target with no image as waiting for one, never as running", () => {
+    const [running, rest] = md.split("### Not run: no QEMU image baked yet");
+    expect(running).not.toContain("cachyos-handheld");
+    expect(rest.split("### Not run: layer not built yet")[0]).toContain("`cachyos-handheld` L3 VM (qemu)");
+  });
+
+  it("leaves other L3 backends as not built", () => {
+    expect(md.split("### Not run: layer not built yet")[1]).toContain("`win11-pro` L3 VM (ti)");
+  });
+
+  it("the nightly plan runs SteamOS stable on the qemu backend", () => {
+    expect(targetsFor(matrixPlan(versions, "nightly"), "l3")).toContain("steamos-stable");
+  });
+});

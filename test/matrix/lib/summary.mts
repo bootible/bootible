@@ -1,7 +1,23 @@
 import type { CiLayer, HostWriter, MatrixPlan, MatrixTrigger, TargetJob } from "@bootible/core";
+import { QEMU_VMS } from "../../e2e/lib/qemu.mts";
 
-/** Layers with a CI job behind them. The rest are listed, never run or passed. */
+/** Layers with a CI job behind them for every target. The rest are listed,
+ *  never run or passed. */
 export const BUILT_LAYERS: ReadonlySet<CiLayer> = new Set<CiLayer>(["l1"]);
+
+/** An L3 job on the qemu backend runs once its target has a baked image the
+ *  backend can boot (test/e2e/lib/qemu.mts). */
+function qemuReady(job: TargetJob): boolean {
+  return job.layer === "l3" && job.backend === "qemu" && job.target in QEMU_VMS;
+}
+function waitsForImage(job: TargetJob): boolean {
+  return job.layer === "l3" && job.backend === "qemu" && !(job.target in QEMU_VMS);
+}
+
+/** Whether a job has a CI job behind it. */
+export function runsInCi(job: TargetJob): boolean {
+  return BUILT_LAYERS.has(job.layer) || qemuReady(job);
+}
 
 /** Writers with a test on their host runner. The writer tests on a real
  *  virtual disk come with each host's roadmap stage; until then a host runs its
@@ -17,7 +33,7 @@ const LAYER_NAMES: Record<CiLayer, string> = {
 
 /** Target ids to run for one layer. */
 export function targetsFor(plan: MatrixPlan, layer: CiLayer): string[] {
-  return plan.targets.filter((j) => j.layer === layer).map((j) => j.target);
+  return plan.targets.filter((j) => j.layer === layer && runsInCi(j)).map((j) => j.target);
 }
 
 function jobLine(job: TargetJob): string {
@@ -28,8 +44,9 @@ function jobLine(job: TargetJob): string {
 
 /** Markdown for the workflow's job summary. */
 export function renderSummary(trigger: MatrixTrigger, plan: MatrixPlan): string {
-  const run = plan.targets.filter((j) => BUILT_LAYERS.has(j.layer));
-  const notBuilt = plan.targets.filter((j) => !BUILT_LAYERS.has(j.layer));
+  const run = plan.targets.filter(runsInCi);
+  const noImage = plan.targets.filter(waitsForImage);
+  const notBuilt = plan.targets.filter((j) => !runsInCi(j) && !waitsForImage(j));
   const lines = [`## Test matrix: ${trigger}`, ""];
 
   lines.push("### Running", "");
@@ -37,6 +54,11 @@ export function renderSummary(trigger: MatrixTrigger, plan: MatrixPlan): string 
   for (const job of run) lines.push(jobLine(job));
   for (const host of plan.hosts) {
     lines.push(`- host \`${host.host}\` on \`${host.runner}\`: app build and smoke test`);
+  }
+
+  if (noImage.length > 0) {
+    lines.push("", "### Not run: no QEMU image baked yet", "");
+    for (const job of noImage) lines.push(jobLine(job));
   }
 
   if (notBuilt.length > 0) {

@@ -2,6 +2,7 @@ import type { UsbBuildSpec } from "@bootible/core";
 import { genAutounattend, genDeckBundle, genUsbBundle } from "../lib/generate.mts";
 import { bundleHasFile, textContains } from "../lib/assert.mts";
 import type { CaseResult } from "../lib/report.mts";
+import type { RunContext } from "../lib/backend.mts";
 
 export interface Case {
   id: string;
@@ -9,7 +10,11 @@ export interface Case {
   kind: string;
   tier: "auto" | "semi" | "manual";
   timeoutMs?: number;
-  run(ctx: unknown): Promise<CaseResult>;
+  /** Set on cases that run on any VM of this OS (the Linux provision cases);
+   *  `vm` is then only the default. */
+  os?: "linux" | "windows";
+  /** VM cases need a context; the pure cases ignore it. */
+  run(ctx?: RunContext): Promise<CaseResult>;
 }
 
 const ok = (id: string, tier: "auto" | "semi" | "manual", failures: (string | null)[]): CaseResult => ({
