@@ -226,7 +226,7 @@ describe.skipIf(!PS)("generateTwoPassInstall (PowerShell)", () => {
     const block = generateTwoPassInstall(getWingetInstallCommands(["Fail.App"]), `'${dir}'`);
     const queued = join(dir, "queued.txt");
     const started = join(dir, "started.txt");
-    const signIn =`& '${join(dir, "user-installs.ps1")}'`;
+    const signIn = `& '${join(dir, "user-installs.ps1")}'`;
     const script = join(dir, "run.ps1");
     writeFileSync(
       script,
