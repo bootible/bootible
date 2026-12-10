@@ -288,8 +288,9 @@ Left over:
       chose both a notification and a window): after the third failed try the
       handheld shows a Windows notification and a window that stays in front until OK
       is pressed, naming the apps by their winget ids. The script and its wording are
-      tested; the notification and the window have not been seen on a screen, and
-      the notification appears under the name Windows PowerShell.
+      tested. Gavin ran the notice on a Windows 11 PC on 11 Dec 2026 and both showed,
+      the notification under the name Windows PowerShell. Not yet seen on a
+      handheld, in a game or in the full-screen Xbox experience.
 - [x] Tell the person on the device when an app left for sign-in still has not
       installed. Seen on 10 December 2026: Chrome failed in setup and again at sign-in
       (winget exit -1978335215) and nothing on the Ally said so. The sign-in installs
