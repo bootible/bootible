@@ -207,7 +207,10 @@ Screens:
       on every device. The ROG Access screen gains Tailscale. Done 9 Dec 2026: Sunshine,
       Moonlight and Tailscale on Windows handhelds and on SteamOS, each one switch seen
       in both places. Android has no Access screen.
-- [ ] The large and extra large Explorer icons are soft.
+- [x] The large and extra large Explorer icons are soft. Checked on
+      10 December 2026 and closed as not a bootible fault: the exe carries its own
+      image at 96 and 256 pixels, the image Windows hands out for the exe is sharp at
+      both, and in Explorer other programs' icons are just as soft beside it.
 - [ ] Starting the exe a second time takes about ten seconds to bring the window forward.
 
 Browser pages:
