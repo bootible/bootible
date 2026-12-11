@@ -9,6 +9,7 @@
  */
 import { execFile } from "node:child_process";
 import type { OpResult, UsbDisk } from "@bootible/core";
+import type { Runner } from "./plan-table";
 
 /** Runs diskutil with these arguments and returns its plist output as JSON. */
 export type DiskutilJson = (args: string[]) => Promise<unknown>;
@@ -92,5 +93,43 @@ export async function ejectMacDisk(number: number): Promise<OpResult> {
         detail: (error as Error).message,
       },
     };
+  }
+}
+
+/** Attach a disk image (a Windows ISO) read-only at `mountPoint`, without showing
+ *  it in Finder, and return its disk (/dev/diskN) for detachDisk. */
+export function attachIso(iso: string, mountPoint: string, runner: Runner): string {
+  const out = runner("hdiutil", [
+    "attach",
+    "-nobrowse",
+    "-readonly",
+    "-noverify",
+    "-noautofsck",
+    "-mountpoint",
+    mountPoint,
+    iso,
+  ]);
+  const device = /\/dev\/disk\d+/.exec(out)?.[0];
+  if (!device) throw new Error(`macOS didn't say which disk it attached ${iso} as.`);
+  return device;
+}
+
+/** Detach a disk image. macOS can hold a volume it has just mounted for a moment
+ *  (Spotlight, say), so a "Resource busy" is tried again before it counts. */
+export function detachDisk(
+  device: string,
+  runner: Runner,
+  wait: (ms: number) => void = (ms) =>
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms),
+): void {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      runner("hdiutil", ["detach", device, "-force"]);
+      return;
+    } catch (error) {
+      const said = `${(error as Error).message} ${(error as { stderr?: string }).stderr ?? ""}`;
+      if (attempt >= 5 || !/Resource busy/.test(said)) throw error;
+      wait(2000);
+    }
   }
 }

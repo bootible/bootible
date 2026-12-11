@@ -54,7 +54,7 @@ export interface ElevatedWriterOptions {
    *  -ProgressFile or -CancelFile (both are added here). */
   call?: string;
   /** macOS: what the writer is to write. Given instead of `call`. */
-  mac?: Pick<MacWriterJob, "disk" | "plan" | "image">;
+  mac?: Pick<MacWriterJob, "disk" | "plan" | "image" | "windows">;
   job: JobHandle;
   /** For the note that lets a later launch find this write still running. */
   kind: JobKind;

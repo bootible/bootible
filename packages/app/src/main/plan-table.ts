@@ -202,10 +202,17 @@ export function copyPlanFiles(files: BundleFile[], into: string): void {
   }
 }
 
-/** What a plan names that only the Windows writer puts on a stick, in words. */
-export function notWrittenHere(plan: MediaPlan): string[] {
+/** What a writer put on the stick besides the plan's files. */
+export interface ExtraContents {
+  windowsInstaller?: boolean;
+  wifiDriver?: boolean;
+}
+
+/** What a plan names that the writer did not put on the stick, in words. */
+export function notWrittenHere(plan: MediaPlan, wrote: ExtraContents = {}): string[] {
   const notWritten: string[] = [];
-  if (plan.windowsInstaller) notWritten.push("the Windows installer files");
-  if (plan.wifiDriver) notWritten.push("the WiFi driver");
+  if (plan.windowsInstaller && !wrote.windowsInstaller)
+    notWritten.push("the Windows installer files");
+  if (plan.wifiDriver && !wrote.wifiDriver) notWritten.push("the WiFi driver");
   return notWritten;
 }

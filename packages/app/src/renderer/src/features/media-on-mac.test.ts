@@ -22,6 +22,7 @@ const write = (methods: MediaMethod[], id: string): MediaWriteMethod => {
 
 afterEach(() => {
   rog.selectedBaseId = "";
+  rog.usbState.isoId = "";
 });
 
 describe("the Deck sticks on a Mac", () => {
@@ -69,11 +70,22 @@ describe("the Windows handheld on a Mac", () => {
     expect(rogMedia(ctx).map((m) => m.id)).toContain("device");
   });
 
-  it("says why the Windows install USB can't be written from a Mac yet", () => {
-    host("mac");
-    expect(write(rogMedia(ctx), "usb").flow.blocked?.()).toMatch(
-      /Windows install USB from a Mac isn't ready yet/,
-    );
+  it("writes the Windows install USB as on Windows, behind the Mac's password", async () => {
+    const sent: Array<Record<string, unknown>> = [];
+    const writeUsb = async (req: Record<string, unknown>) => {
+      sent.push(req);
+      return { started: true };
+    };
+    rog.usbState.isoId = "win11-latest-en-gb";
+    host("windows", { writeUsb });
+    const onWindows = write(rogMedia(ctx), "usb").flow.blocked?.();
+    host("mac", { writeUsb });
+    const flow = write(rogMedia(ctx), "usb").flow;
+    expect(flow.blocked?.()).toBe(onWindows);
+    expect(flow.mode).toBe("number");
+    expect(flow.startMessage).toMatch(/your Mac's password/);
+    await flow.start(disk, "4", true);
+    expect(sent[0]).toMatchObject({ diskNumber: 4, isoId: "win11-latest-en-gb" });
   });
 
   it("points the factory-image kit at Save kit, since the USB copy needs a drive letter", () => {

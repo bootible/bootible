@@ -1,6 +1,18 @@
-import { deckReimageMediaPlan, type MediaPlan } from "@bootible/core";
+import {
+  allyExecutor,
+  allyUsbMediaPlan,
+  deckReimageMediaPlan,
+  type MediaPlan,
+} from "@bootible/core";
 import { describe, expect, it } from "vitest";
-import { type MacWriterDeps, type MacWriterJob, runMacWriterJob } from "./mac-writer-job";
+import {
+  type MacWriterDeps,
+  type MacWriterJob,
+  runMacWriterJob,
+  type WindowsMediaDeps,
+} from "./mac-writer-job";
+import type { ExtraContents } from "./plan-table";
+import type { InstallImage } from "./windows-media";
 
 const plan = (): MediaPlan => deckReimageMediaPlan({ hostname: "deck" });
 
@@ -141,5 +153,215 @@ describe("runMacWriterJob", () => {
       message: "Failed: Nothing was written: /dev/disk0 is the startup disk.",
       status: "error",
     });
+  });
+});
+
+const allyPlan = (): MediaPlan =>
+  allyUsbMediaPlan(
+    {
+      device: { id: "rog-ally", name: "ROG Ally", provisioning_models: ["on-device"] },
+      config: { schema: 2, device: "rog-ally", groups: ["system"] },
+      account: { mode: "microsoft" },
+      edition: "Windows 11 Home",
+    },
+    allyExecutor,
+  );
+
+/** The Windows steps, faked, recording what they were asked to do. */
+function windowsHarness(
+  over: Partial<WindowsMediaDeps> = {},
+  image: InstallImage = { kind: "wim", path: "/mnt/iso/sources/install.wim", size: 6e9 },
+) {
+  const steps: string[] = [];
+  const deps: WindowsMediaDeps = {
+    isoLink: async (choice) => {
+      steps.push(`link ${choice.lang} ${choice.arch}`);
+      return "https://software.download.example/win.iso";
+    },
+    attach: (iso) => {
+      steps.push(`attach ${iso}`);
+      return { mountPoint: "/mnt/iso", detach: () => steps.push("detach") };
+    },
+    installImage: (sources) => {
+      steps.push(`image ${sources}`);
+      return image;
+    },
+    convertEsd: (_image, dir) => {
+      steps.push(`convert into ${dir}`);
+      return `${dir}/install.wim`;
+    },
+    driverUrl: async (query) => {
+      steps.push(`driver ${query}`);
+      return "https://catalog.example/driver.cab";
+    },
+    unpackCab: async (cab, into) => {
+      steps.push(`unpack ${cab} -> ${into}`);
+    },
+    copyMedia: (o) => {
+      steps.push(`copy ${o.iso} -> ${o.usb} split ${o.convertedWim ?? o.image.path} ${o.splitMb}`);
+      o.onCopy?.(1, 2);
+      o.onCopy?.(2, 2);
+      o.onSplit?.();
+    },
+    copyFolder: (from, into) => steps.push(`driver ${from} -> ${into}`),
+    ...over,
+  };
+  return { deps, steps };
+}
+
+/** writePlanToDisk, faked: mounts the stick at /mnt/usb and runs the fill. */
+function filling(fills: ExtraContents[]): MacWriterDeps["writePlanToDisk"] {
+  return (o) => {
+    const wrote = o.fill?.("/mnt/usb") ?? {};
+    fills.push(wrote);
+    return { notWritten: [] } as never;
+  };
+}
+
+const windows = (over: Partial<NonNullable<MacWriterJob["windows"]>> = {}) => ({
+  iso: {
+    choice: { rel: "Latest", ed: "Home/Pro", lang: "English (United Kingdom)", arch: "x64" },
+    keepAt: "/keep/win11.iso",
+  },
+  driver: { query: "MediaTek Wi-Fi 6E MT7922" },
+  wimlib: "/app/wimlib/wimlib-imagex",
+  ...over,
+});
+
+describe("runMacWriterJob with the Windows installer", () => {
+  it("downloads Microsoft's ISO to where it's kept, then copies, splits and adds the driver", async () => {
+    const w = windowsHarness();
+    const fills: ExtraContents[] = [];
+    const h = harness({ windows: w.deps, writePlanToDisk: filling(fills) });
+    await runMacWriterJob(job({ plan: allyPlan(), eraseFromPct: 50, windows: windows() }), h.deps);
+
+    expect(h.calls).toEqual(
+      expect.arrayContaining([
+        "download https://software.download.example/win.iso -> /keep/win11.iso.part",
+        "rename /keep/win11.iso.part -> /keep/win11.iso",
+        "chown /keep/win11.iso 501:20",
+        "download https://catalog.example/driver.cab -> /tmp/work/driver.cab",
+      ]),
+    );
+    expect(w.steps).toEqual([
+      "link English (United Kingdom) x64",
+      "attach /keep/win11.iso",
+      "image /mnt/iso/sources",
+      "driver MediaTek Wi-Fi 6E MT7922",
+      "unpack /tmp/work/driver.cab -> /tmp/work/driver",
+      "copy /mnt/iso -> /mnt/usb split /mnt/iso/sources/install.wim 3800",
+      "driver /tmp/work/driver -> /mnt/usb/$WinPEDriver$/WiFi",
+      "detach",
+    ]);
+    expect(fills).toEqual([{ windowsInstaller: true, wifiDriver: true }]);
+    const pcts = h.lines.map((l) => l.pct);
+    expect(pcts).toEqual([...pcts].sort((a, b) => a - b));
+    expect(h.lines.find((l) => l.pct === 50)?.message).toMatch(/Erasing/);
+    expect(h.lines.find((l) => l.pct === 70)?.message).toMatch(/Splitting the Windows image/);
+    expect(h.lines.at(-1)).toMatchObject({ pct: 100, status: "done" });
+  });
+
+  it("writes without the driver when the catalog has none, and says so", async () => {
+    const w = windowsHarness({
+      driverUrl: async () => {
+        throw new Error("no catalog result parsed");
+      },
+    });
+    const fills: ExtraContents[] = [];
+    const h = harness({ windows: w.deps, writePlanToDisk: filling(fills) });
+    await runMacWriterJob(
+      job({ plan: allyPlan(), windows: windows({ iso: { path: "/isos/win.iso" } }) }),
+      h.deps,
+    );
+    expect(w.steps[0]).toBe("attach /isos/win.iso");
+    expect(fills).toEqual([{ windowsInstaller: true, wifiDriver: false }]);
+    expect(h.lines.map((l) => l.message)).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(/^WiFi driver not fetched.*no catalog result parsed/),
+        expect.stringMatching(/^Skipping the WiFi driver/),
+      ]),
+    );
+    expect(h.lines.at(-1)?.status).toBe("done");
+  });
+
+  it("converts a large install.esd before erasing the stick", async () => {
+    const w = windowsHarness(
+      {},
+      { kind: "esd-convert", path: "/mnt/iso/sources/install.esd", size: 5e9 },
+    );
+    const fills: ExtraContents[] = [];
+    const h = harness({ windows: w.deps, writePlanToDisk: filling(fills) });
+    await runMacWriterJob(
+      job({ plan: allyPlan(), windows: windows({ iso: { path: "/isos/win.iso" } }) }),
+      h.deps,
+    );
+    expect(w.steps.indexOf("convert into /tmp/work")).toBeLessThan(
+      w.steps.findIndex((s) => s.startsWith("copy")),
+    );
+    expect(w.steps).toContain("copy /mnt/iso -> /mnt/usb split /tmp/work/install.wim 3800");
+  });
+
+  it("detaches the ISO when the write fails", async () => {
+    const w = windowsHarness();
+    const h = harness({
+      windows: w.deps,
+      writePlanToDisk: () => {
+        throw new Error("Nothing was written: /dev/disk0 is the startup disk.");
+      },
+    });
+    await runMacWriterJob(
+      job({ plan: allyPlan(), windows: windows({ iso: { path: "/isos/win.iso" } }) }),
+      h.deps,
+    );
+    expect(w.steps.at(-1)).toBe("detach");
+    expect(h.lines.at(-1)?.status).toBe("error");
+  });
+
+  it("refuses an ISO that isn't a Windows installer before erasing, and detaches it", async () => {
+    const w = windowsHarness({
+      installImage: () => {
+        throw new Error("This file is not a Windows install ISO.");
+      },
+    });
+    const h = harness({ windows: w.deps });
+    await runMacWriterJob(
+      job({ plan: allyPlan(), windows: windows({ iso: { path: "/isos/other.iso" } }) }),
+      h.deps,
+    );
+    expect(h.writes).toEqual([]);
+    expect(w.steps.at(-1)).toBe("detach");
+    expect(h.lines.at(-1)).toMatchObject({
+      status: "error",
+      message: "Failed: This file is not a Windows install ISO.",
+    });
+  });
+
+  it("stops during the ISO download when cancelled, and drops the part downloaded", async () => {
+    const w = windowsHarness();
+    const h = harness({
+      windows: w.deps,
+      download: async (_url, to, onBytes) => {
+        h.fs.set(to, "part");
+        h.fs.set("/run/c.cancel", "");
+        onBytes(10, 100);
+      },
+    });
+    await runMacWriterJob(job({ plan: allyPlan(), windows: windows() }), h.deps);
+    expect(h.writes).toEqual([]);
+    expect(h.fs.has("/keep/win11.iso.part")).toBe(false);
+    expect(h.lines.at(-1)?.status).toBe("cancelled");
+  });
+
+  it("explains a refused download link as it does on Windows", async () => {
+    const w = windowsHarness({
+      isoLink: async () => {
+        throw new Error("Couldn't get a download link from Microsoft: Sentinel rejected it");
+      },
+    });
+    const h = harness({ windows: w.deps });
+    await runMacWriterJob(job({ plan: allyPlan(), windows: windows() }), h.deps);
+    expect(h.lines.at(-1)?.message).toBe(
+      "Failed: Couldn't get a download link from Microsoft: Sentinel rejected it",
+    );
   });
 });

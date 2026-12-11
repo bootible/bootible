@@ -20,6 +20,7 @@ import { join } from "node:path";
 import type { MediaPlan } from "@bootible/core";
 import {
   copyPlanFiles,
+  type ExtraContents,
   notWrittenHere,
   type PlanWriteReport,
   type Runner,
@@ -105,6 +106,9 @@ export interface DiskWriteOptions {
   waitMs?: number;
   /** Called as the base image is written. */
   onProgress?: WriteProgress;
+  /** Puts what the plan names besides its files (the Windows installer, the
+   *  driver) on the mounted stick, before the plan's files, and says what it put. */
+  fill?: (mountPoint: string) => ExtraContents;
 }
 
 const sleep = (ms: number) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
@@ -153,9 +157,11 @@ export function writePlanToDisk(opts: DiskWriteOptions): PlanWriteReport {
   const [newfs, args] = NEWFS[plan.partition.filesystem](plan.partition.label, `${raw}s${index}`);
   run(newfs, args, true);
   const mnt = mkdtempSync(join(tmpdir(), "bootible-mnt-"));
+  let wrote: ExtraContents = {};
   try {
     run("diskutil", ["mount", "-mountPoint", mnt, slice], true);
     try {
+      if (opts.fill) wrote = opts.fill(mnt);
       copyPlanFiles(plan.files, mnt);
       run("sync", []);
     } finally {
@@ -169,7 +175,7 @@ export function writePlanToDisk(opts: DiskWriteOptions): PlanWriteReport {
     partition: planned
       ? { index, firstLba: planned.firstLba, lastLba: planned.lastLba }
       : { index, ...sliceSectors(run, slice, info.blockSize) },
-    notWritten: notWrittenHere(plan),
+    notWritten: notWrittenHere(plan, wrote),
   };
 }
 

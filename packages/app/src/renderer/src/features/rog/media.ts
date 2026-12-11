@@ -206,7 +206,6 @@ function installUsb(ctx: MediaContext): MediaWriteMethod {
       mode: "number",
       fetchDisks,
       blocked: () => {
-        if (onMac()) return MAC_WINDOWS_USB_NOT_READY;
         // The same reason the top of the screen gives, with its way back.
         const missing = rogMediaBlockers()[0];
         if (missing) return missing.message;
@@ -438,10 +437,6 @@ function runOnDevice(): MediaActionMethod {
     },
   };
 }
-
-/** Shown on a Mac in place of the Windows install USB, until a Mac can write one. */
-const MAC_WINDOWS_USB_NOT_READY =
-  "Writing the Windows install USB from a Mac isn't ready yet. Build it on a Windows PC for now.";
 
 export function rogMedia(ctx: MediaContext): MediaMethod[] {
   // Run on device applies the setup to the Windows the app runs on, so a Mac never offers it.
