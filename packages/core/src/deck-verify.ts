@@ -6,6 +6,7 @@ import {
   passwordManagers,
 } from "./deck-apps";
 import { type DeckConfig, deckWallpaperFile, normalizeDeckConfig } from "./deck-config";
+import { KEYBOARD_FIT_CHECK } from "./deck-keyboard-fit";
 import { shq } from "./deck-provision";
 import { CHECK_MARKER, type CheckSpec, SKIP_CODE } from "./verify";
 
@@ -311,6 +312,7 @@ BOOTIBLE_PY`,
 
   if (cfg.wallpaperPath)
     add("wallpaper", "Desktop Mode wallpaper", wallpaperCheck(cfg.wallpaperPath));
+  if (cfg.keyboardFit) add("keyboard-fit", "Steam keyboard fits the screen", KEYBOARD_FIT_CHECK);
 
   return checks;
 }

@@ -138,6 +138,15 @@ function configure(): Partial<Capabilities> {
                 deckState.createSnapshot = on;
               },
             ),
+            toggle(
+              "Fit the Steam keyboard",
+              "Keeps Steam's Desktop Mode keyboard on screen at any display scale. Steam's own windows then stay at 100% size.",
+              "sets 96 dpi for X11 apps and pins the keyboard above the panel",
+              () => deckState.keyboardFit,
+              (on) => {
+                deckState.keyboardFit = on;
+              },
+            ),
           ],
         },
       ],
