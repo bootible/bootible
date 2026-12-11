@@ -5,7 +5,7 @@ import {
   passwordManagerAppId,
   passwordManagers,
 } from "./deck-apps";
-import { type DeckConfig, normalizeDeckConfig } from "./deck-config";
+import { type DeckConfig, deckWallpaperFile, normalizeDeckConfig } from "./deck-config";
 import { shq } from "./deck-provision";
 import { CHECK_MARKER, type CheckSpec, SKIP_CODE } from "./verify";
 
@@ -309,10 +309,20 @@ BOOTIBLE_PY`,
     );
   }
 
+  if (cfg.wallpaperPath)
+    add("wallpaper", "Desktop Mode wallpaper", wallpaperCheck(cfg.wallpaperPath));
+
   return checks;
 }
 
 /** The full bash script: prelude, one function per check, then the runs. */
+/** The wallpaper check: the image is on the Deck and the desktop points at it. */
+function wallpaperCheck(path: string): string {
+  const name = `bootible-${deckWallpaperFile(path)}`;
+  return `[ -f "$HOME/.local/share/wallpapers/"${shq(name)} ] || { echo "the image is not on the Deck"; return 1; }
+  grep -Fq ${shq(name)} "$HOME/.config/plasma-org.kde.plasma.desktop-appletsrc" 2>/dev/null || { echo "the image is on the Deck but the desktop does not use it; run setup again from Desktop Mode"; return 1; }`;
+}
+
 export function generateDeckVerify(input: Partial<DeckConfig>): string {
   const checks = deckVerifyChecks(input);
   const fns = checks.map((c, i) => `c${i}() {\n  ${c.body}\n}`).join("\n");

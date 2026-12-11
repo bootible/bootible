@@ -376,6 +376,54 @@ describe.skipIf(!BASH)("Decky already on the Deck (executed under bash)", () => 
   });
 });
 
+// The Deck never took a wallpaper: only Windows had the choice (Gavin, 11 Dec 2026).
+describe.skipIf(!BASH)("Desktop Mode wallpaper (executed under bash)", () => {
+  const script = generateDeckProvision({ wallpaperPath: "wallpaper.png" });
+  const block = () => slice(script, 'say "Desktop wallpaper"', 'from Desktop Mode"\nfi');
+  /** Run the block from a folder that does or doesn't hold the image. */
+  function run(opts: { image: boolean; desktop: boolean }) {
+    const sb = sandbox("bootible-wallpaper-");
+    if (opts.image) writeFileSync(join(sb.root, "wallpaper.png"), "PNG");
+    sb.tool(
+      "plasma-apply-wallpaperimage",
+      `echo "apply $*" >> "${sb.trace}"; exit ${opts.desktop ? 0 : 1}`,
+    );
+    const out = sb.run(`say() { echo "SAY $*"; }\n${block()}`).stdout;
+    const onDeck = join(sb.home, ".local/share/wallpapers/bootible-wallpaper.png");
+    return { out, onDeck, ran: readFileSync(sb.trace, "utf8") };
+  }
+
+  it("copies the image onto the Deck and sets it", () => {
+    const { out, onDeck, ran } = run({ image: true, desktop: true });
+    expect(out).toContain("OK wallpaper set (Desktop Mode)");
+    expect(readFileSync(onDeck, "utf8")).toBe("PNG");
+    expect(ran).toMatch(/^apply .*\.local\/share\/wallpapers\/bootible-wallpaper\.png$/m);
+  });
+
+  it("warns, keeping the image, when the desktop is not running", () => {
+    const { out, onDeck } = run({ image: true, desktop: false });
+    expect(out).toContain("WARN wallpaper: the image is at");
+    expect(out).toContain("run this script from Desktop Mode");
+    expect(existsSync(onDeck)).toBe(true);
+  });
+
+  it("warns when the image is not beside the script", () => {
+    const { out, ran } = run({ image: false, desktop: true });
+    expect(out).toContain("WARN wallpaper: the image is not beside this script");
+    expect(ran).toBe("");
+  });
+
+  it("is left out when no image is picked, and from a script made on the web", () => {
+    expect(generateDeckProvision({})).not.toContain("wallpaper");
+    expect(
+      generateDeckProvision(
+        { wallpaperPath: "wallpaper.png" },
+        { detect: undefined, deviceName: "Steam Deck", madeOn: "11 December 2026" },
+      ),
+    ).not.toContain("plasma-apply-wallpaperimage");
+  });
+});
+
 describe.skipIf(!BASH)("Sunshine settings (executed under bash)", () => {
   const CONF = ".var/app/dev.lizardbyte.app.Sunshine/config/sunshine/sunshine.conf";
   const withDecky = generateDeckProvision({

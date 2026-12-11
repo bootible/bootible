@@ -73,6 +73,18 @@ export interface DeckConfig {
   /** Catalog id of the browser to set as default (must also be in flatpakApps);
    *  undefined/"" leaves SteamOS's default alone. See catalog "Browser" apps. */
   defaultBrowser?: string;
+  /** An image for the Desktop Mode wallpaper (Gaming Mode has none). In the app
+   *  this is the image's path on the PC; on the stick and on the Deck it is the
+   *  file's name beside provision.sh (see deckWallpaperFile). */
+  wallpaperPath?: string;
+}
+
+/** The wallpaper image's name on the stick and on the Deck: "wallpaper" plus the
+ *  picked file's extension when Plasma can show it, else ".jpg". Nothing of the
+ *  PC's own path is kept. */
+export function deckWallpaperFile(path: string): string {
+  const ext = /\.([A-Za-z0-9]{2,5})$/.exec(path.trim())?.[1]?.toLowerCase() ?? "";
+  return `wallpaper.${["jpg", "jpeg", "png", "webp", "bmp"].includes(ext) ? ext : "jpg"}`;
 }
 
 export interface DeckPasswordManagerConfig {
@@ -166,5 +178,6 @@ export function normalizeDeckConfig(
     },
     staticIp: normalizeStaticIp(p.staticIp),
     defaultBrowser: p.defaultBrowser || undefined,
+    wallpaperPath: (typeof p.wallpaperPath === "string" && p.wallpaperPath.trim()) || undefined,
   };
 }

@@ -1,6 +1,6 @@
 import type { BundleFile } from "./bundle";
 import type { DeckConfig } from "./deck-config";
-import { normalizeDeckConfig } from "./deck-config";
+import { deckWallpaperFile, normalizeDeckConfig } from "./deck-config";
 import { generateDeckProvision } from "./deck-provision";
 
 /**
@@ -60,10 +60,17 @@ ${finish ? `Finish on the device (steps SteamOS needs a human for):\n${finish}\n
 }
 
 export function buildDeckBundle(input: Partial<DeckConfig>): BundleFile[] {
-  const cfg = normalizeDeckConfig(input);
-  return [
+  const picked = normalizeDeckConfig(input);
+  // The image rides on the stick beside provision.sh. Everything written to the
+  // stick names it by that file name, so the PC's own path stays on the PC.
+  const image = picked.wallpaperPath;
+  const cfg = image ? { ...picked, wallpaperPath: deckWallpaperFile(image) } : picked;
+  const files: BundleFile[] = [
     { path: "bootible/provision.sh", content: generateDeckProvision(cfg) },
     { path: "bootible/config.json", content: `${JSON.stringify(cfg, null, 2)}\n` },
     { path: "bootible/README.txt", content: readme(cfg) },
   ];
+  if (image && cfg.wallpaperPath)
+    files.push({ path: `bootible/${cfg.wallpaperPath}`, content: "", copyFrom: image });
+  return files;
 }
