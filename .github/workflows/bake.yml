@@ -200,17 +200,10 @@ jobs:
         env:
           BAKE_SSH_KEY: ${{ secrets.BAKE_SSH_KEY }}
         run: |
-          # The image is large: keep podman's store on the work disk too. It is
-          # bind-mounted rather than moved, because bootc-image-builder's own
-          # podman expects the default path.
-          sudo mkdir -p "$WORK/containers" /var/lib/containers/storage
-          sudo mount --bind "$WORK/containers" /var/lib/containers/storage
           key=$RUNNER_TEMP/bake-key
           (umask 077 && printf '%s\n' "$BAKE_SSH_KEY" > "$key")
           sudo BAKE_TARGET="$TARGET" bash test/matrix/bake/bazzite/bake.sh "$IMAGE" "$key" "$WORK"
           rm -f "$key"
-          sudo umount /var/lib/containers/storage
-          sudo rm -rf "$WORK/containers"
           sudo chown -R "$(id -u):$(id -g)" "$WORK"
           cat "$WORK/bake.env" >> "$GITHUB_ENV"
 
