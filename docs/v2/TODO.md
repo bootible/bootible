@@ -451,6 +451,15 @@ Left over:
 - [x] The keyboard fit through a restart of the Deck (12 Dec 2026): at 135% the
       watcher ran once in the new session, the dpi figure and the rule were in
       place, and Gavin saw the keyboard fit.
+- [x] Proton-GE got HTTP 403 on a stick run (Gavin, 12 Dec 2026): GitHub's API
+      allows 60 lookups an hour per address without a sign-in, and the Deck's
+      address had none left. Proton-GE and StickDeck now read the newest release
+      from where github.com sends `releases/latest`, which is not limited, and
+      Proton-GE is left alone when the newest one is already on the Deck (it was
+      downloaded again, about 600 MB, on every run). Seen on the real Deck with
+      the API still refusing: "GE-Proton11-17 is already installed".
+- [ ] The new Proton-GE download has not run on a Deck: only the lookup and the
+      "already installed" path have, since the Deck already had the newest one.
 - [ ] The keyboard fit has not been seen from the app: its switch in the running
       app, the whole setup script from a stick, and Verify's new check.
 - [ ] The keyboard fit costs X11 apps their scaling: Steam's own windows draw at

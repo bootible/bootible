@@ -50,12 +50,13 @@ describe("generateDeckProvision without the standalone option", () => {
     // 2.0.5) is installed from a pinned fixed build, and a helper program a
     // plugin lists for the installer to download is downloaded. Game Theme Music
     // is pinned too, and a fixed build's differently named folder replaces the old.
-    // And on 12 December 2026: the Steam keyboard fit is a new step, on by default.
+    // And on 12 December 2026: the Steam keyboard fit is a new step, on by default,
+    // and Proton-GE and StickDeck find their newest release without GitHub's API.
     expect(sha(generateDeckProvision({}))).toBe(
-      "49b63b349e175c315caa21eed424381eecb93669540030582a3be14fb1b798f1",
+      "58d93fddb3f63100576d17fd1e7c7f8688e218627fedc7beb34c25a4b653a18e",
     );
     expect(sha(generateDeckProvision(full))).toBe(
-      "e1084d2eb7af40d7e499933b2d353a8c27b4b7ba75d1789104833e644f08d7ba",
+      "3431a5337eeed9567c44f3cf204b535fe93bfd69f4a3e4efa40a7c8c900f7678",
     );
   });
 });

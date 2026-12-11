@@ -448,6 +448,38 @@ else
 fi`;
 }
 
+/** The newest release's tag, read from where github.com sends
+ *  <repo>/releases/latest. Not GitHub's API: that allows 60 lookups an hour per
+ *  address without a sign-in, and a run on a busy network got a 403 for
+ *  Proton-GE (real Deck, 12 Dec 2026). No "${" in it: a template literal. */
+const GH_LATEST = String.raw`gh_latest() {
+  curl -fsSLI -o /dev/null -w '%{url_effective}' "$1" 2>/dev/null | sed -n 's|.*/releases/tag/||p'
+}`;
+
+/** Proton-GE: the newest release, unless that one is already on the Deck. The
+ *  Deck is x86_64, and a release also carries an aarch64 build (the wrong one was
+ *  taken on hardware, 29 Jun), so the file is named, not picked from a list. */
+const PROTON_GE = String.raw`GE_DIR="$HOME/.steam/root/compatibilitytools.d"
+install -d "$GE_DIR"
+GE_TAG="$(gh_latest https://github.com/GloriousEggroll/proton-ge-custom/releases/latest)"
+case "$GE_TAG" in GE-Proton[0-9]*) ;; *) GE_TAG="" ;; esac
+case "$GE_TAG" in *[!A-Za-z0-9._-]*) GE_TAG="" ;; esac
+if [ -z "$GE_TAG" ]; then
+  warn "Proton-GE: couldn't find the newest release; install it with ProtonUp-Qt"
+elif [ -e "$GE_DIR/$GE_TAG-x86_64/proton" ] || [ -e "$GE_DIR/$GE_TAG/proton" ]; then
+  ok "Proton-GE $GE_TAG is already installed; left as it is"
+else
+  GE_BASE="https://github.com/GloriousEggroll/proton-ge-custom/releases/download/$GE_TAG"
+  # Releases from before the ARM build have no -x86_64 in the file's name.
+  if curl -fsSL "$GE_BASE/$GE_TAG-x86_64.tar.gz" -o /tmp/proton-ge.tar.gz ||
+    curl -fsSL "$GE_BASE/$GE_TAG.tar.gz" -o /tmp/proton-ge.tar.gz; then
+    tar -xzf /tmp/proton-ge.tar.gz -C "$GE_DIR/" && ok "Proton-GE $GE_TAG installed" || warn "Proton-GE extract failed"
+  else
+    warn "Proton-GE: the download failed; install it with ProtonUp-Qt"
+  fi
+  rm -f /tmp/proton-ge.tar.gz
+fi`;
+
 function protonBlock(cfg: DeckConfig): string {
   const lines: string[] = [];
   if (cfg.proton.protonUpQt || cfg.proton.protontricks || cfg.proton.ge)
@@ -455,18 +487,7 @@ function protonBlock(cfg: DeckConfig): string {
   if (cfg.proton.protonUpQt) lines.push(fpInstall("net.davidotek.pupgui2"));
   if (cfg.proton.protontricks) lines.push(fpInstall("com.github.Matoking.protontricks"));
   if (cfg.proton.ge) {
-    lines.push(
-      `say "Installing latest Proton-GE"`,
-      `install -d "$HOME/.steam/root/compatibilitytools.d"`,
-      // The Deck/Ally are x86_64; GE-Proton now also ships an aarch64 tarball, so
-      // exclude ARM builds or we grab the wrong arch (caught on hardware, 29 Jun).
-      `GE_URL="$(curl -fsSL https://api.github.com/repos/GloriousEggroll/proton-ge-custom/releases/latest | python3 -c "import sys,json; d=json.load(sys.stdin); print(next((a['browser_download_url'] for a in d.get('assets',[]) if a['name'].endswith('.tar.gz') and 'aarch64' not in a['name'] and 'arm64' not in a['name']),''))" 2>/dev/null)"`,
-      `if [ -n "$GE_URL" ]; then`,
-      `  curl -fsSL "$GE_URL" -o /tmp/proton-ge.tar.gz && \\`,
-      `    tar -xzf /tmp/proton-ge.tar.gz -C "$HOME/.steam/root/compatibilitytools.d/" && ok "Proton-GE installed" || warn "Proton-GE extract failed"`,
-      `  rm -f /tmp/proton-ge.tar.gz`,
-      `else warn "Proton-GE: use ProtonUp-Qt (release lookup failed)"; fi`,
-    );
+    lines.push(`say "Installing latest Proton-GE"`, GH_LATEST, PROTON_GE);
   }
   return lines.join("\n");
 }
@@ -710,12 +731,17 @@ fi`;
 
 function stickdeckBlock(cfg: DeckConfig): string {
   if (!cfg.stickdeck) return "";
-  // Release assets are stickdeck-vX.zip (Deck) + stickdeck-win-vX.zip (Windows) —
-  // pick the non-Windows .zip (NOT one matching "linux"; the old filter found nothing).
+  // Release assets are stickdeck-vX.zip (Deck) + stickdeck-win-vX.zip (Windows):
+  // the Deck one is named from the tag (there is no "linux" in its name).
   // It's a .zip (unzip via python3), and the Deck binary is run via launch.sh.
   return `say "Installing StickDeck"
 install -d "$HOME/Applications/stickdeck" "$HOME/Desktop"
-SD_URL="$(curl -fsSL https://api.github.com/repos/DiscreteTom/stickdeck-rs/releases/latest | python3 -c "import sys,json; d=json.load(sys.stdin); print(next((a['browser_download_url'] for a in d.get('assets',[]) if a['name'].lower().endswith('.zip') and 'win' not in a['name'].lower()),''))" 2>/dev/null)"
+${GH_LATEST}
+SD_TAG="$(gh_latest https://github.com/DiscreteTom/stickdeck-rs/releases/latest)"
+case "$SD_TAG" in *[!A-Za-z0-9._-]*) SD_TAG="" ;; esac
+SD_URL=""
+# The Deck build is stickdeck-<tag>.zip; stickdeck-win-<tag>.zip is the PC half.
+[ -n "$SD_TAG" ] && SD_URL="https://github.com/DiscreteTom/stickdeck-rs/releases/download/$SD_TAG/stickdeck-$SD_TAG.zip"
 if [ -n "$SD_URL" ]; then
   if curl -fsSL "$SD_URL" -o /tmp/stickdeck.zip && python3 -c "import zipfile,sys; zipfile.ZipFile('/tmp/stickdeck.zip').extractall(sys.argv[1])" "$HOME/Applications/stickdeck"; then
     SD_LAUNCH="$(find "$HOME/Applications/stickdeck" -name launch.sh -type f | head -1)"
