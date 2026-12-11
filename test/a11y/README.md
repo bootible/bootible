@@ -52,7 +52,7 @@ stand-ins for those, and the app's own code is not changed:
 | Stand-in | What it replaces |
 |---|---|
 | `service.mjs` | The account service: one made-up account with no sync key and no two-step sign-in |
-| `main-stub.cjs` | The USB drive list, the write and its Cancel, and the save and folder windows |
+| `main-stub.cjs` | The USB drive list, the write and its Cancel, the save and folder windows, and the SSH keys on the Access screen (one made-up key, so the keys of whoever runs the walk are never shown or read out) |
 
 So these screens are checked as the app draws them, but the write behind them is not
 real. On a desk with more than one screen the window opens on a screen that is not the

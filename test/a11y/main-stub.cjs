@@ -1,7 +1,8 @@
 // Loaded into the app's main process by the accessibility walk (electron -r),
-// before the app's own code. It stands in for the three things the walk cannot
-// have on a build machine: a USB drive, a write to it, and a person answering a
-// save or folder window. Nothing here ships: the app's own code is untouched.
+// before the app's own code. It stands in for the things the walk cannot
+// have, or must not read, on the machine it runs on: a USB drive, a write to it,
+// a person answering a save or folder window, and that person's SSH keys.
+// Nothing here ships: the app's own code is untouched.
 "use strict";
 
 const { mkdirSync } = require("node:fs");
@@ -38,7 +39,19 @@ const DISK = { number: 9, name: "Stand-in USB drive", sizeGb: 32, letters: "X:",
 let running = null;
 let writes = 0;
 
+// A made-up public key, so the Access screen never shows (and a screen reader never
+// reads out) the SSH keys of whoever runs the checks, and nothing is written to
+// their .ssh folder.
+const SSH_KEY = {
+  id: "stand-in.pub",
+  label: "stand-in key",
+  type: "ssh-ed25519",
+  publicKey: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIStandInKeyNotARealKeyStandInKeyNotAReal stand-in key",
+};
+
 const fakes = {
+  "ssh:host-keys": () => [SSH_KEY],
+  "ssh:generate-key": () => SSH_KEY,
   "usb:disks": async () => [DISK],
   // The first write stays at 35% until Cancel is pressed, so the progress panel
   // can be checked. The next one finishes, so the finished panel can be.

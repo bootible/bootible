@@ -7,7 +7,7 @@ purpose: { plan: 100 }
 
 # bootible v2 — Plan
 
-**Status**: Plan (ODAD step 5 — the program-level breakdown). **DRAFT for review.**
+**Status**: The original phase roadmap, kept as background. It was never taken out of draft, and the work has since been re-ordered: the desktop app (Phase 4 here) was built first. **What is done and what is next is in [TODO.md](TODO.md)**, which is the list to work from.
 **Builds on**: `findings.md`, `north-star.md`, `flows/`, `design.md`
 
 > **What this is:** the program **roadmap** — phases, sequencing, and done-criteria. In ODAD terms this is *sequencing*, **not** the Plans layer: the canonical ODAD **plans** are EARS truth statements, scoped one-per-coherent-slice and **deleted when realized**. Those live in `plans/` and are written **per-phase, when that phase starts** (see `plans/README.md`). Per **"scope all, then slice,"** nothing here is built until its phase's EARS plan is written and approved.
