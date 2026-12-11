@@ -315,6 +315,25 @@ describe.skipIf(!PYTHON)("Decky plugin check (real python3)", () => {
     expect(emu("2.0.14")?.status).toBe("pass");
   });
 
+  // The store's Game Theme Music 1.7.1-1 does not load at all on the current
+  // Steam client (real Deck, 11 Dec 2026); the fixed build sits in its own folder.
+  it("says what is wrong with each broken version in its own words", () => {
+    const music = (dir: string, version: string) =>
+      runVerify({ decky: { enabled: true, plugins: ["Game Theme Music"] } }, undefined, undefined, {
+        realPython: true,
+        files: {
+          [`homebrew/plugins/${dir}/plugin.json`]: '{"name": "Game Theme Music"}',
+          [`homebrew/plugins/${dir}/package.json`]: JSON.stringify({ version }),
+        },
+      }).checks.find((c) => c.id === "plugin:Game Theme Music");
+    expect(music("SDH-GameThemeMusic", "1.7.1-1")).toMatchObject({
+      status: "fail",
+      detail:
+        "version 1.7.1-1 is installed, which does not load on the current Steam; run setup again for the fixed build",
+    });
+    expect(music("Game Theme Music", "1.8.2-1")?.status).toBe("pass");
+  });
+
   // A store zip can list a helper for the installer to download. Game Theme
   // Music came out without yt-dlp and Verify passed it (real Deck, 11 Dec 2026).
   it("fails a plugin missing a helper program it lists, and passes once it is there", () => {
@@ -322,7 +341,7 @@ describe.skipIf(!PYTHON)("Decky plugin check (real python3)", () => {
     const files = {
       [`${dir}/plugin.json`]: '{"name": "Game Theme Music"}',
       [`${dir}/package.json`]: JSON.stringify({
-        version: "1.7.1-1",
+        version: "1.8.2-1",
         remote_binary: [{ name: "yt-dlp", url: "https://example.test/yt-dlp" }],
       }),
     };

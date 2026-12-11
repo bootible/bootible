@@ -307,6 +307,73 @@ describe.skipIf(!BASH)("Decky already on the Deck (executed under bash)", () => 
       expect(ran).not.toContain("github.com");
     });
   });
+
+  // The store's Game Theme Music 1.7.1-1 does not load on the current Steam
+  // client (real Deck, 11 Dec 2026). The fixed build's zip unpacks into
+  // "Game Theme Music", where the store's unpacks into "SDH-GameThemeMusic".
+  describe("a fixed build that unpacks into a differently named folder", () => {
+    const pin = DECKY_PLUGIN_PINS.find((p) => p.name === "Game Theme Music");
+    const script = generateDeckProvision({
+      decky: { enabled: true, plugins: ["Game Theme Music"] },
+    });
+
+    it("is pinned for Game Theme Music, with a checksum", () => {
+      expect(pin?.brokenStoreVersion).toBe("1.7.1-1");
+      expect(pin?.url).toMatch(/^https:\/\/github\.com\/.+\/releases\/download\/1\.8\.2-1\//);
+      expect(pin?.sha256).toMatch(/^[0-9a-f]{64}$/);
+    });
+
+    it("installs the fixed build while the store offers the broken one", () => {
+      const sb = deckWithDecky({ "SDH-GameThemeMusic": "Game Theme Music" });
+      writeFileSync(
+        join(sb.home, "homebrew/plugins/SDH-GameThemeMusic/package.json"),
+        JSON.stringify({ version: "1.7.1-1" }),
+      );
+      const store = JSON.stringify([
+        { name: "Game Theme Music", versions: [{ name: "1.7.1-1", hash: "storehash" }] },
+      ]);
+      sb.tool(
+        "curl",
+        `echo "curl $*" >> "${sb.trace}"\ncase "$*" in *plugins.deckbrew.xyz*) echo '${store}' ;; *) exit 1 ;; esac`,
+      );
+      const out = sb.run(`say() { echo "SAY $*"; }\n${pluginBlock(script)}`).stdout;
+      expect(out).toContain(
+        "SAY plugin: the store's Game Theme Music 1.7.1-1 is broken; installing the fixed 1.8.2-1",
+      );
+      expect(readFileSync(sb.trace, "utf8")).toContain(`curl -fsSL ${pin?.url}`);
+    });
+
+    /** Plugins on the Deck, then a zip unpacked into `unpackedAs`; what is left. */
+    function dropOld(unpackedAs: string) {
+      const sb = deckWithDecky({
+        "SDH-GameThemeMusic": "Game Theme Music",
+        "SDH-CssLoader": "CSS Loader",
+      });
+      const unpacked = join(sb.root, "unpacked").replace(/\\/g, "/");
+      mkdirSync(join(unpacked, unpackedAs), { recursive: true });
+      const fn = slice(script, "decky_drop_old() {", "rm -f /tmp/decky-old.list\n}");
+      const r = sb.run(`${fn}\ndecky_drop_old "Game Theme Music" "${unpacked}" && echo DONE`);
+      expect(r.stdout).toContain("DONE");
+      return ["SDH-GameThemeMusic", "SDH-CssLoader"].filter((d) =>
+        existsSync(join(sb.home, "homebrew/plugins", d)),
+      );
+    }
+
+    it("removes the old copy of that plugin, and no other plugin", () => {
+      expect(dropOld("Game Theme Music")).toEqual(["SDH-CssLoader"]);
+    });
+
+    it("removes nothing when the folder name is the same", () => {
+      expect(dropOld("SDH-GameThemeMusic")).toEqual(["SDH-GameThemeMusic", "SDH-CssLoader"]);
+    });
+
+    it("clears the old copy before the new one is copied into place", () => {
+      expect(script.indexOf('decky_drop_old "$NAME" "$PTMP" &&')).toBeGreaterThan(-1);
+      expect(script.indexOf('decky_drop_old "$NAME" "$PTMP" &&')).toBeLessThan(
+        script.indexOf('sudo cp -a --remove-destination "$PTMP/."'),
+      );
+    });
+  });
 });
 
 describe.skipIf(!BASH)("Sunshine settings (executed under bash)", () => {

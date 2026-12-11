@@ -116,7 +116,7 @@ export function deckVerifyChecks(input: Partial<DeckConfig>): CheckSpec[] {
         // (Syncthing on 28 Nov: new main.py, old bin/ and dist/), so being present
         // isn't enough — the last run must also have installed it.
         `grep -Fxq ${shq(`WARN plugin failed: ${name}`)} "$R" 2>/dev/null && { echo "the last setup run failed to install it, so it may be a mix of old and new files"; return 1; }
-  python3 - ${shq(name)} ${shq(DECKY_PLUGIN_PINS.find((pin) => pin.name === name)?.brokenStoreVersion ?? "")} <<'BOOTIBLE_PY'
+  python3 - ${shq(name)} ${shq(DECKY_PLUGIN_PINS.find((pin) => pin.name === name)?.brokenStoreVersion ?? "")} ${shq(DECKY_PLUGIN_PINS.find((pin) => pin.name === name)?.fault ?? "")} <<'BOOTIBLE_PY'
 import glob, json, os, sys
 home = os.path.expanduser("~/homebrew")
 found = None
@@ -135,7 +135,7 @@ except Exception:
     pkg = {}
 # A version known to be broken is not a working plugin, though it is present.
 if sys.argv[2] and pkg.get("version", "") == sys.argv[2]:
-    print("version " + sys.argv[2] + " is installed, which crashes Game Mode on the current Steam; run setup again for the fixed build")
+    print("version " + sys.argv[2] + " is installed, which " + sys.argv[3] + " on the current Steam; run setup again for the fixed build")
     sys.exit(1)
 # Nor is one missing a helper program it lists for the installer to download
 # (Game Theme Music without yt-dlp, real Deck, 11 Dec 2026).

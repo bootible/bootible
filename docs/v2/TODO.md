@@ -341,11 +341,23 @@ Left over:
       helper and checks it against the plugin's checksum, a plugin on the Deck
       with a helper missing is installed again, and Verify fails it by name.
       Verify had passed it: 61 of 61.
-- [ ] Game Theme Music 1.7.1-1 (the store's newest, October 2025) does not load on
+- [x] Game Theme Music 1.7.1-1 (the store's newest, October 2025) does not load on
       the current Steam client, helper or no helper: Steam's log says "Error
       loading plugin Game Theme Music (v1.7.1-1) TypeError: Cannot convert a
-      Symbol value to a string". Its repo was archived in June 2025. Needs Gavin:
-      pin a maintained fork, swap it for another plugin, or drop it.
+      Symbol value to a string". Its repo was archived in June 2025. Setup now
+      installs release 1.8.2-1 of the MegalonVII fork while the store still
+      offers 1.7.1-1, checked against a pinned checksum, and Verify fails the
+      store's version. Gavin installed that build by hand from the ZIP on
+      11 Dec 2026 and it loads. Its zip unpacks into a folder named "Game Theme
+      Music", so setup removes the store's "SDH-GameThemeMusic" folder first;
+      otherwise Decky would list the plugin twice.
+- [ ] Take the Game Theme Music pin out once the Decky store offers a build newer
+      than 1.7.1-1 that loads. The pin stops applying by itself when the store's
+      version changes, so a new store build that is still broken would need a
+      new pin.
+- [ ] The Game Theme Music pin's install has not run end to end from bootible on
+      a Deck (setup there needs the sudo password); the by-hand install of the
+      same zip is what was seen working.
 - [ ] Verify passes a plugin that Steam could not load. Steam writes "Error
       loading plugin <name>" to `~/.local/share/Steam/logs/cef_log.txt`; a check
       could read the newest such line per plugin, the way it already reads a

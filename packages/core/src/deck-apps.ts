@@ -61,6 +61,8 @@ export interface DeckyPluginPin {
   name: string;
   /** The store version that is broken. */
   brokenStoreVersion: string;
+  /** What that version does wrong, to finish "version X is installed, which ...". */
+  fault: string;
   /** The fixed build's version, for the log. */
   version: string;
   /** The fixed build's zip: one top folder, like a store zip. */
@@ -79,9 +81,25 @@ export const DECKY_PLUGIN_PINS: readonly DeckyPluginPin[] = [
   {
     name: "Emuchievements",
     brokenStoreVersion: "2.0.5",
+    fault: "crashes Game Mode",
     version: "2.0.14",
     url: "https://github.com/jc214809/Emuchievements/releases/download/v2.0.14/Emuchievements.zip",
     sha256: "f073a13c9fad1ccbc415796c9b8843f44df194fb3021eb875663a8ceda585972",
+  },
+  // The store's 1.7.1-1 (October 2025) does not load on the current Steam
+  // client: "Error loading plugin Game Theme Music (v1.7.1-1) TypeError: Cannot
+  // convert a Symbol value to a string" (real Deck, 11 December 2026). Its repo,
+  // OMGDuke/SDH-GameThemeMusic, was archived in June 2025. This is the release
+  // from the MegalonVII fork, made by GitHub Actions from the tagged commit;
+  // read before it was pinned, and it loads on that Deck. Its zip's top folder
+  // is "Game Theme Music", not the store's "SDH-GameThemeMusic".
+  {
+    name: "Game Theme Music",
+    brokenStoreVersion: "1.7.1-1",
+    fault: "does not load",
+    version: "1.8.2-1",
+    url: "https://github.com/MegalonVII/SDH-GameThemeMusic/releases/download/1.8.2-1/SDH-GameThemeMusic.zip",
+    sha256: "eca7512c608f2c340e12e19044a3c24425155e80859578cea0339ea0c764a036",
   },
 ];
 

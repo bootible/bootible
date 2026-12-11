@@ -48,12 +48,13 @@ describe("generateDeckProvision without the standalone option", () => {
     // that are already on the Deck are now left as they are. And again on
     // 11 December 2026: a plugin whose store build is broken (Emuchievements
     // 2.0.5) is installed from a pinned fixed build, and a helper program a
-    // plugin lists for the installer to download is downloaded.
+    // plugin lists for the installer to download is downloaded. Game Theme Music
+    // is pinned too, and a fixed build's differently named folder replaces the old.
     expect(sha(generateDeckProvision({}))).toBe(
-      "5203e1943a10bfd9b2a847d68b31a657484335fc5a30a7ad5422b4095e87392a",
+      "830972bf03dc2309827b8a52d6b5c00d01f70d72f845eb6bcf41258c33a6be9b",
     );
     expect(sha(generateDeckProvision(full))).toBe(
-      "337ab9ba6c73f1627bd4f3e08dfb7a90cf53ccd90d27786c5f29d4d7b0a6bc13",
+      "07b773080d27ae88412778f710d11351f72beb193d5615c14c994cbb24fe8e26",
     );
   });
 });
