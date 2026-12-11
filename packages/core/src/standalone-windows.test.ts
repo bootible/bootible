@@ -190,7 +190,9 @@ describe("generateStripScript, standalone", () => {
   it("stops with Nothing was changed when the key is not Y or the prompt is declined", () => {
     const head = beforeYes(script);
     // What counts as a yes is run for real in "answering with the controller" below.
-    expect(head).toMatch(/-not \(Read-BootibleAnswer -Pad \$bootPad\)\) \{[^}]*Nothing was changed\./);
+    expect(head).toMatch(
+      /-not \(Read-BootibleAnswer -Pad \$bootPad\)\) \{[^}]*Nothing was changed\./,
+    );
     const afterElevation = script.slice(script.indexOf("-Verb RunAs"));
     const declined = afterElevation.indexOf(NOTHING_CHANGED);
     const userInstalls = afterElevation.indexOf("user-installs.ps1");
@@ -445,16 +447,20 @@ describe.skipIf(!PS)("answering with the controller (run by PowerShell)", () => 
 
   // No stand-ins: Windows' own controller call has to load and answer. How many
   // controllers it finds depends on the PC, so only that it answers is checked.
-  it.skipIf(process.platform !== "win32")("can ask Windows for its controllers", () => {
-    const out = runScript([
-      'Write-Output ("ready=" + $bootPadReady)',
-      'Write-Output ("pads=" + @(Get-BootiblePads).Count)',
-      'Write-Output ("front=" + (Test-BootibleFront).GetType().Name)',
-    ]);
-    expect(out).toContain("ready=True");
-    expect(out).toMatch(/pads=[0-4]\r?\n/);
-    expect(out).toContain("front=Boolean");
-  }, 60_000);
+  it.skipIf(process.platform !== "win32")(
+    "can ask Windows for its controllers",
+    () => {
+      const out = runScript([
+        'Write-Output ("ready=" + $bootPadReady)',
+        'Write-Output ("pads=" + @(Get-BootiblePads).Count)',
+        'Write-Output ("front=" + (Test-BootibleFront).GetType().Name)',
+      ]);
+      expect(out).toContain("ready=True");
+      expect(out).toMatch(/pads=[0-4]\r?\n/);
+      expect(out).toContain("front=Boolean");
+    },
+    60_000,
+  );
 
   it("asks for A only where a controller can answer", () => {
     const s = generateStripScript(full, ally);
