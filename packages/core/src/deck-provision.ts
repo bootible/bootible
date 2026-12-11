@@ -2,7 +2,7 @@ import { BEACON_PORT } from "./beacon";
 import { deckManifestJson } from "./build-manifest";
 import { catalogApp } from "./catalog";
 import { toB64 } from "./cloud-crypto";
-import { flatpakRefs, passwordManagers } from "./deck-apps";
+import { flatpakRefs, passwordManagerAppId, passwordManagers } from "./deck-apps";
 import type { DeckConfig } from "./deck-config";
 import { normalizeDeckConfig } from "./deck-config";
 import { normaliseModel } from "./device-match";
@@ -551,19 +551,40 @@ function waydroidBlock(cfg: DeckConfig): string {
   if (!cfg.waydroid) return "";
   return `say "Staging Waydroid installer"
 install -d "$HOME/Applications" "$HOME/Desktop"
-if [ ! -x /usr/bin/waydroid ]; then
-  git clone --depth 1 https://github.com/ryanrudolfoba/SteamOS-Waydroid-Installer.git "$HOME/Applications/SteamOS-Waydroid-Installer" 2>/dev/null || (cd "$HOME/Applications/SteamOS-Waydroid-Installer" && git pull) || warn "waydroid clone failed"
-  cat > "$HOME/Desktop/Waydroid Installer.desktop" <<'BOOTIBLE_WD'
+if [ -x /usr/bin/waydroid ]; then
+  ok "Waydroid is already installed; left as it is"
+else
+  WD_DIR="$HOME/Applications/SteamOS-Waydroid-Installer"
+  WD_URL=https://github.com/ryanrudolfoba/SteamOS-Waydroid-Installer.git
+  # The installer is published on a branch per SteamOS version, with 'testing' for
+  # the rest; its main branch holds no installer (seen on a real Deck, 11 December
+  # 2026: the launcher pointed at a file that was not there).
+  WD_VER="$(. /etc/os-release 2>/dev/null; printf '%s' "\${VERSION_ID:-}")"
+  WD_BRANCH=testing
+  if [ -n "$WD_VER" ] && git ls-remote --exit-code --heads "$WD_URL" "$WD_VER" >/dev/null 2>&1; then WD_BRANCH="$WD_VER"; fi
+  if [ -d "$WD_DIR/.git" ]; then
+    { git -C "$WD_DIR" fetch -q --depth 1 origin "$WD_BRANCH" && git -C "$WD_DIR" checkout -q -f -B "$WD_BRANCH" FETCH_HEAD; } 2>/dev/null || true
+  else
+    git clone -q --depth 1 -b "$WD_BRANCH" "$WD_URL" "$WD_DIR" 2>/dev/null || true
+  fi
+  if [ -f "$WD_DIR/steamos-waydroid-installer.sh" ]; then
+    chmod +x "$WD_DIR/steamos-waydroid-installer.sh"
+    # A launcher does not expand $HOME, so the paths are written out in full.
+    cat > "$HOME/Desktop/Waydroid Installer.desktop" <<BOOTIBLE_WD
 [Desktop Entry]
 Name=Waydroid Installer
-Exec=$HOME/Applications/SteamOS-Waydroid-Installer/steamos-waydroid-installer.sh
+Exec=$WD_DIR/steamos-waydroid-installer.sh
+Path=$WD_DIR
 Terminal=true
 Type=Application
 Categories=System;
 BOOTIBLE_WD
-  chmod +x "$HOME/Desktop/Waydroid Installer.desktop"
-fi
-ok "Waydroid installer staged — run it from Desktop"`;
+    chmod +x "$HOME/Desktop/Waydroid Installer.desktop"
+    ok "Waydroid installer staged (for SteamOS $WD_BRANCH) — run it from Desktop"
+  else
+    warn "couldn't get the Waydroid installer for SteamOS \${WD_VER:-this version}"
+  fi
+fi`;
 }
 
 function stickdeckBlock(cfg: DeckConfig): string {
@@ -603,7 +624,10 @@ function passwordManagerBlock(cfg: DeckConfig): string {
     for (const pm of pms) {
       lines.push(
         pm.flatpakIsRef
-          ? `flatpak install --user --noninteractive ${pm.flatpak} || warn "failed: ${pm.id}"`
+          ? // flatpak refuses a .flatpakref for an app that is already installed, even
+            // with --or-update (seen on a real Deck, 11 December 2026), so a second
+            // run updates it by its app id instead of calling that a failure.
+            `if flatpak info --user ${passwordManagerAppId(pm)} >/dev/null 2>&1; then flatpak update --user --noninteractive ${passwordManagerAppId(pm)} || warn "couldn't update ${pm.id}"; else flatpak install --user --noninteractive ${pm.flatpak} || warn "failed: ${pm.id}"; fi`
           : fpInstall(pm.flatpak),
       );
     }

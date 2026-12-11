@@ -1,5 +1,5 @@
 import { catalogApp } from "./catalog";
-import { FLATPAK_APPS, passwordManagers } from "./deck-apps";
+import { FLATPAK_APPS, passwordManagerAppId, passwordManagers } from "./deck-apps";
 import { type DeckConfig, normalizeDeckConfig } from "./deck-config";
 import { shq } from "./deck-provision";
 import { CHECK_MARKER, type CheckSpec, SKIP_CODE } from "./verify";
@@ -12,8 +12,6 @@ import { CHECK_MARKER, type CheckSpec, SKIP_CODE } from "./verify";
  * end state depends on a value only known at provision time (the EmuDeck path, the
  * NM connection, the snapshot) the receipt line that recorded it is the anchor.
  */
-
-const ONEPASSWORD_APP_ID = "com.onepassword.OnePassword";
 
 const PRELUDE = `set -u
 R="$HOME/.bootible/receipt"
@@ -260,8 +258,7 @@ BOOTIBLE_PY`,
   const pms = passwordManagers(cfg.passwordManagers.managers);
   for (const pm of pms) {
     if (cfg.passwordManagers.method === "flatpak") {
-      const appId = pm.flatpakIsRef ? ONEPASSWORD_APP_ID : pm.flatpak;
-      checks.push(flatpakCheck(pm.id, appId, pm.name));
+      checks.push(flatpakCheck(pm.id, passwordManagerAppId(pm), pm.name));
     } else {
       add(
         `pm:${pm.id}`,

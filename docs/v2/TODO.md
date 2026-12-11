@@ -316,6 +316,22 @@ Left over:
       10 December 2026 (reported as 0.4% in five minutes on a 1 Gbps wired link), and
       Microsoft then refused a download link. Not measured and not explained; measure
       the transfer the next time Microsoft gives a link.
+- [x] Every Deck install run on a real Deck OLED over SSH (11 Dec 2026), on SteamOS
+      3.9.5: a script with every choice on (39 apps, Decky and its plugins, the Proton
+      tools, EmuDeck, Sunshine, Remote Desktop, Tailscale, SSH, StickDeck, the Waydroid
+      installer, four password managers), run four times: on top of what was there,
+      from nothing after 45 apps were uninstalled, and twice more with everything
+      already there. Three faults found and fixed: Thunderbird's Flathub id was
+      retired, so Verify could never pass it; a second run called 1Password a
+      failure; the Waydroid installer staged was empty and its launcher pointed at a
+      file that was not there, while the script said it was staged. After the fixes
+      the script reports no warnings and Verify passes all 62 checks.
+- [ ] Not covered by those runs, so to see on the clean reimage: Decky installed
+      from nothing (it was already there); Tailscale installed from nothing (left
+      alone so it need not be signed in again); the Deck's name and a fixed address
+      (left alone so the SSH connection held); the sudo password question (the Deck
+      had a temporary no-password rule); the Sunshine password question; and running
+      the staged EmuDeck, Waydroid and StickDeck launchers by hand.
 
 ## Stage 4 — Finish "no typing on the handheld"
 

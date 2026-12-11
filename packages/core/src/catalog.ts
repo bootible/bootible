@@ -776,7 +776,10 @@ export const CATALOG: readonly CatalogApp[] = [
     id: "thunderbird",
     name: "Thunderbird",
     category: "Productivity",
-    flatpak: "org.mozilla.Thunderbird",
+    // Flathub retired org.mozilla.Thunderbird in favour of this one. An install of
+    // the old name lands on this name, so a check for the old name never passes
+    // (seen on a real Deck, 11 December 2026).
+    flatpak: "org.mozilla.thunderbird_esr",
   },
 
   // ── Network & VPN ────────────────────────────────────────────────────────────
