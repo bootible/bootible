@@ -1,6 +1,7 @@
 import type { BootibleConfig } from "./bootible-config";
 import { psq, type WindowsBuildManifest } from "./build-manifest";
 import { CATALOG, catalogApp } from "./catalog";
+import { makerDownloadHome } from "./maker-download";
 import { deviceProfile } from "./profiles";
 import type { DeviceEntry } from "./registry";
 import { DEFERRED_RESTORE_TASK } from "./restore-points";
@@ -349,6 +350,27 @@ function moduleChecks(module: string, cfg: BootibleConfig): CheckSpec[] {
       // Add/Remove Programs (per-user installers land under HKCU).
       return ((s.selected_apps as string[] | undefined) ?? []).flatMap((slug) => {
         const app = catalogApp(slug);
+        const made = app?.makerDownload;
+        // Apps from the maker's own site: an installer leaves an Add/Remove
+        // Programs entry, an archive leaves its program where it was unpacked.
+        if (app && made?.kind === "installer") {
+          return {
+            id: `apps:download:${slug}`,
+            label: app.name,
+            body: `$keys = 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*', 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*', 'HKLM:\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*'
+    if (Get-ItemProperty $keys -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -like ${psq(made.displayName)} }) { return $true }
+    return ${psq(`${app.name} isn't installed`)}`,
+          };
+        }
+        if (app && made?.kind === "archive") {
+          return {
+            id: `apps:download:${slug}`,
+            label: app.name,
+            body: `$p = Join-Path ${makerDownloadHome(made.folder)} ${psq(made.exe)}
+    if (Test-Path -LiteralPath $p) { return $true }
+    return "${app.name.replace(/[`$"]/g, "")} isn't installed ($p is missing)"`,
+          };
+        }
         const g = app?.githubRelease;
         if (!app || !g) return [];
         const name = app.name;

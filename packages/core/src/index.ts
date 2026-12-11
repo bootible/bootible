@@ -197,6 +197,8 @@ export { matchModel, normaliseModel, normaliseResolution } from "./device-match"
 export { getDisplayTweakCommands } from "./display";
 export type { GithubReleaseApp } from "./github-install";
 export { generateGithubReleaseInstall } from "./github-install";
+export type { MakerDownloadApp } from "./maker-download";
+export { generateMakerDownloadInstall } from "./maker-download";
 export { windowsComputerName } from "./hostname";
 export type { DisplayLanguage, KeyboardRegion } from "./languages";
 export {

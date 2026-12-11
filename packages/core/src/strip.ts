@@ -9,13 +9,18 @@
 // fact (same approach that nailed Copilot/Recall over SSH).
 
 import { allyCatalog } from "./ally-modules";
-import { getSelectedAppCommands, getSelectedGithubReleases } from "./apps";
+import {
+  getSelectedAppCommands,
+  getSelectedGithubReleases,
+  getSelectedMakerDownloads,
+} from "./apps";
 import { UNIVERSAL_FLOOR } from "./bases";
 import { BEACON_PORT } from "./beacon";
 import { type BootibleConfig, secretValues } from "./bootible-config";
 import { writeWindowsManifestPs } from "./build-manifest";
 import { catalogApp } from "./catalog";
 import { generateGithubReleaseInstall } from "./github-install";
+import { generateMakerDownloadInstall } from "./maker-download";
 import type { ApplyContext } from "./orchestrator";
 import { describeWindowsPlan, planLines } from "./plan-description";
 import { generateNoQuickEdit, psQuote, psStep } from "./ps-command";
@@ -285,6 +290,7 @@ if ($env:COMPUTERNAME -ne $bootName) {
       "$Root",
       "Write-Strip",
     ),
+    generateMakerDownloadInstall(getSelectedMakerDownloads(selectedAppSlugs), "Write-Strip"),
   ]
     .filter(Boolean)
     .join("\n\n");

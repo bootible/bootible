@@ -345,11 +345,21 @@ Left over:
       window said "Setup is done." when four apps had not installed; Verify
       skipped the restore point, with a wrong reason, because it looked for the
       kit's name for it. Verify after the fixes: 116 checks, 111 pass.
-- [ ] Three apps do not install on Windows and bootible cannot fix it from here,
-      seen on both runs: ES-DE (winget's download address answers 404), Dolphin
-      (winget only lists version 5.0 from 2016, and its address answers 403) and
-      8BitDo Ultimate Software (404). Decide per app: leave it and let Verify say
-      so, install it another way, or take it out of the Windows list.
+- [x] Three apps did not install on Windows through winget, seen on both runs:
+      ES-DE (winget's download address answers 404), Dolphin (winget only lists
+      version 5.0 from 2016, and its address answers 403) and 8BitDo Ultimate
+      Software (404). Gavin's call, 11 December 2026: install them another way.
+      Each now comes from its maker's own site (`makerDownload` in the catalog):
+      a page there names the current download, and bootible runs it (ES-DE's
+      installer) or unpacks it into the person's own programs folder with a
+      Start menu shortcut (Dolphin, 8BitDo). Run on the test Ally: all three
+      installed, Verify 57 of 57, and a second run left them as they were.
+- [ ] The three maker downloads depend on a page each maker can change. If one
+      moves, the log says "its page names no download" and Verify fails that
+      app. Nothing checks the pages between runs on a real device.
+- [ ] Dolphin and 8BitDo are unpacked into the programs folder of whoever
+      approved the Windows permission prompt. On a handheld with one account
+      that is the person; with a separate administrator account it would not be.
 - [ ] Not covered on the Ally, so to see on the clean reimage: the first window
       with A pressed and the Windows permission prompt; the removals taking apps
       off (they were already gone); Razer's installer finished by hand; the log
