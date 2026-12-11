@@ -38,7 +38,16 @@ export interface CatalogApp {
   /** Pre-ticked when its group is enabled (the v1 recommended set). */
   recommended?: boolean;
   /** Windows install via winget (or the Microsoft Store for product-id apps). */
-  winget?: { id: string; source?: "msstore" };
+  winget?: {
+    id: string;
+    source?: "msstore";
+    /** Other winget ids the same app is listed under once installed. Verify
+     *  takes any of them as the app being there. */
+    also?: string[];
+    /** winget only starts the maker's own installer, which the person finishes
+     *  on the device: winget reports success before anything is installed. */
+    opensInstaller?: boolean;
+  };
   /** Steam Deck install via `flatpak install --user <ref>`. */
   flatpak?: string;
   /** A bootible-managed install instead of a single package (e.g. EmuDeck). When
@@ -256,7 +265,10 @@ export const CATALOG: readonly CatalogApp[] = [
     id: "chrome",
     name: "Chrome",
     category: "Browser",
-    winget: { id: "Google.Chrome" },
+    // Google.Chrome downloads from an address Google replaces at each release, so
+    // its listed hash is wrong until the listing catches up: it failed on a real
+    // Ally on 10 and 11 December 2026. The EXE package's address carries the version.
+    winget: { id: "Google.Chrome.EXE", also: ["Google.Chrome"] },
     flatpak: "com.google.Chrome",
     android: play("com.android.chrome"),
   },
@@ -711,7 +723,7 @@ export const CATALOG: readonly CatalogApp[] = [
     id: "razersynapse",
     name: "Razer Synapse 4",
     category: "Controller",
-    winget: { id: "RazerInc.RazerInstaller.Synapse4" },
+    winget: { id: "RazerInc.RazerInstaller.Synapse4", opensInstaller: true },
   },
   {
     id: "8bitdo",

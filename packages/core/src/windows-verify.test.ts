@@ -300,3 +300,25 @@ describe.skipIf(!PS)("Verify computer name pending a restart", () => {
     );
   });
 });
+
+describe("what a real Ally showed on 11 December 2026", () => {
+  const script = generateWindowsVerify(
+    manifest({ modules: [], selectedApps: ["chrome", "razersynapse", "vlc"] }, { path: "strip" }),
+  );
+
+  it("takes Chrome as installed under either of its winget ids", () => {
+    expect(script).toContain("WingetHas 'Google.Chrome.EXE' 'winget' @('Google.Chrome')");
+    expect(script).toContain("foreach ($one in @($id) + @($also))");
+  });
+
+  it("says where to finish an app whose own installer opens", () => {
+    expect(script).toMatch(
+      /\$r = WingetHas 'RazerInc\.RazerInstaller\.Synapse4'\s+if \(\$r -is \[string\] -and \$r -notlike 'SKIP:\*'\) \{ return "\$r\. Its own installer opens on the device: finish it there" \}/,
+    );
+    expect(script).toContain("WingetHas 'VideoLAN.VLC'\n");
+  });
+
+  it("finds the restore point a script made on bootible.dev takes", () => {
+    expect(script).toContain("-and $d -notcontains 'Before bootible setup'");
+  });
+});

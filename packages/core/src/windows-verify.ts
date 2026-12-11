@@ -1,6 +1,6 @@
 import type { BootibleConfig } from "./bootible-config";
 import { psq, type WindowsBuildManifest } from "./build-manifest";
-import { catalogApp } from "./catalog";
+import { CATALOG, catalogApp } from "./catalog";
 import { deviceProfile } from "./profiles";
 import type { DeviceEntry } from "./registry";
 import { DEFERRED_RESTORE_TASK } from "./restore-points";
@@ -87,7 +87,7 @@ function WingetExport($source, $f) {
   }
   throw $err
 }
-function WingetHas($id, $source = 'winget') {
+function WingetHas($id, $source = 'winget', $also = @()) {
   if (-not $script:WingetIds.ContainsKey($source)) {
     $f = Join-Path $env:TEMP "bootible-verify-$source.json"
     # One source per export (Store apps only list under msstore, and only Store
@@ -114,7 +114,7 @@ function WingetHas($id, $source = 'winget') {
   # Not being able to ask winget says nothing about the app, so these skip.
   if ($script:WingetIds[$source] -eq 'down') { return "SKIP: couldn't run winget to list installed apps ($script:WingetDown); Windows may be updating it, so run Verify again in a minute" }
   if ($script:WingetIds[$source] -eq 'timeout') { return "SKIP: couldn't list installed apps (winget didn't answer in 90s); run Verify again" }
-  if ($script:WingetIds[$source] -contains $id) { return $true }
+  foreach ($one in @($id) + @($also)) { if ($script:WingetIds[$source] -contains $one) { return $true } }
   $pending = Get-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce' -Name BootibleUserInstall -ErrorAction SilentlyContinue
   if ($pending) { return "SKIP: queued to install at the next sign-in" }
   return "$id isn't installed"
@@ -202,10 +202,20 @@ export function checkForCommand(module: string, cmd: string[]): CheckSpec | null
     const id = a[a.indexOf("--id") + 1] ?? "";
     if (!id) return null;
     const source = a.includes("--source") ? (a[a.indexOf("--source") + 1] ?? "winget") : "winget";
+    const listed = CATALOG.find((app) => app.winget?.id === id)?.winget;
+    const also = listed?.also?.length ? ` @(${listed.also.map(psq).join(", ")})` : "";
+    const has =
+      source === "winget" && !also
+        ? `WingetHas ${psq(id)}`
+        : `WingetHas ${psq(id)} ${psq(source)}${also}`;
     return {
       id: `${module}:winget:${id}`,
       label: id,
-      body: source === "winget" ? `WingetHas ${psq(id)}` : `WingetHas ${psq(id)} ${psq(source)}`,
+      body: listed?.opensInstaller
+        ? `$r = ${has}
+    if ($r -is [string] -and $r -notlike 'SKIP:*') { return "$r. Its own installer opens on the device: finish it there" }
+    $r`
+        : has,
     };
   }
   if (exe === "powercfg") {
@@ -437,7 +447,8 @@ export function windowsVerifyChecks(m: WindowsBuildManifest): CheckSpec[] {
       "restore-point",
       "Restore point before the strip",
       `$d = @(Get-ComputerRestorePoint -ErrorAction SilentlyContinue | ForEach-Object { $_.Description })
-    if ($d -notcontains 'Factory ROG (pre-bootible strip)') { return "SKIP: no pre-strip restore point (Windows limits them to one a day)" }
+    # A script made on bootible.dev names its point 'Before bootible setup'.
+    if ($d -notcontains 'Factory ROG (pre-bootible strip)' -and $d -notcontains 'Before bootible setup') { return "SKIP: no pre-strip restore point (Windows limits them to one a day)" }
     $true`,
     );
   } else {

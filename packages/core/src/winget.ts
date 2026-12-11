@@ -65,12 +65,19 @@ export function generateTwoPassInstall(
   // Also log an install that worked, and one that had nothing to do. Without
   // it the log reads the same whether an app installed or was already there.
   logResults = false,
+  // winget ids whose package only starts the maker's own installer. winget
+  // reports success for these before anything is installed (Razer Synapse on a
+  // real Ally), so the log must not call them installed.
+  opensInstaller: string[] = [],
 ): string {
   if (commands.length === 0) return "";
-  const results = logResults
-    ? `\n  elseif ($bootExit -eq -1978335189) { ${logFn} "  already installed" }\n  else { ${logFn} "  installed" }`
-    : "";
   const q = (s: string) => `'${s.replace(/'/g, "''")}'`;
+  const opens = opensInstaller.length
+    ? `\n  elseif (@(${opensInstaller.map(q).join(", ")}) -contains $a[1]) { ${logFn} "  its own installer is open on the device -- finish it there" }`
+    : "";
+  const results = logResults
+    ? `\n  elseif ($bootExit -eq -1978335189) { ${logFn} "  already installed" }${opens}\n  else { ${logFn} "  installed" }`
+    : "";
   // Run beside each install; if it is still going at the limit, stop winget and
   // the installer it started. BOOTIBLE_PARENT becomes the script's own $PID.
   const watchdog = [
