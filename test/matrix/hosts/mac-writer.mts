@@ -133,7 +133,9 @@ function standInWindowsIso(work: string, wimlib: string): string {
   writeFileSync(join(tree, "sources", "boot.wim"), "stand-in boot image");
   const content = join(work, "image-content");
   mkdirSync(join(content, "Windows"), { recursive: true });
-  writeFileSync(join(content, "Windows", "data.bin"), randomBytes(24 * MiB));
+  // Many files, as a real image has: wimlib (like DISM) never splits one file
+  // across parts, so each must be smaller than a part.
+  for (let i = 0; i < 12; i++) writeFileSync(join(content, "Windows", `data${i}.bin`), randomBytes(2 * MiB));
   run(wimlib, ["capture", content, join(tree, "sources", "install.wim"), "Windows 11 Home"]);
   const iso = join(work, "windows.iso");
   run("hdiutil", ["makehybrid", "-udf", "-udf-volume-name", "CCCOMA_X64FRE", "-o", iso, tree]);
