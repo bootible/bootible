@@ -429,10 +429,12 @@ Left over:
       `~/.local/share/wallpapers/` and sets it with `plasma-apply-wallpaperimage`,
       and Verify checks the image is there and the desktop uses it. Only the
       file's name is written to the stick, never its path on the PC.
-- [ ] The Deck wallpaper has not been seen working on a Deck: the generated
-      script is tested with a stand-in for `plasma-apply-wallpaperimage`, and the
-      Deck was asleep when this was built (12 Dec 2026). Run a stick with a
-      wallpaper picked, from Desktop Mode, and run Verify.
+- [x] The Deck wallpaper step seen working on a real Deck (12 Dec 2026): the
+      step from the generated script, run on its own in Desktop Mode with the
+      image beside it, set the wallpaper, and Gavin saw it on the desktop.
+- [ ] The Deck wallpaper has not gone through a stick end to end: the picker in
+      the running app, the image copied onto the stick, the whole script, then
+      Verify from the app.
 - [ ] The Deck wallpaper for a script made on the browser page: one downloaded
       file carries no image. It needs a file picker on the Deck or an image
       saved with the profile.
