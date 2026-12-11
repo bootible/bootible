@@ -462,7 +462,11 @@ Left over:
       layouts as Windows ([media-plan-stage-1.md](plans/media-plan-stage-1.md),
       test matrix roadmap stage 1). Built; waiting on a real Ally stick and a real
       Deck stick from a staging build before merge.
-- [ ] macOS app, with notarization.
+- [ ] macOS app, with notarization ([macos-stage-2.md](plans/macos-stage-2.md), test
+      matrix roadmap stage 2, in three pull requests). A: the Mac build, its CI
+      host job and the macOS writer tested on disk images. B: the app writing
+      sticks on a Mac. C: signing and notarisation, which needs an Apple
+      Developer ID and App Store Connect key from Gavin.
 - [ ] Linux app, with packaging, so bootible can run on the handheld itself.
 - [ ] Controller navigation, 44px targets and the admin prompt with a controller
       (UI review findings 80–85), which arrive with the on-device build.

@@ -53,7 +53,7 @@ hosts:
   mac-arm64:
     name: macOS on Apple Silicon
     priority: P1
-    status: planned
+    status: preview               # built and tested in CI; the app is not offered on a Mac yet
     runner: macos-latest
     cadence: pr
     supported: ["26", "15"]
@@ -62,7 +62,7 @@ hosts:
   mac-x64:
     name: macOS on Intel
     priority: P2
-    status: planned
+    status: preview               # built and tested in CI; the app is not offered on a Mac yet
     runner: macos-15-intel        # last Intel image; retires fall 2027
     cadence: nightly
     supported: ["15"]

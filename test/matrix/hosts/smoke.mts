@@ -1,5 +1,5 @@
 // Smoke test for a packaged bootible build.
-//   tsx test/matrix/hosts/smoke.mts <unpacked app folder>
+//   tsx test/matrix/hosts/smoke.mts <unpacked app folder, or bootible.app on a Mac>
 // Starts the packaged app on a throwaway profile and checks what only a
 // packaged build can get wrong: the files shipped beside the exe, the registry
 // read through process.resourcesPath, and a first screen with no script errors.
@@ -8,7 +8,11 @@ import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { launch } from "../../a11y/app.mjs";
 
-const EXE: Record<string, string> = { win32: "bootible.exe" };
+/** Where the program and the shipped resources sit inside the build, per host. */
+const LAYOUT: Record<string, { exe: string; resources: string }> = {
+  win32: { exe: "bootible.exe", resources: "resources" },
+  darwin: { exe: "Contents/MacOS/bootible", resources: "Contents/Resources" },
+};
 
 /** Files electron-builder.yml ships as extraResources. */
 const RESOURCES = [
@@ -22,12 +26,12 @@ const RESOURCES = [
 ];
 
 const dir = process.argv[2];
-const exeName = EXE[process.platform];
-if (!dir || !exeName) {
-  console.error("usage: tsx test/matrix/hosts/smoke.mts <unpacked app folder> (Windows only for now)");
+const layout = LAYOUT[process.platform];
+if (!dir || !layout) {
+  console.error("usage: tsx test/matrix/hosts/smoke.mts <unpacked app folder> (Windows and macOS)");
   process.exit(2);
 }
-const exe = resolve(dir, exeName);
+const exe = resolve(dir, layout.exe);
 
 const problems: string[] = [];
 const check = (ok: boolean, problem: string): void => {
@@ -35,9 +39,9 @@ const check = (ok: boolean, problem: string): void => {
   if (!ok) problems.push(problem);
 };
 
-check(existsSync(exe), `${exeName} is in the build`);
+check(existsSync(exe), `${layout.exe} is in the build`);
 for (const name of RESOURCES) {
-  check(existsSync(join(dir, "resources", name)), `resources/${name} is shipped`);
+  check(existsSync(join(dir, layout.resources, name)), `${layout.resources}/${name} is shipped`);
 }
 
 if (existsSync(exe)) {

@@ -57,6 +57,11 @@ flowchart LR
 | `.github/workflows/matrix.yml` | Builds the job matrix from the YAML by trigger (pr / nightly / weekly / release) and runs L1–L3 |
 | `packages/core/src/media-plan.ts` | The media plan for each stick: base image, partition table, BOOTIBLE partition, file system, label, size cap and every file's text. Every host writer carries these out; L1 builds its payloads from them |
 | `packages/app/src/main/linux-image-writer.ts` | Writes a media plan to an image file with loop devices. L1 writes every stick with it, and says which contents (the Windows installer, the WiFi driver) it did not write |
+| `packages/core/src/new-gpt.ts` | The new GPT a plan with `table: new-gpt` asks for, as bytes: BOOTIBLE only, from the first 1 MiB boundary, up to the plan's cap |
+| `packages/app/src/main/plan-table.ts` | The base image and partition table of a plan, written through raw sectors. The Linux and macOS writers share it, so both write the same table |
+| `packages/app/src/main/macos-disk-writer.ts` | Writes a media plan to a whole disk on macOS: the table through `/dev/rdiskN`, then `newfs` and the files. Refuses the startup disk and internal disks other than disk images |
+| `test/matrix/hosts/mac-writer.mts` | The macOS host job's writer test: every L1 payload written to a disk image attached with `hdiutil`, then checked as L1 checks it |
+| `test/matrix/stand-in.mts` | Image-file helpers and the stand-in SteamOS recovery image, shared by L1 and the macOS writer test |
 | `.github/workflows/matrix.yml` (`host` job) | App build, smoke and writer tests per host runner |
 | R2 bucket `bootible-test-images` | Private; keys `<target>/<version>/<artifact>`; 90-day lifecycle |
 | `test/e2e` | `--backend ti|qemu` (`android-emulator` comes with phase 4). Under `qemu`, each case boots a fresh overlay of a baked image, and the Linux cases run on any Linux VM the backend has |

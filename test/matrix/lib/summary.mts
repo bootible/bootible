@@ -19,10 +19,11 @@ export function runsInCi(job: TargetJob): boolean {
   return BUILT_LAYERS.has(job.layer) || qemuReady(job);
 }
 
-/** Writers with a test on their host runner. The writer tests on a real
- *  virtual disk come with each host's roadmap stage; until then a host runs its
- *  app build and smoke test only, and its writer test is listed as not run. */
-export const BUILT_WRITERS: ReadonlySet<HostWriter> = new Set<HostWriter>();
+/** Writers with a test on their host runner, on a disk image or virtual disk
+ *  (macOS: test/matrix/hosts/mac-writer.mts). The others come with their host's
+ *  roadmap stage; until then the host runs its app build and smoke test only, and
+ *  its writer test is listed as not run. */
+export const BUILT_WRITERS: ReadonlySet<HostWriter> = new Set<HostWriter>(["hdiutil"]);
 
 const LAYER_NAMES: Record<CiLayer, string> = {
   l0: "L0 unit",
@@ -53,7 +54,10 @@ export function renderSummary(trigger: MatrixTrigger, plan: MatrixPlan): string 
   if (run.length === 0 && plan.hosts.length === 0) lines.push("Nothing for this trigger.");
   for (const job of run) lines.push(jobLine(job));
   for (const host of plan.hosts) {
-    lines.push(`- host \`${host.host}\` on \`${host.runner}\`: app build and smoke test`);
+    const what = BUILT_WRITERS.has(host.writer)
+      ? `app build, smoke test and writer test (\`${host.writer}\`)`
+      : "app build and smoke test";
+    lines.push(`- host \`${host.host}\` on \`${host.runner}\`: ${what}`);
   }
 
   if (noImage.length > 0) {

@@ -1,4 +1,4 @@
-import { mkdtempSync, readdirSync, truncateSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, truncateSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -6,6 +6,7 @@ import {
   allyUsbMediaPlan,
   deckReimageMediaPlan,
   type MediaPlan,
+  readGptHeader,
 } from "@bootible/core";
 import { describe, expect, it } from "vitest";
 import { type Runner, writePlanToImage } from "./linux-image-writer";
@@ -28,6 +29,19 @@ function image(bytes: number): string {
   writeFileSync(path, "");
   truncateSync(path, bytes);
   return path;
+}
+
+/** The BOOTIBLE entry the image's GPT holds: its first and last sector and its name. */
+function bootibleEntry(path: string) {
+  const disk = readFileSync(path);
+  const header = readGptHeader(disk.subarray(512, 1024));
+  const at = Number(header.entriesLba) * 512;
+  const v = new DataView(disk.buffer, disk.byteOffset + at);
+  return {
+    first: Number(v.getBigUint64(32, true)),
+    last: Number(v.getBigUint64(40, true)),
+    name: new TextDecoder("utf-16le").decode(disk.subarray(at + 56, at + 128)).replace(/\0+$/, ""),
+  };
 }
 
 /** Records each command, answers sgdisk --print with one partition and losetup with a loop device. */
@@ -61,34 +75,30 @@ describe("writePlanToImage", () => {
     const calls: string[][] = [];
     const mounted: string[] = [];
     const plan = { ...allyPlan(), files: [{ path: "a/b.txt", content: "hello" }] };
-    const report = writePlanToImage({
-      plan,
-      image: image(256 * MiB),
-      run: fakeRunner(calls, mounted),
-    });
-    const sgdisk = calls.find((c) => c[0] === "sgdisk" && c[1] === "--clear");
-    expect(sgdisk).toContain("--typecode=1:0700");
-    expect(sgdisk).toContain("--change-name=1:BOOTIBLE");
+    const stick = image(256 * MiB);
+    const report = writePlanToImage({ plan, image: stick, run: fakeRunner(calls, mounted) });
+    expect(bootibleEntry(stick)).toEqual({ first: 2048, last: 256 * 2048 - 34, name: "BOOTIBLE" });
     expect(calls).toContainEqual(["mkfs.vfat", "-F", "32", "-n", "BOOTIBLE", "/dev/loop7p1"]);
     expect(calls.at(-1)).toEqual(["losetup", "--detach", "/dev/loop7"]);
-    expect(report.partition).toEqual({ index: 1, firstLba: 2048, lastLba: 131071 });
+    expect(report.partition).toEqual({ index: 1, firstLba: 2048, lastLba: 256 * 2048 - 34 });
     expect(report.notWritten).toEqual(["the Windows installer files", "the WiFi driver"]);
     expect(mounted).toHaveLength(1);
   });
 
   it("caps the partition at the plan's size only when the stick is larger", () => {
-    const capped = (bytes: number) => {
-      const calls: string[][] = [];
+    const sectors = (bytes: number) => {
       const plan = {
         ...allyPlan(),
         files: [],
-        partition: { ...allyPlan().partition, maxBytes: 64 * MiB },
+        partition: { ...allyPlan().partition, maxBytes: 80 * MiB },
       };
-      writePlanToImage({ plan, image: image(bytes), run: fakeRunner(calls, []) });
-      return calls.find((c) => c[1] === "--clear")?.find((a) => a.startsWith("--new="));
+      const stick = image(bytes);
+      writePlanToImage({ plan, image: stick, run: fakeRunner([], []) });
+      const entry = bootibleEntry(stick);
+      return entry.last - entry.first + 1;
     };
-    expect(capped(256 * MiB)).toBe("--new=1:0:+65536K");
-    expect(capped(32 * MiB)).toBe("--new=1:0:0");
+    expect(sectors(256 * MiB)).toBe(80 * 2048);
+    expect(sectors(72 * MiB)).toBe(72 * 2048 - 34 - 2048 + 1);
   });
 
   it("formats exFAT with mkfs.exfat and leaves the table alone for a setup-only stick", () => {
@@ -116,7 +126,7 @@ describe("writePlanToImage", () => {
     expect(() =>
       writePlanToImage({
         plan: { ...allyPlan(), files: [] },
-        image: image(64 * MiB),
+        image: image(96 * MiB),
         run: failing,
       }),
     ).toThrow(/mkfs failed/);

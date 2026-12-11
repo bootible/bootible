@@ -69,6 +69,16 @@ describe("renderSummary", () => {
     expect(rest).toContain("- host `win-x64` writer (`diskpart-vdisk`)");
   });
 
+  it("runs the writer test of a host that has one", () => {
+    const mac = renderSummary("pr", {
+      targets: [],
+      hosts: [{ host: "mac-arm64", runner: "macos-latest", writer: "hdiutil" }],
+      skipped: [],
+    });
+    expect(mac).toContain("- host `mac-arm64` on `macos-latest`: app build, smoke test and writer test (`hdiutil`)");
+    expect(mac).not.toContain("writer test not built yet");
+  });
+
   it("lists rows that aren't supported, with the reason", () => {
     expect(md).toContain("- target `nextui` L1 payload: not tested while research");
   });
