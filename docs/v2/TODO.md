@@ -337,6 +337,18 @@ Left over:
       running on the handheld asks a yes or no question, A means yes and B means no,
       beside the keyboard. Windows: controller A and B. Linux and the Deck: evtest
       code 304 `BTN_SOUTH` (A) is yes, code 305 `BTN_EAST` (B) is no.
+      Windows built 11 Dec 2026: where Windows reports a controller (XInput) the
+      script asks for A or Y, and B or N; other keys and buttons are ignored, a button
+      already held does not count, and a button pressed while another window is in
+      front does not count. With no controller the wording and keys are as before.
+      Tested with stand-in buttons. Not ticked, for two reasons:
+      - Not pressed on a real Ally. Two things to see there: that the Ally's own
+        buttons reach the script when Armoury Crate is in its desktop control mode,
+        and that the script's window counts as "in front" in Windows Terminal.
+      - Linux and the Deck are not built. The Deck was off, so three things are not
+        known: whether `evtest` is on SteamOS, whether the `deck` user may read the
+        controller's input device, and whether its buttons arrive there at all in
+        Desktop Mode, where Steam turns A into Enter.
 
 - [ ] A choice of streaming host and client (Gavin, 8 Dec 2026): Apollo beside
       Sunshine, and Artemis beside Moonlight. Artemis Qt

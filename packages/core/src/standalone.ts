@@ -21,6 +21,13 @@ export const NOTHING_YET = "Nothing has changed yet.";
 // run read "Press Y" as the button).
 export const PRESS_Y =
   "On the keyboard, type the letter Y to set up this device. Any other key stops. The Y button on the device is not the Y key.";
+// Shown in place of PRESS_Y where the script can read a controller, so the device's
+// own buttons answer. Only the named answers count there: a handheld's control
+// software can turn a button into a key such as Enter, and that must not stop it.
+export const PRESS_A =
+  "Press A on the controller, or type the letter Y, to set up this device. Press B, or type N, to stop.";
+export const PRESS_ANY = "Press any key to close.";
+export const PRESS_ANY_OR_BUTTON = "Press any key, or A or B on the controller, to close.";
 export const NOTHING_CHANGED = "Nothing was changed.";
 
 export function wrongDevice(deviceName: string): string {
