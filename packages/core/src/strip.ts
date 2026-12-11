@@ -275,6 +275,10 @@ if ($env:COMPUTERNAME -ne $bootName) {
       "launcher",
       undefined,
       !!standalone,
+      selectedAppSlugs
+        .map((slug) => catalogApp(slug)?.winget)
+        .filter((w) => w?.opensInstaller)
+        .map((w) => w?.id ?? ""),
     ),
     generateGithubReleaseInstall(
       getSelectedGithubReleases(selectedAppSlugs),
@@ -532,17 +536,26 @@ ${say(NOTHING_YET)}
     Wait-BootibleClose
     exit 1
   }
+  # Apps that would not install are named here, not only in a log: on a real
+  # Ally four downloads failed and this window still said setup was done.
+  $bootMissed = ''
   if (Test-Path "$Root\\user-installs.ps1") {
     Write-Host ''
     Write-Host 'Finishing the apps that install for your account...'
     & powershell -NoProfile -ExecutionPolicy Bypass -File "$Root\\user-installs.ps1"
+    $bootLast = [string](Get-Content "$Root\\user-installs.log" -ErrorAction SilentlyContinue | Select-Object -Last 1)
+    if ($bootLast -like 'Not installed: *') { $bootMissed = $bootLast.Substring(15) }
   }
   Write-Host ''
+  $bootDone = 'Setup is done.'
+  $bootColour = 'Green'
+  if ($bootMissed) { $bootDone = "Setup finished, but these apps did not install: $bootMissed."; $bootColour = 'Yellow' }
   if (Test-Path "$Root\\restart-needed.txt") {
-    Write-Host 'Setup is done. Restart the device to finish: it gets its new name then.' -ForegroundColor Green
+    Write-Host "$bootDone Restart the device to finish: it gets its new name then." -ForegroundColor $bootColour
   } else {
-    Write-Host 'Setup is done.' -ForegroundColor Green
+    Write-Host $bootDone -ForegroundColor $bootColour
   }
+  if ($bootMissed) { Write-Host "Why is in $Root\\user-installs.log. Run this setup again later to try them again." }
   Write-Host "What it did is in $Root\\strip.log."
 ${
   carriesSecret

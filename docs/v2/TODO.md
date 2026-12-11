@@ -332,6 +332,30 @@ Left over:
       (left alone so the SSH connection held); the sudo password question (the Deck
       had a temporary no-password rule); the Sunshine password question; and running
       the staged EmuDeck, Waydroid and StickDeck launchers by hand.
+- [x] Every Windows install run on a real ROG Xbox Ally X over SSH (11 Dec 2026),
+      Windows 11 Home: the script bootible.dev makes, with all 64 apps, Sunshine,
+      Moonlight, the tuning and 22 removals, run twice. The half that follows the
+      Windows permission prompt and the per-account installs were each started in
+      the signed-in session by a scheduled task; the first window, its question and
+      the permission prompt were not run. Run 1 took 26 minutes and put on 26 apps
+      that were not there. Faults found and fixed: Chrome's winget package failed
+      its hash check on both 10 and 11 December, so Chrome now comes from the
+      package whose download address carries the version; Razer Synapse was logged
+      as installed when winget had only opened Razer's own installer; the first
+      window said "Setup is done." when four apps had not installed; Verify
+      skipped the restore point, with a wrong reason, because it looked for the
+      kit's name for it. Verify after the fixes: 116 checks, 111 pass.
+- [ ] Three apps do not install on Windows and bootible cannot fix it from here,
+      seen on both runs: ES-DE (winget's download address answers 404), Dolphin
+      (winget only lists version 5.0 from 2016, and its address answers 403) and
+      8BitDo Ultimate Software (404). Decide per app: leave it and let Verify say
+      so, install it another way, or take it out of the Windows list.
+- [ ] Not covered on the Ally, so to see on the clean reimage: the first window
+      with A pressed and the Windows permission prompt; the removals taking apps
+      off (they were already gone); Razer's installer finished by hand; the log
+      line that still names runstrip.bat in a script made on bootible.dev.
+      Playnite failed to go back on in run 2 only because the test removed it
+      while it was running.
 
 ## Stage 4 — Finish "no typing on the handheld"
 

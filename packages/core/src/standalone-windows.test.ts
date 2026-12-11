@@ -470,3 +470,38 @@ describe.skipIf(!PS)("answering with the controller (run by PowerShell)", () => 
     expect(s).toContain(PRESS_ANY_OR_BUTTON);
   });
 });
+
+describe("what a real Ally showed on 11 December 2026", () => {
+  const withApps = (apps: string[]): string =>
+    generateStripScript(
+      buildConfig({
+        device: "rog-ally",
+        modules: ["apps"],
+        settings: { build_id: "fixture", selected_apps: apps },
+      }),
+      ally,
+    );
+
+  it("does not call an app installed when winget only opened its installer", () => {
+    const s = withApps(["razersynapse", "vlc"]);
+    expect(s).toContain(
+      `elseif (@('RazerInc.RazerInstaller.Synapse4') -contains $a[1]) { Write-Strip "  its own installer is open on the device -- finish it there" }`,
+    );
+    expect(withApps(["vlc"])).not.toContain("its own installer is open");
+  });
+
+  it("installs Chrome from the package whose download keeps its hash", () => {
+    expect(withApps(["chrome"])).toContain("'Google.Chrome.EXE'");
+  });
+
+  it("names the apps that did not install where the person is looking", () => {
+    const s = withApps(["vlc"]);
+    // The log is read only after this run's installs have written to it.
+    expect(s).toMatch(
+      /user-installs\.ps1"\n\s+\$bootLast = [^\n]+\n\s+if \(\$bootLast -like 'Not installed: \*'\) \{ \$bootMissed = \$bootLast\.Substring\(15\) \}/,
+    );
+    expect(s).toContain(
+      `if ($bootMissed) { $bootDone = "Setup finished, but these apps did not install: $bootMissed."; $bootColour = 'Yellow' }`,
+    );
+  });
+});
