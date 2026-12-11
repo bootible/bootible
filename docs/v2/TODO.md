@@ -56,8 +56,10 @@ The built portable lands at `packages/app/dist/bootible.exe`; copy to
 
 No device needed.
 
-- [ ] Bring the working checkout up to `main`. It sits on `docs/v2`, well behind, with
-      older untracked drafts of four docs that `main` already has.
+- [x] Bring the working checkout up to `main`. Done 11 Dec 2026: it is on `main` and
+      level with GitHub. The seven untracked drafts were older copies of docs `main`
+      already has, and were moved out of the checkout first. The `docs/v2` branch is
+      still there, merged and no longer used.
 - [x] Commit the stray docs: the two Thor research docs and the 7 Dec test run.
 - [x] Remove the leftover worktrees and merged branches. Done 11 Dec 2026: the four
       finished worktrees are gone, and so are the 55 local and 49 GitHub branches that
