@@ -197,6 +197,14 @@ export { matchModel, normaliseModel, normaliseResolution } from "./device-match"
 export { getDisplayTweakCommands } from "./display";
 export type { GithubReleaseApp } from "./github-install";
 export { generateGithubReleaseInstall } from "./github-install";
+export type { GptRelocation, GptRelocationInput, GptWrite } from "./gpt-relocation";
+export {
+  GPT_BASIC_DATA_TYPE,
+  gptEntrySectors,
+  guidBytes,
+  planGptRelocation,
+  readGptHeader,
+} from "./gpt-relocation";
 export { windowsComputerName } from "./hostname";
 export type { DisplayLanguage, KeyboardRegion } from "./languages";
 export {
@@ -211,6 +219,18 @@ export {
 } from "./languages";
 export type { MakerDownloadApp } from "./maker-download";
 export { generateMakerDownloadInstall } from "./maker-download";
+export type { MediaFileSystem, MediaKind, MediaPlan } from "./media-plan";
+export {
+  allyUsbMediaPlan,
+  deckProvisionMediaPlan,
+  deckReimageMediaPlan,
+  FAT32_MAX_VOLUME_BYTES,
+  MEDIA_LABEL,
+  mediaPlanLayoutJson,
+  SETUP_STICK_PARTITION,
+  WINDOWS_IMAGE_SPLIT_MB,
+  withByteOrderMarks,
+} from "./media-plan";
 export type {
   BootibleModule,
   GroupSummary,
