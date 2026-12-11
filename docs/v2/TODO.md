@@ -64,8 +64,9 @@ No device needed.
 - [x] Re-baseline this file.
 - [x] Bring the stale docs up to date: `design-web-builder.md`, `design-web-signin.md`,
       `plans/README.md`, `verification.md`, the UI test plan's exe name.
-- [ ] `plan.md` is still the original phase roadmap, marked as a draft; rewrite it or
-      point it here.
+- [x] `plan.md` is still the original phase roadmap, marked as a draft; rewrite it or
+      point it here. Done 11 Dec 2026: its status line says it is background and points
+      here.
 - [ ] Delete the plans that are built (`plans/README.md`: deleted when realised). The
       browser setup page's plan is gone. `web-signin-profiles.md` goes once stage 3's
       checks pass; `device-check-page.md` once its staging checks are ticked.

@@ -43,10 +43,6 @@ alone: NVDA reads whichever window is in front.
 If a step cannot find the button it is tabbing to, the run stops there and prints what
 NVDA said last, instead of pressing keys into the wrong screen.
 
-With `--verbose`, and when a step fails, the output includes the names of the SSH keys
-on the PC running the test, because the Access screen lists them. Take them out before
-pasting the output anywhere.
-
 Before every key the test checks that bootible's window has the keyboard, and stops
 without pressing anything if it does not. Speech is captured as text; whether NVDA is
 also heard depends on its own settings.
