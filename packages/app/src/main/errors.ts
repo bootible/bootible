@@ -59,6 +59,10 @@ const USE_LOCAL_ISO =
 export const UAC_DECLINED =
   "Windows permission was declined, so nothing was written. Press Write again and choose Yes.";
 
+/** The macOS password prompt was cancelled. */
+export const MAC_PASSWORD_DECLINED =
+  "The macOS password prompt was cancelled, so nothing was written. Press Write again and enter your Mac's password.";
+
 // Order matters: the first match wins, so the specific shapes come first.
 const RULES: Rule[] = [
   {

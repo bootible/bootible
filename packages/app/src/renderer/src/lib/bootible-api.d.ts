@@ -53,6 +53,8 @@ import type {
  */
 export interface BootibleApi {
   version: string;
+  /** The system the app runs on (not the device being set up). */
+  hostOs: "windows" | "mac" | "linux";
   getDevice(): Promise<DeviceSummary | null>;
   getPlatforms(): Promise<PlatformOption[]>;
   getDevices(platformId: string): Promise<DeviceOption[]>;

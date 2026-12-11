@@ -25,6 +25,7 @@ import {
   type Runner,
   rawDiskOf,
   runCommand,
+  type WriteProgress,
   writePlanTable,
 } from "./plan-table";
 
@@ -102,6 +103,8 @@ export interface DiskWriteOptions {
   io?: DiskIo;
   /** How long to wait for macOS to find the new partition. */
   waitMs?: number;
+  /** Called as the base image is written. */
+  onProgress?: WriteProgress;
 }
 
 const sleep = (ms: number) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
@@ -124,7 +127,12 @@ export function writePlanToDisk(opts: DiskWriteOptions): PlanWriteReport {
   const fd = io.openRaw(raw);
   let planned: ReturnType<typeof writePlanTable>;
   try {
-    planned = writePlanTable(plan, rawDiskOf(fd, info.sizeBytes, info.blockSize), opts.baseImage);
+    planned = writePlanTable(
+      plan,
+      rawDiskOf(fd, info.sizeBytes, info.blockSize),
+      opts.baseImage,
+      opts.onProgress,
+    );
     fsyncSync(fd);
   } finally {
     closeSync(fd);

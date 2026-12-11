@@ -459,8 +459,10 @@ export interface HostInstallResult {
 
 /** Path A — build a provision-only Deck USB: format + carry the payload. */
 export interface DeckProvisionUsbRequest {
-  /** Drive letter of the USB to format + carry the payload, e.g. "E" or "E:". */
+  /** Windows: drive letter of the USB to format + carry the payload, e.g. "E" or "E:". */
   driveLetter: string;
+  /** macOS: the whole disk to erase and write (/dev/diskN). Macs have no drive letters. */
+  diskNumber?: number;
   /** The drive as the user saw it when they confirmed the erase. */
   expect?: DiskIdentity;
   /** The user's Deck choices → DeckConfig (buildDeckBundle normalizes it). */

@@ -56,8 +56,13 @@ const VERSION_ARG = "--bootible-version=";
 const appVersion =
   process.argv.find((arg) => arg.startsWith(VERSION_ARG))?.slice(VERSION_ARG.length) ?? "";
 
+/** The system the app runs on, as the renderer needs it. */
+const hostOs: "windows" | "mac" | "linux" =
+  process.platform === "darwin" ? "mac" : process.platform === "win32" ? "windows" : "linux";
+
 const api = {
   version: appVersion,
+  hostOs,
   /** Long operations running right now (a USB write, an apply), by label. */
   activeJobs: (): Promise<{ label: string }[]> => ipcRenderer.invoke(CHANNELS.jobsActive),
   getDevice: (): Promise<DeviceSummary | null> => ipcRenderer.invoke(CHANNELS.deviceGet),

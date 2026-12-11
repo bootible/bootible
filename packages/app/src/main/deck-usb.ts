@@ -25,7 +25,14 @@ import { jobs } from "./jobs";
 import { findKept, keptPath, pruneDeckImages } from "./kept-downloads";
 import { type StagedPlan, stageMediaPlan } from "./media-staging";
 import { downloadsDir, prepareDeckUsbScript } from "./paths";
-import { confirmTarget, formatUsbDrive, psQuote, validDiskNumber, WRITER_QUIT_NOTE } from "./usb";
+import {
+  confirmTarget,
+  formatUsbDrive,
+  onMac,
+  psQuote,
+  validDiskNumber,
+  WRITER_QUIT_NOTE,
+} from "./usb";
 
 // ── Steam Deck / SteamOS carrier (Path A: provision-only USB) ────────────────
 
@@ -48,6 +55,7 @@ export async function writeDeckProvisionUsb(
   sender: WebContents,
   req: DeckProvisionUsbRequest,
 ): Promise<WriteStartResult> {
+  if (onMac()) return writeDeckProvisionUsbOnMac(sender, req);
   const letter = (req.driveLetter.replace(/[:\\]/g, "")[0] ?? "").toUpperCase();
   if (!/^[A-Z]$/.test(letter)) {
     return { started: false, error: { message: "Choose a USB drive first." } };
@@ -186,13 +194,81 @@ function rememberDeckBuild(config: Partial<DeckConfig>): void {
   });
 }
 
+/**
+ * Path A on a Mac. A Mac picks whole disks, not mounted volumes, and a stick
+ * macOS partitioned has its EFI partition first, so formatting "the chosen
+ * drive" in place has no safe meaning here. The stick is erased instead and
+ * given a new table holding only BOOTIBLE, written by the macOS writer behind
+ * one password prompt, like the reimage.
+ */
+async function writeDeckProvisionUsbOnMac(
+  sender: WebContents,
+  req: DeckProvisionUsbRequest,
+): Promise<WriteStartResult> {
+  const diskNumber = validDiskNumber(req.diskNumber);
+  if (diskNumber === null) {
+    return { started: false, error: { message: "Choose a USB drive first." } };
+  }
+  let cancel: () => Promise<unknown> = async () => {};
+  const begun = jobs.begin({
+    kind: "deck-provision",
+    label: "Writing the Steam Deck USB drive",
+    cancel: () => cancel(),
+    quitNote: WRITER_QUIT_NOTE,
+    notify: true,
+  });
+  if (!begun.ok) return { started: false, error: { message: begun.reason } };
+  const job = begun.job;
+  const refuse = (error: WriteStartResult["error"]): WriteStartResult => {
+    job.end("failed", error?.message);
+    return { started: false, error };
+  };
+
+  const target = await confirmTarget({ number: diskNumber }, req.expect);
+  if (!target.ok) return refuse(target.error);
+  const label = `Writing the Steam Deck USB drive (${diskLabel(target.disk)})`;
+  job.relabel(label);
+
+  let plan: MediaPlan;
+  try {
+    rememberDeckBuild(req.config);
+    plan = {
+      ...deckProvisionMediaPlan({ ...req.config, buildId: lastBuild.id }),
+      table: "new-gpt",
+    };
+  } catch (error) {
+    return refuse({
+      message:
+        "Couldn't build your setup files, so nothing was written. Check your Deck settings and try again.",
+      detail: (error as Error).message,
+    });
+  }
+
+  try {
+    const run = await runElevatedWriter({
+      sender,
+      writer: "deck-provision",
+      context: "deck-write",
+      eraseFromPct: 47,
+      mac: { disk: `/dev/disk${diskNumber}`, plan },
+      job,
+      kind: "deck-provision",
+      label,
+      disk: { number: target.disk.number, name: target.disk.name, sizeGb: target.disk.sizeGb },
+      cleanup: [],
+    });
+    cancel = run.cancel;
+    registerWriteCancel(job, run.cancel);
+  } catch (error) {
+    return refuse(explain("deck-write", error));
+  }
+  return { started: true };
+}
+
 /** Stage the Deck reimage stick's media plan for the writer: the payload in a
  *  temp folder (plain UTF-8/LF, so provision.sh stays bash-safe) and the layout beside it. */
-function stageDeckBundle(config: Partial<DeckConfig>): StagedPlan {
-  return stageMediaPlan(
-    deckReimageMediaPlan(config),
-    join(app.getPath("temp"), "bootible-deck-bundle"),
-  );
+function stageDeckBundle(plan: MediaPlan): StagedPlan {
+  return stageMediaPlan(plan, join(app.getPath("temp"), "bootible-deck-bundle"));
 }
 
 /** Resolve the newest SteamOS recovery .img.zip from the open CDN index. */
@@ -255,11 +331,14 @@ export async function writeDeckReimageUsb(
     });
   }
 
-  let staging: StagedPlan;
+  let plan: MediaPlan;
+  let staging: StagedPlan | null = null;
   try {
     // Same build token as Path A — the reimaged Deck's beacon is matched as "mine".
     rememberDeckBuild(req.config);
-    staging = stageDeckBundle({ ...req.config, buildId: lastBuild.id });
+    plan = deckReimageMediaPlan({ ...req.config, buildId: lastBuild.id });
+    // A Mac's writer takes the plan itself; the Windows script reads it from files.
+    if (!onMac()) staging = stageDeckBundle(plan);
   } catch (error) {
     return refuse({
       message:
@@ -274,42 +353,51 @@ export async function writeDeckReimageUsb(
   // downloads it straight to where it is kept, and the older one goes.
   const ref = { kind: "steamos-image", name: img.name } as const;
   const kept = await findKept(downloadsDir(), ref);
-  const keepAt = keptPath(downloadsDir(), ref);
-  let image = `-ImageUrl ${psQuote(img.url)}`;
-  if (kept) {
-    image = `-ImagePath ${psQuote(kept.path)}`;
-  } else if (keepAt) {
+  let keepAt = keptPath(downloadsDir(), ref);
+  if (!kept && keepAt) {
     try {
       await mkdir(dirname(keepAt), { recursive: true });
       await pruneDeckImages(keepAt);
-      image += ` -ImageSavePath ${psQuote(keepAt)}`;
     } catch {
-      // No folder to keep it in: the writer downloads to Temp, as before.
+      // No folder to keep it in: the writer downloads to a temporary folder.
+      keepAt = null;
     }
   }
-  const call = [
-    psQuote(prepareDeckUsbScript),
-    image,
-    `-DiskNumber ${diskNumber}`,
-    `-BundleDir ${psQuote(staging.dir)}`,
-    `-PlanFile ${psQuote(staging.planFile)}`,
-    "-Force",
-    "-Confirm:$false",
-  ].join(" ");
+  const writes = staging
+    ? {
+        call: [
+          psQuote(prepareDeckUsbScript),
+          kept
+            ? `-ImagePath ${psQuote(kept.path)}`
+            : `-ImageUrl ${psQuote(img.url)}${keepAt ? ` -ImageSavePath ${psQuote(keepAt)}` : ""}`,
+          `-DiskNumber ${diskNumber}`,
+          `-BundleDir ${psQuote(staging.dir)}`,
+          `-PlanFile ${psQuote(staging.planFile)}`,
+          "-Force",
+          "-Confirm:$false",
+        ].join(" "),
+      }
+    : {
+        mac: {
+          disk: `/dev/disk${diskNumber}`,
+          plan,
+          image: kept ? { path: kept.path } : { url: img.url, ...(keepAt ? { keepAt } : {}) },
+        },
+      };
 
   try {
     const run = await runElevatedWriter({
       sender,
       writer: "deck-reimage",
       context: "deck-write",
-      // prepare-deck-usb.ps1 reports 47 as it starts clearing the disk.
+      // prepare-deck-usb.ps1 reports 47 as it starts clearing the disk; so does the Mac writer.
       eraseFromPct: 47,
-      call,
+      ...writes,
       job,
       kind: "deck-reimage",
       label,
       disk: { number: target.disk.number, name: target.disk.name, sizeGb: target.disk.sizeGb },
-      cleanup: [staging.dir, staging.planFile],
+      cleanup: staging ? [staging.dir, staging.planFile] : [],
     });
     cancel = run.cancel;
     registerWriteCancel(job, run.cancel);

@@ -90,3 +90,17 @@ export function hasResult(progressText: string): boolean {
   );
   return events.some((e) => e.status !== "running");
 }
+
+/** True while the process with this id runs. The Mac writer runs as root, so
+ *  while it lives the check is answered "not permitted" rather than "no such process". */
+export function pidAlive(
+  pid: number,
+  kill: (pid: number, signal: 0) => unknown = process.kill,
+): boolean {
+  try {
+    kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "EPERM";
+  }
+}

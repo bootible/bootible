@@ -31,6 +31,7 @@ import { explain } from "./errors";
 import { ISO_CATALOG } from "./iso";
 import { jobs } from "./jobs";
 import { findKept, keptPath } from "./kept-downloads";
+import { ejectMacDisk, listMacUsbDisks } from "./mac-disks";
 import { type StagedPlan, stageMediaPlan } from "./media-staging";
 import { downloadsDir, prepareUsbScript } from "./paths";
 import { profileFor, targetDevice } from "./registry";
@@ -38,6 +39,13 @@ import { identityForKeys } from "./ssh";
 import { buildFormatLauncher, FORMAT_DECLINED_EXIT, psQuote } from "./writer-monitor";
 
 export { psQuote } from "./writer-monitor";
+
+/** True when the app runs on a Mac, where disks are read and written with diskutil. */
+export const onMac = (): boolean => process.platform === "darwin";
+
+/** Why the Windows install USB can't be written on a Mac yet. The renderer says the same. */
+export const MAC_WINDOWS_USB_NOT_READY =
+  "Writing the Windows install USB from a Mac isn't ready yet. Build it on a Windows PC for now.";
 
 const execFileAsync = promisify(execFile);
 
@@ -156,6 +164,7 @@ if (Test-Path $root) { 'FAILED' } else { 'EJECTED' }`;
  *  via that letter (the physical device goes with it). */
 export async function ejectUsbDisk(diskNumber: number): Promise<OpResult> {
   if (validDiskNumber(diskNumber) === null) return { ok: false };
+  if (onMac()) return ejectMacDisk(diskNumber);
   try {
     const letter = (
       await runPwsh(
@@ -275,6 +284,8 @@ export async function writeUsb(
   sender: WebContents,
   req: UsbWriteRequest,
 ): Promise<WriteStartResult> {
+  // The Windows installer needs the ISO download, copy and split ported to macOS first.
+  if (onMac()) return { started: false, error: { message: MAC_WINDOWS_USB_NOT_READY } };
   const diskNumber = validDiskNumber(req.diskNumber);
   if (diskNumber === null) {
     return { started: false, error: { message: "Choose a USB drive first." } };
@@ -396,6 +407,14 @@ async function runPwsh(script: string, timeout = 30000): Promise<string> {
  *  matches what the user sees in Explorer (listing needs no admin). THROWS when
  *  the disks can't be read: a failed scan must never look like "no drives". */
 export async function listUsbDisks(): Promise<UsbDisk[]> {
+  if (onMac()) {
+    try {
+      return await listMacUsbDisks();
+    } catch (error) {
+      const mapped = explain("disk-list", error);
+      throw new Error(mapped.detail ? `${mapped.message} (${mapped.detail})` : mapped.message);
+    }
+  }
   const script = `Get-Disk | Where-Object BusType -eq 'USB' | ForEach-Object { $d = $_; $vols = Get-Partition -DiskNumber $d.Number -ErrorAction SilentlyContinue | Get-Volume -ErrorAction SilentlyContinue | Where-Object { $_.DriveLetter }; [pscustomobject]@{ Number = $d.Number; Model = $d.FriendlyName; Size = $d.Size; Letters = (($vols | ForEach-Object { "$($_.DriveLetter):" }) -join ' '); Label = (($vols | Where-Object { $_.FileSystemLabel } | Select-Object -First 1).FileSystemLabel) } } | ConvertTo-Json -Compress`;
   let out: string;
   try {
