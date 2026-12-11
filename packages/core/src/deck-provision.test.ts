@@ -469,6 +469,16 @@ describe("generateDeckProvision", () => {
   it("stages the Waydroid installer when enabled", () => {
     const s = generateDeckProvision({ waydroid: true });
     expect(s).toContain("SteamOS-Waydroid-Installer");
+    // Seen on a real Deck: the project's main branch holds no installer, and the
+    // launcher had a literal $HOME in it. The branch follows the SteamOS version,
+    // and nothing is called staged unless the installer file is there.
+    expect(s).toContain('git ls-remote --exit-code --heads "$WD_URL" "$WD_VER"');
+    expect(s).toContain("WD_BRANCH=testing");
+    expect(s).toContain("Exec=$WD_DIR/steamos-waydroid-installer.sh");
+    expect(s).not.toContain("Exec=$HOME");
+    expect(s).toMatch(
+      /if \[ -f "\$WD_DIR\/steamos-waydroid-installer\.sh" \]; then[\s\S]*ok "Waydroid installer staged[\s\S]*else\n\s+warn "couldn't get the Waydroid installer/,
+    );
   });
 
   it("installs StickDeck when enabled", () => {
@@ -484,6 +494,27 @@ describe("generateDeckProvision", () => {
     expect(s).toContain("com.bitwarden.desktop");
     expect(s).toContain("1Password.flatpakref"); // 1Password uses a flatpakref URL
     expect(s).not.toContain("distrobox create");
+  });
+
+  // Seen on a real Deck: a second run called 1Password a failure, because flatpak
+  // refuses a .flatpakref for an app that is already there.
+  it("updates 1Password when it is already installed, without calling that a failure", () => {
+    const s = generateDeckProvision({
+      passwordManagers: { managers: ["1password"], method: "flatpak" },
+    });
+    expect(s).toContain(
+      "if flatpak info --user com.onepassword.OnePassword >/dev/null 2>&1; then flatpak update --user --noninteractive com.onepassword.OnePassword",
+    );
+    expect(s).toMatch(
+      /else flatpak install --user --noninteractive https:\S+1Password\.flatpakref/,
+    );
+  });
+
+  // Flathub retired the old id; an install of it lands on the new one.
+  it("installs Thunderbird by the id Flathub now uses", () => {
+    const s = generateDeckProvision({ flatpakApps: ["thunderbird"] });
+    expect(s).toContain("flathub org.mozilla.thunderbird_esr");
+    expect(s).not.toContain("org.mozilla.Thunderbird");
   });
 
   it("installs password managers via Distrobox (full features)", () => {

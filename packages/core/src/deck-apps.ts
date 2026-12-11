@@ -129,6 +129,8 @@ export interface PasswordManager {
   /** Flathub ref, or a full .flatpakref URL when flatpakIsRef is set (1Password). */
   flatpak: string;
   flatpakIsRef?: boolean;
+  /** The app id the .flatpakref installs, where flatpakIsRef is set. */
+  flatpakAppId?: string;
   /** Distrobox package + whether it comes from the AUR (yay) vs pacman. */
   pkg: string;
   aur: boolean;
@@ -141,6 +143,7 @@ export const PASSWORD_MANAGERS: readonly PasswordManager[] = [
     name: "1Password",
     flatpak: "https://downloads.1password.com/linux/flatpak/1Password.flatpakref",
     flatpakIsRef: true,
+    flatpakAppId: "com.onepassword.OnePassword",
     pkg: "1password",
     aur: true,
     bin: "1password",
@@ -177,6 +180,11 @@ export const PASSWORD_MANAGERS: readonly PasswordManager[] = [
 const PM_BY_ID = new Map(PASSWORD_MANAGERS.map((p) => [p.id, p]));
 
 /** Resolve chosen password-manager ids, skipping unknown ids. */
+/** The id `flatpak info` knows an installed password manager by. */
+export function passwordManagerAppId(pm: PasswordManager): string {
+  return pm.flatpakIsRef && pm.flatpakAppId ? pm.flatpakAppId : pm.flatpak;
+}
+
 export function passwordManagers(ids: readonly string[]): PasswordManager[] {
   return ids.map((id) => PM_BY_ID.get(id)).filter((p): p is PasswordManager => !!p);
 }
