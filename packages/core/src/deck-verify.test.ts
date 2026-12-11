@@ -315,6 +315,29 @@ describe.skipIf(!PYTHON)("Decky plugin check (real python3)", () => {
     expect(emu("2.0.14")?.status).toBe("pass");
   });
 
+  // A store zip can list a helper for the installer to download. Game Theme
+  // Music came out without yt-dlp and Verify passed it (real Deck, 11 Dec 2026).
+  it("fails a plugin missing a helper program it lists, and passes once it is there", () => {
+    const dir = "homebrew/plugins/SDH-GameThemeMusic";
+    const files = {
+      [`${dir}/plugin.json`]: '{"name": "Game Theme Music"}',
+      [`${dir}/package.json`]: JSON.stringify({
+        version: "1.7.1-1",
+        remote_binary: [{ name: "yt-dlp", url: "https://example.test/yt-dlp" }],
+      }),
+    };
+    const music = (extra: Record<string, string>) =>
+      runVerify({ decky: { enabled: true, plugins: ["Game Theme Music"] } }, undefined, undefined, {
+        realPython: true,
+        files: { ...files, ...extra },
+      }).checks.find((c) => c.id === "plugin:Game Theme Music");
+    expect(music({})).toMatchObject({
+      status: "fail",
+      detail: "its helper yt-dlp is missing, so it cannot work; run setup again to fetch it",
+    });
+    expect(music({ [`${dir}/bin/yt-dlp`]: "#!/bin/sh\n" })?.status).toBe("pass");
+  });
+
   it("fails a plugin that isn't installed", () => {
     expect(plugin({})).toMatchObject({ status: "fail", detail: "not in ~/homebrew/plugins" });
   });

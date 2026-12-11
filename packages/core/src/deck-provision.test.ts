@@ -1,5 +1,13 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -174,6 +182,68 @@ describe.skipIf(!BASH)("Decky already on the Deck (executed under bash)", () => 
     expect(ran).toContain("sudo systemctl stop plugin_loader");
     expect(ran).toContain("curl -fsSL https://plugins.deckbrew.xyz/plugins");
     expect(ran).toContain("sudo systemctl restart plugin_loader");
+  });
+
+  // A store zip can list a helper program for the installer to download instead
+  // of carrying it. Game Theme Music came out without yt-dlp (real Deck, 11 Dec).
+  describe("a plugin that lists a helper program to download", () => {
+    const script = generateDeckProvision({
+      decky: { enabled: true, plugins: ["Game Theme Music"] },
+    });
+    const HELPER = "#!/bin/sh\necho helper\n";
+    const sha = createHash("sha256").update(HELPER).digest("hex");
+    const pkg = (sha256hash: string) =>
+      JSON.stringify({
+        remote_binary: [{ name: "yt-dlp", url: "https://example.test/yt-dlp", sha256hash }],
+      });
+
+    it("is installed again when the helper is missing from the Deck", () => {
+      const sb = deckWithDecky({ "SDH-GameThemeMusic": "Game Theme Music" });
+      const dir = join(sb.home, "homebrew/plugins/SDH-GameThemeMusic");
+      writeFileSync(join(dir, "package.json"), pkg(sha));
+      expect(sb.run(pluginBlock(script)).stdout).not.toContain("is already installed");
+      mkdirSync(join(dir, "bin"));
+      writeFileSync(join(dir, "bin/yt-dlp"), HELPER);
+      expect(sb.run(pluginBlock(script)).stdout).toContain(
+        "OK plugin: Game Theme Music is already installed; left as it is",
+      );
+    });
+
+    /** Unpack a plugin whose package.json names `sha256hash`, then fetch its helpers. */
+    function fetchHelpers(sha256hash: string) {
+      const sb = deckWithDecky({});
+      const unpacked = join(sb.root, "unpacked").replace(/\\/g, "/");
+      mkdirSync(join(unpacked, "SDH-GameThemeMusic"), { recursive: true });
+      writeFileSync(join(unpacked, "SDH-GameThemeMusic/package.json"), pkg(sha256hash));
+      // curl -fsSL <url> -o <file>: writes the helper where it is told to.
+      sb.tool(
+        "curl",
+        `echo "curl $2" >> "${sb.trace}"; printf '#!/bin/sh\\necho helper\\n' > "$4"`,
+      );
+      const fn = slice(script, "decky_bins() {", "rm -f /tmp/decky-bins.list\n}");
+      const r = sb.run(`${fn}\ndecky_bins "${unpacked}" && echo FETCHED || echo REFUSED`);
+      return { out: r.stdout, file: join(unpacked, "SDH-GameThemeMusic/bin/yt-dlp"), sb };
+    }
+
+    it("downloads the helper into the plugin's bin folder", () => {
+      const { out, file, sb } = fetchHelpers(sha);
+      expect(out).toContain("FETCHED");
+      expect(readFileSync(file, "utf8")).toBe(HELPER);
+      expect(readFileSync(sb.trace, "utf8")).toContain("curl https://example.test/yt-dlp");
+    });
+
+    it("does not keep a helper that fails the plugin's checksum", () => {
+      const { out, file } = fetchHelpers("0".repeat(64));
+      expect(out).toContain("REFUSED");
+      expect(existsSync(file)).toBe(false);
+    });
+
+    it("fetches helpers before the plugin is copied into place", () => {
+      expect(script.indexOf('decky_bins "$PTMP" &&')).toBeGreaterThan(-1);
+      expect(script.indexOf('decky_bins "$PTMP" &&')).toBeLessThan(
+        script.indexOf('sudo cp -a --remove-destination "$PTMP/."'),
+      );
+    });
   });
 
   // The store's Emuchievements 2.0.5 crashes Game Mode on the current Steam

@@ -129,14 +129,20 @@ for f in glob.glob(home + "/plugins/*/plugin.json"):
 if not found:
     print("not in ~/homebrew/plugins")
     sys.exit(1)
+try:
+    pkg = json.load(open(home + "/plugins/" + found + "/package.json"))
+except Exception:
+    pkg = {}
 # A version known to be broken is not a working plugin, though it is present.
-if sys.argv[2]:
-    try:
-        ver = json.load(open(home + "/plugins/" + found + "/package.json")).get("version", "")
-    except Exception:
-        ver = ""
-    if ver == sys.argv[2]:
-        print("version " + ver + " is installed, which crashes Game Mode on the current Steam; run setup again for the fixed build")
+if sys.argv[2] and pkg.get("version", "") == sys.argv[2]:
+    print("version " + sys.argv[2] + " is installed, which crashes Game Mode on the current Steam; run setup again for the fixed build")
+    sys.exit(1)
+# Nor is one missing a helper program it lists for the installer to download
+# (Game Theme Music without yt-dlp, real Deck, 11 Dec 2026).
+for b in pkg.get("remote_binary") or []:
+    name = str(b.get("name", ""))
+    if not os.path.exists(home + "/plugins/" + found + "/bin/" + name):
+        print("its helper " + name + " is missing, so it cannot work; run setup again to fetch it")
         sys.exit(1)
 # Present isn't working: Decky logs each start to logs/<dir>/<start time>.log
 # ("2026-11-28 07.33.07.log", so the name sorts by time), and a plugin whose

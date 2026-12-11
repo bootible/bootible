@@ -47,12 +47,13 @@ describe("generateDeckProvision without the standalone option", () => {
     // Both changed on purpose on 7 December 2026: a Decky Loader and plugins
     // that are already on the Deck are now left as they are. And again on
     // 11 December 2026: a plugin whose store build is broken (Emuchievements
-    // 2.0.5) is installed from a pinned fixed build.
+    // 2.0.5) is installed from a pinned fixed build, and a helper program a
+    // plugin lists for the installer to download is downloaded.
     expect(sha(generateDeckProvision({}))).toBe(
-      "b23a509365573d94cbeef30087f3bf3b11648911f7f4f13ff8fe5cb58791595c",
+      "5203e1943a10bfd9b2a847d68b31a657484335fc5a30a7ad5422b4095e87392a",
     );
     expect(sha(generateDeckProvision(full))).toBe(
-      "51be06b921ceadc9d8160ad9ae5386c86aad460ae82b1938490c231964addd9e",
+      "337ab9ba6c73f1627bd4f3e08dfb7a90cf53ccd90d27786c5f29d4d7b0a6bc13",
     );
   });
 });

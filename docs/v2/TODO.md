@@ -334,6 +334,22 @@ Left over:
       installs a pinned fixed build (2.0.14, checked against its SHA-256) while
       the store still offers 2.0.5, replaces 2.0.5 where it is already installed,
       and Verify fails 2.0.5 by name. `DECKY_PLUGIN_PINS` in `deck-apps.ts`.
+- [x] Game Theme Music came out of setup without its helper program, `yt-dlp`
+      (real Deck, 11 Dec 2026). A store zip can leave a helper out and list it in
+      `package.json` (`remote_binary`) for the installer to download; Decky does
+      that, and bootible's own unpacking did not. Setup now downloads each listed
+      helper and checks it against the plugin's checksum, a plugin on the Deck
+      with a helper missing is installed again, and Verify fails it by name.
+      Verify had passed it: 61 of 61.
+- [ ] Game Theme Music 1.7.1-1 (the store's newest, October 2025) does not load on
+      the current Steam client, helper or no helper: Steam's log says "Error
+      loading plugin Game Theme Music (v1.7.1-1) TypeError: Cannot convert a
+      Symbol value to a string". Its repo was archived in June 2025. Needs Gavin:
+      pin a maintained fork, swap it for another plugin, or drop it.
+- [ ] Verify passes a plugin that Steam could not load. Steam writes "Error
+      loading plugin <name>" to `~/.local/share/Steam/logs/cef_log.txt`; a check
+      could read the newest such line per plugin, the way it already reads a
+      plugin's own crash log.
 - [ ] Take the Emuchievements pin out once the Decky store offers a build newer
       than 2.0.5. The script already goes back to the store by itself then; the
       pin is only dead weight. The fix is merged upstream (EmuDeck/Emuchievements,
