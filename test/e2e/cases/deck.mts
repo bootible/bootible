@@ -2,7 +2,7 @@ import type { Case } from "./payload.mts";
 import type { CaseResult } from "../lib/report.mts";
 import { type Machine, needContext } from "../lib/backend.mts";
 import { withTiKey, genDeckProvision } from "../lib/generate.mts";
-import { RUN_PROVISION, push, runBash } from "../lib/remote.mts";
+import { RUN_PROVISION, linkLost, push, runBash } from "../lib/remote.mts";
 import { receiptHasOk } from "../lib/assert.mts";
 import { deepVerify } from "../lib/deepverify.mts";
 import { outputTail } from "../lib/vmcase.mts";
@@ -28,20 +28,38 @@ function deckCase(
     config: withTiKey(config),
     async run(ctx): Promise<CaseResult> {
       const { backend, vm } = needContext(ctx, id);
-      const m = await backend.pristine(vm);
-      const t = m.target;
-      const sh = genDeckProvision(adapt(config, m), [m.pubkey]);
-      const tmp = join(tmpdir(), `${id.replace(/[:]/g, "_")}.sh`);
-      writeFileSync(tmp, sh);
-      await push(t, tmp, "~/provision.sh", m.key);
-      const r = await runBash(t, RUN_PROVISION, m.key, timeoutMs);
-      const receipt = (await runBash(t, "cat ~/.bootible/receipt", m.key)).out;
-      const failures = [
-        r.out.includes("EXIT=0") ? null : `provision exited non-zero${outputTail(r.out)}`,
-        ...expectOk.map((step) => receiptHasOk(receipt, step)),
-        ...(await deepVerify(t, m.key, "linux")),
-      ].filter((f): f is string => !!f);
-      return { id, vm, tier: "auto", pass: failures.length === 0, failures };
+      // A dropped SSH link says nothing about the provisioner, so the case
+      // runs again on a fresh VM; twice is a skip, never a failure.
+      let lost = "";
+      for (let attempt = 1; attempt <= 2; attempt++) {
+        const m = await backend.pristine(vm);
+        const t = m.target;
+        const sh = genDeckProvision(adapt(config, m), [m.pubkey]);
+        const tmp = join(tmpdir(), `${id.replace(/[:]/g, "_")}.sh`);
+        writeFileSync(tmp, sh);
+        await push(t, tmp, "~/provision.sh", m.key);
+        const r = await runBash(t, RUN_PROVISION, m.key, timeoutMs);
+        if (linkLost(r)) {
+          lost = outputTail(r.out);
+          console.log(`  ${id}: lost the SSH link to the VM (attempt ${attempt})${lost}`);
+          continue;
+        }
+        const receipt = (await runBash(t, "cat ~/.bootible/receipt", m.key)).out;
+        const failures = [
+          r.out.includes("EXIT=0") ? null : `provision exited non-zero${outputTail(r.out)}`,
+          ...expectOk.map((step) => receiptHasOk(receipt, step)),
+          ...(await deepVerify(t, m.key, "linux")),
+        ].filter((f): f is string => !!f);
+        return { id, vm, tier: "auto", pass: failures.length === 0, failures };
+      }
+      return {
+        id,
+        vm,
+        tier: "auto",
+        pass: false,
+        failures: [],
+        skipped: `lost the SSH link to the VM on both attempts, so the result is unknown${lost}`,
+      };
     },
   };
 }

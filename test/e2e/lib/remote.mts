@@ -20,6 +20,13 @@ const ssh = (t: Target, key: string): string[] => sshArgs(key, t.user, t.ip, { e
 
 interface RunResult { code: number; stdout: string; stderr: string; out: string; }
 
+/** True when ssh itself failed (exit 255) before the remote command reported
+ *  its own exit, e.g. the VM stopped answering mid-run. RUN_PROVISION always
+ *  prints EXIT=<code> when the command finishes. */
+export function linkLost(r: Pick<RunResult, "code" | "out">): boolean {
+  return r.code === 255 && !/\bEXIT=\d+/.test(r.out);
+}
+
 function run(cmd: string, args: string[], input: string | null, timeoutMs: number): Promise<RunResult> {
   return new Promise((resolve) => {
     const p = spawn(cmd, args, { timeout: timeoutMs });
