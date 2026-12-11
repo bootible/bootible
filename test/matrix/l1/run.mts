@@ -6,18 +6,7 @@
 // loop-mounts the image and checks the partitions, file systems, labels and
 // files against the plan. Needs sudo (losetup, mkfs, mount), gdisk, dosfstools
 // and exfatprogs. It only ever touches loop devices it created itself.
-import { createHash } from "node:crypto";
-import {
-  appendFileSync,
-  closeSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  openSync,
-  readFileSync,
-  readSync,
-  statSync,
-} from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { MediaPlan } from "@bootible/core";
@@ -27,11 +16,17 @@ import {
   runCommand as run,
   writePlanToImage,
 } from "../../../packages/app/src/main/linux-image-writer.ts";
+import {
+  hashSectors,
+  MiB,
+  readBytes,
+  SECTOR,
+  sparseFile,
+  standInRecoveryImage,
+} from "../stand-in.mts";
 import { fatPathProblem } from "./fat.mts";
 import { L1_PAYLOADS } from "./payloads.mts";
 
-const MiB = 1024 * 1024;
-const SECTOR = 512;
 const FAT32_MAX_FILE = 2 ** 32 - 1;
 const BASIC_DATA = "EBD0A0A2-B9E5-4433-87C0-68B6B72699C7";
 
@@ -40,28 +35,8 @@ const check = (ok: boolean, message: string) => {
   if (!ok) failures.push(message);
 };
 
-function sparseFile(path: string, bytes: number): void {
-  run("truncate", ["-s", String(bytes), path]);
-}
-
 function blkid(part: string, tag: string): string {
   return run("blkid", ["-o", "value", "-s", tag, part], true).trim();
-}
-
-function readBytes(image: string, offset: number, length: number): Buffer {
-  const bytes = Buffer.alloc(length);
-  const fd = openSync(image, "r");
-  try {
-    readSync(fd, bytes, 0, length, offset);
-  } finally {
-    closeSync(fd);
-  }
-  return bytes;
-}
-
-function hashSectors(image: string, part: { first: number; last: number }): string {
-  const bytes = readBytes(image, part.first * SECTOR, (part.last - part.first + 1) * SECTOR);
-  return createHash("sha256").update(bytes).digest("hex");
 }
 
 /** Check the BOOTIBLE partition's table entry, file system, label and every file against the plan. */
@@ -117,29 +92,14 @@ function checkBootible(plan: MediaPlan, image: string, report: ImageWriteReport,
   }
 }
 
-/** A small stand-in for the SteamOS recovery image: an ESP and a rootfs with data. */
-function standInRecoveryImage(path: string): void {
-  sparseFile(path, 64 * MiB);
-  run("sgdisk", [
-    "--clear",
-    "--new=1:2048:+16M",
-    "--typecode=1:ef00",
-    "--change-name=1:esp",
-    "--new=2:0:0",
-    "--typecode=2:8300",
-    "--change-name=2:rootfs",
-    path,
-  ]);
-  for (const p of gptParts(path)) {
-    run("dd", ["if=/dev/urandom", `of=${path}`, "bs=512", `seek=${p.first}`, "count=64", "conv=notrunc"]);
-  }
-}
-
 function writeAndCheck(plan: MediaPlan, work: string): ImageWriteReport {
   const image = join(work, "stick.img");
   sparseFile(image, 1024 * MiB);
   if (!plan.base) {
     const report = writePlanToImage({ plan, image });
+    if (plan.table === "new-gpt") {
+      check(/No problems found/.test(run("sgdisk", ["--verify", image])), "the new GPT does not verify");
+    }
     checkBootible(plan, image, report, work);
     return report;
   }

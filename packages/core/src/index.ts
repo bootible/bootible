@@ -244,6 +244,8 @@ export type {
   StepStatus,
 } from "./modules";
 export { checkModules, GROUP_META, groupCatalog, selectModules } from "./modules";
+export type { NewGptInput } from "./new-gpt";
+export { planNewGpt } from "./new-gpt";
 export type { OnboardOptions, OnboardReceipt } from "./onboard";
 export { FRESH_RESTORE_POINT, onboard, POST_CONFIG_RESTORE_POINT } from "./onboard";
 export { getServiceTrimCommands } from "./optimization";
