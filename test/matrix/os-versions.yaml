@@ -192,6 +192,7 @@ targets:
       latest: "44.20261006.1"
       previous: null              # set on first bake
       minimum: previous
+      sha256: "4f8e0e7446901946259ca61dbe80052d2305191fd7b3f4b946d41b0688187a24"
     layers: { l2: pr, l3: nightly, l4: release }
     l3_backend: qemu              # ti also has a bazzite VM
     source: { kind: oci, image: ghcr.io/ublue-os/bazzite-deck }
