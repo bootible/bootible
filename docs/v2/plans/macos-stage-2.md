@@ -30,17 +30,19 @@ The app is Windows-only in three places: packaging, the writers (PowerShell, run
 - One password prompt per write: `osascript` runs the app's own binary in Node mode, as root, on `mac-writer-runner.js` (its own build entry) with a job file only the user can read. The runner speaks the Windows writer's protocol (progress lines, a cancel flag file, a lock file), so the app watches, cancels and picks up a write after a restart exactly as it does on Windows. The lock file holds the runner's process id, because macOS has no file lock that ends with the process.
 - The SteamOS image downloaded, unzipped with `ditto` and kept for next time, as the Windows writer does.
 - The setup-only Deck stick on a Mac erases the whole disk and writes a new table holding only BOOTIBLE. A Mac picks whole disks, and a stick macOS partitioned has its EFI partition first, so "format the chosen volume" has no safe meaning there.
-- Windows-only methods on a Mac: Run on device is left out; the Windows install USB and the factory-image kit's USB copy stay in place, disabled, with the reason (the kit can still be saved to a folder).
-- CI on the Mac runner: the packaged runner starts in Node mode, the password prompt's AppleScript compiles, and every L1 payload is written through the packaged app to a disk image. The Ally plan must be refused with the disk untouched.
+- Windows-only methods on a Mac: Run on device is left out; the factory-image kit's USB copy stays in place, disabled, with the reason (the kit can still be saved to a folder).
+- CI on the Mac runner: the packaged runner starts in Node mode, the password prompt's AppleScript compiles, and every L1 payload is written through the packaged app to a disk image.
 
 **Done when:** a Mac writes both Deck sticks from the app and the Deck boots the reimage stick. This needs a real Mac and a spare stick.
 
 ## Pull request B2: the Windows installer on a Mac
 
 **Covers:**
-- The Windows ISO download. The Windows writer gets its link through Fido, a PowerShell script, so a Mac needs the same requests made from Node.
-- The ISO attached with `hdiutil` and its files copied, with `install.wim` split to fit FAT32 by `wimlib`. `wimlib` is GPL/LGPL software that would ship inside the app; whether and how it ships is Gavin's decision.
-- The WiFi driver from the Microsoft Update Catalog, fetched from Node rather than PowerShell.
+- The Windows ISO download (`windows-iso-link.ts`). The Windows writer gets its link through Fido, a PowerShell script; the Mac makes the same requests to Microsoft's download service from Node. Microsoft changes the edition IDs with each release and Fido is updated when it does, so the IDs and the service's constants are read from the current Fido script as data, with Fido 1.72's values when it can't be read. A download is kept for next time, as on Windows.
+- The ISO attached read-only with `hdiutil` and its files copied (`windows-media.ts`), with the install image split into `install.swm` parts to fit FAT32 by `wimlib-imagex`. A large `install.esd` is first exported to a `.wim`, as DISM does on Windows.
+- `wimlib` 1.14.5, built from its released source (checked against its SHA-256) by `packages/app/scripts/build-wimlib.sh` on each Mac runner, without FUSE or NTFS-3G so it needs only macOS's own libraries. Gavin chose to ship it. `wimlib-imagex` is GPLv3+, so its licence and the source it was built from ship beside it in `Contents/Resources/wimlib`.
+- The WiFi driver from the Microsoft Update Catalog (`update-catalog.ts`), unpacked with macOS's `tar`. As on Windows, a missing driver doesn't stop the write.
+- CI: the smoke test checks `wimlib-imagex` runs and its licence and source are shipped; the packaged-app writer test writes both Ally sticks from a stand-in Windows ISO, split into small parts, and verifies the parts as one image with `wimlib-imagex verify`.
 
 **Done when:** a Mac writes the Ally stick from the app and the Ally installs Windows from it.
 
