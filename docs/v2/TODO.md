@@ -448,9 +448,11 @@ Left over:
       on every scale change (`deck-keyboard-fit.ts`). On a real Deck the step
       held at 100%, 125%, 135% and 150%. Steam's own switch and `xrdb` changed
       nothing; `[Xwayland] Scale` would blur every X11 app.
-- [ ] The keyboard fit has not been through a login: the watcher was seen
-      re-applying it on scale changes, but not after a restart of the Deck or a
-      switch from Gaming Mode to Desktop Mode.
+- [x] The keyboard fit through a restart of the Deck (12 Dec 2026): at 135% the
+      watcher ran once in the new session, the dpi figure and the rule were in
+      place, and Gavin saw the keyboard fit.
+- [ ] The keyboard fit has not been seen from the app: its switch in the running
+      app, the whole setup script from a stick, and Verify's new check.
 - [ ] The keyboard fit costs X11 apps their scaling: Steam's own windows draw at
       100% size while the desktop is scaled. With a second screen the keyboard's
       place is left to Steam. The keyboard's Move key is overridden by the rule.
