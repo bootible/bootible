@@ -1,5 +1,10 @@
 // The macOS writer's check, on a Mac runner, for every L1 payload.
-//   sudo -E env "PATH=$PATH" npx tsx test/matrix/hosts/mac-writer.mts [target...]
+//   sudo -E env "PATH=$PATH" npx tsx test/matrix/hosts/mac-writer.mts [--app <bootible.app>] [target...]
+//
+// With --app, each stick is written the way the app writes it: the packaged
+// app's own binary runs mac-writer-runner.js in Node mode on a job file, as the
+// password prompt does, and the result is read from its progress lines. A plan
+// the Mac can't write yet must be refused with the disk untouched.
 //
 // For each target: builds its media plan with core, attaches a blank image file
 // as a disk with hdiutil, writes the plan to that disk with the macOS writer
@@ -7,13 +12,14 @@
 // system, label and files against the plan, as L1 does on Linux. Needs root (the
 // writer opens the raw disk) and sgdisk (brew install gptfdisk). It only ever
 // writes to disks it attached itself.
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, statSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { MediaPlan } from "@bootible/core";
 import { gptParts } from "../../../packages/app/src/main/linux-image-writer.ts";
 import { writePlanToDisk } from "../../../packages/app/src/main/macos-disk-writer.ts";
-import { type PlanWriteReport, runCommand as run } from "../../../packages/app/src/main/plan-table.ts";
+import { notWrittenHere, type PlanWriteReport, runCommand as run } from "../../../packages/app/src/main/plan-table.ts";
 import { fatPathProblem } from "../l1/fat.mts";
 import { L1_PAYLOADS } from "../l1/payloads.mts";
 import { hashSectors, MiB, readBytes, SECTOR, sparseFile, standInRecoveryImage } from "../stand-in.mts";
@@ -32,6 +38,22 @@ function attach(image: string): string {
   const disk = /^(\/dev\/disk\d+)\b/m.exec(out)?.[1];
   if (!disk) throw new Error(`hdiutil attach gave no disk:\n${out}`);
   return disk;
+}
+
+/** Detach a disk image. macOS can hold a volume it just saw mounted (Spotlight,
+ *  say) for a moment, so a "Resource busy" is tried again before it counts. */
+function detach(disk: string): void {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      run("hdiutil", ["detach", disk, "-force"]);
+      return;
+    } catch (error) {
+      const said = `${(error as Error).message} ${(error as { stderr?: string }).stderr ?? ""}`;
+      if (attempt >= 5 || !/Resource busy/.test(said)) throw error;
+      console.log(`${disk} is busy; detaching again (attempt ${attempt + 1} of 5)`);
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 2000);
+    }
+  }
 }
 
 /** Check the disk's table and the BOOTIBLE partition's file system, label and files against the plan. */
@@ -89,7 +111,64 @@ function checkDisk(
   }
 }
 
-function writeAndCheck(target: string, plan: MediaPlan): { failures: string[]; report?: PlanWriteReport } {
+/** Write through the packaged app's runner, as the password prompt runs it. Returns the
+ *  report read back from the disk, or null when the runner refused (as it must for a plan
+ *  the Mac can't write yet). */
+function writeViaApp(
+  app: string,
+  plan: MediaPlan,
+  disk: string,
+  work: string,
+  baseImage: string | undefined,
+  check: (ok: boolean, message: string) => void,
+): PlanWriteReport | null {
+  const job = {
+    disk,
+    plan,
+    ...(baseImage ? { image: { path: baseImage } } : {}),
+    ownerUid: 0,
+    ownerGid: 0,
+    progressFile: join(work, "run.ndjson"),
+    cancelFile: join(work, "run.cancel"),
+    lockFile: join(work, "run.lock"),
+    eraseFromPct: 47,
+  };
+  writeFileSync(join(work, "job.json"), JSON.stringify(job), { mode: 0o600 });
+  writeFileSync(job.progressFile, "");
+  const runner = join(app, "Contents/Resources/app.asar/out/main/mac-writer-runner.js");
+  const ran = spawnSync(join(app, "Contents/MacOS/bootible"), [runner, join(work, "job.json")], {
+    env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
+    encoding: "utf8",
+  });
+  const lines = readFileSync(job.progressFile, "utf8")
+    .split("\n")
+    .filter(Boolean)
+    .map((l) => JSON.parse(l) as { pct: number; message: string; status: string });
+  const last = lines.at(-1);
+  check(!existsSync(job.lockFile), "the runner left its lock file behind");
+  const missing = notWrittenHere(plan);
+  if (missing.length > 0) {
+    check(
+      last?.status === "error" && /can't yet write .*nothing was written/.test(last.message),
+      `the runner did not refuse a plan it can't write: ${last?.message ?? ran.stderr}`,
+    );
+    const start = readBytes(join(work, "stick.img"), 0, MiB);
+    check(start.every((byte) => byte === 0), "the runner changed the disk while refusing");
+    return null;
+  }
+  check(last?.status === "done", `the runner did not finish: ${last?.message ?? `exit ${ran.status} ${ran.stderr}`}`);
+  const pcts = lines.map((l) => l.pct);
+  check(pcts.every((p, i) => i === 0 || p >= (pcts[i - 1] ?? 0)), `progress went backwards: ${pcts.join(", ")}`);
+  const bootible = gptParts(disk).find((p) => p.name === plan.partition.label);
+  if (!bootible) throw new Error(`no ${plan.partition.label} partition after the runner wrote the disk`);
+  return { partition: { index: bootible.index, firstLba: bootible.first, lastLba: bootible.last }, notWritten: [] };
+}
+
+function writeAndCheck(
+  target: string,
+  plan: MediaPlan,
+  app?: string,
+): { failures: string[]; report?: PlanWriteReport } {
   const failures: string[] = [];
   const check = (ok: boolean, message: string) => {
     if (!ok) failures.push(message);
@@ -111,11 +190,15 @@ function writeAndCheck(target: string, plan: MediaPlan): { failures: string[]; r
   const disk = attach(image);
   let report: PlanWriteReport | undefined;
   try {
-    console.log(`${target}: writing ${plan.media} to ${disk}`);
-    report = writePlanToDisk({ plan, disk, baseImage: recovery });
-    checkDisk(plan, disk, report, work, check);
+    console.log(`${target}: writing ${plan.media} to ${disk}${app ? " through the packaged app" : ""}`);
+    if (app) {
+      report = writeViaApp(app, plan, disk, work, recovery, check) ?? undefined;
+    } else {
+      report = writePlanToDisk({ plan, disk, baseImage: recovery });
+    }
+    if (report) checkDisk(plan, disk, report, work, check);
   } finally {
-    run("hdiutil", ["detach", disk, "-force"]);
+    detach(disk);
   }
   if (report && plan.base) {
     baseParts.forEach((p, i) => {
@@ -130,8 +213,18 @@ if (process.getuid?.() !== 0) {
   console.error("Run this as root: the macOS writer opens the raw disk.");
   process.exit(2);
 }
-const targets = process.argv.length > 2 ? process.argv.slice(2) : Object.keys(L1_PAYLOADS);
-const summary = ["### macOS writer on disk images", ""];
+const args = process.argv.slice(2);
+const appAt = args.indexOf("--app");
+const app = appAt >= 0 ? args.splice(appAt, 2)[1] : undefined;
+if (appAt >= 0 && !app) {
+  console.error("--app needs the path of bootible.app");
+  process.exit(2);
+}
+const targets = args.length > 0 ? args : Object.keys(L1_PAYLOADS);
+const summary = [
+  app ? "### macOS writer on disk images, through the packaged app" : "### macOS writer on disk images",
+  "",
+];
 let failed = 0;
 for (const target of targets) {
   const build = L1_PAYLOADS[target];
@@ -142,18 +235,20 @@ for (const target of targets) {
   const plan = build();
   let result: ReturnType<typeof writeAndCheck>;
   try {
-    result = writeAndCheck(target, plan);
+    result = writeAndCheck(target, plan, app);
   } catch (e) {
     result = { failures: [`the write stopped: ${(e as Error).message}`] };
   }
-  const notChecked = result.report?.notWritten ?? [];
+  // Through the app, a plan the Mac can't write yet is checked by its refusal.
+  const notChecked = app ? [] : (result.report?.notWritten ?? []);
   if (result.failures.length > 0) {
     failed++;
     console.error(`${target} failed:\n  ${result.failures.join("\n  ")}`);
   } else {
     console.log(`${target} passed${notChecked.length ? `; not written here, so not checked: ${notChecked.join(", ")}` : ""}`);
   }
-  summary.push(`- ${target} (${plan.media}): ${result.failures.length === 0 ? "passed" : "failed"}`);
+  const refused = app && notWrittenHere(plan).length > 0 ? " (refused, as it must be until the Mac writes Windows installers)" : "";
+  summary.push(`- ${target} (${plan.media}): ${result.failures.length === 0 ? "passed" : "failed"}${refused}`);
   for (const f of result.failures) summary.push(`  - ${f}`);
   for (const what of notChecked) summary.push(`  - not checked: ${what}, which only the Windows writer puts on a stick`);
 }

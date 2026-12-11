@@ -60,7 +60,11 @@ flowchart LR
 | `packages/core/src/new-gpt.ts` | The new GPT a plan with `table: new-gpt` asks for, as bytes: BOOTIBLE only, from the first 1 MiB boundary, up to the plan's cap |
 | `packages/app/src/main/plan-table.ts` | The base image and partition table of a plan, written through raw sectors. The Linux and macOS writers share it, so both write the same table |
 | `packages/app/src/main/macos-disk-writer.ts` | Writes a media plan to a whole disk on macOS: the table through `/dev/rdiskN`, then `newfs` and the files. Refuses the startup disk and internal disks other than disk images |
-| `test/matrix/hosts/mac-writer.mts` | The macOS host job's writer test: every L1 payload written to a disk image attached with `hdiutil`, then checked as L1 checks it |
+| `test/matrix/hosts/mac-writer.mts` | The macOS host job's writer test: every L1 payload written to a disk image attached with `hdiutil`, then checked as L1 checks it. With `--app`, written through the packaged app's runner instead |
+| `packages/app/src/main/mac-disks.ts` | USB disks on macOS for the drive picker (`diskutil list external physical`), and eject |
+| `packages/app/src/main/mac-launcher.ts` | The macOS password prompt: `osascript` running the writer as root, with the command passed as an argument |
+| `packages/app/src/main/mac-writer-job.ts` | What the Mac writer does as root: the image download and unzip, then the plan, reported in the Windows writer's progress lines |
+| `packages/app/src/main/mac-writer-runner.ts` | The Mac writer's process, its own build entry, run by the app's binary in Node mode |
 | `test/matrix/stand-in.mts` | Image-file helpers and the stand-in SteamOS recovery image, shared by L1 and the macOS writer test |
 | `.github/workflows/matrix.yml` (`host` job) | App build, smoke and writer tests per host runner |
 | R2 bucket `bootible-test-images` | Private; keys `<target>/<version>/<artifact>`; 90-day lifecycle |

@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { hasResult, parseRunRecord, type RunRecord, serializeRunRecord } from "./run-record";
+import {
+  hasResult,
+  parseRunRecord,
+  pidAlive,
+  type RunRecord,
+  serializeRunRecord,
+} from "./run-record";
 
 const record: RunRecord = {
   writer: "deck-reimage",
@@ -55,5 +61,21 @@ describe("hasResult", () => {
 
   it("reads a last line that has no line end yet", () => {
     expect(hasResult(JSON.stringify({ pct: 100, message: "m", status: "done" }))).toBe(true);
+  });
+});
+
+describe("pidAlive", () => {
+  const failing = (code: string) => () => {
+    throw Object.assign(new Error(code), { code });
+  };
+  it("is alive when the process answers, or is root's and refuses", () => {
+    expect(pidAlive(1, () => true)).toBe(true);
+    expect(pidAlive(1, failing("EPERM"))).toBe(true);
+  });
+  it("is gone when there is no such process", () => {
+    expect(pidAlive(1, failing("ESRCH"))).toBe(false);
+  });
+  it("finds this test's own process", () => {
+    expect(pidAlive(process.pid)).toBe(true);
   });
 });

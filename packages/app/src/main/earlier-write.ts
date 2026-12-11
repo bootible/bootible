@@ -5,16 +5,18 @@
  * back in the job registry: it is shown, it can be stopped, its drive cannot be
  * picked, and no second write can start beside it.
  *
- * "Still alive" is read from a lock file the runner holds open for its whole life
- * (writer-monitor.ts buildRunnerScript). Windows frees it when the process ends
- * however it ends, so there is no process id to go stale.
+ * "Still alive" is read from a lock file. On Windows the runner holds it open for
+ * its whole life (writer-monitor.ts buildRunnerScript), and Windows frees it when
+ * the process ends however it ends. macOS has no such lock, so the Mac runner
+ * writes its process id into the file (mac-writer-job.ts) and the process is
+ * looked for instead.
  */
 import { open, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { CancelWriteResult, EarlierWrite, UsbDisk } from "@bootible/core";
 import { registerWriteCancel, runsDir } from "./elevated-writer";
 import type { JobRegistry } from "./jobs";
-import { hasResult, parseRunRecord, type RunRecord } from "./run-record";
+import { hasResult, parseRunRecord, pidAlive, type RunRecord } from "./run-record";
 import { createWriterMonitor } from "./writer-monitor";
 
 const POLL_MS = 500;
@@ -48,9 +50,11 @@ export function markBusy(disks: UsbDisk[]): UsbDisk[] {
   );
 }
 
-/** True while another process holds the lock file open. */
+/** True while the writer behind this lock file is still running. */
 export async function lockHeld(lockFile: string): Promise<boolean> {
   try {
+    const pid = /^pid (\d+)/.exec(await readFile(lockFile, "utf8"))?.[1];
+    if (pid) return pidAlive(Number(pid));
     const handle = await open(lockFile, "r+");
     await handle.close();
     return false;
@@ -88,6 +92,8 @@ function attach(recordPath: string, record: RunRecord, registry: JobRegistry): v
   const monitor = createWriterMonitor({
     writer: record.writer,
     context: record.context,
+    // The Mac runner works from a job file; Windows runs a generated script.
+    host: record.runnerPath.endsWith(".job.json") ? "mac" : "windows",
     eraseFromPct: record.eraseFromPct,
     now: Date.now,
     emit: (event) => {

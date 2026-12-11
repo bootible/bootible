@@ -23,15 +23,26 @@ The app is Windows-only in three places: packaging, the writers (PowerShell, run
 
 **Done when:** the Mac build starts and shows its first screen on both runners, and the writer test passes on `macos-latest` for all three sticks.
 
-## Pull request B: the app on a Mac
+## Pull request B1: the app writes the Deck sticks on a Mac
 
 **Covers:**
-- Listing USB disks with `diskutil`, picking a stick by disk instead of drive letter, and ejecting it.
-- One administrator prompt per write (`osascript` with administrator privileges) to run the writer, with the same progress, cancel and error handling as the Windows writer.
-- The Windows installer on a Mac: the ISO attached with `hdiutil`, its files copied, and the install image split to fit FAT32 with `wimlib`. How `wimlib` reaches the Mac is decided in this PR.
-- Features that only make sense on Windows (running setup on this PC) are hidden on a Mac.
+- Listing USB disks with `diskutil` (`mac-disks.ts`), picking a stick by disk instead of drive letter, and ejecting it.
+- One password prompt per write: `osascript` runs the app's own binary in Node mode, as root, on `mac-writer-runner.js` (its own build entry) with a job file only the user can read. The runner speaks the Windows writer's protocol (progress lines, a cancel flag file, a lock file), so the app watches, cancels and picks up a write after a restart exactly as it does on Windows. The lock file holds the runner's process id, because macOS has no file lock that ends with the process.
+- The SteamOS image downloaded, unzipped with `ditto` and kept for next time, as the Windows writer does.
+- The setup-only Deck stick on a Mac erases the whole disk and writes a new table holding only BOOTIBLE. A Mac picks whole disks, and a stick macOS partitioned has its EFI partition first, so "format the chosen volume" has no safe meaning there.
+- Windows-only methods on a Mac: Run on device is left out; the Windows install USB and the factory-image kit's USB copy stay in place, disabled, with the reason (the kit can still be saved to a folder).
+- CI on the Mac runner: the packaged runner starts in Node mode, the password prompt's AppleScript compiles, and every L1 payload is written through the packaged app to a disk image. The Ally plan must be refused with the disk untouched.
 
-**Done when:** a Mac writes the Ally stick and the Deck sticks from the app, and each boots its device's installer. This needs a real Mac and a spare stick.
+**Done when:** a Mac writes both Deck sticks from the app and the Deck boots the reimage stick. This needs a real Mac and a spare stick.
+
+## Pull request B2: the Windows installer on a Mac
+
+**Covers:**
+- The Windows ISO download. The Windows writer gets its link through Fido, a PowerShell script, so a Mac needs the same requests made from Node.
+- The ISO attached with `hdiutil` and its files copied, with `install.wim` split to fit FAT32 by `wimlib`. `wimlib` is GPL/LGPL software that would ship inside the app; whether and how it ships is Gavin's decision.
+- The WiFi driver from the Microsoft Update Catalog, fetched from Node rather than PowerShell.
+
+**Done when:** a Mac writes the Ally stick from the app and the Ally installs Windows from it.
 
 ## Pull request C: signing and notarisation
 
