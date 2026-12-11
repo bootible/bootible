@@ -326,6 +326,21 @@ Left over:
       failure; the Waydroid installer staged was empty and its launcher pointed at a
       file that was not there, while the script said it was staged. After the fixes
       the script reports no warnings and Verify passes all 62 checks.
+- [x] Clean reimage of the Deck (factory restore, SteamOS 3.9.8, 11 Dec 2026): setup
+      from the app, then "Verify over SSH": all 61 checks passed. Decky and 30
+      plugins installed from nothing, and the Deck came back at its fixed address.
+- [x] Emuchievements from the Decky store (2.0.5) crashes Game Mode on the current
+      Steam client whenever a game's page opens; the restore put it back. Setup now
+      installs a pinned fixed build (2.0.14, checked against its SHA-256) while
+      the store still offers 2.0.5, replaces 2.0.5 where it is already installed,
+      and Verify fails 2.0.5 by name. `DECKY_PLUGIN_PINS` in `deck-apps.ts`.
+- [ ] Take the Emuchievements pin out once the Decky store offers a build newer
+      than 2.0.5. The script already goes back to the store by itself then; the
+      pin is only dead weight. The fix is merged upstream (EmuDeck/Emuchievements,
+      4 Dec 2026) but no build of it is published.
+- [ ] The Emuchievements pin's install has not run end to end on a Deck: it needs
+      the sudo password. Checked on the real Deck so far: the script parses, the
+      download matches its checksum, and Verify fails the 2.0.5 that is there.
 - [ ] Not covered by those runs, so to see on the clean reimage: Decky installed
       from nothing (it was already there); Tailscale installed from nothing (left
       alone so it need not be signed in again); the Deck's name and a fixed address
