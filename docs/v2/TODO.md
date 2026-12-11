@@ -463,8 +463,22 @@ Left over:
       against real GitHub from a PC; the fallback has not run on a Deck.
 - [ ] The new Proton-GE download has not run on a Deck: only the lookup and the
       "already installed" path have, since the Deck already had the newest one.
-- [ ] The keyboard fit has not been seen from the app: its switch in the running
-      app, the whole setup script from a stick, and Verify's new check.
+- [x] The keyboard fit and the Proton-GE fix through a stick (Gavin's Deck, 12
+      Dec 2026, exe built from main at 9f573bb): the record shows "Proton-GE
+      GE-Proton11-17 is already installed; left as it is", "StickDeck installed",
+      "wallpaper set (Desktop Mode)", "the Steam keyboard fits the screen at any
+      display scale" and "provision finished; 0 warning(s)". The Deck's saved
+      choices now hold the keyboard fit, and the checks generated from them, run
+      over SSH, gave 64 of 64, the keyboard and wallpaper checks among them.
+- [ ] The keyboard fit's switch has not been looked at in the running app, and
+      Verify from the app itself (**Verify over SSH**) has not been run with it.
+- [ ] A stick swapped while the Deck sleeps comes back unreadable (12 Dec 2026):
+      the Deck slept with the stick mounted, the stick was rewritten on the PC
+      and put back, and on waking the Deck wrote its remembered boot record over
+      the new one (main and backup exFAT boot records then had different volume
+      serials, so the checksum failed and neither SteamOS nor Windows would
+      mount it). Writing the stick again fixed it. Not an app fault; the stick's
+      README could say to eject the stick on the Deck before taking it out.
 - [ ] The keyboard fit costs X11 apps their scaling: Steam's own windows draw at
       100% size while the desktop is scaled. With a second screen the keyboard's
       place is left to Steam. The keyboard's Move key is overridden by the rule.
