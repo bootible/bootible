@@ -4,8 +4,11 @@
 // packaged build can get wrong: the files shipped beside the exe, the registry
 // read through process.resourcesPath, and a first screen with no script errors.
 // It never offers or writes a drive.
-import { existsSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { osascriptArgs } from "../../../packages/app/src/main/mac-launcher.ts";
 import { launch } from "../../a11y/app.mjs";
 
 /** Where the program and the shipped resources sit inside the build, per host. */
@@ -42,6 +45,31 @@ const check = (ok: boolean, problem: string): void => {
 check(existsSync(exe), `${layout.exe} is in the build`);
 for (const name of RESOURCES) {
   check(existsSync(join(dir, layout.resources, name)), `${layout.resources}/${name} is shipped`);
+}
+
+if (existsSync(exe) && process.platform === "darwin") {
+  // The Mac writer runs as root in Node mode from inside app.asar. Started with
+  // no job, it must load (no Electron import in its chunks) and say so.
+  const runner = join(dir, layout.resources, "app.asar", "out", "main", "mac-writer-runner.js");
+  const run = spawnSync(exe, [runner], {
+    env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
+    encoding: "utf8",
+    timeout: 30_000,
+  });
+  const said = `${run.stdout}${run.stderr}`.trim();
+  check(
+    run.status === 1 && said.includes("No job file was given to the writer."),
+    `the Mac writer starts in Node mode (exit ${run.status}: ${said.split("\n")[0]})`,
+  );
+
+  // The password prompt can't be answered here, but its AppleScript must compile.
+  const script = osascriptArgs("true").filter((_, i, all) => all[i - 1] === "-e");
+  const compiled = spawnSync(
+    "osacompile",
+    ["-o", join(mkdtempSync(join(tmpdir(), "bootible-smoke-")), "prompt.scpt"), ...script.flatMap((l) => ["-e", l])],
+    { encoding: "utf8" },
+  );
+  check(compiled.status === 0, `the password prompt's AppleScript compiles ${compiled.stderr.trim()}`.trim());
 }
 
 if (existsSync(exe)) {
