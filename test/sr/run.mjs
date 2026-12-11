@@ -12,6 +12,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { nvda } from "@guidepup/guidepup";
 import { launch } from "../a11y/app.mjs";
+import { ACCOUNT } from "../a11y/service.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -25,6 +26,17 @@ const here = dirname(fileURLToPath(import.meta.url));
  *
  * Screens are reached by pressing their buttons, never by jumping to them: NVDA
  * announces a screen's heading only when a person's own action brought it up.
+ *
+ * Besides a key name, a step can use:
+ *   ["Type", text]   type the text
+ *   ["Wait", ms]     press nothing, so a spoken status is not cut short by the next key
+ *   ["Focus", 1]     ask NVDA what has focus (NVDA+Tab). Tab onto the first radio
+ *                    button or text field of a section is logged as the section's
+ *                    name alone, so this is how the control's own name is checked.
+ * A word group starting with ^ must be at the start of the spoken phrase.
+ *
+ * The account, the USB drive and the write are the accessibility walk's stand-ins
+ * (../a11y/service.mjs, ../a11y/main-stub.cjs): nothing real is signed in to or written.
  */
 const JOURNEY = [
   {
@@ -84,12 +96,259 @@ const JOURNEY = [
       ["Which model?", "heading"],
     ],
   },
+  {
+    name: "choosing the model",
+    keys: [
+      ["Tab", ["ROG", "button"]],
+      ["Enter", 1],
+    ],
+    says: [
+      ["ROG", "Xbox Ally", "button"],
+      ["ROG", "Xbox Ally", "heading"],
+    ],
+  },
+  {
+    name: "setting it up",
+    keys: [
+      ["Tab", ["Set up this device", "button"]],
+      ["Enter", 1],
+    ],
+    says: [
+      ["Set up this device", "button"],
+      ["Choose what gets set up", "heading"],
+    ],
+  },
+  {
+    name: "choosing a base",
+    keys: [
+      ["Tab", ["BASE", "region"]],
+      ["Focus", 1],
+      ["Space", 1],
+      ["Focus", 1],
+      ["Tab", ["Choose apps", "button"]],
+    ],
+    says: [
+      ["Saved profiles", "combo box"],
+      ["Load", "button", "unavailable"],
+      ["BASE", "region"],
+      ["Raw Windows", "radio button", "not checked", "1 of 3"],
+      ["Raw Windows", "radio button", "focused, checked"],
+      ["Choose apps", "button"],
+    ],
+  },
+  {
+    name: "choosing apps",
+    keys: [
+      ["Enter", 1],
+      ["Tab", ["Select all Browsers", "check box"]],
+      ["Space", 1],
+      ["Wait", 3000],
+      ["Tab", ["Done", "button"]],
+      ["Enter", 1],
+      ["Wait", 2000],
+      ["Tab", ["Continue to access", "button"]],
+    ],
+    says: [
+      ["Choose apps", "heading"],
+      ["Select all Desktop utilities", "check box", "not checked"],
+      ["Desktop utilities", "button", "collapsed"],
+      ["Select all Browsers", "check box", "not checked"],
+      ["3 apps selected"],
+      ["Browsers 3", "button", "collapsed"],
+      ["Done", "button"],
+      ["Choose what gets set up", "heading"],
+      ["Choose apps (3)", "button"],
+      ["Choose emulators", "button"],
+      ["Power and thermals", "check box", "checked"],
+      ["Remove apps", "button", "collapsed"],
+      ["Continue to access", "button"],
+    ],
+  },
+  {
+    name: "the access screen",
+    keys: [
+      ["Enter", 1],
+      ["Tab", ["DEVICE NAME", "region"]],
+      ["Focus", 1],
+      ["Tab", ["ACCOUNT", "region"]],
+      ["Focus", 1],
+      ["Tab", ["Username", "edit"]],
+      ["Type", "player"],
+      ["Tab", ["Continue to build media", "button"]],
+    ],
+    says: [
+      ["Name it and choose how you reach it", "heading"],
+      ["DEVICE NAME", "region"],
+      ["Device name", "edit"],
+      ["ACCOUNT", "region"],
+      ["Local account", "radio button", "checked", "1 of 2"],
+      ["Username", "edit", "required"],
+      ["Password (optional)", "edit", "protected"],
+      ["Show password", "toggle button"],
+      ["Static IP", "check box", "not checked"],
+      ["Join Wi-Fi during setup", "check box"],
+      ["Stream from this device", "check box"],
+      ["Play streams on this device", "check box"],
+      ["Tailscale", "check box"],
+      ["Git Hub username", "edit"],
+      ["Choose wallpaper", "button"],
+      ["Choose lock screen", "button"],
+      ["Save as a new profile", "edit"],
+      ["Continue to build media", "button"],
+    ],
+  },
+  {
+    name: "the build media screen",
+    keys: [
+      ["Enter", 1],
+      ["Tab", ["^Use a local ISO", "button"]],
+      ["Tab", 1],
+      ["Focus", 1],
+      ["Space", 1],
+      ["Focus", 1],
+      ["Tab", ["check box"]],
+      ["Space", 1],
+      ["Tab", ["Write USB", "button"]],
+    ],
+    says: [
+      ["Apply your setup", "heading"],
+      ["How to apply your setup", "tab control"],
+      ["^Windows language", "combo box"],
+      ["^Keyboard and region", "combo box"],
+      ["^Use a local ISO", "button"],
+      ["Target drive", "grouping"],
+      ["Stand-in USB drive", "radio button", "not checked", "1 of 1"],
+      ["Stand-in USB drive", "radio button", "focused, checked"],
+      ["Refresh", "button"],
+      ["^I understand", "will be erased", "check box", "not checked"],
+      ["Write USB", "button"],
+    ],
+  },
+  {
+    name: "writing, then cancelling",
+    keys: [
+      ["Enter", 1],
+      ["Tab", ["Cancel", "button"]],
+      ["Enter", 1],
+      ["Wait", 4000],
+    ],
+    says: [
+      ["Copying Windows to the USB drive"],
+      ["Cancel", "button"],
+      ["Stopping"],
+    ],
+  },
+  {
+    name: "writing again, to the end",
+    keys: [
+      ["Tab", ["^I understand", "check box"]],
+      ["Space", 1],
+      ["Tab", ["Write USB", "button"]],
+      ["Enter", 1],
+      ["Wait", 6000],
+    ],
+    says: [
+      ["^I understand", "check box", "not checked"],
+      ["Write USB", "button"],
+      ["Waiting for Windows permission"],
+    ],
+  },
+  {
+    name: "the account menu, with no account",
+    keys: [
+      ["Tab", ["Account menu", "button"]],
+      ["Enter", 1],
+      ["Tab", ["Sign in", "button"]],
+      ["Enter", 1],
+    ],
+    says: [
+      ["Account menu: No account", "button", "collapsed"],
+      ["expanded"],
+      ["Sign in", "button"],
+    ],
+  },
+  {
+    name: "signing in",
+    keys: [
+      ["Tab", ["Sign in", "region"]],
+      ["Focus", 1],
+      ["Type", ACCOUNT.email],
+      ["Tab", 1],
+      ["Type", ACCOUNT.password],
+      ["Enter", 1],
+    ],
+    says: [
+      ["Sign in", "region"],
+      ["Email", "edit", "focused"],
+      ["Password", "edit", "protected"],
+      ["Set a sync passphrase"],
+    ],
+  },
+  {
+    name: "setting a sync passphrase",
+    keys: [
+      ["Tab", ["Set passphrase", "button"]],
+      ["Enter", 1],
+    ],
+    says: [
+      ["Sync passphrase", "edit", "read only"],
+      ["Show passphrase", "toggle button"],
+      ["Copy", "button"],
+      ["Generate new", "button"],
+      ["Set passphrase", "button"],
+      ["saved my recovery code", "button"],
+    ],
+  },
+  {
+    name: "saving the recovery code",
+    keys: [
+      ["Focus", 1],
+      ["Enter", 1],
+    ],
+    says: [
+      ["saved my recovery code", "button", "focused"],
+      ["What are you setting up?", "heading"],
+    ],
+  },
+  {
+    name: "turning on two-factor sign-in",
+    keys: [
+      ["Tab", ["Account menu", "button"]],
+      ["Enter", 1],
+      ["Tab", ["Turn on two-factor", "button"]],
+      ["Enter", 1],
+      ["Tab", ["Account password", "edit"]],
+      ["Type", ACCOUNT.password],
+      ["Enter", 1],
+    ],
+    says: [
+      ["Account menu: player", "button", "collapsed"],
+      ["expanded"],
+      ["Turn on two-factor sign-in", "button"],
+      ["Account password", "edit", "protected"],
+      ["Scan the code"],
+    ],
+  },
+  {
+    name: "confirming the code",
+    keys: [
+      ["Focus", 1],
+      ["Type", "123456"],
+      ["Enter", 1],
+    ],
+    says: [
+      ["Code from your app", "edit", "focused"],
+      ["Save your backup codes"],
+    ],
+  },
 ];
 
 const only = process.argv.slice(2).filter((a) => !a.startsWith("-"));
 const plant = process.argv.includes("--plant");
 const verbose = process.argv.includes("--verbose");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// The longest screen has about 35 tab stops. Past this, the thing is not there.
+const MOST_PRESSES = 60;
 
 if (process.platform !== "win32") {
   console.log("The screen reader test drives NVDA, which is Windows only. Nothing was run.");
@@ -148,7 +407,12 @@ function missing(spoken, says) {
   for (const words of says) {
     const at = spoken.findIndex(
       (phrase, i) =>
-        i >= from && words.every((word) => phrase.toLowerCase().includes(word.toLowerCase())),
+        i >= from &&
+        words.every((word) =>
+          word.startsWith("^")
+            ? phrase.toLowerCase().startsWith(word.slice(1).toLowerCase())
+            : phrase.toLowerCase().includes(word.toLowerCase()),
+        ),
     );
     if (at === -1) lost.push(words.join(" … "));
     else from = at + 1;
@@ -172,18 +436,41 @@ try {
     for (const [key, count] of step.keys) {
       // A number presses the key that many times. A phrase presses it until NVDA
       // says that phrase, so a step does not depend on where focus started.
+      if (key === "Wait") {
+        await sleep(count);
+        continue;
+      }
+      if (key === "Type") {
+        holdKeyboard(app.pid);
+        await nvda.type(count);
+        await sleep(400);
+        continue;
+      }
       const until = typeof count === "number" ? null : count;
-      for (let i = 0; i < (until ? 16 : count); i++) {
+      let found = until === null;
+      for (let i = 0; i < (until ? MOST_PRESSES : count); i++) {
         holdKeyboard(app.pid);
         const heard = (await nvda.spokenPhraseLog()).length;
         if (key === "Down") await nvda.next();
+        else if (key === "Focus") await nvda.perform(nvda.keyboardCommands.reportCurrentFocus);
         else await nvda.press(key);
         // Let NVDA finish the phrase: the next key cuts short one still being spoken,
         // and a cut-short phrase is missing from the log.
         await sleep(400);
         if (until && missing((await nvda.spokenPhraseLog()).slice(heard), [until]).length === 0) {
+          found = true;
           break;
         }
+      }
+      if (!found) {
+        // Going on would press keys into a screen the journey is not on.
+        console.log(`FAIL  ${step.name}`);
+        console.log("      NVDA said, most recently:");
+        const spoken = (await nvda.spokenPhraseLog()).slice(before);
+        for (const phrase of spoken.slice(-30)) console.log(`        ${phrase}`);
+        throw new Error(
+          `"${step.name}": pressed ${key} ${MOST_PRESSES} times and NVDA never said "${until.join(" … ")}".`,
+        );
       }
     }
     // Speech for the last key can arrive after the key returns.

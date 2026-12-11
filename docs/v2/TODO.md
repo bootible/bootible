@@ -258,11 +258,20 @@ Tests:
       screen and into the model list, and passed three runs in a row. It needs the
       keyboard, so a person runs it on a Windows PC before a release; it is not on
       pull requests. `test/sr/README.md` has the setup and what it does not cover.
-- [ ] Take the screen reader test past the model list: configure, apps, access and
-      build media, and the account screens.
-- [ ] Listen to the Email field on the sign-in screen with NVDA. The trial's speech log
-      has "Sign in, region" there and no "Email, edit", though the password field is
-      read in full. The log cannot say whether NVDA skips the name or the capture did.
+- [x] Take the screen reader test past the model list: configure, apps, access and
+      build media, and the account screens. Done 11 Dec 2026: the journey is now 18
+      steps on the Windows path, through a stand-in write (cancelled, then finished),
+      sign-in, the sync passphrase and two-factor setup. Not covered: Linux and Android,
+      the emulator picker, "Verify existing device" and creating an account.
+- [ ] Listen with NVDA to five places where the test's speech log has less than the
+      screen shows (`test/sr/README.md` lists them). The log cannot say whether NVDA
+      stayed silent or the capture missed it:
+      the first text field or radio button of a section, logged as the section's name
+      alone (Email on sign-in, Base, Device name, Target drive), though NVDA gives the
+      full name when asked what has focus; "Cancelled. The USB drive was not changed."
+      after Cancel; the "USB ready" title when a write finishes; the heading of the
+      screen opened from the account menu; and the "Build USB" tab panel, logged with
+      the whole panel's text.
 - [x] A test with a slow fake writer for Cancel and for closing the app mid-write.
       Built 11 Dec 2026 in `packages/app/src/main/elevated-writer.test.ts`: Cancel
       before the erase, after it and at the Windows permission prompt, and closing
