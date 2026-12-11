@@ -19,6 +19,7 @@
  */
 import { type ChildProcess, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
+import { rmSync } from "node:fs";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
@@ -54,7 +55,7 @@ export interface ElevatedWriterOptions {
    *  -ProgressFile or -CancelFile (both are added here). */
   call?: string;
   /** macOS: what the writer is to write. Given instead of `call`. */
-  mac?: Pick<MacWriterJob, "disk" | "plan" | "image">;
+  mac?: Pick<MacWriterJob, "disk" | "plan" | "image" | "windows">;
   job: JobHandle;
   /** For the note that lets a later launch find this write still running. */
   kind: JobKind;
@@ -173,12 +174,19 @@ export async function runElevatedWriter(o: ElevatedWriterOptions): Promise<Eleva
     onProgress: (pct) => o.job.progress(pct),
     onEnd: (outcome, message) => {
       if (timer) clearInterval(timer);
+      // The record goes before the job is reported ended: the window may close and
+      // the app quit at once, and the record should not outlive the write.
+      try {
+        rmSync(recordPath, { force: true });
+      } catch {
+        // The next launch finds its lock free and removes it.
+      }
       o.job.end(outcome, message);
       // Keep the cancel flag of a run that never started: if its admin prompt is
       // still open and gets a Yes later, the runner must find the flag and stop.
       const leftovers = monitor.started
-        ? [recordPath, runnerPath, progressFile, lockFile, cancelFile]
-        : [recordPath, runnerPath, progressFile];
+        ? [runnerPath, progressFile, lockFile, cancelFile]
+        : [runnerPath, progressFile];
       for (const file of leftovers) void rm(file, { force: true }).catch(() => {});
       for (const path of o.cleanup ?? []) {
         void rm(path, { recursive: true, force: true }).catch(() => {});

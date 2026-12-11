@@ -14,6 +14,7 @@ import {
   chownSync,
   closeSync,
   existsSync,
+  mkdirSync,
   mkdtempSync,
   openSync,
   readdirSync,
@@ -25,8 +26,13 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { attachIso, detachDisk } from "./mac-disks";
 import { type MacWriterJob, runMacWriterJob } from "./mac-writer-job";
 import { writePlanToDisk } from "./macos-disk-writer";
+import { runCommand } from "./plan-table";
+import { catalogDriverUrl } from "./update-catalog";
+import { currentFidoData, windowsIsoLink } from "./windows-iso-link";
+import { convertEsd, copyFolder, copyWindowsMedia, installImageOf } from "./windows-media";
 
 const temps: string[] = [];
 
@@ -53,6 +59,12 @@ async function download(url: string, to: string, onBytes: (done: number, total: 
   }
   if (total > 0 && done !== total)
     throw new Error(`The download stopped at ${done} of ${total} bytes.`);
+}
+
+/** Run a command for its effect. Its error output is kept for the message. */
+function runQuiet(cmd: string, args: string[]): string {
+  execFileSync(cmd, args, { stdio: ["ignore", "ignore", "pipe"], encoding: "utf8" });
+  return "";
 }
 
 function findImage(dir: string): string | undefined {
@@ -82,9 +94,33 @@ async function main(): Promise<void> {
       tempDir,
       writePlanToDisk,
       pid: process.pid,
+      windows: {
+        isoLink: async (choice) =>
+          windowsIsoLink(choice, await currentFidoData(async (url) => (await fetch(url)).text())),
+        attach: (iso) => {
+          const mountPoint = tempDir();
+          const device = attachIso(iso, mountPoint, runCommand);
+          return { mountPoint, detach: () => detachDisk(device, runCommand) };
+        },
+        installImage: (sourcesDir) => installImageOf(sourcesDir),
+        convertEsd: (image, dir, wimlib) => convertEsd(image, dir, wimlib, runQuiet),
+        driverUrl: (query) => catalogDriverUrl(query),
+        unpackCab: async (cab, into) => {
+          mkdirSync(into, { recursive: true });
+          execFileSync("tar", ["-xf", cab, "-C", into], { stdio: ["ignore", "ignore", "pipe"] });
+        },
+        copyMedia: (o) => copyWindowsMedia({ ...o, run: runQuiet }),
+        copyFolder,
+      },
     });
   } finally {
-    for (const dir of temps) rmSync(dir, { recursive: true, force: true });
+    for (const dir of temps) {
+      try {
+        rmSync(dir, { recursive: true, force: true });
+      } catch {
+        // An image that wouldn't detach is still mounted here, read-only.
+      }
+    }
   }
 }
 

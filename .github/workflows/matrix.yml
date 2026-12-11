@@ -227,6 +227,16 @@ jobs:
           cache: "npm"
       - run: npm ci
       - run: npm run build:app -w @bootible/app
+      - name: Cache wimlib
+        if: startsWith(matrix.host.host, 'mac-')
+        uses: actions/cache@v4
+        with:
+          path: packages/app/vendor/wimlib
+          key: wimlib-${{ matrix.host.host }}-${{ hashFiles('packages/app/scripts/build-wimlib.sh') }}
+      - name: Build wimlib
+        # The Mac app ships wimlib-imagex to split the Windows image.
+        if: startsWith(matrix.host.host, 'mac-')
+        run: bash packages/app/scripts/build-wimlib.sh
       - name: Package the app
         # Unpacked, so the smoke test starts the same files the release exe
         # carries. No certificate here, so the build is unsigned.

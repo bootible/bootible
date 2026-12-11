@@ -528,9 +528,11 @@ Left over:
       its CI host job and the macOS writer tested on disk images. B1: the app
       writing the Deck sticks on a Mac behind one password prompt; needs a real
       Mac and a spare stick to finish. B2: the Windows installer on a Mac (the
-      ISO download without Fido, and `wimlib` to split the install image, which
-      is Gavin's call to ship). C: signing and notarisation, which needs an
-      Apple Developer ID and App Store Connect key from Gavin.
+      ISO download without Fido, and `wimlib`, built from source and shipped with
+      its licence and source, to split the install image); needs a real Mac, a
+      spare stick and an Ally to finish. C: signing and notarisation, which needs
+      an Apple Developer ID and App Store Connect key from Gavin. C must also sign
+      the shipped `wimlib-imagex`.
 - [ ] Linux app, with packaging, so bootible can run on the handheld itself.
 - [ ] Controller navigation, 44px targets and the admin prompt with a controller
       (UI review findings 80–85), which arrive with the on-device build.
