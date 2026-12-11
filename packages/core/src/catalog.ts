@@ -57,6 +57,8 @@ export interface CatalogApp {
    *  Greenlight). Resolves the latest release, downloads the matching asset, and
    *  installs it silently in the user session. */
   githubRelease?: GithubReleaseInstall;
+  /** Windows install from the maker's own site, for an app winget cannot install. */
+  makerDownload?: MakerDownload;
   /** Android install, pushed from the PC over ADB (`adb install`). */
   android?: AndroidInstall;
   /** Configured on the device-setup screen (e.g. Sunshine, set up with credentials
@@ -133,6 +135,35 @@ export interface GithubReleaseInstall {
    *  doesn't list it), e.g. "Greenlight*". */
   displayName: string;
 }
+
+/** A Windows install from the maker's own site, for an app winget cannot install
+ *  (its listing there is dead or years old). bootible reads `page`, takes the
+ *  first link matching `link`, and runs or unpacks what it downloads. */
+export type MakerDownload = {
+  /** A page or listing on the maker's site that names the current download. */
+  page: string;
+  /** Regex (string) for the download link in that page's text. It names the
+   *  maker's host in full, so nothing is fetched from anywhere else. */
+  link: string;
+} & (
+  | {
+      kind: "installer";
+      /** Silent-install args, e.g. "/S" (NSIS). */
+      silentArgs: string;
+      /** Wildcard for its Add/Remove Programs name: how a second run and Verify
+       *  know it is there. */
+      displayName: string;
+    }
+  | {
+      kind: "archive";
+      /** Folder it is unpacked into, under the person's own programs folder.
+       *  Also the Start menu shortcut's name, so no characters a file name
+       *  cannot hold. */
+      folder: string;
+      /** The program inside the archive: found by name, and what the shortcut opens. */
+      exe: string;
+    }
+);
 
 export const CATALOG: readonly CatalogApp[] = [
   // ── Utilities ──────────────────────────────────────────────────────────────
@@ -586,14 +617,32 @@ export const CATALOG: readonly CatalogApp[] = [
     id: "esde",
     name: "ES-DE",
     category: "Emulator",
-    winget: { id: "ES-DE.EmulationStation-DE" },
+    // Not winget: ES-DE moved its downloads off GitLab and winget's listing still
+    // points there (404 on a real Ally, 11 December 2026). This file is the one
+    // ES-DE's own update check reads.
+    makerDownload: {
+      page: "https://git.es-de.org/application/es-de-frontend/raw/branch/master/latest_release.json",
+      link: 'https://packages\\.es-de\\.org/release/[^"]+/ES-DE_[^"/]+-x64\\.exe',
+      kind: "installer",
+      silentArgs: "/S",
+      displayName: "ES-DE*",
+    },
     desc: "EmulationStation frontend (left Flathub in 2024)",
   },
   {
     id: "dolphin",
     name: "Dolphin (GameCube / Wii)",
     category: "Emulator",
-    winget: { id: "DolphinEmulator.Dolphin" },
+    // Not winget: it only lists Dolphin 5.0 from 2016, at an address that answers
+    // 403. This is the listing Dolphin's own updater reads; "beta" is its name
+    // for the release track.
+    makerDownload: {
+      page: "https://dolphin-emu.org/update/latest/beta/",
+      link: 'https://dl\\.dolphin-emu\\.org/releases/[^"]+-x64\\.7z',
+      kind: "archive",
+      folder: "Dolphin",
+      exe: "Dolphin.exe",
+    },
     flatpak: "org.DolphinEmu.dolphin-emu",
     android: play("org.dolphinemu.dolphinemu"),
   },
@@ -729,7 +778,15 @@ export const CATALOG: readonly CatalogApp[] = [
     id: "8bitdo",
     name: "8BitDo Ultimate Software",
     category: "Controller",
-    winget: { id: "8BitDo.UltimateSoftwareV2" },
+    // Not winget: 8BitDo removes each old version from its site, so winget's
+    // listing is dead from the day a new one ships (404 on a real Ally).
+    makerDownload: {
+      page: "https://app.8bitdo.com/Ultimate-Software-V2/",
+      link: "https://support\\.8bitdo\\.com/[^\"' <>]+Software_V2_Windows_[^\"' <>]+\\.zip",
+      kind: "archive",
+      folder: "8BitDo Ultimate Software",
+      exe: "8BitDo Ultimate Software V2.exe",
+    },
   },
   {
     id: "vortex",
@@ -872,7 +929,12 @@ export const CATALOG: readonly CatalogApp[] = [
 
 /** True when the app runs on Windows (has a winget install or a module). */
 export function onWindows(app: CatalogApp): boolean {
-  return Boolean(app.winget) || Boolean(app.module) || Boolean(app.githubRelease);
+  return (
+    Boolean(app.winget) ||
+    Boolean(app.module) ||
+    Boolean(app.githubRelease) ||
+    Boolean(app.makerDownload)
+  );
 }
 
 /** True when the app runs on SteamOS (has a flatpak install or a module). */

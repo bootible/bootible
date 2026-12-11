@@ -5,6 +5,7 @@
 
 import { type CatalogApp, catalogApp, groupByCategory, windowsCatalog } from "./catalog";
 import type { GithubReleaseApp } from "./github-install";
+import type { MakerDownloadApp } from "./maker-download";
 import { getWingetInstallCommands } from "./winget";
 
 export interface AppEntry {
@@ -88,6 +89,17 @@ export function getSelectedGithubReleases(selected: string[]): GithubReleaseApp[
   for (const slug of selected) {
     const gh = catalogApp(slug)?.githubRelease;
     if (gh) out.push({ id: slug, ...gh });
+  }
+  return out;
+}
+
+/** Selected apps that install from their maker's own site, because winget cannot
+ *  install them. Consumed by generateMakerDownloadInstall in the device script. */
+export function getSelectedMakerDownloads(selected: string[]): MakerDownloadApp[] {
+  const out: MakerDownloadApp[] = [];
+  for (const slug of selected) {
+    const app = catalogApp(slug);
+    if (app?.makerDownload) out.push({ id: slug, name: app.name, ...app.makerDownload });
   }
   return out;
 }
