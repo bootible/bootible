@@ -28,8 +28,8 @@
     "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$" },
     "priority": { "enum": ["P1", "P2", "P3", "skip"] },
     "status": {
-      "description": "Only `supported` entries are tested. `planned` is on the roadmap; `research` is not yet decided.",
-      "enum": ["supported", "planned", "research"]
+      "description": "`supported` and `preview` entries are tested; only `supported` ones are offered to people. `planned` is on the roadmap; `research` is not yet decided.",
+      "enum": ["supported", "preview", "planned", "research"]
     },
     "cadence": {
       "description": "When a layer or host row runs.",

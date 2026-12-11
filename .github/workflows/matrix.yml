@@ -207,9 +207,10 @@ jobs:
           fi
 
   host:
-    # Builds the app on each supported host's runner and smoke-tests the
-    # packaged build. Writer tests on a virtual disk come with each host's
-    # roadmap stage; until then the summary lists them as not run.
+    # Builds the app on each tested host's runner and smoke-tests the packaged
+    # build. Hosts whose writer has a test (test/matrix/lib/summary.mts,
+    # BUILT_WRITERS) also write every L1 payload to a disk image; the summary
+    # lists the other writers as not run.
     name: Host ${{ matrix.host.host }}
     needs: plan
     if: needs.plan.outputs.hosts != '[]'
@@ -237,8 +238,20 @@ jobs:
           case "$HOST" in
             win-x64) npx electron-builder --win dir --x64 --publish never
                      echo "APP_DIR=packages/app/dist/win-unpacked" >> "$GITHUB_ENV" ;;
+            mac-arm64) npx electron-builder --mac dir --arm64 --publish never -c.mac.identity=null
+                       echo "APP_DIR=packages/app/dist/mac-arm64/bootible.app" >> "$GITHUB_ENV" ;;
+            mac-x64) npx electron-builder --mac dir --x64 --publish never -c.mac.identity=null
+                     echo "APP_DIR=packages/app/dist/mac/bootible.app" >> "$GITHUB_ENV" ;;
             *) echo "::error::No packaging step for host $HOST yet"; exit 1 ;;
           esac
       - name: Smoke test the packaged app
         shell: bash
         run: npx tsx test/matrix/hosts/smoke.mts "$APP_DIR"
+      - name: Write every L1 payload to a disk image
+        # The macOS writer opens the raw disk, so it runs as root. It writes only
+        # to disk images it attached itself.
+        if: matrix.host.writer == 'hdiutil'
+        shell: bash
+        run: |
+          brew install gptfdisk
+          sudo -E env "PATH=$PATH" npx tsx test/matrix/hosts/mac-writer.mts

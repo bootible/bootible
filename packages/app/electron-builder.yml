@@ -28,6 +28,18 @@ extraResources:
     to: deck-gpt.ps1
   - from: resources/writer-common.ps1
     to: writer-common.ps1
+mac:
+  # electron-builder makes the .icns from the 512 px mark.
+  icon: build/icon-512.png
+  category: public.app-category.utilities
+  # One build per architecture, each made on its own runner (mac-arm64, mac-x64).
+  target: dmg
+  artifactName: ${productName}-${arch}.${ext}
+  # Required for notarisation. Signing and notarising come with release builds
+  # (docs/v2/plans/macos-stage-2.md, pull request C); CI builds pass
+  # -c.mac.identity=null and are unsigned.
+  hardenedRuntime: true
+  notarize: false
 win:
   # bootible mark, multi-res (16–256) — exe, taskbar, and window icon.
   icon: build/icon.ico

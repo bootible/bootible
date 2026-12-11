@@ -13,7 +13,10 @@ export type MatrixLayer = "l0" | "l1" | "l2" | "l3" | "l4";
 /** Layers CI can run. L4 is real hardware, checked by hand. */
 export type CiLayer = Exclude<MatrixLayer, "l4">;
 /** Only `supported` rows are tested. */
-export type MatrixStatus = "supported" | "planned" | "research";
+/** `supported` and `preview` rows are tested; only `supported` ones are offered to people. */
+export type MatrixStatus = "supported" | "preview" | "planned" | "research";
+
+const TESTED: ReadonlySet<MatrixStatus> = new Set(["supported", "preview"]);
 export type MatrixPriority = "P1" | "P2" | "P3" | "skip";
 export type L3Backend = "ti" | "qemu" | "android-emulator";
 export type HostWriter = "diskpart-vdisk" | "hdiutil" | "losetup";
@@ -151,7 +154,7 @@ export function matrixPlan(versions: OsVersions, trigger: MatrixTrigger): Matrix
     for (const layer of CI_LAYERS) {
       const cadence = target.layers[layer];
       if (!cadence || !runsOn(cadence, trigger)) continue;
-      if (target.status !== "supported") {
+      if (!TESTED.has(target.status)) {
         plan.skipped.push({
           id,
           kind: "target",
@@ -172,7 +175,7 @@ export function matrixPlan(versions: OsVersions, trigger: MatrixTrigger): Matrix
 
   for (const [id, host] of Object.entries(versions.hosts)) {
     if (host.cadence !== "manual" && !runsOn(host.cadence, trigger)) continue;
-    if (host.status !== "supported") {
+    if (!TESTED.has(host.status)) {
       plan.skipped.push({ id, kind: "host", status: host.status, reason: notTested(host.status) });
     } else if (!host.runner || host.cadence === "manual") {
       plan.skipped.push({

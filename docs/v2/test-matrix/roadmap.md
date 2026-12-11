@@ -49,7 +49,7 @@ The two are joined by one data shape, the media plan. A new firmware adds a medi
 
 Nothing new for users. It sets up the list and tests what already ships.
 
-- `os-versions.yaml` with its schema, loader and registry mapping test. Every target goes in. Only `status: supported` targets are tested; the rest stay `planned` or `research` until their stage lands.
+- `os-versions.yaml` with its schema, loader and registry mapping test. Every target goes in. Only `status: supported` and `preview` rows are tested, and only `supported` ones are offered to people; the rest stay `planned` or `research` until their stage lands.
 - Renovate config and its regex test.
 - R2 bucket and `bake.yml`, needed first for the SteamOS VM image.
 - `matrix.yml` runs L1 on the payloads that ship today: the Windows USB and the Steam Deck. Other targets show their status in the job summary, never as passed.
@@ -78,6 +78,8 @@ Plan: [media-plan-stage-1.md](../plans/media-plan-stage-1.md).
 - Signed and notarised builds. Signing runs on release tags only, never on pull requests.
 
 Done when a signed Mac build writes the Ally and Deck sticks, and the macOS host rows are green.
+
+Plan: [macos-stage-2.md](../plans/macos-stage-2.md). Until it is done, the macOS host rows are `preview`: CI builds and tests them, and the app is not offered on a Mac.
 
 ### Stage 3: Linux
 

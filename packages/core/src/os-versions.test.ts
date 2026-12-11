@@ -102,13 +102,26 @@ describe("matrixPlan", () => {
     expect(jobs.some((j) => (j.layer as string) === "l4")).toBe(false);
   });
 
-  it("runs supported hosts with a runner, and skips the rest with a reason", () => {
+  it("runs supported and preview hosts with a runner, and skips the rest with a reason", () => {
     const plan = matrixPlan(v, "pr");
     expect(plan.hosts).toEqual([
       { host: "win-x64", runner: "windows-latest", writer: "diskpart-vdisk" },
+      { host: "mac-arm64", runner: "macos-latest", writer: "hdiutil" },
     ]);
     expect(plan.skipped).toContainEqual(
-      expect.objectContaining({ id: "mac-arm64", kind: "host", status: "planned" }),
+      expect.objectContaining({ id: "linux-x64", kind: "host", status: "planned" }),
     );
+  });
+
+  it("tests a preview row like a supported one", () => {
+    const preview = parseOsVersions(
+      withTarget("nextui", (t) => {
+        t.status = "preview";
+      }),
+      schema,
+    );
+    const plan = matrixPlan(preview, "pr");
+    expect(plan.targets.map((j) => j.target)).toContain("nextui");
+    expect(plan.skipped.map((s) => s.id)).not.toContain("nextui");
   });
 });
