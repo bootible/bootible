@@ -59,8 +59,11 @@ No device needed.
 - [ ] Bring the working checkout up to `main`. It sits on `docs/v2`, well behind, with
       older untracked drafts of four docs that `main` already has.
 - [x] Commit the stray docs: the two Thor research docs and the 7 Dec test run.
-- [ ] Remove the leftover worktrees and merged branches. The two worktrees with changes
-      (`device-check`, `post-merge`) hold line-ending differences only.
+- [x] Remove the leftover worktrees and merged branches. Done 11 Dec 2026: the four
+      finished worktrees are gone, and so are the 55 local and 49 GitHub branches that
+      were merged into `main`. Left: `docs/v2` (the working checkout is still on it),
+      the two test matrix branches with open pull requests, and the local branch
+      `test/pr56-on-main`, which is not merged and whose purpose is not recorded.
 - [x] Re-baseline this file.
 - [x] Bring the stale docs up to date: `design-web-builder.md`, `design-web-signin.md`,
       `plans/README.md`, `verification.md`, the UI test plan's exe name.
