@@ -432,9 +432,20 @@ Left over:
 - [x] The Deck wallpaper step seen working on a real Deck (12 Dec 2026): the
       step from the generated script, run on its own in Desktop Mode with the
       image beside it, set the wallpaper, and Gavin saw it on the desktop.
-- [ ] The Deck wallpaper has not gone through a stick end to end: the picker in
-      the running app, the image copied onto the stick, the whole script, then
-      Verify from the app.
+- [x] The Deck wallpaper through a stick, end to end (real Deck, 12 Dec 2026):
+      picked in the app, the stick carried `wallpaper.jpg` beside `provision.sh`
+      and `config.json` named it by file name only, the whole script ran with
+      "wallpaper set (Desktop Mode)" and 0 warnings, and Verify generated from
+      the Deck's saved choices gave 63 of 63, the wallpaper check among them.
+      The same run left the fixed Emuchievements and Game Theme Music builds as
+      they were ("already installed").
+- [ ] Verify from the app itself has not been run since the wallpaper check was
+      added; the 63 of 63 came from the same check script run over SSH.
+- [ ] The Desktop Mode keyboard is cut off at display scales above 100%, and the
+      stick's README has the person lower the scale by hand. No documented
+      setting pins the keyboard's size. Three untested candidates: Steam's own
+      UI scale switch, KDE's `[Xwayland] Scale` in `kwinrc`, and a window rule
+      that forces the keyboard's size (Gavin, 12 Dec 2026).
 - [ ] The Deck wallpaper for a script made on the browser page: one downloaded
       file carries no image. It needs a file picker on the Deck or an image
       saved with the profile.
