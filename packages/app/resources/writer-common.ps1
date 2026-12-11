@@ -107,3 +107,35 @@ function Get-InstallImagePlan {
     }
     throw "This file is not a Windows install ISO: it has no sources\install.wim or sources\install.esd. Choose a different ISO."
 }
+
+# The layout the app decided for this stick: a media plan from
+# packages/core/src/media-plan.ts, without the file text (the app stages the
+# files in -BundleDir). Read before anything is erased. Throws when the plan is
+# missing or names a stick, table or file system this script cannot write.
+function Read-MediaPlan {
+    param(
+        [string]$PlanFile,
+        [Parameter(Mandatory)][string]$Media,
+        [Parameter(Mandatory)][string]$Table
+    )
+    if (-not $PlanFile -or -not (Test-Path -LiteralPath $PlanFile)) {
+        throw "The app did not give the writer a plan for this USB drive, so nothing was written. Try again, and if it happens again, reinstall bootible."
+    }
+    $plan = Get-Content -LiteralPath $PlanFile -Raw | ConvertFrom-Json
+    $problem = $null
+    if ($plan.media -ne $Media) { $problem = "it is for '$($plan.media)', not '$Media'" }
+    elseif ($plan.table -ne $Table) { $problem = "its partition table '$($plan.table)' is not '$Table'" }
+    elseif (-not $script:FileSystemNames.ContainsKey([string]$plan.partition.filesystem)) {
+        $problem = "its file system '$($plan.partition.filesystem)' is not one Windows can make here"
+    }
+    elseif ([string]$plan.partition.label -notmatch '^[A-Z0-9_]{1,11}$') {
+        $problem = "its drive label '$($plan.partition.label)' is not 1 to 11 capital letters, digits or underscores"
+    }
+    if ($problem) { throw "The plan for this USB drive can't be written, so nothing was written: $problem." }
+    return $plan
+}
+
+# Windows' name for each file system a media plan can name.
+$script:FileSystemNames = @{ fat32 = "FAT32"; exfat = "exFAT" }
+
+function Get-PlanFileSystem($Plan) { $script:FileSystemNames[[string]$Plan.partition.filesystem] }

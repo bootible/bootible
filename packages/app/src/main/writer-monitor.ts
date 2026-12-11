@@ -5,7 +5,13 @@
  * No Electron or fs here, so every branch runs under vitest; elevated-writer.ts
  * feeds it from the real file, child process and clock.
  */
-import type { CancelWriteResult, UsbProgress, UsbWriterKind } from "@bootible/core";
+import {
+  type CancelWriteResult,
+  type MediaPlan,
+  SETUP_STICK_PARTITION,
+  type UsbProgress,
+  type UsbWriterKind,
+} from "@bootible/core";
 import { type ErrorContext, explain, UAC_DECLINED } from "./errors";
 import type { JobOutcome } from "./jobs";
 
@@ -80,11 +86,18 @@ export function buildLauncherCommand(runnerPath: string): string {
  *  (Windows' own ERROR_CANCELLED). */
 export const FORMAT_DECLINED_EXIT = 1223;
 
+/** The Windows name for each file system a media plan can name. */
+export const FORMAT_VOLUME_FS: Readonly<Record<MediaPlan["partition"]["filesystem"], string>> = {
+  fat32: "FAT32",
+  exfat: "exFAT",
+};
+
 /** A drive this much smaller than its stick is rebuilt, not just reformatted. */
 const SHORT_DRIVE_GAP = "1GB";
 
 /**
- * The elevated script that formats drive `d` (one A–Z letter) to exFAT.
+ * The elevated script that formats drive `d` (one A–Z letter) with the file
+ * system and label of a media plan's partition (exFAT, BOOTIBLE for a setup stick).
  *
  * A stick bootible wrote Windows install media to keeps the 32 GB drive that
  * write made (FAT32 cannot be larger), and formatting a drive never changes its
@@ -101,8 +114,11 @@ const SHORT_DRIVE_GAP = "1GB";
  * No double quotes: the script travels as one Start-Process argument, which
  * PowerShell does not quote.
  */
-export function buildFormatScript(d: string): string {
-  const format = "-FileSystem exFAT -NewFileSystemLabel BOOTIBLE -Confirm:$false";
+export function buildFormatScript(
+  d: string,
+  partition: MediaPlan["partition"] = SETUP_STICK_PARTITION,
+): string {
+  const format = `-FileSystem ${FORMAT_VOLUME_FS[partition.filesystem]} -NewFileSystemLabel ${partition.label} -Confirm:$false`;
   return [
     "$ErrorActionPreference = 'Stop';",
     `$p = Get-Partition -DriveLetter ${d} -ErrorAction SilentlyContinue;`,
@@ -128,12 +144,15 @@ export function buildFormatScript(d: string): string {
  * on the elevated PowerShell's own exit code, so a format that failed is reported
  * as failed instead of looking like a success.
  */
-export function buildFormatLauncher(driveLetter: string): string | null {
+export function buildFormatLauncher(
+  driveLetter: string,
+  partition: MediaPlan["partition"] = SETUP_STICK_PARTITION,
+): string | null {
   // Reduce to a single A–Z letter: stripping only the colon and backslash would
   // let "C; <cmd>" through, and ';' starts a second statement in the elevated command.
   const d = (driveLetter.replace(/[^A-Za-z]/g, "")[0] ?? "").toUpperCase();
   if (!d) return null;
-  const inner = buildFormatScript(d);
+  const inner = buildFormatScript(d, partition);
   return [
     "$ErrorActionPreference = 'Stop';",
     `try { $p = Start-Process powershell -Verb RunAs -Wait -PassThru -WindowStyle Hidden -ArgumentList @('-NoProfile','-Command',${psQuote(inner)}) }`,

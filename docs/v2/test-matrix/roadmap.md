@@ -67,6 +67,8 @@ Done when every truth statement in [test-matrix-phase-1.md](../plans/test-matrix
 
 Done when the Windows app writes both sticks from media plans, and L1 checks both plans on loop images on every PR.
 
+Plan: [media-plan-stage-1.md](../plans/media-plan-stage-1.md).
+
 ### Stage 2: macOS
 
 - A macOS build for Apple Silicon and Intel.

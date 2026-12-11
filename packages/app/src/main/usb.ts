@@ -1,20 +1,21 @@
 import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { copyFileSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 import {
   type AccountMode,
+  allyUsbMediaPlan,
   buildConfig,
   buildSettings,
-  buildUsbBundle,
   chosenKeys,
   type DiskIdentity,
   defaultKeyboardRegion,
   keyboardRegionById,
+  type MediaPlan,
   type OpResult,
   resolveModules,
+  SETUP_STICK_PARTITION,
   type UsbBuildRequest,
   type UsbBuildSpec,
   type UsbDisk,
@@ -30,6 +31,7 @@ import { explain } from "./errors";
 import { ISO_CATALOG } from "./iso";
 import { jobs } from "./jobs";
 import { findKept, keptPath } from "./kept-downloads";
+import { type StagedPlan, stageMediaPlan } from "./media-staging";
 import { downloadsDir, prepareUsbScript } from "./paths";
 import { profileFor, targetDevice } from "./registry";
 import { identityForKeys } from "./ssh";
@@ -62,10 +64,13 @@ function exitOf(error: unknown): { code: number | null; stderr: string } {
  * the elevated PowerShell's own exit code, so a format that failed is reported
  * as failed instead of looking like a success.
  */
-export async function formatUsbDrive(driveLetter: string): Promise<OpResult> {
+export async function formatUsbDrive(
+  driveLetter: string,
+  partition: MediaPlan["partition"] = SETUP_STICK_PARTITION,
+): Promise<OpResult> {
   // Reduce to a single A–Z letter — stripping only ':'/'\' would let "C; <cmd>"
   // through, and ';' starts a second statement in the elevated inner -Command.
-  const launcher = buildFormatLauncher(driveLetter);
+  const launcher = buildFormatLauncher(driveLetter, partition);
   if (!launcher) return { ok: false, error: { message: "Choose a USB drive first." } };
   try {
     await execFileAsync("powershell", ["-NoProfile", "-NonInteractive", "-Command", launcher], {
@@ -170,9 +175,10 @@ function localUsername(req: UsbBuildRequest): string {
   return req.account.username?.trim() ?? "";
 }
 
-/** Assemble the USB bundle (autounattend + bootstrap + config + wifi) into a
- *  staging folder. Returns the path, or null if there's no device profile. */
-function stageUsbBundle(req: UsbBuildRequest): string | null {
+/** Stage the Ally stick's media plan: the bundle (autounattend + bootstrap +
+ *  config + wifi) in a folder and the layout beside it. Null if there's no
+ *  device profile. */
+function stageUsbBundle(req: UsbBuildRequest): StagedPlan | null {
   const device = targetDevice();
   const profile = profileFor(device);
   if (!device || !profile) return null;
@@ -222,22 +228,10 @@ function stageUsbBundle(req: UsbBuildRequest): string | null {
     lockscreenPath: req.lockscreenPath,
   };
 
-  const stagingPath = join(app.getPath("temp"), "bootible-usb-bundle");
-  rmSync(stagingPath, { recursive: true, force: true });
-  for (const file of buildUsbBundle(spec, profile.executor)) {
-    const dest = join(stagingPath, file.path);
-    mkdirSync(dirname(dest), { recursive: true });
-    if (file.copyFrom) {
-      // Binary asset (wallpaper / lock screen) \u2014 copy the host file verbatim.
-      copyFileSync(file.copyFrom, dest);
-      continue;
-    }
-    // .ps1 files get a UTF-8 BOM so the Ally's Windows PowerShell 5.1 reads any
-    // non-ASCII (em-dashes in copy) correctly instead of as ANSI mojibake.
-    const content = dest.endsWith(".ps1") ? `\uFEFF${file.content}` : file.content;
-    writeFileSync(dest, content, "utf8");
-  }
-  return stagingPath;
+  return stageMediaPlan(
+    allyUsbMediaPlan(spec, profile.executor),
+    join(app.getPath("temp"), "bootible-usb-bundle"),
+  );
 }
 
 /** A real disk index, or null. `diskNumber` is interpolated RAW (unquoted) into
@@ -313,13 +307,13 @@ export async function writeUsb(
   const label = `Writing the USB drive (${diskLabel(target.disk)})`;
   job.relabel(label);
 
-  let stagingPath: string | null;
+  let staged: StagedPlan | null;
   try {
-    stagingPath = stageUsbBundle(req);
+    staged = stageUsbBundle(req);
   } catch (error) {
     return refuse(explain("save-files", error));
   }
-  if (!stagingPath) {
+  if (!staged) {
     return refuse({
       message: "No device is selected. Go back, choose your device, then try again.",
     });
@@ -327,7 +321,8 @@ export async function writeUsb(
 
   const callParts = [
     psQuote(prepareUsbScript),
-    `-BundleDir ${psQuote(stagingPath)}`,
+    `-BundleDir ${psQuote(staged.dir)}`,
+    `-PlanFile ${psQuote(staged.planFile)}`,
     `-DiskNumber ${diskNumber}`,
     "-Force",
     // The UI already took an explicit erase confirmation; skip the script's
@@ -375,7 +370,7 @@ export async function writeUsb(
       kind: "usb-write",
       label,
       disk: { number: target.disk.number, name: target.disk.name, sizeGb: target.disk.sizeGb },
-      cleanup: [stagingPath],
+      cleanup: [staged.dir, staged.planFile],
     });
     cancel = run.cancel;
     registerWriteCancel(job, run.cancel);

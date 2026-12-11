@@ -55,6 +55,8 @@ flowchart LR
 | `test/matrix/bake/steamos/` | Installs Valve's newest repair image in QEMU with Valve's own installer, turns SSH on with the test key, then runs SteamOS's updater to the newest build on the channel |
 | `test/matrix/bake/bazzite/` | Builds a qcow2 from the exact `bazzite-deck` tag in `os-versions.yaml` with bootc-image-builder: SSH on, user `deck` with the test key, btrfs root. Boots it once so first-boot jobs are done before any test |
 | `.github/workflows/matrix.yml` | Builds the job matrix from the YAML by trigger (pr / nightly / weekly / release) and runs L1–L3 |
+| `packages/core/src/media-plan.ts` | The media plan for each stick: base image, partition table, BOOTIBLE partition, file system, label, size cap and every file's text. Every host writer carries these out; L1 builds its payloads from them |
+| `packages/app/src/main/linux-image-writer.ts` | Writes a media plan to an image file with loop devices. L1 writes every stick with it, and says which contents (the Windows installer, the WiFi driver) it did not write |
 | `.github/workflows/matrix.yml` (`host` job) | App build, smoke and writer tests per host runner |
 | R2 bucket `bootible-test-images` | Private; keys `<target>/<version>/<artifact>`; 90-day lifecycle |
 | `test/e2e` | `--backend ti|qemu` (`android-emulator` comes with phase 4). Under `qemu`, each case boots a fresh overlay of a baked image, and the Linux cases run on any Linux VM the backend has |

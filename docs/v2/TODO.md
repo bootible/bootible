@@ -458,6 +458,10 @@ Left over:
 
 ## Stage 5 — macOS, then Linux (the go-live gate)
 
+- [ ] The media plan in core, so the macOS and Linux writers carry out the same
+      layouts as Windows ([media-plan-stage-1.md](plans/media-plan-stage-1.md),
+      test matrix roadmap stage 1). Built; waiting on a real Ally stick and a real
+      Deck stick from a staging build before merge.
 - [ ] macOS app, with notarization.
 - [ ] Linux app, with packaging, so bootible can run on the handheld itself.
 - [ ] Controller navigation, 44px targets and the admin prompt with a controller
