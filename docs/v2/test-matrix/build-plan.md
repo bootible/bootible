@@ -50,8 +50,10 @@ flowchart LR
 | `test/matrix/os-versions.yaml` | The one list of targets and hosts |
 | `schemas/os-versions.schema.json` | Validates it, wired into `validate:schemas` |
 | `renovate.json` | Regex manager on `# renovate:` comments |
-| `.github/workflows/bake.yml` | Weekly, on `workflow_dispatch`, and on PRs that change the bake (same-repo branches only): bake, upload to R2 with a manifest, record `latest`, `previous` and `sha256` in `os-versions.yaml`. On a PR the record is committed to it; otherwise the run opens a PR. Targets Renovate can bump join as their bakes land |
+| `.github/workflows/bake.yml` | Weekly, on `workflow_dispatch`, and on PRs that change a bake or bump an image tag (same-repo branches only): bake, upload to R2 with a manifest, record `latest`, `previous` and `sha256` in `os-versions.yaml`. On a PR the record is committed to it; otherwise the run opens a PR. An image version already in R2 is recorded from its manifest, not baked again |
+| `test/matrix/bake/targets.mts` | Which targets a run bakes: all of them weekly, the one asked for by hand, and on a PR those whose bake files changed or whose image tag Renovate bumped |
 | `test/matrix/bake/steamos/` | Installs Valve's newest repair image in QEMU with Valve's own installer, turns SSH on with the test key, then runs SteamOS's updater to the newest build on the channel |
+| `test/matrix/bake/bazzite/` | Builds a qcow2 from the exact `bazzite-deck` tag in `os-versions.yaml` with bootc-image-builder: SSH on, user `deck` with the test key, btrfs root. Boots it once so first-boot jobs are done before any test |
 | `.github/workflows/matrix.yml` | Builds the job matrix from the YAML by trigger (pr / nightly / weekly / release) and runs L1–L3 |
 | `.github/workflows/matrix.yml` (`host` job) | App build, smoke and writer tests per host runner |
 | R2 bucket `bootible-test-images` | Private; keys `<target>/<version>/<artifact>`; 90-day lifecycle |
@@ -64,7 +66,7 @@ flowchart LR
 | CFW release images | Upstream image, checksum-verified | Actions cache (fetched from GitHub releases) | L1 |
 | CFWs with on-device code | Rootfs tarball | Actions cache or R2 | L2 |
 | SteamOS, Windows evaluation | qcow2 after install + baseline (SSH on, test key) | R2 | L3 |
-| Bazzite | Nothing; pull the OCI image | ghcr.io | L2, L3 |
+| Bazzite | qcow2 built from the OCI image by bootc-image-builder | R2 (the image itself stays on ghcr.io) | L2, L3 |
 | Android | AVD snapshot per API level | Actions cache | L3 |
 
 Security: R2 secrets never reach fork PRs; the self-hosted `ti` runner only runs on `workflow_dispatch` and release tags; images stay private (NextUI is PolyForm Noncommercial; Knulli's brand is CC BY-NC-SA).

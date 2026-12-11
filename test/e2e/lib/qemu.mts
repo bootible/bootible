@@ -27,6 +27,8 @@ export interface QemuVm {
 export const QEMU_VMS: Record<string, QemuVm> = {
   // test/matrix/bake/steamos/setup.sh
   "steamos-stable": { user: "deck", password: "bootible-test" },
+  // test/matrix/bake/bazzite/bake.sh
+  "bazzite-deck": { user: "deck", password: "bootible-test" },
 };
 
 /** Must match test/matrix/qemu/net-up.sh. */

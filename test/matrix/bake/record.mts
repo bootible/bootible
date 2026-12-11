@@ -1,8 +1,10 @@
 // Record a bake's result in os-versions.yaml.
-//   tsx test/matrix/bake/record.mts <target> <version> <sha256>
+//   tsx test/matrix/bake/record.mts <target> <version> <sha256> [<base latest>]
 //
 // A new version becomes `latest`, the old `latest` moves to `previous`, and the
-// checksum of the baked artifact goes in `sha256`. `minimum` is never touched:
+// checksum of the baked artifact goes in `sha256`. On a PR that already moved
+// `latest` itself (a Renovate bump), <base latest> is the base branch's
+// `latest`, and it becomes `previous`. `minimum` is never touched:
 // only a person changes it, with a release note. Only those lines change; the
 // rest of the file stays as people wrote it.
 // Prints the result as JSON and, in GitHub Actions, writes `changed` to
@@ -20,7 +22,13 @@ export interface BakeRecord {
 
 const SHA256 = /^[0-9a-f]{64}$/;
 
-export function recordBake(yamlText: string, target: string, version: string, sha256: string): BakeRecord {
+export function recordBake(
+  yamlText: string,
+  target: string,
+  version: string,
+  sha256: string,
+  baseLatest: string | null = null,
+): BakeRecord {
   if (!version) throw new Error("version is empty");
   if (!SHA256.test(sha256)) throw new Error(`not a sha256: ${sha256}`);
   const doc = parseDocument(yamlText);
@@ -35,7 +43,11 @@ export function recordBake(yamlText: string, target: string, version: string, sh
   const oldPrevious = previousNode.value as string | null;
   const oldSha = isScalar(shaNode) ? shaNode.value : null;
 
-  if (oldLatest === version && oldSha === sha256) {
+  // The version the bake replaces: the base branch's, when the PR moved `latest`.
+  const replaced = baseLatest && baseLatest !== version ? baseLatest : oldLatest !== version ? oldLatest : null;
+  const previousDue = replaced !== null && oldPrevious !== replaced;
+
+  if (oldLatest === version && oldSha === sha256 && !previousDue) {
     return { text: yamlText, changed: false, latest: version, previous: oldPrevious };
   }
 
@@ -46,15 +58,13 @@ export function recordBake(yamlText: string, target: string, version: string, sh
     edits.push({ from: start(node), to: lineEnd(yamlText, start(node)), text: JSON.stringify(value) });
 
   let previous = oldPrevious;
-  if (oldLatest !== version) {
-    replaceValue(latestNode, version);
-    if (oldLatest !== null) {
-      replaceValue(previousNode, oldLatest);
-      previous = oldLatest;
-    }
+  if (oldLatest !== version) replaceValue(latestNode, version);
+  if (previousDue) {
+    replaceValue(previousNode, replaced);
+    previous = replaced;
   }
   if (isScalar(shaNode)) {
-    replaceValue(shaNode, sha256);
+    if (oldSha !== sha256) replaceValue(shaNode, sha256);
   } else {
     const keyAt = start(versions.items[0]?.key);
     const indent = keyAt - (yamlText.lastIndexOf("\n", keyAt) + 1);
@@ -85,13 +95,13 @@ function lineEnd(text: string, from: number): number {
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
-  const [target, version, sha256] = process.argv.slice(2);
+  const [target, version, sha256, baseLatest] = process.argv.slice(2);
   if (!target || !version || !sha256) {
-    console.error("usage: tsx test/matrix/bake/record.mts <target> <version> <sha256>");
+    console.error("usage: tsx test/matrix/bake/record.mts <target> <version> <sha256> [<base latest>]");
     process.exit(2);
   }
   const path = fileURLToPath(new URL("../os-versions.yaml", import.meta.url));
-  const result = recordBake(readFileSync(path, "utf8"), target, version, sha256);
+  const result = recordBake(readFileSync(path, "utf8"), target, version, sha256, baseLatest || null);
   if (result.changed) writeFileSync(path, result.text);
   console.log(JSON.stringify({ changed: result.changed, latest: result.latest, previous: result.previous }));
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `changed=${result.changed}\n`);

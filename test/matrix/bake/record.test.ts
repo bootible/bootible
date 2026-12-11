@@ -85,6 +85,27 @@ describe("recordBake", () => {
     ]);
   });
 
+  it("on a PR that already moved latest, makes the base branch's latest previous", () => {
+    // A Renovate bump: the PR's file already says 9.9.9; the base says `latest`.
+    const bumped = recordBake(yamlText, "steamos-stable", "9.9.9", SHA_A).text.replace(
+      `previous: "${latest}"`,
+      'previous: "0.0.1"',
+    );
+    const r = recordBake(bumped, "steamos-stable", "9.9.9", SHA_B, latest);
+    const v = versionsOf(r.text, "steamos-stable");
+    expect(v?.latest).toBe("9.9.9");
+    expect(v?.previous).toBe(latest);
+    expect(v?.sha256).toBe(SHA_B);
+    expect(recordBake(r.text, "steamos-stable", "9.9.9", SHA_B, latest).changed).toBe(false);
+  });
+
+  it("fills a null previous from the base branch on a target's first bake", () => {
+    const r = recordBake(yamlText, "bazzite-deck", "44.20261012", SHA_A, "44.20261006.1");
+    const v = versionsOf(r.text, "bazzite-deck");
+    expect(v?.previous).toBe("44.20261006.1");
+    expect(v?.minimum).toBe("previous");
+  });
+
   it("refuses an unknown target or a bad checksum", () => {
     expect(() => recordBake(yamlText, "no-such-os", "1", SHA_A)).toThrow(/no targets\.no-such-os/);
     expect(() => recordBake(yamlText, "steamos-stable", "1", "abc")).toThrow(/not a sha256/);

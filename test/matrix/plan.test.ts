@@ -101,7 +101,9 @@ describe("L3 on the qemu backend", () => {
     expect(md.split("### Not run: layer not built yet")[1]).toContain("`win11-pro` L3 VM (ti)");
   });
 
-  it("the nightly plan runs SteamOS stable on the qemu backend", () => {
-    expect(targetsFor(matrixPlan(versions, "nightly"), "l3")).toContain("steamos-stable");
+  it("the nightly plan runs SteamOS stable and Bazzite on the qemu backend", () => {
+    const l3 = targetsFor(matrixPlan(versions, "nightly"), "l3");
+    expect(l3).toContain("steamos-stable");
+    expect(l3).toContain("bazzite-deck");
   });
 });
