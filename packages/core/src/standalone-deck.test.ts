@@ -51,12 +51,12 @@ describe("generateDeckProvision without the standalone option", () => {
     // plugin lists for the installer to download is downloaded. Game Theme Music
     // is pinned too, and a fixed build's differently named folder replaces the old.
     // And on 12 December 2026: the Steam keyboard fit is a new step, on by default,
-    // and Proton-GE and StickDeck find their newest release without GitHub's API.
+    // and Proton-GE and StickDeck ask GitHub's API for their newest release only as a fallback.
     expect(sha(generateDeckProvision({}))).toBe(
-      "58d93fddb3f63100576d17fd1e7c7f8688e218627fedc7beb34c25a4b653a18e",
+      "96209dc864267e6832ca6a5a76374fbc5d96e3aff86f63c3205c083ca396546d",
     );
     expect(sha(generateDeckProvision(full))).toBe(
-      "3431a5337eeed9567c44f3cf204b535fe93bfd69f4a3e4efa40a7c8c900f7678",
+      "fcaef1ec89d74646d13724321e10fd122066826a7b2734479018f22150228e25",
     );
   });
 });

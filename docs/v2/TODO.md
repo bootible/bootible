@@ -455,9 +455,12 @@ Left over:
       allows 60 lookups an hour per address without a sign-in, and the Deck's
       address had none left. Proton-GE and StickDeck now read the newest release
       from where github.com sends `releases/latest`, which is not limited, and
-      Proton-GE is left alone when the newest one is already on the Deck (it was
-      downloaded again, about 600 MB, on every run). Seen on the real Deck with
-      the API still refusing: "GE-Proton11-17 is already installed".
+      ask the API for the file list only as the fallback, for when a project
+      renames its files (Gavin, 12 Dec 2026). Proton-GE is left alone when the
+      newest one is already on the Deck (it was downloaded again, about 600 MB,
+      on every run). Seen on the real Deck with the API still refusing:
+      "GE-Proton11-17 is already installed". Both lookups return the right file
+      against real GitHub from a PC; the fallback has not run on a Deck.
 - [ ] The new Proton-GE download has not run on a Deck: only the lookup and the
       "already installed" path have, since the Deck already had the newest one.
 - [ ] The keyboard fit has not been seen from the app: its switch in the running
