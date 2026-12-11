@@ -1,5 +1,5 @@
 import { EventEmitter } from "node:events";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { appendFile, mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -278,11 +278,11 @@ describe("a write on a Mac", () => {
     expect(String(launch.job.cancelFile)).toMatch(/\.cancel$/);
     // The job holds the setup's secrets, so only this user may read it.
     if (process.platform !== "win32") expect(launch.mode).toBe(0o600);
-    // Nothing is left behind, the job file included.
-    expect(await left(runsDir())).toHaveLength(0);
-    expect(
-      (await left(join(world.root, "temp"))).filter((f) => f.startsWith("bootible-run-")),
-    ).toEqual([]);
+    // Nothing is left behind, the job file included. The files go after the end.
+    await until("the run's files being removed", () => readdirSync(runsDir()).length === 0);
+    await until("the job and progress files being removed", () =>
+      readdirSync(join(world.root, "temp")).every((f) => !f.startsWith("bootible-run-")),
+    );
   });
 });
 
