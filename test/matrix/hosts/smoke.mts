@@ -5,7 +5,7 @@
 // read through process.resourcesPath, and a first screen with no script errors.
 // It never offers or writes a drive.
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { osascriptArgs } from "../../../packages/app/src/main/mac-launcher.ts";
@@ -48,6 +48,21 @@ for (const name of RESOURCES) {
 }
 
 if (existsSync(exe) && process.platform === "darwin") {
+  // wimlib-imagex splits the Windows image; it ships with its licence and source.
+  const wimlib = join(dir, layout.resources, "wimlib");
+  for (const name of ["COPYING", "COPYING.GPLv3", "README.txt"]) {
+    check(existsSync(join(wimlib, name)), `${layout.resources}/wimlib/${name} is shipped`);
+  }
+  check(
+    existsSync(wimlib) && readdirSync(wimlib).some((f) => /^wimlib-[\d.]+\.tar\.gz$/.test(f)),
+    `${layout.resources}/wimlib has wimlib's source`,
+  );
+  const version = spawnSync(join(wimlib, "wimlib-imagex"), ["--version"], { encoding: "utf8" });
+  check(
+    version.status === 0 && /wimlib-imagex/.test(version.stdout),
+    `wimlib-imagex runs (${(version.stdout || version.stderr || String(version.error)).split("\n")[0]})`,
+  );
+
   // The Mac writer runs as root in Node mode from inside app.asar. Started with
   // no job, it must load (no Electron import in its chunks) and say so.
   const runner = join(dir, layout.resources, "app.asar", "out", "main", "mac-writer-runner.js");
