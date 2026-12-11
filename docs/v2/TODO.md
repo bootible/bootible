@@ -484,10 +484,16 @@ Left over:
       0.0.0.0:50474`: a game on the PC held the UDP port bootible listens on, and
       Windows answers EACCES for that, which the drive rule caught. The screen
       now names the program ("World of Warcraft is using the network port...").
-- [ ] The port bootible listens on for devices (50474) is inside the range
-      Windows hands out to any program that asks for a free port (49152 to
-      65535), so this will happen again by chance. Needs a decision: the device
-      and the PC must agree on the port, and sticks already written use this one.
+- [x] The port bootible listens on for devices moved from 50474 to 24474
+      (Gavin's decision, 12 Dec 2026). 50474 is inside the range Windows and
+      macOS hand out to any program that asks for a free port (49152 to 65535),
+      and Linux's starts at 32768; 24474 is below both and has no service
+      registered on it. The app still listens on 50474 when it is free, so sticks
+      already written are heard, and it is no longer an error when it is not.
+      Tried on the PC with the game still holding 50474: the listener started
+      and heard a test announcement on 24474.
+- [ ] The new port has not been through a device: no Deck or Ally has announced
+      itself on 24474 to the app yet.
 - [ ] The keyboard fit costs X11 apps their scaling: Steam's own windows draw at
       100% size while the desktop is scaled. With a second screen the keyboard's
       place is left to Steam. The keyboard's Move key is overridden by the rule.

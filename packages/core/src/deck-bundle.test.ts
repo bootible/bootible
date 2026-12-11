@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { BEACON_PORT } from "./beacon";
 import { buildDeckBundle } from "./deck-bundle";
 
 describe("buildDeckBundle", () => {
@@ -72,7 +73,7 @@ describe("buildDeckBundle", () => {
     const sh = files.find((f) => f.path === "bootible/provision.sh");
     const json = files.find((f) => f.path === "bootible/config.json");
     expect(sh?.content).toContain("'feedface'"); // beacon broadcasts this token
-    expect(sh?.content).toContain("50474");
+    expect(sh?.content).toContain(String(BEACON_PORT));
     expect(JSON.parse(json?.content ?? "{}").buildId).toBe("feedface");
   });
 
@@ -119,6 +120,6 @@ describe("buildDeckBundle", () => {
 
   it("omits the beacon when no buildId is set (hand-built carrier)", () => {
     const sh = buildDeckBundle({}).find((f) => f.path === "bootible/provision.sh");
-    expect(sh?.content).not.toContain("50474");
+    expect(sh?.content).not.toContain(String(BEACON_PORT));
   });
 });

@@ -11,6 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { BEACON_PORT } from "./beacon";
 import { DECKY_PLUGIN_PINS, flatpakRefs } from "./deck-apps";
 import { generateDeckProvision, ZIP_MODES_PY } from "./deck-provision";
 
@@ -807,7 +808,7 @@ describe("generateDeckProvision", () => {
   it("broadcasts a completion beacon when a buildId is set", () => {
     const s = generateDeckProvision({ buildId: "deadbeef" });
     // Mirrors the ROG beacon: a bounded python3 UDP broadcast on BEACON_PORT.
-    expect(s).toContain("50474"); // BEACON_PORT
+    expect(s).toContain(` ${BEACON_PORT} `);
     expect(s).toContain("python3");
     expect(s).toContain("'status': 'done'"); // the python source builds the payload
     expect(s).toContain("'bootible': 1");
@@ -821,7 +822,7 @@ describe("generateDeckProvision", () => {
 
   it("omits the beacon when no buildId is set", () => {
     const s = generateDeckProvision({});
-    expect(s).not.toContain("50474");
+    expect(s).not.toContain(String(BEACON_PORT));
     expect(s).not.toContain("BOOTIBLE_BEACON");
   });
 
