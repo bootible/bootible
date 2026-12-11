@@ -42,6 +42,11 @@
 .PARAMETER DiskNumber
     Target USB disk number. If omitted, you're shown the list and prompted.
 
+.PARAMETER PlanFile
+    The stick's media plan from the app (packages/core/src/media-plan.ts): the
+    file system, label and size cap of the BOOTIBLE drive, the size of the
+    install image's parts and where the WiFi driver goes. Required.
+
 .PARAMETER ProgressFile
     When set, append one NDJSON progress object per step ({pct,message,status})
     so the bootible app can render a live progress bar while this runs hidden
@@ -57,6 +62,7 @@ param(
     [string]$IsoSavePath,
     [string]$DriverPath,
     [int]$DiskNumber = -1,
+    [string]$PlanFile,
     [string]$DriverQuery = "MediaTek Wi-Fi 6E MT7922",
     [string]$ProgressFile,
     # When this file appears, stop at the next safe point (see Stop-IfCancelled).
@@ -238,12 +244,16 @@ function Format-UsbDisk($disk) {
     } elseif ($cleared.PartitionStyle -ne "GPT") {
         Set-Disk -Number $disk.Number -PartitionStyle GPT
     }
-    # FAT32 is required for UEFI boot; Windows caps FAT32 volumes at 32 GB, which
-    # is ample for install media (install.wim is split below to dodge FAT32's
-    # 4 GB file limit).
-    $sizeBytes = [math]::Min($disk.Size, 32GB)
-    $part = New-Partition -DiskNumber $disk.Number -Size $sizeBytes -AssignDriveLetter
-    Format-Volume -Partition $part -FileSystem FAT32 -NewFileSystemLabel "BOOTIBLE" -Confirm:$false | Out-Null
+    # The plan's file system (FAT32, which UEFI boots) and size cap (32 GB, the
+    # largest FAT32 volume Windows makes, ample for install media: install.wim is
+    # split below to dodge FAT32's 4 GB file limit).
+    $cap = $script:MediaPlan.partition.maxBytes
+    if ($cap) {
+        $part = New-Partition -DiskNumber $disk.Number -Size ([math]::Min($disk.Size, [int64]$cap)) -AssignDriveLetter
+    } else {
+        $part = New-Partition -DiskNumber $disk.Number -UseMaximumSize -AssignDriveLetter
+    }
+    Format-Volume -Partition $part -FileSystem (Get-PlanFileSystem $script:MediaPlan) -NewFileSystemLabel $script:MediaPlan.partition.label -Confirm:$false | Out-Null
     return "$($part.DriveLetter):"
 }
 
@@ -321,7 +331,7 @@ function Copy-WindowsMedia($iso, $usb, $image) {
         if ($wim) {
             Send-Progress 70 "Splitting the Windows image onto the USB drive..."
             $code = Invoke-CancellableProcess -FilePath "dism.exe" -CancelFile $CancelFile -ArgumentList @(
-                "/Split-Image", "/ImageFile:$wim", "/SWMFile:$usb\sources\install.swm", "/FileSize:3800")
+                "/Split-Image", "/ImageFile:$wim", "/SWMFile:$usb\sources\install.swm", "/FileSize:$($script:MediaPlan.windowsInstaller.splitMb)")
             if ($code -ne 0) { throw "Splitting the Windows image onto the USB drive failed (dism exit code $code)." }
         }
     } finally {
@@ -331,8 +341,9 @@ function Copy-WindowsMedia($iso, $usb, $image) {
 
 # --- 6. Stage driver + bundle ---------------------------------------------
 function Copy-Driver($driverDir, $usb) {
-    Write-Step 'Staging the WiFi driver into $WinPEDriver$\WiFi\...'
-    $dest = Join-Path $usb '$WinPEDriver$\WiFi'
+    $into = $script:MediaPlan.wifiDriver.into -replace '/', '\'
+    Write-Step "Staging the WiFi driver into $into..."
+    $dest = Join-Path $usb $into
     New-Item -ItemType Directory -Force -Path $dest | Out-Null
     Copy-Item "$driverDir\*" $dest -Recurse -Force
 }
@@ -351,6 +362,8 @@ function Copy-Bundle($usb) {
 if (-not (Test-Path $BundleDir)) { throw "BundleDir not found: $BundleDir" }
 
 try {
+    $script:MediaPlan = Read-MediaPlan -PlanFile $PlanFile -Media "rog-ally-usb" -Table "new-gpt"
+    if (-not $script:MediaPlan.windowsInstaller) { throw "The plan for this USB drive has no Windows installer, so nothing was written." }
     Send-Progress 2 "Resolving the Windows 11 ISO..."
     $iso = Resolve-WindowsIso
     Stop-IfCancelled
@@ -380,7 +393,7 @@ try {
     Send-Progress 55 "Copying Windows media (this takes a few minutes)..."
     Copy-WindowsMedia $iso $usb $image
     Stop-IfCancelled
-    if ($driver) {
+    if ($driver -and $script:MediaPlan.wifiDriver) {
         Send-Progress 88 "Staging the WiFi driver..."
         Copy-Driver $driver $usb
     } else {

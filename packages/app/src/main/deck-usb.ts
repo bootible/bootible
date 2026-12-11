@@ -1,16 +1,16 @@
 import { randomBytes } from "node:crypto";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import {
-  type BundleFile,
-  buildDeckBundle,
   type CancelWriteResult,
   DECK_IMAGE_INDEX,
   type DeckConfig,
   type DeckImage,
   type DeckProvisionUsbRequest,
   type DeckReimageUsbRequest,
+  deckProvisionMediaPlan,
+  deckReimageMediaPlan,
+  type MediaPlan,
   resolveDeckImage,
   type UsbProgress,
   type WriteStartResult,
@@ -23,6 +23,7 @@ import { registerWriteCancel, runElevatedWriter, sendProgress } from "./elevated
 import { explain } from "./errors";
 import { jobs } from "./jobs";
 import { findKept, keptPath, pruneDeckImages } from "./kept-downloads";
+import { type StagedPlan, stageMediaPlan } from "./media-staging";
 import { downloadsDir, prepareDeckUsbScript } from "./paths";
 import { confirmTarget, formatUsbDrive, psQuote, validDiskNumber, WRITER_QUIT_NOTE } from "./usb";
 
@@ -93,12 +94,12 @@ export async function writeDeckProvisionUsb(
   job.relabel(`Writing the Steam Deck USB drive (${diskLabel(target.disk)})`);
 
   // Generate the payload up front so a config error never touches the stick.
-  let files: BundleFile[];
+  let plan: MediaPlan;
   try {
     // A build token so the Deck's end-of-provision beacon is recognised as "mine"
     // on the desktop's Watch screen (the device reports back when provision.sh ends).
     rememberDeckBuild(req.config);
-    files = buildDeckBundle({ ...req.config, buildId: lastBuild.id });
+    plan = deckProvisionMediaPlan({ ...req.config, buildId: lastBuild.id });
   } catch (error) {
     return refuse({
       message:
@@ -127,7 +128,7 @@ export async function writeDeckProvisionUsb(
       status: "running",
       message: "Formatting the USB drive. Windows will ask for permission: choose Yes.",
     });
-    const formatted = await formatUsbDrive(letter);
+    const formatted = await formatUsbDrive(letter, plan.partition);
     if (!formatted.ok) {
       if (cancelled) {
         return stopped(
@@ -149,6 +150,7 @@ export async function writeDeckProvisionUsb(
     emit({ pct: 70, status: "running", message: "Copying your setup onto the USB drive" });
     try {
       const root = `${letter}:\\`;
+      const { files } = plan;
       for (const [i, file] of files.entries()) {
         if (cancelled) return stopped(unfinished);
         const dest = join(root, file.path);
@@ -171,8 +173,6 @@ export async function writeDeckProvisionUsb(
   return { started: true };
 }
 
-/** Stage the Deck payload (buildDeckBundle) into a temp dir for the reimage
- *  writer to copy from. Plain UTF-8/LF so provision.sh stays bash-safe. */
 /** A build token so the Deck's end-of-provision beacon is recognised as "mine"
  *  on the Watch screen, plus what Verify needs to reach that Deck afterwards. */
 function rememberDeckBuild(config: Partial<DeckConfig>): void {
@@ -186,15 +186,13 @@ function rememberDeckBuild(config: Partial<DeckConfig>): void {
   });
 }
 
-function stageDeckBundle(config: Partial<DeckConfig>): string {
-  const staging = join(app.getPath("temp"), "bootible-deck-bundle");
-  rmSync(staging, { recursive: true, force: true });
-  for (const file of buildDeckBundle(config)) {
-    const dest = join(staging, file.path);
-    mkdirSync(dirname(dest), { recursive: true });
-    writeFileSync(dest, file.content, "utf8");
-  }
-  return staging;
+/** Stage the Deck reimage stick's media plan for the writer: the payload in a
+ *  temp folder (plain UTF-8/LF, so provision.sh stays bash-safe) and the layout beside it. */
+function stageDeckBundle(config: Partial<DeckConfig>): StagedPlan {
+  return stageMediaPlan(
+    deckReimageMediaPlan(config),
+    join(app.getPath("temp"), "bootible-deck-bundle"),
+  );
 }
 
 /** Resolve the newest SteamOS recovery .img.zip from the open CDN index. */
@@ -257,7 +255,7 @@ export async function writeDeckReimageUsb(
     });
   }
 
-  let staging: string;
+  let staging: StagedPlan;
   try {
     // Same build token as Path A — the reimaged Deck's beacon is matched as "mine".
     rememberDeckBuild(req.config);
@@ -293,7 +291,8 @@ export async function writeDeckReimageUsb(
     psQuote(prepareDeckUsbScript),
     image,
     `-DiskNumber ${diskNumber}`,
-    `-BundleDir ${psQuote(staging)}`,
+    `-BundleDir ${psQuote(staging.dir)}`,
+    `-PlanFile ${psQuote(staging.planFile)}`,
     "-Force",
     "-Confirm:$false",
   ].join(" ");
@@ -310,7 +309,7 @@ export async function writeDeckReimageUsb(
       kind: "deck-reimage",
       label,
       disk: { number: target.disk.number, name: target.disk.name, sizeGb: target.disk.sizeGb },
-      cleanup: [staging],
+      cleanup: [staging.dir, staging.planFile],
     });
     cancel = run.cancel;
     registerWriteCancel(job, run.cancel);

@@ -30,6 +30,9 @@
 .PARAMETER DiskNumber
     Target USB disk number (Get-Disk). If omitted, USB disks are listed + prompted.
 
+.PARAMETER PlanFile
+    The stick's media plan from the app (packages/core/src/media-plan.ts): the
+    image's sector size and the BOOTIBLE drive's file system and label. Required.
 .PARAMETER BundleDir
     Folder with the bootible payload (the `bootible/` dir from buildDeckBundle).
 
@@ -48,6 +51,7 @@ param(
     [string]$ImageSavePath,
     [int]$DiskNumber = -1,
     [string]$BundleDir = $PSScriptRoot,
+    [string]$PlanFile,
     [string]$ProgressFile,
     # When this file appears, stop at the next safe point (see Stop-IfCancelled).
     [string]$CancelFile,
@@ -102,6 +106,9 @@ trap {
 }
 
 # --- 0. Acquire the image (download + native unzip) when only a URL is given ----
+$mediaPlan = Read-MediaPlan -PlanFile $PlanFile -Media "deck-reimage-usb" -Table "base-gpt-extended"
+$imageSectorSize = [int]$mediaPlan.base.sectorSize
+
 if (-not $ImagePath) {
     if (-not $ImageUrl) { throw "Provide -ImagePath or -ImageUrl." }
     $zip = if ($ImageSavePath) { "$ImageSavePath.zip" } else { Join-Path $env:TEMP "bootible-steamos.img.zip" }
@@ -160,7 +167,7 @@ if ($disk.BusType -ne "USB" -and -not $Force) {
 $sizeGb = [math]::Round($disk.Size / 1GB, 1)
 # The recovery image's GPT is laid out for 512-byte sectors; a 4Kn stick can't boot it.
 $sectorSize = [int]$disk.LogicalSectorSize
-if ($sectorSize -ne 512) { throw "Disk $DiskNumber uses $sectorSize-byte sectors; the SteamOS image needs 512-byte sectors." }
+if ($sectorSize -ne $imageSectorSize) { throw "Disk $DiskNumber uses $sectorSize-byte sectors; the SteamOS image needs $imageSectorSize-byte sectors." }
 $diskSectors = [uint64]([uint64]$disk.Size / $sectorSize)
 if (-not $Force -and -not $PSCmdlet.ShouldProcess("Disk $DiskNumber ($($disk.FriendlyName), $sizeGb GB)", "ERASE and write SteamOS")) {
     throw "Cancelled."
@@ -224,7 +231,7 @@ try {
         # Windows rescans, so Windows only ever formats a partition that already
         # exists.
         Send-Progress 82 "Extending the partition table to the whole disk"
-        $plan = Invoke-GptRelocation -Stream $dev -DiskSectors $diskSectors -SectorSize $sectorSize -Label "BOOTIBLE"
+        $plan = Invoke-GptRelocation -Stream $dev -DiskSectors $diskSectors -SectorSize $sectorSize -Label $mediaPlan.partition.label
     }
 }
 finally {
@@ -242,7 +249,7 @@ if ($stopped) {
 Set-Disk -Number $DiskNumber -IsOffline $false -ErrorAction SilentlyContinue
 Update-Disk -Number $DiskNumber
 Stop-IfCancelled
-Send-Progress 86 "Formatting the BOOTIBLE payload partition (exFAT)"
+Send-Progress 86 "Formatting the $($mediaPlan.partition.label) payload partition ($(Get-PlanFileSystem $mediaPlan))"
 $offset = [uint64]$plan.PartitionStartLba * $sectorSize
 $part = $null
 for ($i = 0; $i -lt 10 -and -not $part; $i++) {
@@ -251,7 +258,7 @@ for ($i = 0; $i -lt 10 -and -not $part; $i++) {
 }
 if (-not $part) { throw "Windows did not see the BOOTIBLE partition after the GPT update." }
 # exFAT is readable by SteamOS recovery + installed SteamOS (validated).
-Format-Volume -Partition $part -FileSystem exFAT -NewFileSystemLabel "BOOTIBLE" -Confirm:$false | Out-Null
+Format-Volume -Partition $part -FileSystem (Get-PlanFileSystem $mediaPlan) -NewFileSystemLabel $mediaPlan.partition.label -Confirm:$false | Out-Null
 if (-not $part.DriveLetter -or $part.DriveLetter -eq [char]0) {
     $part | Add-PartitionAccessPath -AssignDriveLetter
     $part = Get-Partition -DiskNumber $DiskNumber -PartitionNumber $part.PartitionNumber

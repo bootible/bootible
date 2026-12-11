@@ -138,4 +138,79 @@ Describe "the writer scripts" {
         $yml = Get-Content -Raw (Join-Path $PSScriptRoot "../packages/app/electron-builder.yml")
         $yml | Should -Match 'resources/writer-common\.ps1'
     }
+
+    It "<name> reads its plan before it downloads or erases anything" -ForEach @(
+        @{ name = "prepare-usb.ps1"; download = '$iso = Resolve-WindowsIso'; erase = '$usb = Format-UsbDisk $disk' },
+        @{ name = "prepare-deck-usb.ps1"; download = '$job = Start-BitsTransfer'; erase = 'Clear-Disk -Number $DiskNumber' }
+    ) {
+        $text = Get-Content -Raw (Join-Path $script:Resources $name)
+        $read = $text.IndexOf('Read-MediaPlan -PlanFile $PlanFile')
+        $read | Should -BeGreaterThan 0
+        # The main block's own calls, not the function definitions above it.
+        $read | Should -BeLessThan $text.IndexOf($download)
+        $read | Should -BeLessThan $text.IndexOf($erase)
+    }
+
+    It "<name> takes no layout value from anywhere but its plan" -ForEach @(
+        @{ name = "prepare-usb.ps1" }, @{ name = "prepare-deck-usb.ps1" }
+    ) {
+        $text = Get-Content -Raw (Join-Path $script:Resources $name)
+        $text | Should -Not -Match '-FileSystem (FAT32|exFAT)'
+        $text | Should -Not -Match '-NewFileSystemLabel "'
+        $text | Should -Not -Match '/FileSize:\d'
+        $text | Should -Not -Match '32GB\)'
+    }
+}
+
+Describe "Read-MediaPlan" {
+    BeforeAll {
+        # The same shape mediaPlanLayoutJson writes (packages/core/src/media-plan.ts).
+        function New-PlanFile([hashtable]$Change = @{}) {
+            $partition = [ordered]@{ label = "BOOTIBLE"; filesystem = "fat32"; gptType = "basic-data"; maxBytes = 34359738368 }
+            $plan = [ordered]@{
+                media = "rog-ally-usb"; base = $null; table = "new-gpt"; partition = $partition
+                windowsInstaller = @{ splitMb = 3800 }; wifiDriver = @{ into = '$WinPEDriver$/WiFi' }; fileCount = 4
+            }
+            foreach ($k in $Change.Keys) {
+                if ($k -like "partition.*") { $partition[$k.Substring(10)] = $Change[$k] } else { $plan[$k] = $Change[$k] }
+            }
+            $path = Join-Path $TestDrive ("plan-" + [Guid]::NewGuid().ToString("N") + ".json")
+            $plan | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $path
+            return $path
+        }
+    }
+
+    It "reads the layout the app wrote" {
+        $plan = Read-MediaPlan -PlanFile (New-PlanFile) -Media "rog-ally-usb" -Table "new-gpt"
+        $plan.partition.label | Should -Be "BOOTIBLE"
+        [int64]$plan.partition.maxBytes | Should -Be 34359738368
+        $plan.windowsInstaller.splitMb | Should -Be 3800
+        Get-PlanFileSystem $plan | Should -Be "FAT32"
+    }
+
+    It "names exFAT the way Windows does" {
+        $plan = Read-MediaPlan -PlanFile (New-PlanFile @{ "partition.filesystem" = "exfat" }) -Media "rog-ally-usb" -Table "new-gpt"
+        Get-PlanFileSystem $plan | Should -Be "exFAT"
+    }
+
+    It "refuses when there is no plan" {
+        { Read-MediaPlan -PlanFile "" -Media "rog-ally-usb" -Table "new-gpt" } | Should -Throw "*did not give the writer a plan*"
+        { Read-MediaPlan -PlanFile (Join-Path $TestDrive "missing.json") -Media "rog-ally-usb" -Table "new-gpt" } | Should -Throw "*did not give the writer a plan*"
+    }
+
+    It "refuses a plan for another stick" {
+        { Read-MediaPlan -PlanFile (New-PlanFile) -Media "deck-reimage-usb" -Table "new-gpt" } | Should -Throw "*for 'rog-ally-usb', not 'deck-reimage-usb'*"
+    }
+
+    It "refuses a partition table the script does not make" {
+        { Read-MediaPlan -PlanFile (New-PlanFile @{ table = "keep" }) -Media "rog-ally-usb" -Table "new-gpt" } | Should -Throw "*partition table 'keep'*"
+    }
+
+    It "refuses a file system Windows can't make here" {
+        { Read-MediaPlan -PlanFile (New-PlanFile @{ "partition.filesystem" = "ext4" }) -Media "rog-ally-usb" -Table "new-gpt" } | Should -Throw "*file system 'ext4'*"
+    }
+
+    It "refuses a label that is not a FAT label" {
+        { Read-MediaPlan -PlanFile (New-PlanFile @{ "partition.label" = "bootible stick" }) -Media "rog-ally-usb" -Table "new-gpt" } | Should -Throw "*drive label*"
+    }
 }
