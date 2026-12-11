@@ -37,6 +37,22 @@ const FALLBACK: Record<ErrorContext, string> = {
     "Couldn't listen for your device on the network. Close other copies of bootible, then try again. You can still reach the device by its address.",
 };
 
+/** A listening port that another program already holds. */
+const PORT_TAKEN = /EADDRINUSE|address already in use|bind EACCES/i;
+
+/** Whether a failure to listen means another program holds the port. */
+export function isPortTaken(error: unknown): boolean {
+  return PORT_TAKEN.test(rawText(error));
+}
+
+/** What to say when the port bootible listens on for devices is taken: by the
+ *  named program when Windows could say which, otherwise in general. */
+export function portTakenMessage(program: string | null): string {
+  return program
+    ? `${program} is using the network port bootible listens on for your device. Close ${program}, then press Retry.`
+    : "Another program is already listening for devices on this PC (often a second copy of bootible). Close it, then try again.";
+}
+
 interface Rule {
   test: RegExp;
   /** Only for these contexts; all when omitted. */
@@ -104,6 +120,14 @@ const RULES: Rule[] = [
     message: "The drive is write-protected. Unlock it (or use another drive) and try again.",
   },
   {
+    // Ahead of the drive rule below. Windows answers EACCES, not EADDRINUSE,
+    // when another program holds the port for itself, and that is not a blocked
+    // drive (a game held the port on a real PC, 12 Dec 2026).
+    test: PORT_TAKEN,
+    only: ["discovery"],
+    message: portTakenMessage(null),
+  },
+  {
     test: /EBUSY|being used by another process|in use by another|EPERM|EACCES|access (is|to the path .* is) denied|UnauthorizedAccess/i,
     message:
       "Windows blocked access to the drive or folder. Close any Explorer windows or apps using it, then try again.",
@@ -131,12 +155,6 @@ const RULES: Rule[] = [
   {
     test: /fetch failed|ENOTFOUND|ETIMEDOUT|ECONNRE|EAI_AGAIN|remote name could not be resolved|Unable to connect to the remote server/i,
     message: "Couldn't reach the internet. Check your connection, then try again.",
-  },
-  {
-    test: /EADDRINUSE|address already in use/i,
-    only: ["discovery"],
-    message:
-      "Another program is already listening for devices on this PC (often a second copy of bootible). Close it, then try again.",
   },
   {
     test: /unauthorized/i,

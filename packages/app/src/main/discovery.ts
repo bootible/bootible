@@ -2,7 +2,8 @@ import { createSocket, type Socket } from "node:dgram";
 import { BEACON_PORT, CHANNELS, type DiscoveryStartResult, parseBeacon } from "@bootible/core";
 import type { WebContents } from "electron";
 import { lastBuild, sawBuildAt } from "./build-state";
-import { explain } from "./errors";
+import { explain, isPortTaken, portTakenMessage } from "./errors";
+import { udpPortOwner } from "./port-owner";
 
 // ── device discovery (the beacon listener) ───────────────────────────────────
 
@@ -29,7 +30,15 @@ export function startDiscovery(sender: WebContents): Promise<DiscoveryStartResul
       } catch {}
       if (settled) return;
       settled = true;
-      resolve({ ok: false, error: explain("discovery", error) });
+      const explained = explain("discovery", error);
+      if (!isPortTaken(error)) {
+        resolve({ ok: false, error: explained });
+        return;
+      }
+      // Say which program has the port, so there is something to close.
+      void udpPortOwner(BEACON_PORT).then((program) => {
+        resolve({ ok: false, error: { ...explained, message: portTakenMessage(program) } });
+      });
     };
     let sock: Socket;
     try {

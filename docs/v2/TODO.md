@@ -479,6 +479,15 @@ Left over:
       serials, so the checksum failed and neither SteamOS nor Windows would
       mount it). Writing the stick again fixed it. Not an app fault; the stick's
       README could say to eject the stick on the Deck before taking it out.
+- [x] "Windows blocked access to the drive or folder" on the Watching for your
+      device screen (Gavin, 12 Dec 2026). The detail was `bind EACCES
+      0.0.0.0:50474`: a game on the PC held the UDP port bootible listens on, and
+      Windows answers EACCES for that, which the drive rule caught. The screen
+      now names the program ("World of Warcraft is using the network port...").
+- [ ] The port bootible listens on for devices (50474) is inside the range
+      Windows hands out to any program that asks for a free port (49152 to
+      65535), so this will happen again by chance. Needs a decision: the device
+      and the PC must agree on the port, and sticks already written use this one.
 - [ ] The keyboard fit costs X11 apps their scaling: Steam's own windows draw at
       100% size while the desktop is scaled. With a second screen the keyboard's
       place is left to Steam. The keyboard's Move key is overridden by the rule.

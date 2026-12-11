@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { explain, rawText, UAC_DECLINED, WINDOWS_DOWNLOAD_PAGE } from "./errors";
+import {
+  explain,
+  isPortTaken,
+  portTakenMessage,
+  rawText,
+  UAC_DECLINED,
+  WINDOWS_DOWNLOAD_PAGE,
+} from "./errors";
 
 describe("explain", () => {
   it("maps a declined admin prompt to a next step and keeps the raw text", () => {
@@ -76,6 +83,20 @@ describe("explain", () => {
     expect(
       explain("discovery", { code: "EADDRINUSE", message: "bind EADDRINUSE" }).message,
     ).toMatch(/already listening/);
+    // Windows answers EACCES when another program holds the port for itself.
+    // That is not a blocked drive (a game held the port, 12 Dec 2026).
+    const taken = { code: "EACCES", message: "bind EACCES 0.0.0.0:50474" };
+    expect(explain("discovery", taken).message).toMatch(/already listening/);
+    expect(explain("discovery", taken).message).not.toMatch(/drive or folder/);
+    expect(isPortTaken(taken)).toBe(true);
+    expect(isPortTaken({ code: "EACCES", message: "EACCES: permission denied, open" })).toBe(false);
+    expect(portTakenMessage("World of Warcraft")).toBe(
+      "World of Warcraft is using the network port bootible listens on for your device. Close World of Warcraft, then press Retry.",
+    );
+    // A drive that is blocked still says so.
+    expect(explain("usb-write", { code: "EACCES", message: "EACCES: open" }).message).toMatch(
+      /drive or folder/,
+    );
     expect(
       explain("host-install", { code: "ENOENT", message: "spawn winget ENOENT" }).message,
     ).toMatch(/App Installer/);
