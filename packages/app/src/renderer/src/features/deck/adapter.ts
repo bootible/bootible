@@ -138,6 +138,15 @@ function configure(): Partial<Capabilities> {
                 deckState.createSnapshot = on;
               },
             ),
+            toggle(
+              "Fit the Steam keyboard",
+              "Keeps Steam's Desktop Mode keyboard on screen at any display scale. Steam's own windows then stay at 100% size.",
+              "sets 96 dpi for X11 apps and pins the keyboard above the panel",
+              () => deckState.keyboardFit,
+              (on) => {
+                deckState.keyboardFit = on;
+              },
+            ),
           ],
         },
       ],
@@ -156,6 +165,22 @@ function access(): Partial<Capabilities> {
       placeholder: "steamdeck",
       help: "Its name on your network, and the name you SSH to. Blank keeps the name it has (steamdeck on a fresh install).",
     },
+    // A single downloaded file carries no image. Gaming Mode has no wallpaper,
+    // so this is the Desktop Mode one.
+    images: surface.web
+      ? undefined
+      : {
+          title: "Personalise",
+          items: [
+            {
+              label: "Choose Desktop Mode wallpaper…",
+              path: deckState.wallpaperPath ?? "",
+              set: (p) => {
+                deckState.wallpaperPath = p || undefined;
+              },
+            },
+          ],
+        },
     remoteAccess: {
       options: () => [
         {

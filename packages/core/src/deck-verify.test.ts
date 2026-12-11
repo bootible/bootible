@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { DeckConfig } from "./deck-config";
+import { KEYBOARD_FIT_SCRIPT } from "./deck-keyboard-fit";
 import { deckVerifyChecks, generateDeckVerify } from "./deck-verify";
 import { parseVerifyOutput } from "./verify";
 
@@ -34,6 +35,7 @@ describe("deckVerifyChecks", () => {
       "proton-ge",
       "sshd",
       "ssh-keys",
+      "keyboard-fit",
     ]);
   });
 
@@ -151,6 +153,9 @@ function runVerify(
   // MSYS bash only treats a file as executable (-x) when it starts with #!
   writeFileSync(join(home, "homebrew/services/PluginLoader"), "#!/bin/sh\n");
   chmodSync(join(home, "homebrew/services/PluginLoader"), 0o755);
+  mkdirSync(join(home, ".local/share/bootible"), { recursive: true });
+  writeFileSync(join(home, KEYBOARD_FIT_SCRIPT), "#!/bin/sh\n");
+  chmodSync(join(home, KEYBOARD_FIT_SCRIPT), 0o755);
   for (const [path, body] of Object.entries(opts.files ?? {})) {
     mkdirSync(dirname(join(home, path)), { recursive: true });
     writeFileSync(join(home, path), body);
@@ -355,6 +360,42 @@ describe.skipIf(!PYTHON)("Decky plugin check (real python3)", () => {
       detail: "its helper yt-dlp is missing, so it cannot work; run setup again to fetch it",
     });
     expect(music({ [`${dir}/bin/yt-dlp`]: "#!/bin/sh\n" })?.status).toBe("pass");
+  });
+
+  // The Deck never took a wallpaper: only Windows had the choice (11 Dec 2026).
+  it("checks the Desktop Mode wallpaper is on the Deck and in use", () => {
+    const image = ".local/share/wallpapers/bootible-wallpaper.png";
+    const desktop = ".config/plasma-org.kde.plasma.desktop-appletsrc";
+    const wallpaper = (files: Record<string, string>) =>
+      runVerify({ wallpaperPath: "wallpaper.png" }, undefined, undefined, { files }).checks.find(
+        (c) => c.id === "wallpaper",
+      );
+    expect(wallpaper({})).toMatchObject({ status: "fail", detail: "the image is not on the Deck" });
+    expect(wallpaper({ [image]: "PNG", [desktop]: "Image=/usr/share/x.jpg\n" })).toMatchObject({
+      status: "fail",
+      detail:
+        "the image is on the Deck but the desktop does not use it; run setup again from Desktop Mode",
+    });
+    expect(
+      wallpaper({
+        [image]: "PNG",
+        [desktop]: "Image=file:///home/deck/.local/share/wallpapers/bootible-wallpaper.png\n",
+      })?.status,
+    ).toBe("pass");
+    expect(runVerify({}).checks.some((c) => c.id === "wallpaper")).toBe(false);
+  });
+
+  // At the default 135% Steam drew its keyboard wider than the screen (12 Dec 2026).
+  it("checks the keyboard fit is on the Deck and watching, unless it is switched off", () => {
+    const fit = (fail?: string) => runVerify({}, fail).checks.find((c) => c.id === "keyboard-fit");
+    expect(fit()?.status).toBe("pass");
+    expect(fit("systemctl")).toMatchObject({
+      status: "fail",
+      detail: "its watcher is not turned on; run setup again",
+    });
+    expect(runVerify({ keyboardFit: false }).checks.some((c) => c.id === "keyboard-fit")).toBe(
+      false,
+    );
   });
 
   it("fails a plugin that isn't installed", () => {

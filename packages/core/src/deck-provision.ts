@@ -9,7 +9,8 @@ import {
   passwordManagers,
 } from "./deck-apps";
 import type { DeckConfig } from "./deck-config";
-import { normalizeDeckConfig } from "./deck-config";
+import { deckWallpaperFile, normalizeDeckConfig } from "./deck-config";
+import { keyboardFitBlock } from "./deck-keyboard-fit";
 import { normaliseModel } from "./device-match";
 import { describeDeckPlan, planLines } from "./plan-description";
 import {
@@ -424,6 +425,27 @@ function deckyBlock(cfg: DeckConfig): string {
   }
   lines.push(`ok "decky ready (restart Steam to see it)"`);
   return lines.join("\n");
+}
+
+/** Desktop Mode wallpaper, from the image the app put beside this script.
+ *  Gaming Mode has no wallpaper. plasma-apply-wallpaperimage talks to the running
+ *  desktop, so it only works from Desktop Mode, which is where the README has
+ *  the script run. */
+function wallpaperBlock(cfg: DeckConfig): string {
+  if (!cfg.wallpaperPath) return "";
+  const file = deckWallpaperFile(cfg.wallpaperPath);
+  return `say "Desktop wallpaper"
+WP_SRC="$(dirname -- "$(realpath -- "\${BASH_SOURCE[0]}")")/"${shq(file)}
+WP="$HOME/.local/share/wallpapers/bootible-"${shq(file)}
+if [ ! -f "$WP_SRC" ]; then
+  warn "wallpaper: the image is not beside this script, so none was set"
+elif ! { mkdir -p "$(dirname -- "$WP")" && cp -f -- "$WP_SRC" "$WP"; }; then
+  warn "wallpaper: couldn't copy the image onto the Deck"
+elif command -v plasma-apply-wallpaperimage >/dev/null 2>&1 && plasma-apply-wallpaperimage "$WP" >/dev/null 2>&1; then
+  ok "wallpaper set (Desktop Mode)"
+else
+  warn "wallpaper: the image is at $WP but couldn't be set; run this script from Desktop Mode"
+fi`;
 }
 
 function protonBlock(cfg: DeckConfig): string {
@@ -977,6 +999,9 @@ sudo hostnamectl set-hostname ${shq(cfg.hostname)}`);
     passwordManagerBlock(cfg),
     stickdeckBlock(cfg),
     waydroidBlock(cfg),
+    // A script made on the web is one file: it has no image to carry.
+    standalone ? "" : wallpaperBlock(cfg),
+    keyboardFitBlock(cfg.keyboardFit),
     // The beacon tells the desktop app the device is ready; a script made on
     // the web has no app listening.
     standalone ? "" : beaconBlock(cfg),

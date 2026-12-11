@@ -1,6 +1,6 @@
 import type { BundleFile } from "./bundle";
 import type { DeckConfig } from "./deck-config";
-import { normalizeDeckConfig } from "./deck-config";
+import { deckWallpaperFile, normalizeDeckConfig } from "./deck-config";
 import { generateDeckProvision } from "./deck-provision";
 
 /**
@@ -43,7 +43,7 @@ function readme(cfg: DeckConfig): string {
 After SteamOS is installed, switch to Desktop Mode and:
   1. Steam + X opens the on-screen keyboard. If it's cut off at the screen
      edges, open System Settings > Display & Monitor and lower Scale from the
-     default 135% until the keyboard fits.
+     default 135% until the keyboard fits.${cfg.keyboardFit ? "\n     Setup then makes the keyboard fit at any scale, so you can raise it again." : ""}
   2. Open Konsole.
   3. Run:  passwd   (skip if the Deck already has a password; the script needs it)
   4. Run:  bash /run/media/*/BOOTIBLE/bootible/provision.sh
@@ -60,10 +60,17 @@ ${finish ? `Finish on the device (steps SteamOS needs a human for):\n${finish}\n
 }
 
 export function buildDeckBundle(input: Partial<DeckConfig>): BundleFile[] {
-  const cfg = normalizeDeckConfig(input);
-  return [
+  const picked = normalizeDeckConfig(input);
+  // The image rides on the stick beside provision.sh. Everything written to the
+  // stick names it by that file name, so the PC's own path stays on the PC.
+  const image = picked.wallpaperPath;
+  const cfg = image ? { ...picked, wallpaperPath: deckWallpaperFile(image) } : picked;
+  const files: BundleFile[] = [
     { path: "bootible/provision.sh", content: generateDeckProvision(cfg) },
     { path: "bootible/config.json", content: `${JSON.stringify(cfg, null, 2)}\n` },
     { path: "bootible/README.txt", content: readme(cfg) },
   ];
+  if (image && cfg.wallpaperPath)
+    files.push({ path: `bootible/${cfg.wallpaperPath}`, content: "", copyFrom: image });
+  return files;
 }

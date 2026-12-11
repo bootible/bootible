@@ -376,6 +376,54 @@ describe.skipIf(!BASH)("Decky already on the Deck (executed under bash)", () => 
   });
 });
 
+// The Deck never took a wallpaper: only Windows had the choice (Gavin, 11 Dec 2026).
+describe.skipIf(!BASH)("Desktop Mode wallpaper (executed under bash)", () => {
+  const script = generateDeckProvision({ wallpaperPath: "wallpaper.png" });
+  const block = () => slice(script, 'say "Desktop wallpaper"', 'from Desktop Mode"\nfi');
+  /** Run the block from a folder that does or doesn't hold the image. */
+  function run(opts: { image: boolean; desktop: boolean }) {
+    const sb = sandbox("bootible-wallpaper-");
+    if (opts.image) writeFileSync(join(sb.root, "wallpaper.png"), "PNG");
+    sb.tool(
+      "plasma-apply-wallpaperimage",
+      `echo "apply $*" >> "${sb.trace}"; exit ${opts.desktop ? 0 : 1}`,
+    );
+    const out = sb.run(`say() { echo "SAY $*"; }\n${block()}`).stdout;
+    const onDeck = join(sb.home, ".local/share/wallpapers/bootible-wallpaper.png");
+    return { out, onDeck, ran: readFileSync(sb.trace, "utf8") };
+  }
+
+  it("copies the image onto the Deck and sets it", () => {
+    const { out, onDeck, ran } = run({ image: true, desktop: true });
+    expect(out).toContain("OK wallpaper set (Desktop Mode)");
+    expect(readFileSync(onDeck, "utf8")).toBe("PNG");
+    expect(ran).toMatch(/^apply .*\.local\/share\/wallpapers\/bootible-wallpaper\.png$/m);
+  });
+
+  it("warns, keeping the image, when the desktop is not running", () => {
+    const { out, onDeck } = run({ image: true, desktop: false });
+    expect(out).toContain("WARN wallpaper: the image is at");
+    expect(out).toContain("run this script from Desktop Mode");
+    expect(existsSync(onDeck)).toBe(true);
+  });
+
+  it("warns when the image is not beside the script", () => {
+    const { out, ran } = run({ image: false, desktop: true });
+    expect(out).toContain("WARN wallpaper: the image is not beside this script");
+    expect(ran).toBe("");
+  });
+
+  it("is left out when no image is picked, and from a script made on the web", () => {
+    expect(generateDeckProvision({})).not.toContain("wallpaper");
+    expect(
+      generateDeckProvision(
+        { wallpaperPath: "wallpaper.png" },
+        { detect: undefined, deviceName: "Steam Deck", madeOn: "11 December 2026" },
+      ),
+    ).not.toContain("plasma-apply-wallpaperimage");
+  });
+});
+
 describe.skipIf(!BASH)("Sunshine settings (executed under bash)", () => {
   const CONF = ".var/app/dev.lizardbyte.app.Sunshine/config/sunshine/sunshine.conf";
   const withDecky = generateDeckProvision({
@@ -778,5 +826,132 @@ describe("generateDeckProvision", () => {
   it("single-quote-escapes a hostile buildId into the argv", () => {
     const s = generateDeckProvision({ buildId: "a'b" });
     expect(s).toContain("'a'\\''b'");
+  });
+});
+
+// At the default 135% Steam drew its Desktop Mode keyboard 1.35 times the screen's
+// width and, once sized right, half way up the screen (real Deck, 12 Dec 2026).
+describe.skipIf(!BASH)("Steam keyboard fit (executed under bash)", () => {
+  const script = generateDeckProvision({});
+  const fitScript = () =>
+    slice(
+      script,
+      "#!/usr/bin/env bash\n# bootible: keep Steam's Desktop Mode keyboard",
+      "\nBOOTIBLE_KEYBOARD_FIT\n",
+    ).replace("\nBOOTIBLE_KEYBOARD_FIT\n", "\n");
+  const CONF = ".config/xsettingsd/xsettingsd.conf";
+
+  /** Run the on-Deck script against a fake desktop: `scale` is KDE's X11 scale,
+   *  `screen` what the desktop answers ("screens width bottom"), `rules` the
+   *  window rules already there, `position` the keyboard rule's saved place. */
+  function fit(opts: {
+    scale: string;
+    screen?: string;
+    rules?: string;
+    position?: string;
+    desktop?: boolean;
+  }) {
+    const sb = sandbox("bootible-kbfit-");
+    mkdirSync(join(sb.home, CONF, ".."), { recursive: true });
+    writeFileSync(join(sb.home, CONF), "Gdk/UnscaledDPI 132710\nGdk/WindowScalingFactor 1\n");
+    sb.tool(
+      "pgrep",
+      opts.desktop === false ? "exit 1" : 'case "$*" in *plasmashell*) echo 4242 ;; esac',
+    );
+    sb.tool("pkill", `echo "pkill $*" >> "${sb.trace}"`);
+    sb.tool("sleep", "exit 0");
+    sb.tool(
+      "qdbus6",
+      `case "$*" in *evaluateScript*) echo "${opts.screen ?? "1 948 543"}" ;; *) echo "reload" >> "${sb.trace}" ;; esac`,
+    );
+    sb.tool(
+      "kreadconfig6",
+      `case "$*" in *Xwayland*) echo "${opts.scale}" ;; *"--key rules"*) echo "${opts.rules ?? "1"}" ;; *"--key position"*) echo "${opts.position ?? ""}" ;; esac`,
+    );
+    sb.tool("kwriteconfig6", `echo "write $*" >> "${sb.trace}"`);
+    writeFileSync(join(sb.root, "fit.sh"), fitScript());
+    const r = sb.run(`bash "${join(sb.root, "fit.sh").replace(/\\/g, "/")}"`);
+    return {
+      status: r.status,
+      conf: readFileSync(join(sb.home, CONF), "utf8"),
+      ran: readFileSync(sb.trace, "utf8"),
+    };
+  }
+
+  it("is valid bash, and is installed with a watcher that runs it again when the scale changes", () => {
+    const sb = sandbox("bootible-kbfit-syntax-");
+    writeFileSync(join(sb.root, "fit.sh"), fitScript());
+    expect(spawnSync(BASH as string, ["-n", join(sb.root, "fit.sh")]).status).toBe(0);
+    expect(script).toContain("PathChanged=%h/.config/xsettingsd/xsettingsd.conf");
+    expect(script).toContain("PathChanged=%h/.config/kwinrc");
+    expect(script).toContain("systemctl --user enable --now bootible-steam-keyboard.path");
+  });
+
+  it("at 135% sets 96 dpi for X11 apps and pins the keyboard just above the panel", () => {
+    const { conf, ran } = fit({ scale: "1.35" });
+    expect(conf).toBe("Gdk/UnscaledDPI 98304\nGdk/WindowScalingFactor 1\n");
+    expect(ran).toContain("pkill -HUP");
+    // 948 wide: the keyboard is 267 tall, and the panel starts at 543.
+    expect(ran).toContain("--group bootible-steam-keyboard --key position 0,276");
+    expect(ran).toContain("--key positionrule 2");
+    expect(ran).toContain("--group General --key rules 1,bootible-steam-keyboard");
+    expect(ran).toContain("--group General --key count 2");
+    expect(ran).toContain("reload");
+  });
+
+  it("works the place out again for another scale", () => {
+    expect(fit({ scale: "1.5", screen: "1 853 483" }).ran).toContain("--key position 0,243");
+  });
+
+  it("writes nothing when the rule is already right", () => {
+    const { ran } = fit({ scale: "1.35", rules: "1,bootible-steam-keyboard", position: "0,276" });
+    expect(ran).not.toContain("write ");
+    expect(ran).not.toContain("reload");
+  });
+
+  it("at 100% leaves the dpi alone and takes its rule away", () => {
+    const { conf, ran } = fit({
+      scale: "1",
+      rules: "1,bootible-steam-keyboard",
+      position: "0,276",
+    });
+    expect(conf).toContain("Gdk/UnscaledDPI 132710");
+    expect(ran).toContain("--group General --key rules 1\n");
+    expect(ran).toContain("--group bootible-steam-keyboard --key position --delete");
+  });
+
+  it("with a second screen fixes the size but leaves the place to Steam", () => {
+    const { conf, ran } = fit({ scale: "1.35", screen: "2 948 543" });
+    expect(conf).toContain("Gdk/UnscaledDPI 98304");
+    expect(ran).not.toContain("--key position 0,");
+  });
+
+  it("does nothing outside Desktop Mode", () => {
+    const { status, conf, ran } = fit({ scale: "1.35", desktop: false });
+    expect(status).toBe(0);
+    expect(conf).toContain("Gdk/UnscaledDPI 132710");
+    expect(ran).toBe("");
+  });
+
+  it("is taken away again by a run with the choice off, and only where it was installed", () => {
+    const off = generateDeckProvision({ keyboardFit: false });
+    expect(off).not.toContain("BOOTIBLE_KEYBOARD_FIT");
+    const block = slice(
+      off,
+      'if [ -f "$HOME/.local/share/bootible/steam-keyboard-fit.sh" ]',
+      'after the next login)"\nfi',
+    );
+    const sb = sandbox("bootible-kbfit-off-");
+    sb.tool("systemctl", `echo "systemctl $*" >> "${sb.trace}"`);
+    expect(sb.run(`say() { echo "SAY $*"; }\n${block}`).stdout).toBe("");
+    mkdirSync(join(sb.home, ".local/share/bootible"), { recursive: true });
+    writeFileSync(join(sb.home, ".local/share/bootible/steam-keyboard-fit.sh"), "#!/bin/sh\n");
+    expect(sb.run(`say() { echo "SAY $*"; }\n${block}`).stdout).toContain(
+      "OK Steam keyboard fit removed",
+    );
+    expect(existsSync(join(sb.home, ".local/share/bootible/steam-keyboard-fit.sh"))).toBe(false);
+    expect(readFileSync(sb.trace, "utf8")).toContain(
+      "systemctl --user disable --now bootible-steam-keyboard.path",
+    );
   });
 });

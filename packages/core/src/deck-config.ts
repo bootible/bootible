@@ -73,6 +73,21 @@ export interface DeckConfig {
   /** Catalog id of the browser to set as default (must also be in flatpakApps);
    *  undefined/"" leaves SteamOS's default alone. See catalog "Browser" apps. */
   defaultBrowser?: string;
+  /** An image for the Desktop Mode wallpaper (Gaming Mode has none). In the app
+   *  this is the image's path on the PC; on the stick and on the Deck it is the
+   *  file's name beside provision.sh (see deckWallpaperFile). */
+  wallpaperPath?: string;
+  /** Keep Steam's Desktop Mode keyboard on screen at display scales above 100%
+   *  (see deck-keyboard-fit.ts). Steam's own windows then draw at 100% size. */
+  keyboardFit: boolean;
+}
+
+/** The wallpaper image's name on the stick and on the Deck: "wallpaper" plus the
+ *  picked file's extension when Plasma can show it, else ".jpg". Nothing of the
+ *  PC's own path is kept. */
+export function deckWallpaperFile(path: string): string {
+  const ext = /\.([A-Za-z0-9]{2,5})$/.exec(path.trim())?.[1]?.toLowerCase() ?? "";
+  return `wallpaper.${["jpg", "jpeg", "png", "webp", "bmp"].includes(ext) ? ext : "jpg"}`;
 }
 
 export interface DeckPasswordManagerConfig {
@@ -96,6 +111,7 @@ export const DEFAULT_DECK_CONFIG: DeckConfig = {
   waydroid: false,
   stickdeck: false,
   passwordManagers: { managers: [], method: "flatpak" },
+  keyboardFit: true,
 };
 
 /** RFC-1123-ish hostname: letters/digits/hyphens only, no leading/trailing hyphen,
@@ -166,5 +182,7 @@ export function normalizeDeckConfig(
     },
     staticIp: normalizeStaticIp(p.staticIp),
     defaultBrowser: p.defaultBrowser || undefined,
+    wallpaperPath: (typeof p.wallpaperPath === "string" && p.wallpaperPath.trim()) || undefined,
+    keyboardFit: p.keyboardFit ?? d.keyboardFit,
   };
 }

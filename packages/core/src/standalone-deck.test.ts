@@ -50,11 +50,12 @@ describe("generateDeckProvision without the standalone option", () => {
     // 2.0.5) is installed from a pinned fixed build, and a helper program a
     // plugin lists for the installer to download is downloaded. Game Theme Music
     // is pinned too, and a fixed build's differently named folder replaces the old.
+    // And on 12 December 2026: the Steam keyboard fit is a new step, on by default.
     expect(sha(generateDeckProvision({}))).toBe(
-      "830972bf03dc2309827b8a52d6b5c00d01f70d72f845eb6bcf41258c33a6be9b",
+      "49b63b349e175c315caa21eed424381eecb93669540030582a3be14fb1b798f1",
     );
     expect(sha(generateDeckProvision(full))).toBe(
-      "07b773080d27ae88412778f710d11351f72beb193d5615c14c994cbb24fe8e26",
+      "e1084d2eb7af40d7e499933b2d353a8c27b4b7ba75d1789104833e644f08d7ba",
     );
   });
 });

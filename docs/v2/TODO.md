@@ -422,10 +422,45 @@ Left over:
       kept, and it needs a decision on what a reload returns to, so it is a small
       design of its own, not a quick fix.
 
-- [ ] A desktop wallpaper choice for the Deck. Today wallpaper is Windows only, copied
-      onto the USB stick. Gaming mode has no wallpaper, so this is desktop mode. The
-      image has to reach the Deck without typing: the app can copy it over; the
-      browser page on the Deck needs a file picker or an image saved with the profile.
+- [x] A desktop wallpaper choice for the Deck, in the app. Gaming Mode has no
+      wallpaper, so this is the Desktop Mode one. The Deck's **Personalise**
+      section has **Choose Desktop Mode wallpaper…**; the image goes on the stick
+      beside `provision.sh`, the script copies it to
+      `~/.local/share/wallpapers/` and sets it with `plasma-apply-wallpaperimage`,
+      and Verify checks the image is there and the desktop uses it. Only the
+      file's name is written to the stick, never its path on the PC.
+- [x] The Deck wallpaper step seen working on a real Deck (12 Dec 2026): the
+      step from the generated script, run on its own in Desktop Mode with the
+      image beside it, set the wallpaper, and Gavin saw it on the desktop.
+- [x] The Deck wallpaper through a stick, end to end (real Deck, 12 Dec 2026):
+      picked in the app, the stick carried `wallpaper.jpg` beside `provision.sh`
+      and `config.json` named it by file name only, the whole script ran with
+      "wallpaper set (Desktop Mode)" and 0 warnings, and Verify generated from
+      the Deck's saved choices gave 63 of 63, the wallpaper check among them.
+      The same run left the fixed Emuchievements and Game Theme Music builds as
+      they were ("already installed").
+- [ ] Verify from the app itself has not been run since the wallpaper check was
+      added; the 63 of 63 came from the same check script run over SSH.
+- [x] The Desktop Mode keyboard was cut off at display scales above 100%
+      (Gavin, 12 Dec 2026). Setup now installs "Fit the Steam keyboard", on by
+      default: 96 dpi for X11 apps makes the keyboard the screen's width, a KWin
+      rule pins it above the panel, and a watcher re-applies both at login and
+      on every scale change (`deck-keyboard-fit.ts`). On a real Deck the step
+      held at 100%, 125%, 135% and 150%. Steam's own switch and `xrdb` changed
+      nothing; `[Xwayland] Scale` would blur every X11 app.
+- [x] The keyboard fit through a restart of the Deck (12 Dec 2026): at 135% the
+      watcher ran once in the new session, the dpi figure and the rule were in
+      place, and Gavin saw the keyboard fit.
+- [ ] The keyboard fit has not been seen from the app: its switch in the running
+      app, the whole setup script from a stick, and Verify's new check.
+- [ ] The keyboard fit costs X11 apps their scaling: Steam's own windows draw at
+      100% size while the desktop is scaled. With a second screen the keyboard's
+      place is left to Steam. The keyboard's Move key is overridden by the rule.
+      The stick's README still has the person lower the scale before the first
+      run, since the fix is not there until setup has run.
+- [ ] The Deck wallpaper for a script made on the browser page: one downloaded
+      file carries no image. It needs a file picker on the Deck or an image
+      saved with the profile.
 - [ ] Answer yes or no with the controller (Gavin, 7 Dec 2026). Wherever a setup script
       running on the handheld asks a yes or no question, A means yes and B means no,
       beside the keyboard. Windows: controller A and B. Linux and the Deck: evtest
