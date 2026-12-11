@@ -79,7 +79,7 @@ Windows 11 23H2 Home and Pro left Microsoft support in November 2025, so 24H2 is
 
 1. **One file holds the versions.** `test/matrix/os-versions.yaml`. CI, the app's version checks and the matrix sheet read from it.
 2. **bootible checks the version before acting.** It reads the OS's own marker (`/etc/os-release`, a CFW version file on the card, `getprop` over ADB, the Windows build number), compares it with the file, and shows the support level before any write.
-3. **Renovate moves N; the bake moves N-1.** A new release opens a PR that bumps `latest`; the bake job moves the old `latest` into `previous` on the same PR.
+3. **Renovate moves N; the bake moves N-1.** A new release opens a PR that bumps `latest`; the bake job moves the old `latest` into `previous` on the same PR. SteamOS has no release feed Renovate can read, so its weekly bake installs the newest build and opens that PR itself.
 4. **The minimum only moves on purpose.** Raising it needs a PR naming the reason, a release-note line, and one release of warning first.
 
 ## Open decisions

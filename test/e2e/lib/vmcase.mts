@@ -1,10 +1,9 @@
 import type { Case } from "../cases/payload.mts";
 import type { CaseResult } from "./report.mts";
 import type { Target } from "./config.mts";
-import { loadConfig } from "./config.mts";
+import { needContext } from "./backend.mts";
 import { deepVerify } from "./deepverify.mts";
-import { push, runPwsh, waitForSsh } from "./remote.mts";
-import { pristine } from "./ti.mts";
+import { push, runPwsh } from "./remote.mts";
 import { writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -74,29 +73,29 @@ export function winModuleCase(opts: WinModuleCaseOpts): Case {
     kind,
     tier: "auto",
     timeoutMs,
-    async run(): Promise<CaseResult> {
-      const cfg = loadConfig();
-      const t = cfg.targets[vm];
-      await pristine(cfg.tiModule, vm);
-      await waitForSsh(t, cfg.keyPath);
-      await runPwsh(t, "New-Item -ItemType Directory -Force -Path C:\\bootible | Out-Null", cfg.keyPath);
+    async run(ctx): Promise<CaseResult> {
+      const { backend } = needContext(ctx, id);
+      const m = await backend.pristine(vm);
+      const t = m.target;
+      const key = m.key;
+      await runPwsh(t, "New-Item -ItemType Directory -Force -Path C:\\bootible | Out-Null", key);
       for (const check of checks) {
-        await check.prepare?.(t, cfg.keyPath);
+        await check.prepare?.(t, key);
       }
       const artifacts = genArtifacts();
       for (const a of artifacts) {
         const tmp = join(tmpdir(), `${id.replace(/[:]/g, "_")}.${a.ext}`);
         writeFileSync(tmp, ...artifactBytes(a));
-        await push(t, tmp, a.remotePath, cfg.keyPath);
+        await push(t, tmp, a.remotePath, key);
       }
-      const r = await runPwsh(t, remoteScript, cfg.keyPath, timeoutMs);
+      const r = await runPwsh(t, remoteScript, key, timeoutMs);
       const failures: (string | null)[] = [
         r.code === 0 ? null : `${failLabel} exited non-zero (code ${r.code})${outputTail(r.out)}`,
       ];
       for (const check of checks) {
-        failures.push(await check.run(t, cfg.keyPath));
+        failures.push(await check.run(t, key));
       }
-      failures.push(...(await deepVerify(t, cfg.keyPath, "windows")));
+      failures.push(...(await deepVerify(t, key, "windows")));
       return {
         id,
         vm,

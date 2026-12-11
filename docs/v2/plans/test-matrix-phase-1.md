@@ -15,7 +15,7 @@ purpose: { plan: 100 }
 - `test/matrix/os-versions.yaml`, its schema, and its loader.
 - Renovate config for OS bumps, and the bake workflow that moves `previous` and uploads to R2.
 - `matrix.yml`: L0, and L1 for the payloads bootible ships (Windows USB, Steam Deck USB).
-- `hosts.yml`: app build and smoke test on `windows-latest`; other host rows wired but skipped until their roadmap stage.
+- The `host` job in `matrix.yml`: app build and smoke test on `windows-latest`; other host rows wired but skipped until their roadmap stage.
 - A QEMU backend for `test/e2e`, with SteamOS stable and Bazzite L3 nightly.
 
 **Does not cover:**
@@ -43,6 +43,9 @@ purpose: { plan: 100 }
 - When a PR changes a target's `versions.latest`, `bake.yml` **shall** bake only that target.
 - When `bake.yml` sees `latest` change, it **shall** move the old `latest` into `previous` and commit that to the PR branch.
 - The bake **shall** verify the upstream checksum where the source publishes one, and record `sha256` in the YAML.
+- Where the source publishes no checksum (Valve's repair images), the bake **shall** record its own checksum of the download in the image's R2 manifest.
+- Because Renovate can't follow SteamOS, the weekly bake **shall** update the image to the newest build on its channel and, when the version it reaches differs from `latest`, open a PR recording it.
+- If a version is already in R2, then the bake **shall not** upload it again and **shall** record the checksum from its manifest.
 - If a PR comes from a fork, then `bake.yml` **shall not** run and **shall not** receive R2 secrets.
 - `bake.yml` **shall** never change `versions.minimum`.
 
@@ -55,9 +58,9 @@ purpose: { plan: 100 }
 - When `os-versions.yaml` has `verify: true` on a target, the job summary **shall** say so.
 
 ### Hosts
-- On every PR, `hosts.yml` **shall** build the app and run a packaged-app smoke test on `windows-latest`.
-- Where a host's `status` is not `supported`, `hosts.yml` **shall** report its row as skipped with the reason, until that host's roadmap stage lands.
-- Where a host has no writer yet, `hosts.yml` **shall** mark writer tests as skipped, not passed.
+- On every PR, the `host` job **shall** build the app and run a packaged-app smoke test on `windows-latest`.
+- Where a host's `status` is not `supported`, the `host` job **shall** report its row as skipped with the reason, until that host's roadmap stage lands.
+- Where a host's writer test is not built yet, the run summary **shall** list it as not run, never as passed.
 
 ### L3 in CI
 - `test/e2e` **shall** accept `--backend qemu` beside `ti`, running the same `deck-provision` and `discovery` cases.

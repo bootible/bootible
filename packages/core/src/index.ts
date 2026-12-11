@@ -233,6 +233,27 @@ export type {
   RestoreOptions,
 } from "./orchestrator";
 export { restore } from "./orchestrator";
+export type {
+  CiLayer,
+  HostJob,
+  HostWriter,
+  L3Backend,
+  MatrixCadence,
+  MatrixHost,
+  MatrixLayer,
+  MatrixPlan,
+  MatrixPriority,
+  MatrixSource,
+  MatrixStatus,
+  MatrixTarget,
+  MatrixTrigger,
+  MatrixVersions,
+  OsVersions,
+  RetiredOs,
+  SkippedRow,
+  TargetJob,
+} from "./os-versions";
+export { matrixPlan, parseOsVersions, resolveMinimum } from "./os-versions";
 export type { DevicePlatform, PlatformId, RoadmapDevice } from "./platforms";
 export { PLATFORMS, platformById, platformForOs, ROADMAP_DEVICES } from "./platforms";
 export type { PowerOptions } from "./power";

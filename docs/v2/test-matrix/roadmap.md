@@ -53,7 +53,7 @@ Nothing new for users. It sets up the list and tests what already ships.
 - Renovate config and its regex test.
 - R2 bucket and `bake.yml`, needed first for the SteamOS VM image.
 - `matrix.yml` runs L1 on the payloads that ship today: the Windows USB and the Steam Deck. Other targets show their status in the job summary, never as passed.
-- `hosts.yml` builds and smoke-tests on `windows-latest`. Writer tests are skipped on other hosts until their stage lands.
+- The `host` job builds and smoke-tests the packaged app on `windows-latest`. Writer tests on a virtual disk are listed as not run until each host's stage lands.
 - QEMU backend for `test/e2e`, with `deck-provision` and `discovery` nightly on SteamOS stable and Bazzite.
 
 Done when every truth statement in [test-matrix-phase-1.md](../plans/test-matrix-phase-1.md) holds.
@@ -71,7 +71,7 @@ Done when the Windows app writes both sticks from media plans, and L1 checks bot
 
 - A macOS build for Apple Silicon and Intel.
 - A macOS writer: `diskutil` for real media, and image files attached with `hdiutil` for tests.
-- `hosts.yml`: `macos-latest` on every PR, `macos-15-intel` nightly. The macOS rows become supported once they're green.
+- `host` job: `macos-latest` on every PR, `macos-15-intel` nightly. The macOS rows become supported once they're green.
 
 - Signed and notarised builds. Signing runs on release tags only, never on pull requests.
 
@@ -81,7 +81,7 @@ Done when a signed Mac build writes the Ally and Deck sticks, and the macOS host
 
 - An AppImage for x64 and arm64. It also covers SteamOS desktop mode.
 - The stage 1 loop-image writer, extended to real block devices, as the shipped Linux writer.
-- `hosts.yml`: `ubuntu-latest` on every PR, `ubuntu-24.04-arm` nightly.
+- `host` job: `ubuntu-latest` on every PR, `ubuntu-24.04-arm` nightly.
 
 Done when Linux writes the Ally and Deck sticks, and the Linux host rows are green.
 

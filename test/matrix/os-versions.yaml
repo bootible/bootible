@@ -1,4 +1,4 @@
-# yaml-language-server: $schema=../../schemas/os-versions.schema.json
+# yaml-language-server: $schema=https://raw.githubusercontent.com/bootible/bootible/main/schemas/os-versions.schema.json
 #
 # The one list of OS targets bootible is tested against.
 # Policy: docs/v2/test-matrix/support-policy.md
@@ -138,9 +138,10 @@ targets:
     status: supported
     versions:
       # renovate: datasource=custom.steamos depName=stable
-      latest: "3.9.5"
-      previous: "3.8.0"           # placeholder; verify
+      latest: "3.9.8"
+      previous: "3.9.5"
       minimum: previous
+      sha256: "000c012fccb82bd3ab1515f1822607c196ac9e62f92d332f489822ef2074458a"
     layers: { l1: pr, l3: nightly, l4: release }
     l3_backend: qemu              # desktop mode only; Gaming Mode/Decky need a real Deck
     source: { kind: valve-cdn, channel: stable }
@@ -191,6 +192,7 @@ targets:
       latest: "44.20261006.1"
       previous: null              # set on first bake
       minimum: previous
+      sha256: "4f8e0e7446901946259ca61dbe80052d2305191fd7b3f4b946d41b0688187a24"
     layers: { l2: pr, l3: nightly, l4: release }
     l3_backend: qemu              # ti also has a bazzite VM
     source: { kind: oci, image: ghcr.io/ublue-os/bazzite-deck }
