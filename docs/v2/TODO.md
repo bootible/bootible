@@ -451,8 +451,34 @@ Left over:
 - [x] The keyboard fit through a restart of the Deck (12 Dec 2026): at 135% the
       watcher ran once in the new session, the dpi figure and the rule were in
       place, and Gavin saw the keyboard fit.
-- [ ] The keyboard fit has not been seen from the app: its switch in the running
-      app, the whole setup script from a stick, and Verify's new check.
+- [x] Proton-GE got HTTP 403 on a stick run (Gavin, 12 Dec 2026): GitHub's API
+      allows 60 lookups an hour per address without a sign-in, and the Deck's
+      address had none left. Proton-GE and StickDeck now read the newest release
+      from where github.com sends `releases/latest`, which is not limited, and
+      ask the API for the file list only as the fallback, for when a project
+      renames its files (Gavin, 12 Dec 2026). Proton-GE is left alone when the
+      newest one is already on the Deck (it was downloaded again, about 600 MB,
+      on every run). Seen on the real Deck with the API still refusing:
+      "GE-Proton11-17 is already installed". Both lookups return the right file
+      against real GitHub from a PC; the fallback has not run on a Deck.
+- [ ] The new Proton-GE download has not run on a Deck: only the lookup and the
+      "already installed" path have, since the Deck already had the newest one.
+- [x] The keyboard fit and the Proton-GE fix through a stick (Gavin's Deck, 12
+      Dec 2026, exe built from main at 9f573bb): the record shows "Proton-GE
+      GE-Proton11-17 is already installed; left as it is", "StickDeck installed",
+      "wallpaper set (Desktop Mode)", "the Steam keyboard fits the screen at any
+      display scale" and "provision finished; 0 warning(s)". The Deck's saved
+      choices now hold the keyboard fit, and the checks generated from them, run
+      over SSH, gave 64 of 64, the keyboard and wallpaper checks among them.
+- [ ] The keyboard fit's switch has not been looked at in the running app, and
+      Verify from the app itself (**Verify over SSH**) has not been run with it.
+- [ ] A stick swapped while the Deck sleeps comes back unreadable (12 Dec 2026):
+      the Deck slept with the stick mounted, the stick was rewritten on the PC
+      and put back, and on waking the Deck wrote its remembered boot record over
+      the new one (main and backup exFAT boot records then had different volume
+      serials, so the checksum failed and neither SteamOS nor Windows would
+      mount it). Writing the stick again fixed it. Not an app fault; the stick's
+      README could say to eject the stick on the Deck before taking it out.
 - [ ] The keyboard fit costs X11 apps their scaling: Steam's own windows draw at
       100% size while the desktop is scaled. With a second screen the keyboard's
       place is left to Steam. The keyboard's Move key is overridden by the rule.

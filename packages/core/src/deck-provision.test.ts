@@ -659,7 +659,8 @@ describe("generateDeckProvision", () => {
     expect(s).toContain("proton-ge-custom/releases/latest");
     expect(s).toContain("compatibilitytools.d");
     // Must skip the ARM tarball — x86_64 device (caught on hardware, 29 Jun).
-    expect(s).toContain("'aarch64' not in a['name']");
+    expect(s).toContain("$GE_TAG-x86_64.tar.gz");
+    expect(s).not.toContain("aarch64.tar.gz");
   });
 
   it("stages EmuDeck folders + launcher", () => {
@@ -703,7 +704,8 @@ describe("generateDeckProvision", () => {
   it("StickDeck picks the non-Windows .zip asset and unzips it (was the linux-filter bug)", () => {
     const s = generateDeckProvision({ stickdeck: true });
     expect(s).toContain("DiscreteTom/stickdeck-rs");
-    expect(s).toContain("'win' not in a['name'].lower()"); // the Deck asset has no "linux"
+    expect(s).toContain("/stickdeck-$SD_TAG.zip"); // the Deck asset has no "linux"
+    expect(s).not.toContain('stickdeck-win"');
     expect(s).toContain("zipfile"); // it's a .zip, not a tarball
     expect(s).not.toContain("tar -xzf /tmp/stickdeck");
   });
@@ -952,6 +954,163 @@ describe.skipIf(!BASH)("Steam keyboard fit (executed under bash)", () => {
     expect(existsSync(join(sb.home, ".local/share/bootible/steam-keyboard-fit.sh"))).toBe(false);
     expect(readFileSync(sb.trace, "utf8")).toContain(
       "systemctl --user disable --now bootible-steam-keyboard.path",
+    );
+  });
+});
+
+// A run on a busy network got HTTP 403 for Proton-GE: GitHub's API allows 60
+// lookups an hour per address without a sign-in (real Deck, 12 Dec 2026).
+describe.skipIf(!BASH)("Proton-GE (executed under bash)", () => {
+  const script = generateDeckProvision({
+    proton: { ge: true, protonUpQt: false, protontricks: false },
+  });
+  const block = () => slice(script, "gh_latest() {", "rm -f /tmp/proton-ge.tar.gz\nfi");
+  const DIR = ".steam/root/compatibilitytools.d";
+
+  /** `latest` is where github.com sends releases/latest; `files` the release
+   *  files that exist; `api` the file names GitHub's API lists (it answers 403
+   *  when there are none). */
+  function run(opts: { latest: string; files?: string[]; have?: string; api?: string[] }) {
+    const sb = sandbox("bootible-ge-");
+    if (opts.have) {
+      mkdirSync(join(sb.home, DIR, opts.have), { recursive: true });
+      writeFileSync(join(sb.home, DIR, opts.have, "proton"), "");
+    }
+    const have = (opts.files ?? []).map((f) => `*/${f}" "*`).join("|") || "__none__";
+    const listing = join(sb.home, "api.json");
+    writeFileSync(
+      listing,
+      JSON.stringify({
+        assets: (opts.api ?? []).map((name) => ({
+          name,
+          browser_download_url: `https://github.com/GloriousEggroll/proton-ge-custom/releases/download/GE-Proton11-17/${name}`,
+        })),
+      }),
+    );
+    sb.tool(
+      "curl",
+      `echo "curl $*" >> "${sb.trace}"
+case "$*" in
+  *-fsSLI*) printf '%s' "${opts.latest}" ;;
+  *api.github.com*) ${opts.api ? `cat "${listing}"` : "exit 22"} ;;
+  ${have}) exit 0 ;;
+  *) exit 22 ;;
+esac`,
+    );
+    sb.tool("tar", `echo "tar $*" >> "${sb.trace}"`);
+    return { out: sb.run(block()).stdout, ran: readFileSync(sb.trace, "utf8") };
+  }
+  const TAG = "https://github.com/GloriousEggroll/proton-ge-custom/releases/tag/GE-Proton11-17";
+
+  it("downloads the x86_64 build of the newest release, without asking GitHub's API", () => {
+    const { out, ran } = run({ latest: TAG, files: ["GE-Proton11-17-x86_64.tar.gz"] });
+    expect(out).toContain("OK Proton-GE GE-Proton11-17 installed");
+    expect(ran).toContain("releases/download/GE-Proton11-17/GE-Proton11-17-x86_64.tar.gz");
+    expect(ran).not.toContain("aarch64");
+    expect(ran).not.toContain("api.github.com");
+    expect(ran).toContain("tar -xzf");
+  });
+
+  it("asks the API for the file list when the release's files were renamed", () => {
+    const { out, ran } = run({
+      latest: TAG,
+      files: ["proton-ge-11-17-linux64.tar.gz"],
+      api: [
+        "proton-ge-11-17-aarch64.tar.gz",
+        "proton-ge-11-17-linux64.sha512sum",
+        "proton-ge-11-17-linux64.tar.gz",
+      ],
+    });
+    expect(out).toContain("OK Proton-GE GE-Proton11-17 installed");
+    expect(ran).toContain("api.github.com/repos/GloriousEggroll/proton-ge-custom/releases/latest");
+    expect(ran).toContain("GE-Proton11-17/proton-ge-11-17-linux64.tar.gz -o");
+    expect(ran).not.toContain("aarch64.tar.gz -o");
+  });
+
+  it("asks the API when the newest release's tag can't be read", () => {
+    const { out, ran } = run({
+      latest: "https://github.com/login",
+      files: ["GE-Proton11-17-x86_64.tar.gz"],
+      api: ["GE-Proton11-17-aarch64.tar.gz", "GE-Proton11-17-x86_64.tar.gz"],
+    });
+    expect(out).toContain("OK Proton-GE GE-Proton11-17 installed");
+    expect(ran).toContain("api.github.com");
+  });
+
+  it("does not ask the API when the newest release is already on the Deck", () => {
+    const { ran } = run({ latest: TAG, have: "GE-Proton11-17-x86_64" });
+    expect(ran).not.toContain("api.github.com");
+  });
+
+  it("takes the unsuffixed file of a release from before the ARM build", () => {
+    const { out, ran } = run({
+      latest: "https://github.com/GloriousEggroll/proton-ge-custom/releases/tag/GE-Proton9-1",
+      files: ["GE-Proton9-1.tar.gz"],
+    });
+    expect(out).toContain("OK Proton-GE GE-Proton9-1 installed");
+    expect(ran).toContain("GE-Proton9-1/GE-Proton9-1.tar.gz");
+  });
+
+  it("leaves the newest release alone when it is already on the Deck", () => {
+    const { out, ran } = run({ latest: TAG, have: "GE-Proton11-17-x86_64" });
+    expect(out).toContain("OK Proton-GE GE-Proton11-17 is already installed; left as it is");
+    expect(ran).not.toContain("releases/download");
+  });
+
+  it("StickDeck asks the API only when its named file is not there", () => {
+    const sd = generateDeckProvision({ stickdeck: true });
+    const sdBlock = slice(sd, "gh_latest() {", "couldn't download the newest release\"\nfi");
+    const base = "https://github.com/DiscreteTom/stickdeck-rs/releases";
+    function runSd(files: string, api: string[] | null) {
+      const sb = sandbox("bootible-sd-");
+      const listing = join(sb.home, "api.json");
+      writeFileSync(
+        listing,
+        JSON.stringify({
+          assets: (api ?? []).map((name) => ({
+            name,
+            browser_download_url: `${base}/download/v9/${name}`,
+          })),
+        }),
+      );
+      sb.tool(
+        "curl",
+        `echo "curl $*" >> "${sb.trace}"
+case "$*" in
+  *-fsSLI*) printf '%s' "${base}/tag/v9" ;;
+  *api.github.com*) ${api ? `cat "${listing}"` : "exit 22"} ;;
+  ${files}) exit 0 ;;
+  *) exit 22 ;;
+esac`,
+      );
+      return { out: sb.run(sdBlock).stdout, ran: readFileSync(sb.trace, "utf8") };
+    }
+
+    const named = runSd('*/stickdeck-v9.zip" "*', null);
+    expect(named.ran).toContain("download/v9/stickdeck-v9.zip -o");
+    expect(named.ran).not.toContain("api.github.com");
+    expect(named.out).not.toContain("couldn't download");
+
+    const renamed = runSd('*/stickdeck-deck-v9.zip" "*', [
+      "stickdeck-win-v9.zip",
+      "stickdeck-deck-v9.zip",
+    ]);
+    expect(renamed.ran).toContain("api.github.com/repos/DiscreteTom/stickdeck-rs/releases/latest");
+    expect(renamed.ran).toContain("download/v9/stickdeck-deck-v9.zip -o");
+    expect(renamed.ran).not.toContain("stickdeck-win-v9.zip -o");
+    expect(renamed.out).not.toContain("couldn't download");
+
+    expect(runSd("__none__", null).out).toContain(
+      "WARN StickDeck: couldn't download the newest release",
+    );
+  });
+
+  it("warns, pointing at ProtonUp-Qt, when the newest release can't be found or downloaded", () => {
+    expect(run({ latest: "https://github.com/login" }).out).toContain(
+      "WARN Proton-GE: couldn't find the newest release; install it with ProtonUp-Qt",
+    );
+    expect(run({ latest: TAG }).out).toContain(
+      "WARN Proton-GE: the download failed; install it with ProtonUp-Qt",
     );
   });
 });
