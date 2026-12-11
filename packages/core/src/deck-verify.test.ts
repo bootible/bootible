@@ -357,6 +357,29 @@ describe.skipIf(!PYTHON)("Decky plugin check (real python3)", () => {
     expect(music({ [`${dir}/bin/yt-dlp`]: "#!/bin/sh\n" })?.status).toBe("pass");
   });
 
+  // The Deck never took a wallpaper: only Windows had the choice (11 Dec 2026).
+  it("checks the Desktop Mode wallpaper is on the Deck and in use", () => {
+    const image = ".local/share/wallpapers/bootible-wallpaper.png";
+    const desktop = ".config/plasma-org.kde.plasma.desktop-appletsrc";
+    const wallpaper = (files: Record<string, string>) =>
+      runVerify({ wallpaperPath: "wallpaper.png" }, undefined, undefined, { files }).checks.find(
+        (c) => c.id === "wallpaper",
+      );
+    expect(wallpaper({})).toMatchObject({ status: "fail", detail: "the image is not on the Deck" });
+    expect(wallpaper({ [image]: "PNG", [desktop]: "Image=/usr/share/x.jpg\n" })).toMatchObject({
+      status: "fail",
+      detail:
+        "the image is on the Deck but the desktop does not use it; run setup again from Desktop Mode",
+    });
+    expect(
+      wallpaper({
+        [image]: "PNG",
+        [desktop]: "Image=file:///home/deck/.local/share/wallpapers/bootible-wallpaper.png\n",
+      })?.status,
+    ).toBe("pass");
+    expect(runVerify({}).checks.some((c) => c.id === "wallpaper")).toBe(false);
+  });
+
   it("fails a plugin that isn't installed", () => {
     expect(plugin({})).toMatchObject({ status: "fail", detail: "not in ~/homebrew/plugins" });
   });

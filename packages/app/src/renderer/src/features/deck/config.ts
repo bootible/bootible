@@ -33,6 +33,7 @@ function apply(p: Profile): undefined {
   // profile saved without them wouldn't otherwise clear a currently-set value.
   deckState.hostname = (ui.hostname as string) || undefined;
   deckState.staticIp = (ui.staticIp as DeckConfig["staticIp"]) ?? undefined;
+  deckState.wallpaperPath = (ui.wallpaperPath as string) || undefined;
   deckState.sunshine = { ...deckState.sunshine, pass: p.secrets?.sunshinePass || undefined };
   return undefined;
 }

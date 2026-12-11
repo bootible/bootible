@@ -181,7 +181,7 @@ export type {
   DeckProtonConfig,
   DeckSshConfig,
 } from "./deck-config";
-export { DEFAULT_DECK_CONFIG, normalizeDeckConfig } from "./deck-config";
+export { DEFAULT_DECK_CONFIG, deckWallpaperFile, normalizeDeckConfig } from "./deck-config";
 export type { DeckImage } from "./deck-image";
 export { DECK_IMAGE_INDEX, resolveDeckImage } from "./deck-image";
 export { generateDeckProvision } from "./deck-provision";

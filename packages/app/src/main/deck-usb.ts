@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { mkdir, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import {
   type CancelWriteResult,
@@ -157,7 +157,9 @@ export async function writeDeckProvisionUsb(
         await mkdir(dirname(dest), { recursive: true });
         // Plain UTF-8, no BOM: provision.sh is a bash script run on SteamOS, so a
         // BOM would break the shebang. buildDeckBundle emits LF line endings.
-        await writeFile(dest, file.content, "utf8");
+        // The wallpaper image is copied as it is.
+        if (file.copyFrom) await copyFile(file.copyFrom, dest);
+        else await writeFile(dest, file.content, "utf8");
         job.progress(70 + Math.round(((i + 1) / files.length) * 29));
       }
     } catch (error) {

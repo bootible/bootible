@@ -76,6 +76,47 @@ describe("buildDeckBundle", () => {
     expect(JSON.parse(json?.content ?? "{}").buildId).toBe("feedface");
   });
 
+  // The Deck never took a wallpaper: only Windows had the choice (Gavin, 11 Dec 2026).
+  describe("with a Desktop Mode wallpaper picked", () => {
+    const picked = "C:\\Users\\someone\\Pictures\\My Deck.PNG";
+    const files = buildDeckBundle({ wallpaperPath: picked });
+
+    it("carries the image beside provision.sh, copied as it is", () => {
+      expect(files.find((f) => f.path === "bootible/wallpaper.png")).toMatchObject({
+        copyFrom: picked,
+        content: "",
+      });
+    });
+
+    it("names the image by its file name on the stick, never the PC's path", () => {
+      const json = files.find((f) => f.path === "bootible/config.json")?.content ?? "{}";
+      expect(JSON.parse(json).wallpaperPath).toBe("wallpaper.png");
+      for (const f of files) expect(f.content).not.toContain("someone");
+    });
+
+    it("has the script set it", () => {
+      const sh = files.find((f) => f.path === "bootible/provision.sh")?.content ?? "";
+      expect(sh).toContain("plasma-apply-wallpaperimage");
+      expect(sh).toContain("'wallpaper.png'");
+    });
+
+    it("adds no file and no step when none is picked", () => {
+      const plain = buildDeckBundle({});
+      expect(plain.map((f) => f.path)).toEqual([
+        "bootible/provision.sh",
+        "bootible/config.json",
+        "bootible/README.txt",
+      ]);
+      expect(plain[0]?.content).not.toContain("wallpaper");
+    });
+
+    it("falls back to .jpg for an extension the desktop cannot show", () => {
+      expect(buildDeckBundle({ wallpaperPath: "/x/pic.heic$(id)" }).at(-1)?.path).toBe(
+        "bootible/wallpaper.jpg",
+      );
+    });
+  });
+
   it("omits the beacon when no buildId is set (hand-built carrier)", () => {
     const sh = buildDeckBundle({}).find((f) => f.path === "bootible/provision.sh");
     expect(sh?.content).not.toContain("50474");
