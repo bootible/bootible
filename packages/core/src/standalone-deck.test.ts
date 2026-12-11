@@ -5,9 +5,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_DECK_CONFIG, type DeckConfig } from "./deck-config";
-import { generateDeckProvision } from "./deck-provision";
+import { DECK_ASK, generateDeckProvision } from "./deck-provision";
 import { describeDeckPlan, planLines } from "./plan-description";
-import { NOTHING_CHANGED, NOTHING_YET, PRESS_Y, type StandaloneOptions } from "./standalone";
+import {
+  NOTHING_CHANGED,
+  NOTHING_YET,
+  PRESS_A,
+  PRESS_Y,
+  type StandaloneOptions,
+} from "./standalone";
 
 const sha = (s: string): string => createHash("sha256").update(s).digest("hex");
 
@@ -31,7 +37,7 @@ const deck: StandaloneOptions = {
 
 /** Everything before the key is read and accepted. */
 function beforeYes(script: string): string {
-  const end = script.indexOf("y|Y)");
+  const end = script.indexOf("if ! bootible_ask");
   expect(end).toBeGreaterThan(0);
   return script.slice(0, end);
 }
@@ -149,4 +155,81 @@ describe.skipIf(!BASH)("generateDeckProvision, standalone (run by bash)", () => 
     },
     40_000,
   );
+});
+
+// The Deck's own A and B answer the question, beside the keyboard. Run for real,
+// with the controller and the keyboard replaced by scripted stand-ins.
+describe.skipIf(!BASH)("answering with the Deck's buttons (run by bash)", () => {
+  const A = "80";
+  const B = "20";
+  const X = "40";
+  // Each case: what each look at the controller's byte and at the keyboard finds, in
+  // turn. "-" is no key; "enter" is the empty key Enter gives.
+  const cases: Array<{ name: string; pads: string[]; keys?: string[]; want: boolean }> = [
+    { name: "A is yes", pads: ["00", A], want: true },
+    { name: "B is no", pads: ["00", B], want: false },
+    { name: "a button already held is not an answer", pads: [A, A, "00", B], want: false },
+    { name: "other buttons are not answers", pads: ["00", X, "00", A], want: true },
+    { name: "Y is yes", pads: ["00"], keys: ["-", "y"], want: true },
+    { name: "N is no", pads: ["00"], keys: ["-", "n"], want: false },
+    { name: "Escape is no", pads: ["00"], keys: ["-", "esc"], want: false },
+    {
+      // Steam types Enter when A is pressed in Desktop Mode.
+      name: "Enter and other keys are not answers",
+      pads: ["00"],
+      keys: ["-", "enter", "x", "y"],
+      want: true,
+    },
+    {
+      name: "a controller that stops answering leaves it to the keyboard",
+      pads: ["00", ""],
+      want: false,
+    },
+  ];
+  const words = (list: string[]) => `(${list.map((w) => `'${w}'`).join(" ")})`;
+  const harness = [
+    "set -euo pipefail",
+    DECK_ASK,
+    // Past the end of a list, the last look repeats.
+    "bootible_pad_byte() { local i=$PI; [ $i -lt ${#PADS[@]} ] || i=$((${#PADS[@]} - 1)); PI=$((PI + 1)); BOOTIBLE_PAD_HEX=${PADS[$i]}; }",
+    "bootible_key_wait() { BOOTIBLE_KEY=''; }",
+    "bootible_key() {",
+    "  local k=-",
+    "  [ $KI -ge ${#KEYS[@]} ] || k=${KEYS[$KI]}",
+    "  KI=$((KI + 1)); TAKEN=$((TAKEN + 1)); BOOTIBLE_KEY=''",
+    '  case "$k" in',
+    "    -) return 1 ;;",
+    "    enter) return 0 ;;",
+    "    esc) BOOTIBLE_KEY=\"$(printf '\\033')\"; return 0 ;;",
+    '    *) BOOTIBLE_KEY="$k"; return 0 ;;',
+    "  esac",
+    "}",
+    ...cases.map(
+      (c, i) =>
+        `PADS=${words(c.pads)}; KEYS=${words(c.keys ?? ["-"])}; PI=0; KI=0; TAKEN=0; if bootible_ask /dev/stand-in < /dev/null; then echo "${i}=yes"; else echo "${i}=no"; fi`,
+    ),
+    // After A, the Enter that Steam types is taken before anything else is asked.
+    "PADS=('00' '80'); KEYS=('-' '-' 'enter'); PI=0; KI=0; TAKEN=0; bootible_ask /dev/stand-in < /dev/null; echo \"taken=$TAKEN\"",
+  ].join("\n");
+
+  it("takes A or Y as yes and B, N or Escape as no", () => {
+    const dir = mkdtempSync(join(tmpdir(), "bootible-deck-ask-"));
+    const file = join(dir, "ask.sh");
+    writeFileSync(file, `${harness}\n`);
+    const r = spawnSync(BASH as string, [file], { encoding: "utf8", timeout: 30_000 });
+    expect(r.stderr).toBe("");
+    cases.forEach((c, i) => {
+      expect(r.stdout, c.name).toContain(`${i}=${c.want ? "yes" : "no"}`);
+    });
+    // Two looks for the press, then six more for what Steam typed.
+    expect(r.stdout).toContain("taken=8");
+  }, 40_000);
+
+  it("asks for A only where the Deck's controller is found", () => {
+    const s = generateDeckProvision(full, deck);
+    expect(s).toContain(PRESS_A);
+    expect(s).toContain(PRESS_Y);
+    expect(s.indexOf('if [ -n "$BOOTIBLE_PAD" ]')).toBeLessThan(s.indexOf(PRESS_A));
+    expect(s).toContain("HID_ID=0003:000028DE:00001205");
+  });
 });

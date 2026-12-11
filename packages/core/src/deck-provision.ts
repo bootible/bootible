@@ -11,6 +11,7 @@ import {
   madeOnLine,
   NOTHING_CHANGED,
   NOTHING_YET,
+  PRESS_A,
   PRESS_Y,
   type StandaloneOptions,
   wrongDevice,
@@ -726,19 +727,95 @@ fi
 ${plan.length > 0 ? [line("This script will:"), ...plan.map((l) => line(l))].join("\n") : line("This script has nothing to do: nothing was chosen.")}
 printf '\\n'
 ${line(NOTHING_YET)}
-${line(PRESS_Y)}
-BOOTIBLE_KEY=''
-IFS= read -r -s -n 1 BOOTIBLE_KEY < /dev/tty || true
-case "$BOOTIBLE_KEY" in
-  y|Y) ;;
-  *)
-${line(NOTHING_CHANGED, "    ")}
-    exit 0
-    ;;
-esac
+${DECK_ASK}
+BOOTIBLE_PAD="$(bootible_pad_find || true)"
+if [ -n "$BOOTIBLE_PAD" ]; then
+${line(PRESS_A, "  ")}
+else
+${line(PRESS_Y, "  ")}
+fi
+if ! bootible_ask "$BOOTIBLE_PAD"; then
+${line(NOTHING_CHANGED, "  ")}
+  exit 0
+fi
 
 `;
 }
+
+/** How the Deck script takes its answer: the keyboard, and the Deck's own A and B.
+ *  In Desktop Mode Steam keeps the buttons from the usual gamepad device (a real
+ *  Deck sent nothing there, 11 December 2026), so they are read from the
+ *  controller's raw reports, which the signed-in user may read. Exported so a
+ *  test can run it with stand-in buttons and keys. */
+export const DECK_ASK = `# Prints the Deck controller's raw device, the one that streams its reports.
+bootible_pad_find() {
+  local h d
+  for h in /sys/class/hidraw/hidraw*; do
+    grep -qi '^HID_ID=0003:000028DE:00001205' "$h/device/uevent" 2>/dev/null || continue
+    d="/dev/$(basename "$h")"
+    [ -r "$d" ] || continue
+    if [ "$(timeout 0.5 head -c 3 "$d" 2>/dev/null | od -An -tx1 | tr -d ' \\n' || true)" = 010009 ]; then
+      printf '%s' "$d"
+      return 0
+    fi
+  done
+  return 1
+}
+# Byte 8 of one report, as two hex digits: A is 0x80 in it and B is 0x20.
+bootible_pad_byte() {
+  BOOTIBLE_PAD_HEX="$(timeout 0.5 head -c 9 "$1" 2>/dev/null | od -An -tx1 -j8 -N1 | tr -d ' \\n' || true)"
+}
+# One key if one was typed just now.
+bootible_key() {
+  BOOTIBLE_KEY=''
+  IFS= read -r -s -n 1 -t 0.05 BOOTIBLE_KEY < /dev/tty
+}
+# The next key typed, however long it takes.
+bootible_key_wait() {
+  BOOTIBLE_KEY=''
+  IFS= read -r -s -n 1 BOOTIBLE_KEY < /dev/tty || true
+}
+# Succeeds for yes. Given a controller, only A, B, Y, N and Escape are answers:
+# Steam also types Enter for A, and other keys must not stop the setup.
+bootible_ask() {
+  local pad="$1" held=160 now=0 pressed=0 drained=0 esc
+  esc="$(printf '\\033')"
+  if [ -z "$pad" ]; then
+    bootible_key_wait
+    case "$BOOTIBLE_KEY" in y|Y) return 0 ;; esac
+    return 1
+  fi
+  while :; do
+    if bootible_key; then
+      case "$BOOTIBLE_KEY" in
+        y|Y) return 0 ;;
+        n|N|"$esc") return 1 ;;
+      esac
+    fi
+    bootible_pad_byte "$pad"
+    case "$BOOTIBLE_PAD_HEX" in
+      [0-9a-f][0-9a-f]) now=$((16#$BOOTIBLE_PAD_HEX)) ;;
+      *)
+        # The controller stopped answering: the keyboard alone decides.
+        if bootible_ask ''; then return 0; fi
+        return 1
+        ;;
+    esac
+    # A button already down when the question appears is not an answer to it.
+    pressed=$(( now & ~held & 160 ))
+    held=$now
+    if [ "$pressed" != 0 ]; then
+      # Steam types Enter for A and Escape for B. Take those out of the way of
+      # whatever is asked next.
+      while [ "$drained" -lt 6 ]; do
+        bootible_key || true
+        drained=$((drained + 1))
+      done
+      if [ $(( pressed & 128 )) != 0 ]; then return 0; fi
+      return 1
+    fi
+  done
+}`;
 
 export function generateDeckProvision(
   input: Partial<DeckConfig>,
