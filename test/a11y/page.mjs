@@ -40,6 +40,7 @@ export function arrival() {
     named: clean(root?.dataset.title) || clean(heading?.textContent),
     title: document.title,
     focusOnHeading: heading !== null && document.activeElement === heading,
+    focusInScreen: root !== null && root.contains(document.activeElement),
   };
 }
 

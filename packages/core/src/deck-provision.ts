@@ -2,7 +2,12 @@ import { BEACON_PORT } from "./beacon";
 import { deckManifestJson } from "./build-manifest";
 import { catalogApp } from "./catalog";
 import { toB64 } from "./cloud-crypto";
-import { flatpakRefs, passwordManagers } from "./deck-apps";
+import {
+  DECKY_PLUGIN_PINS,
+  flatpakRefs,
+  passwordManagerAppId,
+  passwordManagers,
+} from "./deck-apps";
 import type { DeckConfig } from "./deck-config";
 import { normalizeDeckConfig } from "./deck-config";
 import { normaliseModel } from "./device-match";
@@ -11,6 +16,7 @@ import {
   madeOnLine,
   NOTHING_CHANGED,
   NOTHING_YET,
+  PRESS_A,
   PRESS_Y,
   type StandaloneOptions,
   wrongDevice,
@@ -270,18 +276,79 @@ function deckyBlock(cfg: DeckConfig): string {
       // plugins), unless the last run failed part-way through installing it: that
       // can leave a mix of old and new files, so it is installed again.
       `DECKY_FAILED="$BOOTIBLE_DIR/plugins-failed"`,
+      // A plugin whose store build is broken has a fixed build pinned in its place.
+      `decky_pin() {`,
+      `  PIN_BROKEN=""; PIN_VER=""; PIN_URL=""; PIN_SHA=""`,
+      `  case "$1" in`,
+      ...DECKY_PLUGIN_PINS.map(
+        (pin) =>
+          `    ${shq(pin.name)}) PIN_BROKEN=${shq(pin.brokenStoreVersion)}; PIN_VER=${shq(pin.version)}; PIN_URL=${shq(pin.url)}; PIN_SHA=${shq(pin.sha256)}; return 0 ;;`,
+      ),
+      `  esac`,
+      `  return 1`,
+      `}`,
+      // The broken version of a pinned plugin does not count as installed, so a
+      // Deck that already has it gets the fixed build.
       `decky_has() {`,
       `  grep -Fxq "$1" "$DECKY_FAILED" 2>/dev/null && return 1`,
-      `  python3 - "$1" "$HOME/homebrew/plugins" <<'BOOTIBLE_PY'`,
+      `  decky_pin "$1" || true`,
+      `  python3 - "$1" "$HOME/homebrew/plugins" "$PIN_BROKEN" <<'BOOTIBLE_PY'`,
       `import glob, json, os, sys`,
       `for f in glob.glob(os.path.join(sys.argv[2], "*", "plugin.json")):`,
       `    try:`,
-      `        if json.load(open(f)).get("name") == sys.argv[1]:`,
-      `            sys.exit(0)`,
+      `        if json.load(open(f)).get("name") != sys.argv[1]:`,
+      `            continue`,
+      `        d = os.path.dirname(f)`,
+      `        pkg = {}`,
+      `        try:`,
+      `            pkg = json.load(open(os.path.join(d, "package.json")))`,
+      `        except Exception:`,
+      `            pass`,
+      `        if sys.argv[3] and pkg.get("version", "") == sys.argv[3]:`,
+      `            sys.exit(1)`,
+      // Nor does a plugin with a helper program missing (see decky_bins).
+      `        for b in pkg.get("remote_binary") or []:`,
+      `            if not os.path.exists(os.path.join(d, "bin", str(b.get("name", "")))):`,
+      `                sys.exit(1)`,
+      `        sys.exit(0)`,
       `    except Exception:`,
       `        pass`,
       `sys.exit(1)`,
       `BOOTIBLE_PY`,
+      `}`,
+      // A store zip can leave out a helper program and list it in package.json
+      // ("remote_binary") for the installer to download. Decky does that when it
+      // installs a plugin; unpacking the zip here has to do the same. Without it
+      // Game Theme Music had no yt-dlp and every search failed (real Deck, 11 Dec
+      // 2026). $1 is the folder the zip was unpacked into.
+      `decky_bins() {`,
+      `  python3 - "$1" > /tmp/decky-bins.list <<'BOOTIBLE_PY' || return 1`,
+      `import glob, json, os, sys`,
+      // One line ending everywhere, so the last field is the checksum and no more.
+      `sys.stdout.reconfigure(newline="\\n")`,
+      `for f in glob.glob(os.path.join(sys.argv[1], "*", "package.json")):`,
+      `    try:`,
+      `        bins = json.load(open(f)).get("remote_binary") or []`,
+      `    except Exception:`,
+      `        bins = []`,
+      `    for b in bins:`,
+      `        name, url = str(b.get("name", "")), str(b.get("url", ""))`,
+      `        if not name or "/" in name or not url.startswith("https://"):`,
+      `            sys.exit(1)`,
+      `        dest = os.path.join(os.path.dirname(f), "bin")`,
+      `        if not os.path.exists(os.path.join(dest, name)):`,
+      `            print("\\t".join([dest, name, url, str(b.get("sha256hash", ""))]))`,
+      `BOOTIBLE_PY`,
+      `  local dest name url sha`,
+      `  while IFS=$'\\t' read -r dest name url sha; do`,
+      `    sudo mkdir -p "$dest" && sudo curl -fsSL "$url" -o "$dest/$name" || return 1`,
+      // The plugin names the checksum; a file that does not match is not kept.
+      `    if [ -n "$sha" ] && ! printf '%s  %s\\n' "$sha" "$dest/$name" | sha256sum -c --status; then`,
+      `      sudo rm -f "$dest/$name"; return 1`,
+      `    fi`,
+      `    sudo chmod 755 "$dest/$name"`,
+      `  done < /tmp/decky-bins.list`,
+      `  rm -f /tmp/decky-bins.list`,
       `}`,
       `decky_clear() {`,
       `  [ -f "$DECKY_FAILED" ] || return 0`,
@@ -301,8 +368,15 @@ function deckyBlock(cfg: DeckConfig): string {
       `for NAME in "\${DECKY_NEED[@]}"; do`,
       `  HASH="$(printf '%s' "$STORE" | N="$NAME" python3 -c "import sys,json,os; d=json.load(sys.stdin); p=next((x for x in d if x.get('name')==os.environ['N']),None); print(p['versions'][0]['hash'] if p and p.get('versions') else '')" 2>/dev/null || echo "")"`,
       `  if [ -z "$HASH" ]; then warn "plugin not found: $NAME"; continue; fi`,
+      `  STOREVER="$(printf '%s' "$STORE" | N="$NAME" python3 -c "import sys,json,os; d=json.load(sys.stdin); p=next((x for x in d if x.get('name')==os.environ['N']),None); print(p['versions'][0]['name'] if p and p.get('versions') else '')" 2>/dev/null || echo "")"`,
+      `  ZIP_URL="https://cdn.tzatzikiweeb.moe/file/steam-deck-homebrew/versions/$HASH.zip"; ZIP_SHA=""`,
+      `  if decky_pin "$NAME" && [ "$STOREVER" = "$PIN_BROKEN" ]; then`,
+      `    ZIP_URL="$PIN_URL"; ZIP_SHA="$PIN_SHA"`,
+      `    say "plugin: the store's $NAME $STOREVER is broken; installing the fixed $PIN_VER"`,
+      `  fi`,
       `  PTMP="$(mktemp -d)"`,
-      `  curl -fsSL "https://cdn.tzatzikiweeb.moe/file/steam-deck-homebrew/versions/$HASH.zip" -o /tmp/decky-plugin.zip && \\`,
+      `  curl -fsSL "$ZIP_URL" -o /tmp/decky-plugin.zip && \\`,
+      `    { [ -z "$ZIP_SHA" ] || printf '%s  /tmp/decky-plugin.zip\\n' "$ZIP_SHA" | sha256sum -c --status; } && \\`,
       // Extract as root (the plugins dir is root-owned; chown back to deck after),
       // into a temp dir first. Some plugins keep a helper running even with the
       // loader stopped (Syncthing's watchdog), and writing over a running binary is
@@ -313,6 +387,7 @@ function deckyBlock(cfg: DeckConfig): string {
       // Restore each entry's mode from the zip before copying in.
       `    sudo python3 -m zipfile -e /tmp/decky-plugin.zip "$PTMP/" && \\`,
       `    sudo python3 -c "${ZIP_MODES_PY}" /tmp/decky-plugin.zip "$PTMP" && \\`,
+      `    decky_bins "$PTMP" && \\`,
       `    sudo cp -a --remove-destination "$PTMP/." "$HOME/homebrew/plugins/" && { decky_clear "$NAME"; ok "plugin: $NAME"; } || { warn "plugin failed: $NAME"; printf '%s\\n' "$NAME" >> "$DECKY_FAILED"; }`,
       `  sudo rm -r "$PTMP"`,
       `done`,
@@ -550,19 +625,40 @@ function waydroidBlock(cfg: DeckConfig): string {
   if (!cfg.waydroid) return "";
   return `say "Staging Waydroid installer"
 install -d "$HOME/Applications" "$HOME/Desktop"
-if [ ! -x /usr/bin/waydroid ]; then
-  git clone --depth 1 https://github.com/ryanrudolfoba/SteamOS-Waydroid-Installer.git "$HOME/Applications/SteamOS-Waydroid-Installer" 2>/dev/null || (cd "$HOME/Applications/SteamOS-Waydroid-Installer" && git pull) || warn "waydroid clone failed"
-  cat > "$HOME/Desktop/Waydroid Installer.desktop" <<'BOOTIBLE_WD'
+if [ -x /usr/bin/waydroid ]; then
+  ok "Waydroid is already installed; left as it is"
+else
+  WD_DIR="$HOME/Applications/SteamOS-Waydroid-Installer"
+  WD_URL=https://github.com/ryanrudolfoba/SteamOS-Waydroid-Installer.git
+  # The installer is published on a branch per SteamOS version, with 'testing' for
+  # the rest; its main branch holds no installer (seen on a real Deck, 11 December
+  # 2026: the launcher pointed at a file that was not there).
+  WD_VER="$(. /etc/os-release 2>/dev/null; printf '%s' "\${VERSION_ID:-}")"
+  WD_BRANCH=testing
+  if [ -n "$WD_VER" ] && git ls-remote --exit-code --heads "$WD_URL" "$WD_VER" >/dev/null 2>&1; then WD_BRANCH="$WD_VER"; fi
+  if [ -d "$WD_DIR/.git" ]; then
+    { git -C "$WD_DIR" fetch -q --depth 1 origin "$WD_BRANCH" && git -C "$WD_DIR" checkout -q -f -B "$WD_BRANCH" FETCH_HEAD; } 2>/dev/null || true
+  else
+    git clone -q --depth 1 -b "$WD_BRANCH" "$WD_URL" "$WD_DIR" 2>/dev/null || true
+  fi
+  if [ -f "$WD_DIR/steamos-waydroid-installer.sh" ]; then
+    chmod +x "$WD_DIR/steamos-waydroid-installer.sh"
+    # A launcher does not expand $HOME, so the paths are written out in full.
+    cat > "$HOME/Desktop/Waydroid Installer.desktop" <<BOOTIBLE_WD
 [Desktop Entry]
 Name=Waydroid Installer
-Exec=$HOME/Applications/SteamOS-Waydroid-Installer/steamos-waydroid-installer.sh
+Exec=$WD_DIR/steamos-waydroid-installer.sh
+Path=$WD_DIR
 Terminal=true
 Type=Application
 Categories=System;
 BOOTIBLE_WD
-  chmod +x "$HOME/Desktop/Waydroid Installer.desktop"
-fi
-ok "Waydroid installer staged — run it from Desktop"`;
+    chmod +x "$HOME/Desktop/Waydroid Installer.desktop"
+    ok "Waydroid installer staged (for SteamOS $WD_BRANCH) — run it from Desktop"
+  else
+    warn "couldn't get the Waydroid installer for SteamOS \${WD_VER:-this version}"
+  fi
+fi`;
 }
 
 function stickdeckBlock(cfg: DeckConfig): string {
@@ -602,7 +698,10 @@ function passwordManagerBlock(cfg: DeckConfig): string {
     for (const pm of pms) {
       lines.push(
         pm.flatpakIsRef
-          ? `flatpak install --user --noninteractive ${pm.flatpak} || warn "failed: ${pm.id}"`
+          ? // flatpak refuses a .flatpakref for an app that is already installed, even
+            // with --or-update (seen on a real Deck, 11 December 2026), so a second
+            // run updates it by its app id instead of calling that a failure.
+            `if flatpak info --user ${passwordManagerAppId(pm)} >/dev/null 2>&1; then flatpak update --user --noninteractive ${passwordManagerAppId(pm)} || warn "couldn't update ${pm.id}"; else flatpak install --user --noninteractive ${pm.flatpak} || warn "failed: ${pm.id}"; fi`
           : fpInstall(pm.flatpak),
       );
     }
@@ -726,19 +825,95 @@ fi
 ${plan.length > 0 ? [line("This script will:"), ...plan.map((l) => line(l))].join("\n") : line("This script has nothing to do: nothing was chosen.")}
 printf '\\n'
 ${line(NOTHING_YET)}
-${line(PRESS_Y)}
-BOOTIBLE_KEY=''
-IFS= read -r -s -n 1 BOOTIBLE_KEY < /dev/tty || true
-case "$BOOTIBLE_KEY" in
-  y|Y) ;;
-  *)
-${line(NOTHING_CHANGED, "    ")}
-    exit 0
-    ;;
-esac
+${DECK_ASK}
+BOOTIBLE_PAD="$(bootible_pad_find || true)"
+if [ -n "$BOOTIBLE_PAD" ]; then
+${line(PRESS_A, "  ")}
+else
+${line(PRESS_Y, "  ")}
+fi
+if ! bootible_ask "$BOOTIBLE_PAD"; then
+${line(NOTHING_CHANGED, "  ")}
+  exit 0
+fi
 
 `;
 }
+
+/** How the Deck script takes its answer: the keyboard, and the Deck's own A and B.
+ *  In Desktop Mode Steam keeps the buttons from the usual gamepad device (a real
+ *  Deck sent nothing there, 11 December 2026), so they are read from the
+ *  controller's raw reports, which the signed-in user may read. Exported so a
+ *  test can run it with stand-in buttons and keys. */
+export const DECK_ASK = `# Prints the Deck controller's raw device, the one that streams its reports.
+bootible_pad_find() {
+  local h d
+  for h in /sys/class/hidraw/hidraw*; do
+    grep -qi '^HID_ID=0003:000028DE:00001205' "$h/device/uevent" 2>/dev/null || continue
+    d="/dev/$(basename "$h")"
+    [ -r "$d" ] || continue
+    if [ "$(timeout 0.5 head -c 3 "$d" 2>/dev/null | od -An -tx1 | tr -d ' \\n' || true)" = 010009 ]; then
+      printf '%s' "$d"
+      return 0
+    fi
+  done
+  return 1
+}
+# Byte 8 of one report, as two hex digits: A is 0x80 in it and B is 0x20.
+bootible_pad_byte() {
+  BOOTIBLE_PAD_HEX="$(timeout 0.5 head -c 9 "$1" 2>/dev/null | od -An -tx1 -j8 -N1 | tr -d ' \\n' || true)"
+}
+# One key if one was typed just now.
+bootible_key() {
+  BOOTIBLE_KEY=''
+  IFS= read -r -s -n 1 -t 0.05 BOOTIBLE_KEY < /dev/tty
+}
+# The next key typed, however long it takes.
+bootible_key_wait() {
+  BOOTIBLE_KEY=''
+  IFS= read -r -s -n 1 BOOTIBLE_KEY < /dev/tty || true
+}
+# Succeeds for yes. Given a controller, only A, B, Y, N and Escape are answers:
+# Steam also types Enter for A, and other keys must not stop the setup.
+bootible_ask() {
+  local pad="$1" held=160 now=0 pressed=0 drained=0 esc
+  esc="$(printf '\\033')"
+  if [ -z "$pad" ]; then
+    bootible_key_wait
+    case "$BOOTIBLE_KEY" in y|Y) return 0 ;; esac
+    return 1
+  fi
+  while :; do
+    if bootible_key; then
+      case "$BOOTIBLE_KEY" in
+        y|Y) return 0 ;;
+        n|N|"$esc") return 1 ;;
+      esac
+    fi
+    bootible_pad_byte "$pad"
+    case "$BOOTIBLE_PAD_HEX" in
+      [0-9a-f][0-9a-f]) now=$((16#$BOOTIBLE_PAD_HEX)) ;;
+      *)
+        # The controller stopped answering: the keyboard alone decides.
+        if bootible_ask ''; then return 0; fi
+        return 1
+        ;;
+    esac
+    # A button already down when the question appears is not an answer to it.
+    pressed=$(( now & ~held & 160 ))
+    held=$now
+    if [ "$pressed" != 0 ]; then
+      # Steam types Enter for A and Escape for B. Take those out of the way of
+      # whatever is asked next.
+      while [ "$drained" -lt 6 ]; do
+        bootible_key || true
+        drained=$((drained + 1))
+      done
+      if [ $(( pressed & 128 )) != 0 ]; then return 0; fi
+      return 1
+    fi
+  done
+}`;
 
 export function generateDeckProvision(
   input: Partial<DeckConfig>,

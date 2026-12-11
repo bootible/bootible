@@ -1,7 +1,12 @@
-import { getSelectedAppCommands, getSelectedGithubReleases } from "./apps";
+import {
+  getSelectedAppCommands,
+  getSelectedGithubReleases,
+  getSelectedMakerDownloads,
+} from "./apps";
 import { type BootibleConfig, secretValues } from "./bootible-config";
 import { type WindowsBuildManifest, writeWindowsManifestPs } from "./build-manifest";
 import { generateGithubReleaseInstall } from "./github-install";
+import { generateMakerDownloadInstall } from "./maker-download";
 import { onboard, POST_CONFIG_RESTORE_POINT } from "./onboard";
 import type { Executor } from "./orchestrator";
 import { generateNoQuickEdit, psStep } from "./ps-command";
@@ -95,6 +100,7 @@ export function generateBootstrapScript(opts: BootstrapOptions): string {
       "$BootibleRoot",
       "Write-Bootible",
     ),
+    generateMakerDownloadInstall(getSelectedMakerDownloads(selectedAppSlugs), "Write-Bootible"),
   ]
     .filter(Boolean)
     .join("\n\n");

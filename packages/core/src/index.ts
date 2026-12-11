@@ -209,6 +209,8 @@ export {
   KEYBOARD_REGIONS,
   keyboardRegionById,
 } from "./languages";
+export type { MakerDownloadApp } from "./maker-download";
+export { generateMakerDownloadInstall } from "./maker-download";
 export type {
   BootibleModule,
   GroupSummary,

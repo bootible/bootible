@@ -56,16 +56,22 @@ The built portable lands at `packages/app/dist/bootible.exe`; copy to
 
 No device needed.
 
-- [ ] Bring the working checkout up to `main`. It sits on `docs/v2`, well behind, with
-      older untracked drafts of four docs that `main` already has.
+- [x] Bring the working checkout up to `main`. Done 11 Dec 2026: it is on `main` and
+      level with GitHub. The seven untracked drafts were older copies of docs `main`
+      already has, and were moved out of the checkout first. The `docs/v2` branch is
+      still there, merged and no longer used.
 - [x] Commit the stray docs: the two Thor research docs and the 7 Dec test run.
-- [ ] Remove the leftover worktrees and merged branches. The two worktrees with changes
-      (`device-check`, `post-merge`) hold line-ending differences only.
+- [x] Remove the leftover worktrees and merged branches. Done 11 Dec 2026: the four
+      finished worktrees are gone, and so are the 55 local and 49 GitHub branches that
+      were merged into `main`. Left: `docs/v2` (the working checkout is still on it),
+      the two test matrix branches with open pull requests, and the local branch
+      `test/pr56-on-main`, which is not merged and whose purpose is not recorded.
 - [x] Re-baseline this file.
 - [x] Bring the stale docs up to date: `design-web-builder.md`, `design-web-signin.md`,
       `plans/README.md`, `verification.md`, the UI test plan's exe name.
-- [ ] `plan.md` is still the original phase roadmap, marked as a draft; rewrite it or
-      point it here.
+- [x] `plan.md` is still the original phase roadmap, marked as a draft; rewrite it or
+      point it here. Done 11 Dec 2026: its status line says it is background and points
+      here.
 - [ ] Delete the plans that are built (`plans/README.md`: deleted when realised). The
       browser setup page's plan is gone. `web-signin-profiles.md` goes once stage 3's
       checks pass; `device-check-page.md` once its staging checks are ticked.
@@ -141,11 +147,13 @@ All of these are done before stage 4. The results, with what each screen said, a
 [standards/device-session.md](standards/device-session.md).
 
 USB writes:
-- [ ] Windows install write with a Media Creation Tool ISO: handle `install.esd` (it is
+- [x] Windows install write with a Media Creation Tool ISO: handle `install.esd` (it is
       over FAT32's 4 GB limit and is not split today), check the chosen ISO before
       erasing the stick, and stop the copy retrying without limit
-      (`resources/prepare-usb.ps1`). Built on 8 December 2026; not ticked until a real
-      write with a Media Creation Tool ISO has installed Windows on an Ally.
+      (`resources/prepare-usb.ps1`). Built on 8 December 2026. Proven on
+      10 December 2026: a Media Creation Tool ISO with a 6.35 GB `install.esd` was
+      written as three `install*.swm` parts, none over 4 GB, and an Ally installed
+      Windows 11 Home from the stick and started its setup with nothing typed.
 - [x] Cancel stops a step that is running, not only between steps: the Windows media
       copy and split, and the Deck flash loop (`resources/prepare-deck-usb.ps1`).
       Tested with a stand-in program; a Cancel during a real write is still to be seen.
@@ -173,7 +181,15 @@ USB writes:
       bootible did not create the account (also a clean install with a Microsoft
       account). The email is kept for that run of the app only. The example is now
       "e.g. sam".
-- [ ] Check why the Deck setup stick's drive was 32 GB on a 119.5 GB stick.
+- [x] Check why the Deck setup stick's drive was 32 GB on a 119.5 GB stick. Cause: the
+      Windows install write makes a 32 GB drive (FAT32 cannot be larger), and the erase
+      for the Deck setup stick and the kit only reformatted that drive. Built on
+      9 December 2026: the erase makes the drive again at the stick's full size when it
+      is the only drive on a USB stick and is over 1 GB short of it. Run on a real
+      119.5 GB stick the same day: a single 32 GB drive came out at 119.5 GB with its
+      letter kept, and a stick with several partitions was formatted where it was. The
+      first run left the drive at 32 GB because Windows PowerShell 5.1 gives a lone
+      partition no Count; fixed before the passing run.
 
 Account:
 - [x] A saved sync key is kept with its account and service address, checked against
@@ -197,8 +213,17 @@ Screens:
       on every device. The ROG Access screen gains Tailscale. Done 9 Dec 2026: Sunshine,
       Moonlight and Tailscale on Windows handhelds and on SteamOS, each one switch seen
       in both places. Android has no Access screen.
-- [ ] The large and extra large Explorer icons are soft.
-- [ ] Starting the exe a second time takes about ten seconds to bring the window forward.
+- [x] The large and extra large Explorer icons are soft. Checked on
+      10 December 2026 and closed as not a bootible fault: the exe carries its own
+      image at 96 and 256 pixels, the image Windows hands out for the exe is sharp at
+      both, and in Explorer other programs' icons are just as soft beside it.
+- [x] Starting the exe a second time takes about ten seconds to bring the window forward.
+      Found on 10 December 2026 to be worse than slow: the packager's launcher
+      deleted and unpacked its folder on every start, so a second start removed most
+      of the open copy's files (85 down to 8, the USB writer scripts among them). The
+      launcher now checks for an open copy first and hands over to it. Measured on
+      the fixed exe: the second start ends in 0.15 seconds and all 85 files stay.
+      The first start still unpacks, about 6 seconds.
 
 Browser pages:
 - [x] The run command on "Your script is in your downloads" is a code block with a copy
@@ -222,20 +247,156 @@ Tests:
       reduced motion, copy and paste. Done 9 Dec 2026: `npm run test:a11y` walks 18
       screens of the built app and runs on every pull request. `test/a11y/README.md`
       lists what it checks and what it does not reach.
-- [ ] Accessibility checks for the screens the walk does not reach: sync key, two-step
+- [x] Accessibility checks for the screens the walk does not reach: sync key, two-step
       setup, done, the write progress panel, and the Edit menu's copy and paste.
-- [ ] A screen reader test that captures what is spoken and checks its order, by
+      Done 11 Dec 2026: the walk now checks 27 screens and found nothing to fix. It
+      reaches these through a stand-in account service, USB drive and write, listed in
+      `test/a11y/README.md` with what is still not reached (the sync key's unlock and
+      reset modes, turning two-step off, the Deck and Android progress panels). The
+      Edit menu is checked by `packages/app/src/main/menu.test.ts`.
+- [x] A screen reader test that captures what is spoken and checks its order, by
       driving a screen reader or by recording and transcribing it. One listen-through by
       a person stays on the launch list. Researched 9 Dec 2026 in
       `research-screen-reader-capture.md`: drive real NVDA with Guidepup, not audio.
-      Next is a trial of Guidepup reading the app's window, which nobody has published.
-- [ ] A test with a slow fake writer for Cancel and for closing the app mid-write.
+      The trial was run on 11 Dec 2026 and it works: NVDA reads the app's window and
+      Guidepup returns the speech in order (written up at the top of that file).
+      Built 11 Dec 2026: `npm run test:sr` takes NVDA through sign-in, the platform
+      screen and into the model list, and passed three runs in a row. It needs the
+      keyboard, so a person runs it on a Windows PC before a release; it is not on
+      pull requests. `test/sr/README.md` has the setup and what it does not cover.
+- [x] Take the screen reader test past the model list: configure, apps, access and
+      build media, and the account screens. Done 11 Dec 2026: the journey is now 18
+      steps on the Windows path, through a stand-in write (cancelled, then finished),
+      sign-in, the sync passphrase and two-factor setup. Not covered: Linux and Android,
+      the emulator picker, "Verify existing device" and creating an account.
+- [ ] Listen with NVDA to five places where the test's speech log has less than the
+      screen shows (`test/sr/README.md` lists them). The log cannot say whether NVDA
+      stayed silent or the capture missed it:
+      the first text field or radio button of a section, logged as the section's name
+      alone (Email on sign-in, Base, Device name, Target drive), though NVDA gives the
+      full name when asked what has focus; "Cancelled. The USB drive was not changed."
+      after Cancel; the "USB ready" title when a write finishes; the heading of the
+      screen opened from the account menu; and the "Build USB" tab panel, logged with
+      the whole panel's text.
+- [x] A test with a slow fake writer for Cancel and for closing the app mid-write.
+      Built 11 Dec 2026 in `packages/app/src/main/elevated-writer.test.ts`: Cancel
+      before the erase, after it and at the Windows permission prompt, and closing
+      the window with Keep running and with Stop and quit. Not covered: "Quit
+      anyway" after a write has not stopped for 30 seconds, and the real PowerShell
+      writer scripts.
 
 Left over:
-- [ ] Remove the two Sunshine backup files on the test Ally.
-- [ ] Not run in the session: setting a sync passphrase for the first time; Cancel in
-      each phase of a healthy Windows install write; the script's "N" answer on the
-      Deck.
+- [x] Remove the two Sunshine backup files on the test Ally. Removed on
+      10 December 2026: the old settings folder and the saved pairings file are gone
+      from `C:\bootible`.
+- [x] Not run in the session, all run on 10 December 2026. Setting a sync passphrase
+      for the first time passed on a new staging account: set a generated passphrase,
+      sign out, sign in and enter it, sign out, sign in with the recovery code and set
+      a new passphrase. The script's "N" answer on the Deck was run on 10 December 2026 and said "Nothing
+      was changed." Cancel in each phase of a healthy Windows
+      install write was run on 10 December 2026 and passed: during the download (the
+      stick was not changed), during the copy and during the image conversion (both
+      gave "Cancelled. The USB drive was erased and is not finished, so write it again
+      before you use it."). After each one nothing was left running and the ISO was
+      unmounted.
+- [ ] See the sign-in install notice on a real handheld. Built 11 Dec 2026 (Gavin
+      chose both a notification and a window): after the third failed try the
+      handheld shows a Windows notification and a window that stays in front until OK
+      is pressed, naming the apps by their winget ids. The script and its wording are
+      tested. Gavin ran the notice on a Windows 11 PC on 11 Dec 2026 and both showed,
+      the notification under the name Windows PowerShell. Not yet seen on a
+      handheld, in a game or in the full-screen Xbox experience.
+- [x] Tell the person on the device when an app left for sign-in still has not
+      installed. Seen on 10 December 2026: Chrome failed in setup and again at sign-in
+      (winget exit -1978335215) and nothing on the Ally said so. The sign-in installs
+      now try again at the next two sign-ins and write a readable log, and Verify in
+      the app reports the app as not installed; there is still nothing on the device's
+      own screen.
+- [ ] The app's own Windows download was very slow in one real run on
+      10 December 2026 (reported as 0.4% in five minutes on a 1 Gbps wired link), and
+      Microsoft then refused a download link. Not measured and not explained; measure
+      the transfer the next time Microsoft gives a link.
+- [x] Every Deck install run on a real Deck OLED over SSH (11 Dec 2026), on SteamOS
+      3.9.5: a script with every choice on (39 apps, Decky and its plugins, the Proton
+      tools, EmuDeck, Sunshine, Remote Desktop, Tailscale, SSH, StickDeck, the Waydroid
+      installer, four password managers), run four times: on top of what was there,
+      from nothing after 45 apps were uninstalled, and twice more with everything
+      already there. Three faults found and fixed: Thunderbird's Flathub id was
+      retired, so Verify could never pass it; a second run called 1Password a
+      failure; the Waydroid installer staged was empty and its launcher pointed at a
+      file that was not there, while the script said it was staged. After the fixes
+      the script reports no warnings and Verify passes all 62 checks.
+- [x] Clean reimage of the Deck (factory restore, SteamOS 3.9.8, 11 Dec 2026): setup
+      from the app, then "Verify over SSH": all 61 checks passed. Decky and 30
+      plugins installed from nothing, and the Deck came back at its fixed address.
+- [x] Emuchievements from the Decky store (2.0.5) crashes Game Mode on the current
+      Steam client whenever a game's page opens; the restore put it back. Setup now
+      installs a pinned fixed build (2.0.14, checked against its SHA-256) while
+      the store still offers 2.0.5, replaces 2.0.5 where it is already installed,
+      and Verify fails 2.0.5 by name. `DECKY_PLUGIN_PINS` in `deck-apps.ts`.
+- [x] Game Theme Music came out of setup without its helper program, `yt-dlp`
+      (real Deck, 11 Dec 2026). A store zip can leave a helper out and list it in
+      `package.json` (`remote_binary`) for the installer to download; Decky does
+      that, and bootible's own unpacking did not. Setup now downloads each listed
+      helper and checks it against the plugin's checksum, a plugin on the Deck
+      with a helper missing is installed again, and Verify fails it by name.
+      Verify had passed it: 61 of 61.
+- [ ] Game Theme Music 1.7.1-1 (the store's newest, October 2025) does not load on
+      the current Steam client, helper or no helper: Steam's log says "Error
+      loading plugin Game Theme Music (v1.7.1-1) TypeError: Cannot convert a
+      Symbol value to a string". Its repo was archived in June 2025. Needs Gavin:
+      pin a maintained fork, swap it for another plugin, or drop it.
+- [ ] Verify passes a plugin that Steam could not load. Steam writes "Error
+      loading plugin <name>" to `~/.local/share/Steam/logs/cef_log.txt`; a check
+      could read the newest such line per plugin, the way it already reads a
+      plugin's own crash log.
+- [ ] Take the Emuchievements pin out once the Decky store offers a build newer
+      than 2.0.5. The script already goes back to the store by itself then; the
+      pin is only dead weight. The fix is merged upstream (EmuDeck/Emuchievements,
+      4 Dec 2026) but no build of it is published.
+- [ ] The Emuchievements pin's install has not run end to end on a Deck: it needs
+      the sudo password. Checked on the real Deck so far: the script parses, the
+      download matches its checksum, and Verify fails the 2.0.5 that is there.
+- [ ] Not covered by those runs, so to see on the clean reimage: Decky installed
+      from nothing (it was already there); Tailscale installed from nothing (left
+      alone so it need not be signed in again); the Deck's name and a fixed address
+      (left alone so the SSH connection held); the sudo password question (the Deck
+      had a temporary no-password rule); the Sunshine password question; and running
+      the staged EmuDeck, Waydroid and StickDeck launchers by hand.
+- [x] Every Windows install run on a real ROG Xbox Ally X over SSH (11 Dec 2026),
+      Windows 11 Home: the script bootible.dev makes, with all 64 apps, Sunshine,
+      Moonlight, the tuning and 22 removals, run twice. The half that follows the
+      Windows permission prompt and the per-account installs were each started in
+      the signed-in session by a scheduled task; the first window, its question and
+      the permission prompt were not run. Run 1 took 26 minutes and put on 26 apps
+      that were not there. Faults found and fixed: Chrome's winget package failed
+      its hash check on both 10 and 11 December, so Chrome now comes from the
+      package whose download address carries the version; Razer Synapse was logged
+      as installed when winget had only opened Razer's own installer; the first
+      window said "Setup is done." when four apps had not installed; Verify
+      skipped the restore point, with a wrong reason, because it looked for the
+      kit's name for it. Verify after the fixes: 116 checks, 111 pass.
+- [x] Three apps did not install on Windows through winget, seen on both runs:
+      ES-DE (winget's download address answers 404), Dolphin (winget only lists
+      version 5.0 from 2016, and its address answers 403) and 8BitDo Ultimate
+      Software (404). Gavin's call, 11 December 2026: install them another way.
+      Each now comes from its maker's own site (`makerDownload` in the catalog):
+      a page there names the current download, and bootible runs it (ES-DE's
+      installer) or unpacks it into the person's own programs folder with a
+      Start menu shortcut (Dolphin, 8BitDo). Run on the test Ally: all three
+      installed, Verify 57 of 57, and a second run left them as they were.
+- [ ] The three maker downloads depend on a page each maker can change. If one
+      moves, the log says "its page names no download" and Verify fails that
+      app. Nothing checks the pages between runs on a real device.
+- [ ] Dolphin and 8BitDo are unpacked into the programs folder of whoever
+      approved the Windows permission prompt. On a handheld with one account
+      that is the person; with a separate administrator account it would not be.
+- [ ] Not covered on the Ally, so to see on the clean reimage: the first window
+      with A pressed and the Windows permission prompt; the removals taking apps
+      off (they were already gone); Razer's installer finished by hand; the log
+      line that still names runstrip.bat in a script made on bootible.dev.
+      Playnite failed to go back on in run 2 only because the test removed it
+      while it was running.
 
 ## Stage 4 — Finish "no typing on the handheld"
 
@@ -257,6 +418,25 @@ Left over:
       running on the handheld asks a yes or no question, A means yes and B means no,
       beside the keyboard. Windows: controller A and B. Linux and the Deck: evtest
       code 304 `BTN_SOUTH` (A) is yes, code 305 `BTN_EAST` (B) is no.
+      Windows built 11 Dec 2026: where Windows reports a controller (XInput) the
+      script asks for A or Y, and B or N; other keys and buttons are ignored, a button
+      already held does not count, and a button pressed while another window is in
+      front does not count. With no controller the wording and keys are as before.
+      Tested with stand-in buttons.
+      Deck built 11 Dec 2026, and not as first written: on a real Deck OLED in
+      Desktop Mode, A and B sent nothing on the gamepad device, so codes 304 and
+      305 never arrive there (Steam keeps the buttons and types Enter and Escape).
+      The script reads the controller's raw reports instead, which the signed-in
+      user may read: byte 8 has A as 0x80 and B as 0x20. The prompt code was run on
+      that Deck and took A as yes and B as no. Not ticked, for three reasons:
+      - Not pressed on a real Ally. Two things to see there: that the Ally's own
+        buttons reach the script when Armoury Crate is in its desktop control mode,
+        and that the script's window counts as "in front" in Windows Terminal.
+      - On the Deck only the prompt code was run, not a whole setup script from
+        Konsole. To see there: that the Enter Steam types for A does not reach the
+        sudo password question that follows. The Deck does not check which window
+        is in front. Only the Deck OLED was read; the LCD Deck is assumed the same.
+      - Other Linux handhelds are not built. Codes 304 and 305 may be right there.
 
 - [ ] A choice of streaming host and client (Gavin, 8 Dec 2026): Apollo beside
       Sunshine, and Artemis beside Moonlight. Artemis Qt

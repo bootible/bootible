@@ -9,13 +9,18 @@
 // fact (same approach that nailed Copilot/Recall over SSH).
 
 import { allyCatalog } from "./ally-modules";
-import { getSelectedAppCommands, getSelectedGithubReleases } from "./apps";
+import {
+  getSelectedAppCommands,
+  getSelectedGithubReleases,
+  getSelectedMakerDownloads,
+} from "./apps";
 import { UNIVERSAL_FLOOR } from "./bases";
 import { BEACON_PORT } from "./beacon";
 import { type BootibleConfig, secretValues } from "./bootible-config";
 import { writeWindowsManifestPs } from "./build-manifest";
 import { catalogApp } from "./catalog";
 import { generateGithubReleaseInstall } from "./github-install";
+import { generateMakerDownloadInstall } from "./maker-download";
 import type { ApplyContext } from "./orchestrator";
 import { describeWindowsPlan, planLines } from "./plan-description";
 import { generateNoQuickEdit, psQuote, psStep } from "./ps-command";
@@ -27,6 +32,9 @@ import {
   madeOnLine,
   NOTHING_CHANGED,
   NOTHING_YET,
+  PRESS_A,
+  PRESS_ANY,
+  PRESS_ANY_OR_BUTTON,
   PRESS_Y,
   type StandaloneOptions,
   windowsDeviceCheck,
@@ -272,12 +280,17 @@ if ($env:COMPUTERNAME -ne $bootName) {
       "launcher",
       undefined,
       !!standalone,
+      selectedAppSlugs
+        .map((slug) => catalogApp(slug)?.winget)
+        .filter((w) => w?.opensInstaller)
+        .map((w) => w?.id ?? ""),
     ),
     generateGithubReleaseInstall(
       getSelectedGithubReleases(selectedAppSlugs),
       "$Root",
       "Write-Strip",
     ),
+    generateMakerDownloadInstall(getSelectedMakerDownloads(selectedAppSlugs), "Write-Strip"),
   ]
     .filter(Boolean)
     .join("\n\n");
@@ -461,6 +474,7 @@ param([switch]$Apply)
 $ErrorActionPreference = 'Continue'
 $Root = "$env:SystemDrive\\bootible"
 $bootSelf = $PSCommandPath
+${STANDALONE_ASK}
 function Wait-BootibleClose {
   # The .cmd from bootible.dev runs a copy of this script from the temp folder.
   # Nothing needs the copy from here on, and closing the window with its X
@@ -469,8 +483,9 @@ function Wait-BootibleClose {
   $bootCopy = if ($env:TEMP) { Join-Path $env:TEMP 'bootible-setup.ps1' } else { '' }
   if ($bootSelf -and $bootSelf -eq $bootCopy) { Remove-Item -LiteralPath $bootCopy -Force -ErrorAction SilentlyContinue }
   Write-Host ''
-  Write-Host 'Press any key to close.'
-  try { [void][Console]::ReadKey($true) } catch { try { [void](Read-Host) } catch { } }
+  $bootPad = Test-BootiblePad
+  if ($bootPad) { Write-Host ${psQuote(PRESS_ANY_OR_BUTTON)} } else { Write-Host ${psQuote(PRESS_ANY)} }
+  [void](Read-BootibleAnswer -Pad $bootPad -Any)
 }
 
 if (-not $Apply) {
@@ -500,10 +515,9 @@ ${say(NOTHING_CHANGED)}
 }${plan.length > 0 ? `${say("This script will:")}\n${plan.map((line) => say(line)).join("\n")}` : say("This script has nothing to do: nothing was chosen.")}
   Write-Host ''
 ${say(NOTHING_YET)}
-${say(PRESS_Y)}
-  $bootKey = ''
-  try { $bootKey = [string][Console]::ReadKey($true).KeyChar } catch { $bootKey = [string](Read-Host) }
-  if ($bootKey -ne 'y') { Write-Host ${psQuote(NOTHING_CHANGED)}; Wait-BootibleClose; exit 0 }
+  $bootPad = Test-BootiblePad
+  if ($bootPad) { Write-Host ${psQuote(PRESS_A)} } else { Write-Host ${psQuote(PRESS_Y)} }
+  if (-not (Read-BootibleAnswer -Pad $bootPad)) { Write-Host ${psQuote(NOTHING_CHANGED)}; Wait-BootibleClose; exit 0 }
 
   Write-Host ''
   Write-Host 'Windows will now ask for permission. The work happens in a second window; leave this one open.'
@@ -528,17 +542,26 @@ ${say(PRESS_Y)}
     Wait-BootibleClose
     exit 1
   }
+  # Apps that would not install are named here, not only in a log: on a real
+  # Ally four downloads failed and this window still said setup was done.
+  $bootMissed = ''
   if (Test-Path "$Root\\user-installs.ps1") {
     Write-Host ''
     Write-Host 'Finishing the apps that install for your account...'
     & powershell -NoProfile -ExecutionPolicy Bypass -File "$Root\\user-installs.ps1"
+    $bootLast = [string](Get-Content "$Root\\user-installs.log" -ErrorAction SilentlyContinue | Select-Object -Last 1)
+    if ($bootLast -like 'Not installed: *') { $bootMissed = $bootLast.Substring(15) }
   }
   Write-Host ''
+  $bootDone = 'Setup is done.'
+  $bootColour = 'Green'
+  if ($bootMissed) { $bootDone = "Setup finished, but these apps did not install: $bootMissed."; $bootColour = 'Yellow' }
   if (Test-Path "$Root\\restart-needed.txt") {
-    Write-Host 'Setup is done. Restart the device to finish: it gets its new name then.' -ForegroundColor Green
+    Write-Host "$bootDone Restart the device to finish: it gets its new name then." -ForegroundColor $bootColour
   } else {
-    Write-Host 'Setup is done.' -ForegroundColor Green
+    Write-Host $bootDone -ForegroundColor $bootColour
   }
+  if ($bootMissed) { Write-Host "Why is in $Root\\user-installs.log. Run this setup again later to try them again." }
   Write-Host "What it did is in $Root\\strip.log."
 ${
   carriesSecret
@@ -618,6 +641,80 @@ const KIT_LOG = `function Write-Strip($m) { "[$(Get-Date -Format o)] $m" | Tee-O
  * asked to send back, so it is UTF-8, which any editor and any tool reads. A
  * log an earlier run left in UTF-16 is rewritten once so the two do not mix.
  */
+/** How the script takes an answer: the keyboard, and the device's own controller
+ *  where Windows reports one (XInput). A handheld has no keyboard to hand, so A
+ *  is yes and B is no. Exported so a test can run it with stand-in buttons. */
+export const STANDALONE_ASK = `$bootPadReady = $false
+try {
+  Add-Type -Namespace Bootible -Name Pad -ErrorAction Stop -MemberDefinition '[DllImport("xinput1_4.dll")] public static extern uint XInputGetState(uint index, byte[] state); [DllImport("kernel32.dll")] public static extern IntPtr GetConsoleWindow(); [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow(); [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr hwnd, uint flags);'
+  $bootPadReady = $true
+} catch { }
+function Get-BootiblePads {
+  # One number per connected controller: the buttons held down on it right now.
+  if (-not $bootPadReady) { return @() }
+  $pads = @()
+  foreach ($i in 0..3) {
+    $state = New-Object byte[] 16
+    try {
+      if ([Bootible.Pad]::XInputGetState([uint32]$i, $state) -eq 0) { $pads += [int][BitConverter]::ToUInt16($state, 4) }
+    } catch { return @() }
+  }
+  return $pads
+}
+function Test-BootiblePad {
+  # A controller to answer with, in a window where the keyboard can be read too.
+  if (@(Get-BootiblePads).Count -eq 0) { return $false }
+  try { [void][Console]::KeyAvailable; return $true } catch { return $false }
+}
+function Test-BootibleFront {
+  # A button pressed while another window is in front is meant for that window.
+  try {
+    $front = [Bootible.Pad]::GetForegroundWindow()
+    $mine = [Bootible.Pad]::GetConsoleWindow()
+    if ($front -eq [IntPtr]::Zero -or $mine -eq [IntPtr]::Zero) { return $false }
+    # In Windows Terminal the console window is hidden and owned by the terminal's.
+    return ($front -eq $mine) -or ($front -eq [Bootible.Pad]::GetAncestor($mine, 3))
+  } catch { return $false }
+}
+function Get-BootibleKey {
+  # The key typed since the last look, or nothing. Throws where keys cannot be polled.
+  if ([Console]::KeyAvailable) { return [string][Console]::ReadKey($true).KeyChar }
+  return $null
+}
+function Read-BootibleAnswer {
+  # True for yes. With -Any, the first key or button is the answer.
+  param([bool]$Pad, [switch]$Any)
+  if (-not $Pad) {
+    $key = ''
+    try { $key = [string][Console]::ReadKey($true).KeyChar } catch { try { $key = [string](Read-Host) } catch { } }
+    return $Any -or ($key -eq 'y')
+  }
+  $A = 0x1000
+  $B = 0x2000
+  # A button already down when the question appears is not an answer to it.
+  $held = $A -bor $B
+  while ($true) {
+    $key = $null
+    try { $key = Get-BootibleKey } catch {
+      try { $key = [string](Read-Host) } catch { $key = '' }
+      return $Any -or ($key -eq 'y')
+    }
+    if ($null -ne $key) {
+      if ($Any -or $key -eq 'y') { return $true }
+      if ($key -eq 'n' -or $key -eq [string][char]27) { return $false }
+    }
+    $now = 0
+    foreach ($buttons in @(Get-BootiblePads)) { $now = $now -bor $buttons }
+    $pressed = $now -band (-bnot $held)
+    $held = $now
+    if (($pressed -band ($A -bor $B)) -and (Test-BootibleFront)) {
+      if ($Any -or ($pressed -band $A)) { return $true }
+      return $false
+    }
+    Start-Sleep -Milliseconds 40
+  }
+}`;
+
 export const STANDALONE_LOG = `if (Test-Path -LiteralPath $Log) {
   $bootLogHead = @(Get-Content -LiteralPath $Log -Encoding Byte -TotalCount 2)
   if ($bootLogHead.Count -eq 2 -and $bootLogHead[0] -eq 255 -and $bootLogHead[1] -eq 254) {

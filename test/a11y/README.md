@@ -40,17 +40,31 @@ see that it can still fail.
 
 Welcome, platform, verify email, two-step code, and for a Windows handheld and a
 Linux handheld: devices, home, configure, apps, access and build media. For Windows
-also watch and verify.
+also watch, verify, done, and build media while a write is running, after it is
+cancelled and after it finishes. Signed in: the sync key screen and its recovery
+code, and the three steps of two-step setup.
+
+## Stand-ins
+
+Some screens need an account, a USB drive or a running write. The walk gives the app
+stand-ins for those, and the app's own code is not changed:
+
+| Stand-in | What it replaces |
+|---|---|
+| `service.mjs` | The account service: one made-up account with no sync key and no two-step sign-in |
+| `main-stub.cjs` | The USB drive list, the write and its Cancel, the save and folder windows, and the SSH keys on the Access screen (one made-up key, so the keys of whoever runs the walk are never shown or read out) |
+
+So these screens are checked as the app draws them, but the write behind them is not
+real. On a desk with more than one screen the window opens on a screen that is not the
+main one and does not take the keyboard.
 
 ## What is not covered
 
-These screens and panels need an account, a USB drive or a running write, so the walk
-does not reach them:
-
-- The sync key, two-step setup and done screens
-- The write progress panel on the build media screen
 - Dialogs, and closing them with Escape (the component tests cover these)
-- The Edit menu's copy and paste entries (`packages/app/src/main/menu.ts`)
+- The sync key screen's unlock and reset modes, and turning two-step sign-in off
+- The write progress panel for a Steam Deck USB and for Android setup
+- The Edit menu itself: a dev run has no such menu, so `packages/app/src/main/menu.test.ts`
+  checks its entries and the right-click menu's instead
 
 A person still has to check what a program cannot judge: what a screen reader says and
 in what order, whether the wording makes sense when heard, and how the contrast theme
@@ -63,3 +77,5 @@ looks.
 | `run.mjs` | The walk, and the order the checks run in |
 | `page.mjs` | The checks that run inside the app's window |
 | `app.mjs` | Starts the app and talks to its window |
+| `service.mjs` | The stand-in account service |
+| `main-stub.cjs` | The stand-in USB drive, write and save windows |

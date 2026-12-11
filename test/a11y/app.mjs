@@ -8,6 +8,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { startService } from "./service.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const appDir = join(here, "../../packages/app");
@@ -17,15 +18,30 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** Launch the app at a screen and connect to its window.
  *  `exe` starts a packaged build instead of the built sources. */
-export async function launch({ view = "platform", port = 9412, exe } = {}) {
+export async function launch({ view = "platform", port = 9412, inFront = false, exe } = {}) {
   const work = await mkdtemp(join(tmpdir(), "bootible-a11y-"));
   const temp = join(work, "temp");
   await mkdir(temp, { recursive: true });
+  // The account service and the USB drive are stand-ins: see service.mjs and
+  // main-stub.cjs. The app is pointed at them; its own code is not changed.
+  // A packaged build takes no preload, so it gets the service only.
+  const service = await startService();
   const flags = [`--user-data-dir=${join(work, "profile")}`, `--remote-debugging-port=${port}`];
-  const child = spawn(exe ?? require("electron"), exe ? flags : [appDir, ...flags], {
-    env: { ...process.env, BOOTIBLE_VIEW: view, TEMP: temp, TMP: temp },
-    stdio: "ignore",
-  });
+  const child = spawn(
+    exe ?? require("electron"),
+    exe ? flags : ["-r", join(here, "main-stub.cjs"), appDir, ...flags],
+    {
+      env: {
+        ...process.env,
+        BOOTIBLE_VIEW: view,
+        BOOTIBLE_API_BASE: service.url,
+        ...(inFront ? { BOOTIBLE_TEST_IN_FRONT: "1" } : {}),
+        TEMP: temp,
+        TMP: temp,
+      },
+      stdio: "ignore",
+    },
+  );
 
   let target;
   for (let i = 0; i < 60 && !target; i++) {
@@ -37,6 +53,7 @@ export async function launch({ view = "platform", port = 9412, exe } = {}) {
   }
   if (!target) {
     child.kill();
+    await service.stop();
     throw new Error("The app did not open a window.");
   }
 
@@ -82,6 +99,7 @@ export async function launch({ view = "platform", port = 9412, exe } = {}) {
   const close = async () => {
     ws.close();
     child.kill();
+    await service.stop();
     await sleep(500);
     await rm(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 }).catch(
       () => {},
@@ -89,6 +107,13 @@ export async function launch({ view = "platform", port = 9412, exe } = {}) {
   };
 
   // Let the first screen settle (fonts, the account check).
+  // The app hides its screens behind a "booting" class until the account check is
+  // done. A fixed pause alone was not always enough on a cold build machine.
+  for (let i = 0; i < 60; i++) {
+    const booting = await evaluate(`document.body.classList.contains("booting")`).catch(() => true);
+    if (!booting) break;
+    await sleep(500);
+  }
   await sleep(2500);
-  return { send, evaluate, close, sleep, events };
+  return { send, evaluate, close, sleep, events, pid: child.pid };
 }

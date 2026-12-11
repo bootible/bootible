@@ -1,5 +1,10 @@
 import { catalogApp } from "./catalog";
-import { FLATPAK_APPS, passwordManagers } from "./deck-apps";
+import {
+  DECKY_PLUGIN_PINS,
+  FLATPAK_APPS,
+  passwordManagerAppId,
+  passwordManagers,
+} from "./deck-apps";
 import { type DeckConfig, normalizeDeckConfig } from "./deck-config";
 import { shq } from "./deck-provision";
 import { CHECK_MARKER, type CheckSpec, SKIP_CODE } from "./verify";
@@ -12,8 +17,6 @@ import { CHECK_MARKER, type CheckSpec, SKIP_CODE } from "./verify";
  * end state depends on a value only known at provision time (the EmuDeck path, the
  * NM connection, the snapshot) the receipt line that recorded it is the anchor.
  */
-
-const ONEPASSWORD_APP_ID = "com.onepassword.OnePassword";
 
 const PRELUDE = `set -u
 R="$HOME/.bootible/receipt"
@@ -113,7 +116,7 @@ export function deckVerifyChecks(input: Partial<DeckConfig>): CheckSpec[] {
         // (Syncthing on 28 Nov: new main.py, old bin/ and dist/), so being present
         // isn't enough — the last run must also have installed it.
         `grep -Fxq ${shq(`WARN plugin failed: ${name}`)} "$R" 2>/dev/null && { echo "the last setup run failed to install it, so it may be a mix of old and new files"; return 1; }
-  python3 - ${shq(name)} <<'BOOTIBLE_PY'
+  python3 - ${shq(name)} ${shq(DECKY_PLUGIN_PINS.find((pin) => pin.name === name)?.brokenStoreVersion ?? "")} <<'BOOTIBLE_PY'
 import glob, json, os, sys
 home = os.path.expanduser("~/homebrew")
 found = None
@@ -126,6 +129,21 @@ for f in glob.glob(home + "/plugins/*/plugin.json"):
 if not found:
     print("not in ~/homebrew/plugins")
     sys.exit(1)
+try:
+    pkg = json.load(open(home + "/plugins/" + found + "/package.json"))
+except Exception:
+    pkg = {}
+# A version known to be broken is not a working plugin, though it is present.
+if sys.argv[2] and pkg.get("version", "") == sys.argv[2]:
+    print("version " + sys.argv[2] + " is installed, which crashes Game Mode on the current Steam; run setup again for the fixed build")
+    sys.exit(1)
+# Nor is one missing a helper program it lists for the installer to download
+# (Game Theme Music without yt-dlp, real Deck, 11 Dec 2026).
+for b in pkg.get("remote_binary") or []:
+    name = str(b.get("name", ""))
+    if not os.path.exists(home + "/plugins/" + found + "/bin/" + name):
+        print("its helper " + name + " is missing, so it cannot work; run setup again to fetch it")
+        sys.exit(1)
 # Present isn't working: Decky logs each start to logs/<dir>/<start time>.log
 # ("2026-11-28 07.33.07.log", so the name sorts by time), and a plugin whose
 # _main() raised is dead (Syncthing, 28 Nov: its watchdog binary had lost +x,
@@ -260,8 +278,7 @@ BOOTIBLE_PY`,
   const pms = passwordManagers(cfg.passwordManagers.managers);
   for (const pm of pms) {
     if (cfg.passwordManagers.method === "flatpak") {
-      const appId = pm.flatpakIsRef ? ONEPASSWORD_APP_ID : pm.flatpak;
-      checks.push(flatpakCheck(pm.id, appId, pm.name));
+      checks.push(flatpakCheck(pm.id, passwordManagerAppId(pm), pm.name));
     } else {
       add(
         `pm:${pm.id}`,

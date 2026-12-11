@@ -1,9 +1,17 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { flatpakRefs } from "./deck-apps";
+import { DECKY_PLUGIN_PINS, flatpakRefs } from "./deck-apps";
 import { generateDeckProvision, ZIP_MODES_PY } from "./deck-provision";
 
 function bashPath(): string | null {
@@ -174,6 +182,130 @@ describe.skipIf(!BASH)("Decky already on the Deck (executed under bash)", () => 
     expect(ran).toContain("sudo systemctl stop plugin_loader");
     expect(ran).toContain("curl -fsSL https://plugins.deckbrew.xyz/plugins");
     expect(ran).toContain("sudo systemctl restart plugin_loader");
+  });
+
+  // A store zip can list a helper program for the installer to download instead
+  // of carrying it. Game Theme Music came out without yt-dlp (real Deck, 11 Dec).
+  describe("a plugin that lists a helper program to download", () => {
+    const script = generateDeckProvision({
+      decky: { enabled: true, plugins: ["Game Theme Music"] },
+    });
+    const HELPER = "#!/bin/sh\necho helper\n";
+    const sha = createHash("sha256").update(HELPER).digest("hex");
+    const pkg = (sha256hash: string) =>
+      JSON.stringify({
+        remote_binary: [{ name: "yt-dlp", url: "https://example.test/yt-dlp", sha256hash }],
+      });
+
+    it("is installed again when the helper is missing from the Deck", () => {
+      const sb = deckWithDecky({ "SDH-GameThemeMusic": "Game Theme Music" });
+      const dir = join(sb.home, "homebrew/plugins/SDH-GameThemeMusic");
+      writeFileSync(join(dir, "package.json"), pkg(sha));
+      expect(sb.run(pluginBlock(script)).stdout).not.toContain("is already installed");
+      mkdirSync(join(dir, "bin"));
+      writeFileSync(join(dir, "bin/yt-dlp"), HELPER);
+      expect(sb.run(pluginBlock(script)).stdout).toContain(
+        "OK plugin: Game Theme Music is already installed; left as it is",
+      );
+    });
+
+    /** Unpack a plugin whose package.json names `sha256hash`, then fetch its helpers. */
+    function fetchHelpers(sha256hash: string) {
+      const sb = deckWithDecky({});
+      const unpacked = join(sb.root, "unpacked").replace(/\\/g, "/");
+      mkdirSync(join(unpacked, "SDH-GameThemeMusic"), { recursive: true });
+      writeFileSync(join(unpacked, "SDH-GameThemeMusic/package.json"), pkg(sha256hash));
+      // curl -fsSL <url> -o <file>: writes the helper where it is told to.
+      sb.tool(
+        "curl",
+        `echo "curl $2" >> "${sb.trace}"; printf '#!/bin/sh\\necho helper\\n' > "$4"`,
+      );
+      const fn = slice(script, "decky_bins() {", "rm -f /tmp/decky-bins.list\n}");
+      const r = sb.run(`${fn}\ndecky_bins "${unpacked}" && echo FETCHED || echo REFUSED`);
+      return { out: r.stdout, file: join(unpacked, "SDH-GameThemeMusic/bin/yt-dlp"), sb };
+    }
+
+    it("downloads the helper into the plugin's bin folder", () => {
+      const { out, file, sb } = fetchHelpers(sha);
+      expect(out).toContain("FETCHED");
+      expect(readFileSync(file, "utf8")).toBe(HELPER);
+      expect(readFileSync(sb.trace, "utf8")).toContain("curl https://example.test/yt-dlp");
+    });
+
+    it("does not keep a helper that fails the plugin's checksum", () => {
+      const { out, file } = fetchHelpers("0".repeat(64));
+      expect(out).toContain("REFUSED");
+      expect(existsSync(file)).toBe(false);
+    });
+
+    it("fetches helpers before the plugin is copied into place", () => {
+      expect(script.indexOf('decky_bins "$PTMP" &&')).toBeGreaterThan(-1);
+      expect(script.indexOf('decky_bins "$PTMP" &&')).toBeLessThan(
+        script.indexOf('sudo cp -a --remove-destination "$PTMP/."'),
+      );
+    });
+  });
+
+  // The store's Emuchievements 2.0.5 crashes Game Mode on the current Steam
+  // client (real Deck, 3 Dec 2026, and again after a factory restore on 11 Dec).
+  describe("a plugin whose store build is broken", () => {
+    const pin = DECKY_PLUGIN_PINS.find((p) => p.name === "Emuchievements");
+    const script = generateDeckProvision({
+      decky: { enabled: true, plugins: ["Emuchievements"] },
+    });
+    /** A Deck with Emuchievements at `installed`, and a store offering `inStore`. */
+    function deck(installed: string | null, inStore: string) {
+      const sb = deckWithDecky(installed ? { Emuchievements: "Emuchievements" } : {});
+      if (installed)
+        writeFileSync(
+          join(sb.home, "homebrew/plugins/Emuchievements/package.json"),
+          JSON.stringify({ version: installed }),
+        );
+      const store = JSON.stringify([
+        { name: "Emuchievements", versions: [{ name: inStore, hash: "storehash" }] },
+      ]);
+      // The store answers; every download fails, so nothing is unpacked.
+      sb.tool(
+        "curl",
+        `echo "curl $*" >> "${sb.trace}"\ncase "$*" in *plugins.deckbrew.xyz*) echo '${store}' ;; *) exit 1 ;; esac`,
+      );
+      const r = sb.run(`say() { echo "SAY $*"; }\n${pluginBlock(script)}`);
+      return { out: r.stdout, ran: readFileSync(sb.trace, "utf8") };
+    }
+
+    it("is pinned to a build with a checksum", () => {
+      expect(pin?.url).toMatch(/^https:\/\/github\.com\/.+\/releases\/download\/v2\.0\.14\//);
+      expect(pin?.sha256).toMatch(/^[0-9a-f]{64}$/);
+      expect(script).toContain(`sha256sum -c --status`);
+    });
+
+    it("installs the fixed build on a Deck that has none", () => {
+      const { out, ran } = deck(null, "2.0.5");
+      expect(out).toContain(
+        "SAY plugin: the store's Emuchievements 2.0.5 is broken; installing the fixed 2.0.14",
+      );
+      expect(ran).toContain(`curl -fsSL ${pin?.url}`);
+      expect(ran).not.toContain("storehash");
+    });
+
+    it("replaces the broken version on a Deck that already has it", () => {
+      const { out, ran } = deck("2.0.5", "2.0.5");
+      expect(out).not.toContain("is already installed");
+      expect(ran).toContain(`curl -fsSL ${pin?.url}`);
+    });
+
+    it("leaves the fixed build alone once it is there", () => {
+      const { out, ran } = deck("2.0.14", "2.0.5");
+      expect(out).toContain("OK plugin: Emuchievements is already installed; left as it is");
+      expect(ran).toBe("");
+    });
+
+    it("goes back to the store once the store has moved on", () => {
+      const { out, ran } = deck("2.0.5", "2.4.0");
+      expect(out).not.toContain("is broken");
+      expect(ran).toContain("versions/storehash.zip");
+      expect(ran).not.toContain("github.com");
+    });
   });
 });
 
@@ -469,6 +601,16 @@ describe("generateDeckProvision", () => {
   it("stages the Waydroid installer when enabled", () => {
     const s = generateDeckProvision({ waydroid: true });
     expect(s).toContain("SteamOS-Waydroid-Installer");
+    // Seen on a real Deck: the project's main branch holds no installer, and the
+    // launcher had a literal $HOME in it. The branch follows the SteamOS version,
+    // and nothing is called staged unless the installer file is there.
+    expect(s).toContain('git ls-remote --exit-code --heads "$WD_URL" "$WD_VER"');
+    expect(s).toContain("WD_BRANCH=testing");
+    expect(s).toContain("Exec=$WD_DIR/steamos-waydroid-installer.sh");
+    expect(s).not.toContain("Exec=$HOME");
+    expect(s).toMatch(
+      /if \[ -f "\$WD_DIR\/steamos-waydroid-installer\.sh" \]; then[\s\S]*ok "Waydroid installer staged[\s\S]*else\n\s+warn "couldn't get the Waydroid installer/,
+    );
   });
 
   it("installs StickDeck when enabled", () => {
@@ -484,6 +626,27 @@ describe("generateDeckProvision", () => {
     expect(s).toContain("com.bitwarden.desktop");
     expect(s).toContain("1Password.flatpakref"); // 1Password uses a flatpakref URL
     expect(s).not.toContain("distrobox create");
+  });
+
+  // Seen on a real Deck: a second run called 1Password a failure, because flatpak
+  // refuses a .flatpakref for an app that is already there.
+  it("updates 1Password when it is already installed, without calling that a failure", () => {
+    const s = generateDeckProvision({
+      passwordManagers: { managers: ["1password"], method: "flatpak" },
+    });
+    expect(s).toContain(
+      "if flatpak info --user com.onepassword.OnePassword >/dev/null 2>&1; then flatpak update --user --noninteractive com.onepassword.OnePassword",
+    );
+    expect(s).toMatch(
+      /else flatpak install --user --noninteractive https:\S+1Password\.flatpakref/,
+    );
+  });
+
+  // Flathub retired the old id; an install of it lands on the new one.
+  it("installs Thunderbird by the id Flathub now uses", () => {
+    const s = generateDeckProvision({ flatpakApps: ["thunderbird"] });
+    expect(s).toContain("flathub org.mozilla.thunderbird_esr");
+    expect(s).not.toContain("org.mozilla.Thunderbird");
   });
 
   it("installs password managers via Distrobox (full features)", () => {

@@ -51,6 +51,40 @@ export function flatpakRefs(ids: readonly string[]): string[] {
  */
 export const DECKY_STORE_URL = "https://plugins.deckbrew.xyz/plugins";
 
+/**
+ * A plugin whose build in the Decky store is broken, with a fixed build to
+ * install in its place. It applies only while the store still offers
+ * `brokenStoreVersion`: once the store moves on, the store's build is used again.
+ */
+export interface DeckyPluginPin {
+  /** The store's `name` for the plugin. */
+  name: string;
+  /** The store version that is broken. */
+  brokenStoreVersion: string;
+  /** The fixed build's version, for the log. */
+  version: string;
+  /** The fixed build's zip: one top folder, like a store zip. */
+  url: string;
+  /** SHA-256 of that zip. A different file is not installed. */
+  sha256: string;
+}
+
+export const DECKY_PLUGIN_PINS: readonly DeckyPluginPin[] = [
+  // The store's 2.0.5 (July 2025) crashes Game Mode on the current Steam client
+  // whenever a game's page opens: it reads `component._owner.pendingProps`,
+  // which Steam no longer provides (seen on a real Deck, 3 December 2026). The
+  // fix is merged in EmuDeck/Emuchievements but no build of it is published and
+  // the store has not moved. This is the community build from pull request 80,
+  // made by GitHub Actions from the tagged commit; read before it was pinned.
+  {
+    name: "Emuchievements",
+    brokenStoreVersion: "2.0.5",
+    version: "2.0.14",
+    url: "https://github.com/jc214809/Emuchievements/releases/download/v2.0.14/Emuchievements.zip",
+    sha256: "f073a13c9fad1ccbc415796c9b8843f44df194fb3021eb875663a8ceda585972",
+  },
+];
+
 /** Default-on picks for a new user (store names). */
 export const RECOMMENDED_DECKY_PLUGINS: readonly string[] = [
   "PowerTools",
@@ -129,6 +163,8 @@ export interface PasswordManager {
   /** Flathub ref, or a full .flatpakref URL when flatpakIsRef is set (1Password). */
   flatpak: string;
   flatpakIsRef?: boolean;
+  /** The app id the .flatpakref installs, where flatpakIsRef is set. */
+  flatpakAppId?: string;
   /** Distrobox package + whether it comes from the AUR (yay) vs pacman. */
   pkg: string;
   aur: boolean;
@@ -141,6 +177,7 @@ export const PASSWORD_MANAGERS: readonly PasswordManager[] = [
     name: "1Password",
     flatpak: "https://downloads.1password.com/linux/flatpak/1Password.flatpakref",
     flatpakIsRef: true,
+    flatpakAppId: "com.onepassword.OnePassword",
     pkg: "1password",
     aur: true,
     bin: "1password",
@@ -177,6 +214,11 @@ export const PASSWORD_MANAGERS: readonly PasswordManager[] = [
 const PM_BY_ID = new Map(PASSWORD_MANAGERS.map((p) => [p.id, p]));
 
 /** Resolve chosen password-manager ids, skipping unknown ids. */
+/** The id `flatpak info` knows an installed password manager by. */
+export function passwordManagerAppId(pm: PasswordManager): string {
+  return pm.flatpakIsRef && pm.flatpakAppId ? pm.flatpakAppId : pm.flatpak;
+}
+
 export function passwordManagers(ids: readonly string[]): PasswordManager[] {
   return ids.map((id) => PM_BY_ID.get(id)).filter((p): p is PasswordManager => !!p);
 }

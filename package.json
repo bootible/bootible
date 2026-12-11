@@ -20,10 +20,12 @@
     "format": "biome format --write .",
     "validate:schemas": "bun run scripts/validate-schemas.ts",
     "test:e2e": "tsx test/e2e/run.mts",
-    "test:a11y": "node test/a11y/run.mjs"
+    "test:a11y": "node test/a11y/run.mjs",
+    "test:sr": "node test/sr/run.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.5.0",
+    "@guidepup/guidepup": "0.41.0",
     "@types/node": "^25.9.3",
     "axe-core": "^4.14.1",
     "tsx": "^4.19.0",
