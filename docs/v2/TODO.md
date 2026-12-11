@@ -341,14 +341,21 @@ Left over:
       script asks for A or Y, and B or N; other keys and buttons are ignored, a button
       already held does not count, and a button pressed while another window is in
       front does not count. With no controller the wording and keys are as before.
-      Tested with stand-in buttons. Not ticked, for two reasons:
+      Tested with stand-in buttons.
+      Deck built 11 Dec 2026, and not as first written: on a real Deck OLED in
+      Desktop Mode, A and B sent nothing on the gamepad device, so codes 304 and
+      305 never arrive there (Steam keeps the buttons and types Enter and Escape).
+      The script reads the controller's raw reports instead, which the signed-in
+      user may read: byte 8 has A as 0x80 and B as 0x20. The prompt code was run on
+      that Deck and took A as yes and B as no. Not ticked, for three reasons:
       - Not pressed on a real Ally. Two things to see there: that the Ally's own
         buttons reach the script when Armoury Crate is in its desktop control mode,
         and that the script's window counts as "in front" in Windows Terminal.
-      - Linux and the Deck are not built. The Deck was off, so three things are not
-        known: whether `evtest` is on SteamOS, whether the `deck` user may read the
-        controller's input device, and whether its buttons arrive there at all in
-        Desktop Mode, where Steam turns A into Enter.
+      - On the Deck only the prompt code was run, not a whole setup script from
+        Konsole. To see there: that the Enter Steam types for A does not reach the
+        sudo password question that follows. The Deck does not check which window
+        is in front. Only the Deck OLED was read; the LCD Deck is assumed the same.
+      - Other Linux handhelds are not built. Codes 304 and 305 may be right there.
 
 - [ ] A choice of streaming host and client (Gavin, 8 Dec 2026): Apollo beside
       Sunshine, and Artemis beside Moonlight. Artemis Qt
