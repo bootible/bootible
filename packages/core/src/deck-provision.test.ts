@@ -505,7 +505,9 @@ describe("generateDeckProvision", () => {
     expect(s).toContain(
       "if flatpak info --user com.onepassword.OnePassword >/dev/null 2>&1; then flatpak update --user --noninteractive com.onepassword.OnePassword",
     );
-    expect(s).toMatch(/else flatpak install --user --noninteractive https:\S+1Password\.flatpakref/);
+    expect(s).toMatch(
+      /else flatpak install --user --noninteractive https:\S+1Password\.flatpakref/,
+    );
   });
 
   // Flathub retired the old id; an install of it lands on the new one.
