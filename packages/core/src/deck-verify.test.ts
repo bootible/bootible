@@ -296,6 +296,25 @@ describe.skipIf(!PYTHON)("Decky plugin check (real python3)", () => {
     ).toBe("pass");
   });
 
+  // Present is not working: the store's Emuchievements 2.0.5 crashes Game Mode
+  // on the current Steam client (real Deck, 3 and 11 Dec 2026).
+  it("fails a plugin at a version known to be broken, and passes the fixed one", () => {
+    const emu = (version: string) =>
+      runVerify({ decky: { enabled: true, plugins: ["Emuchievements"] } }, undefined, undefined, {
+        realPython: true,
+        files: {
+          "homebrew/plugins/Emuchievements/plugin.json": '{"name": "Emuchievements"}',
+          "homebrew/plugins/Emuchievements/package.json": JSON.stringify({ version }),
+        },
+      }).checks.find((c) => c.id === "plugin:Emuchievements");
+    expect(emu("2.0.5")).toMatchObject({
+      status: "fail",
+      detail:
+        "version 2.0.5 is installed, which crashes Game Mode on the current Steam; run setup again for the fixed build",
+    });
+    expect(emu("2.0.14")?.status).toBe("pass");
+  });
+
   it("fails a plugin that isn't installed", () => {
     expect(plugin({})).toMatchObject({ status: "fail", detail: "not in ~/homebrew/plugins" });
   });

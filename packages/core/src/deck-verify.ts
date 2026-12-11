@@ -1,5 +1,10 @@
 import { catalogApp } from "./catalog";
-import { FLATPAK_APPS, passwordManagerAppId, passwordManagers } from "./deck-apps";
+import {
+  DECKY_PLUGIN_PINS,
+  FLATPAK_APPS,
+  passwordManagerAppId,
+  passwordManagers,
+} from "./deck-apps";
 import { type DeckConfig, normalizeDeckConfig } from "./deck-config";
 import { shq } from "./deck-provision";
 import { CHECK_MARKER, type CheckSpec, SKIP_CODE } from "./verify";
@@ -111,7 +116,7 @@ export function deckVerifyChecks(input: Partial<DeckConfig>): CheckSpec[] {
         // (Syncthing on 28 Nov: new main.py, old bin/ and dist/), so being present
         // isn't enough — the last run must also have installed it.
         `grep -Fxq ${shq(`WARN plugin failed: ${name}`)} "$R" 2>/dev/null && { echo "the last setup run failed to install it, so it may be a mix of old and new files"; return 1; }
-  python3 - ${shq(name)} <<'BOOTIBLE_PY'
+  python3 - ${shq(name)} ${shq(DECKY_PLUGIN_PINS.find((pin) => pin.name === name)?.brokenStoreVersion ?? "")} <<'BOOTIBLE_PY'
 import glob, json, os, sys
 home = os.path.expanduser("~/homebrew")
 found = None
@@ -124,6 +129,15 @@ for f in glob.glob(home + "/plugins/*/plugin.json"):
 if not found:
     print("not in ~/homebrew/plugins")
     sys.exit(1)
+# A version known to be broken is not a working plugin, though it is present.
+if sys.argv[2]:
+    try:
+        ver = json.load(open(home + "/plugins/" + found + "/package.json")).get("version", "")
+    except Exception:
+        ver = ""
+    if ver == sys.argv[2]:
+        print("version " + ver + " is installed, which crashes Game Mode on the current Steam; run setup again for the fixed build")
+        sys.exit(1)
 # Present isn't working: Decky logs each start to logs/<dir>/<start time>.log
 # ("2026-11-28 07.33.07.log", so the name sorts by time), and a plugin whose
 # _main() raised is dead (Syncthing, 28 Nov: its watchdog binary had lost +x,

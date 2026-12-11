@@ -2,7 +2,12 @@ import { BEACON_PORT } from "./beacon";
 import { deckManifestJson } from "./build-manifest";
 import { catalogApp } from "./catalog";
 import { toB64 } from "./cloud-crypto";
-import { flatpakRefs, passwordManagerAppId, passwordManagers } from "./deck-apps";
+import {
+  DECKY_PLUGIN_PINS,
+  flatpakRefs,
+  passwordManagerAppId,
+  passwordManagers,
+} from "./deck-apps";
 import type { DeckConfig } from "./deck-config";
 import { normalizeDeckConfig } from "./deck-config";
 import { normaliseModel } from "./device-match";
@@ -271,14 +276,34 @@ function deckyBlock(cfg: DeckConfig): string {
       // plugins), unless the last run failed part-way through installing it: that
       // can leave a mix of old and new files, so it is installed again.
       `DECKY_FAILED="$BOOTIBLE_DIR/plugins-failed"`,
+      // A plugin whose store build is broken has a fixed build pinned in its place.
+      `decky_pin() {`,
+      `  PIN_BROKEN=""; PIN_VER=""; PIN_URL=""; PIN_SHA=""`,
+      `  case "$1" in`,
+      ...DECKY_PLUGIN_PINS.map(
+        (pin) =>
+          `    ${shq(pin.name)}) PIN_BROKEN=${shq(pin.brokenStoreVersion)}; PIN_VER=${shq(pin.version)}; PIN_URL=${shq(pin.url)}; PIN_SHA=${shq(pin.sha256)}; return 0 ;;`,
+      ),
+      `  esac`,
+      `  return 1`,
+      `}`,
+      // The broken version of a pinned plugin does not count as installed, so a
+      // Deck that already has it gets the fixed build.
       `decky_has() {`,
       `  grep -Fxq "$1" "$DECKY_FAILED" 2>/dev/null && return 1`,
-      `  python3 - "$1" "$HOME/homebrew/plugins" <<'BOOTIBLE_PY'`,
+      `  decky_pin "$1" || true`,
+      `  python3 - "$1" "$HOME/homebrew/plugins" "$PIN_BROKEN" <<'BOOTIBLE_PY'`,
       `import glob, json, os, sys`,
       `for f in glob.glob(os.path.join(sys.argv[2], "*", "plugin.json")):`,
       `    try:`,
-      `        if json.load(open(f)).get("name") == sys.argv[1]:`,
-      `            sys.exit(0)`,
+      `        if json.load(open(f)).get("name") != sys.argv[1]:`,
+      `            continue`,
+      `        ver = ""`,
+      `        try:`,
+      `            ver = json.load(open(os.path.join(os.path.dirname(f), "package.json"))).get("version", "")`,
+      `        except Exception:`,
+      `            pass`,
+      `        sys.exit(1 if sys.argv[3] and ver == sys.argv[3] else 0)`,
       `    except Exception:`,
       `        pass`,
       `sys.exit(1)`,
@@ -302,8 +327,15 @@ function deckyBlock(cfg: DeckConfig): string {
       `for NAME in "\${DECKY_NEED[@]}"; do`,
       `  HASH="$(printf '%s' "$STORE" | N="$NAME" python3 -c "import sys,json,os; d=json.load(sys.stdin); p=next((x for x in d if x.get('name')==os.environ['N']),None); print(p['versions'][0]['hash'] if p and p.get('versions') else '')" 2>/dev/null || echo "")"`,
       `  if [ -z "$HASH" ]; then warn "plugin not found: $NAME"; continue; fi`,
+      `  STOREVER="$(printf '%s' "$STORE" | N="$NAME" python3 -c "import sys,json,os; d=json.load(sys.stdin); p=next((x for x in d if x.get('name')==os.environ['N']),None); print(p['versions'][0]['name'] if p and p.get('versions') else '')" 2>/dev/null || echo "")"`,
+      `  ZIP_URL="https://cdn.tzatzikiweeb.moe/file/steam-deck-homebrew/versions/$HASH.zip"; ZIP_SHA=""`,
+      `  if decky_pin "$NAME" && [ "$STOREVER" = "$PIN_BROKEN" ]; then`,
+      `    ZIP_URL="$PIN_URL"; ZIP_SHA="$PIN_SHA"`,
+      `    say "plugin: the store's $NAME $STOREVER is broken; installing the fixed $PIN_VER"`,
+      `  fi`,
       `  PTMP="$(mktemp -d)"`,
-      `  curl -fsSL "https://cdn.tzatzikiweeb.moe/file/steam-deck-homebrew/versions/$HASH.zip" -o /tmp/decky-plugin.zip && \\`,
+      `  curl -fsSL "$ZIP_URL" -o /tmp/decky-plugin.zip && \\`,
+      `    { [ -z "$ZIP_SHA" ] || printf '%s  /tmp/decky-plugin.zip\\n' "$ZIP_SHA" | sha256sum -c --status; } && \\`,
       // Extract as root (the plugins dir is root-owned; chown back to deck after),
       // into a temp dir first. Some plugins keep a helper running even with the
       // loader stopped (Syncthing's watchdog), and writing over a running binary is

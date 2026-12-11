@@ -45,12 +45,14 @@ function beforeYes(script: string): string {
 describe("generateDeckProvision without the standalone option", () => {
   it("is unchanged by the standalone work", () => {
     // Both changed on purpose on 7 December 2026: a Decky Loader and plugins
-    // that are already on the Deck are now left as they are.
+    // that are already on the Deck are now left as they are. And again on
+    // 11 December 2026: a plugin whose store build is broken (Emuchievements
+    // 2.0.5) is installed from a pinned fixed build.
     expect(sha(generateDeckProvision({}))).toBe(
-      "125dccaab1d4e7eca549c35c6ecbb38d8953c31faf9e76767063e0f949b38aea",
+      "b23a509365573d94cbeef30087f3bf3b11648911f7f4f13ff8fe5cb58791595c",
     );
     expect(sha(generateDeckProvision(full))).toBe(
-      "6eb6bda43702ffb22ab10bf5e59cf87a666dd7c1b7a3bd5f167b250a4dfda16b",
+      "51be06b921ceadc9d8160ad9ae5386c86aad460ae82b1938490c231964addd9e",
     );
   });
 });

@@ -3,7 +3,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { flatpakRefs } from "./deck-apps";
+import { DECKY_PLUGIN_PINS, flatpakRefs } from "./deck-apps";
 import { generateDeckProvision, ZIP_MODES_PY } from "./deck-provision";
 
 function bashPath(): string | null {
@@ -174,6 +174,68 @@ describe.skipIf(!BASH)("Decky already on the Deck (executed under bash)", () => 
     expect(ran).toContain("sudo systemctl stop plugin_loader");
     expect(ran).toContain("curl -fsSL https://plugins.deckbrew.xyz/plugins");
     expect(ran).toContain("sudo systemctl restart plugin_loader");
+  });
+
+  // The store's Emuchievements 2.0.5 crashes Game Mode on the current Steam
+  // client (real Deck, 3 Dec 2026, and again after a factory restore on 11 Dec).
+  describe("a plugin whose store build is broken", () => {
+    const pin = DECKY_PLUGIN_PINS.find((p) => p.name === "Emuchievements");
+    const script = generateDeckProvision({
+      decky: { enabled: true, plugins: ["Emuchievements"] },
+    });
+    /** A Deck with Emuchievements at `installed`, and a store offering `inStore`. */
+    function deck(installed: string | null, inStore: string) {
+      const sb = deckWithDecky(installed ? { Emuchievements: "Emuchievements" } : {});
+      if (installed)
+        writeFileSync(
+          join(sb.home, "homebrew/plugins/Emuchievements/package.json"),
+          JSON.stringify({ version: installed }),
+        );
+      const store = JSON.stringify([
+        { name: "Emuchievements", versions: [{ name: inStore, hash: "storehash" }] },
+      ]);
+      // The store answers; every download fails, so nothing is unpacked.
+      sb.tool(
+        "curl",
+        `echo "curl $*" >> "${sb.trace}"\ncase "$*" in *plugins.deckbrew.xyz*) echo '${store}' ;; *) exit 1 ;; esac`,
+      );
+      const r = sb.run(`say() { echo "SAY $*"; }\n${pluginBlock(script)}`);
+      return { out: r.stdout, ran: readFileSync(sb.trace, "utf8") };
+    }
+
+    it("is pinned to a build with a checksum", () => {
+      expect(pin?.url).toMatch(/^https:\/\/github\.com\/.+\/releases\/download\/v2\.0\.14\//);
+      expect(pin?.sha256).toMatch(/^[0-9a-f]{64}$/);
+      expect(script).toContain(`sha256sum -c --status`);
+    });
+
+    it("installs the fixed build on a Deck that has none", () => {
+      const { out, ran } = deck(null, "2.0.5");
+      expect(out).toContain(
+        "SAY plugin: the store's Emuchievements 2.0.5 is broken; installing the fixed 2.0.14",
+      );
+      expect(ran).toContain(`curl -fsSL ${pin?.url}`);
+      expect(ran).not.toContain("storehash");
+    });
+
+    it("replaces the broken version on a Deck that already has it", () => {
+      const { out, ran } = deck("2.0.5", "2.0.5");
+      expect(out).not.toContain("is already installed");
+      expect(ran).toContain(`curl -fsSL ${pin?.url}`);
+    });
+
+    it("leaves the fixed build alone once it is there", () => {
+      const { out, ran } = deck("2.0.14", "2.0.5");
+      expect(out).toContain("OK plugin: Emuchievements is already installed; left as it is");
+      expect(ran).toBe("");
+    });
+
+    it("goes back to the store once the store has moved on", () => {
+      const { out, ran } = deck("2.0.5", "2.4.0");
+      expect(out).not.toContain("is broken");
+      expect(ran).toContain("versions/storehash.zip");
+      expect(ran).not.toContain("github.com");
+    });
   });
 });
 
