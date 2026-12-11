@@ -147,11 +147,13 @@ describe("planGptRelocation", () => {
     const img = testImage();
     img.set([1, 2, 3, 4], 5000 * S);
     const disk = apply(img);
-    expect(disk.slice(2048 * S, (IMG_SECTORS - 33) * S)).toEqual(
-      img.slice(2048 * S, (IMG_SECTORS - 33) * S),
+    // Buffer.equals, not toEqual: a deep compare of 3 MB takes seconds.
+    const range = [2048 * S, (IMG_SECTORS - 33) * S] as const;
+    expect(Buffer.from(disk.subarray(...range)).equals(Buffer.from(img.subarray(...range)))).toBe(
+      true,
     );
     expect(dv(disk).getUint32(446 + 12, true)).toBe(Number(DISK_SECTORS) - 1);
-    expect(disk.slice((IMG_SECTORS - 33) * S, IMG_SECTORS * S).every((b) => b === 0)).toBe(true);
+    expect(disk.subarray((IMG_SECTORS - 33) * S, IMG_SECTORS * S).some((b) => b !== 0)).toBe(false);
   });
 
   it("works on Node Buffers, whose slice() shares memory, and leaves them unchanged", () => {
