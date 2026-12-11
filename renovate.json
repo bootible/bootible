@@ -1,0 +1,50 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended"],
+  "timezone": "Pacific/Auckland",
+  "labels": ["os-bump"],
+  "prConcurrentLimit": 5,
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "OS targets in the test matrix. The comment must sit directly above `latest:`.",
+      "managerFilePatterns": ["/^test/matrix/os-versions\\.yaml$/"],
+      "matchStrings": [
+        "#\\s*renovate:\\s*datasource=(?<datasource>[a-z.-]+)\\s+depName=(?<depName>\\S+)(?:\\s+versioning=(?<versioning>\\S+))?\\s*\\n\\s*latest:\\s*\"?(?<currentValue>[^\"\\s]+)\"?"
+      ],
+      "versioningTemplate": "{{#if versioning}}{{{versioning}}}{{else}}loose{{/if}}"
+    }
+  ],
+  "customDatasources": {
+    "steamos": {
+      "description": "TODO(verify): Valve's SteamOS image index. Find the JSON or HTML index the recovery-image download page reads, then set defaultRegistryUrlTemplate and a transform that returns {releases:[{version}]}. depName is the channel: stable | beta | preview.",
+      "defaultRegistryUrlTemplate": "https://example.invalid/steamos/{{packageName}}.json",
+      "transformTemplates": ["{ \"releases\": [{ \"version\": $.version }] }"]
+    },
+    "muos": {
+      "description": "TODO(verify): muOS has no stable download URL. Point this at whatever muos.dev or MustardOS/release exposes, or drop the comment and bump by hand.",
+      "defaultRegistryUrlTemplate": "https://example.invalid/muos.json",
+      "transformTemplates": ["{ \"releases\": [{ \"version\": $.version }] }"]
+    }
+  },
+  "packageRules": [
+    {
+      "description": "One PR per OS, grouped weekly so CFW release bursts don't flood the queue",
+      "matchFileNames": ["test/matrix/os-versions.yaml"],
+      "schedule": ["before 9am on monday"],
+      "automerge": false,
+      "commitMessageTopic": "OS target {{depName}}"
+    },
+    {
+      "description": "SteamOS beta and preview move fast: bump without waiting for the weekly window",
+      "matchDatasources": ["custom.steamos"],
+      "matchDepNames": ["beta", "preview"],
+      "schedule": ["at any time"]
+    },
+    {
+      "description": "Android API levels are bumped by hand when a new emulator image appears",
+      "matchDatasources": ["custom.android"],
+      "enabled": false
+    }
+  ]
+}

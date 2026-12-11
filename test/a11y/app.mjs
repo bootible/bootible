@@ -16,24 +16,20 @@ const require = createRequire(import.meta.url);
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-/** Launch the app at a screen and connect to its window. */
-export async function launch({ view = "platform", port = 9412, inFront = false } = {}) {
+/** Launch the app at a screen and connect to its window.
+ *  `exe` starts a packaged build instead of the built sources. */
+export async function launch({ view = "platform", port = 9412, inFront = false, exe } = {}) {
   const work = await mkdtemp(join(tmpdir(), "bootible-a11y-"));
   const temp = join(work, "temp");
   await mkdir(temp, { recursive: true });
-  const electron = require("electron");
   // The account service and the USB drive are stand-ins: see service.mjs and
   // main-stub.cjs. The app is pointed at them; its own code is not changed.
+  // A packaged build takes no preload, so it gets the service only.
   const service = await startService();
+  const flags = [`--user-data-dir=${join(work, "profile")}`, `--remote-debugging-port=${port}`];
   const child = spawn(
-    electron,
-    [
-      "-r",
-      join(here, "main-stub.cjs"),
-      appDir,
-      `--user-data-dir=${join(work, "profile")}`,
-      `--remote-debugging-port=${port}`,
-    ],
+    exe ?? require("electron"),
+    exe ? flags : ["-r", join(here, "main-stub.cjs"), appDir, ...flags],
     {
       env: {
         ...process.env,
@@ -64,8 +60,11 @@ export async function launch({ view = "platform", port = 9412, inFront = false }
   const ws = new WebSocket(target.webSocketDebuggerUrl);
   const pending = new Map();
   let id = 0;
+  // Protocol events (Runtime.exceptionThrown and the like), oldest first.
+  const events = [];
   ws.onmessage = (m) => {
     const d = JSON.parse(m.data);
+    if (d.method) events.push(d);
     pending.get(d.id)?.(d);
     pending.delete(d.id);
   };
@@ -116,5 +115,5 @@ export async function launch({ view = "platform", port = 9412, inFront = false }
     await sleep(500);
   }
   await sleep(2500);
-  return { send, evaluate, close, sleep, pid: child.pid };
+  return { send, evaluate, close, sleep, events, pid: child.pid };
 }

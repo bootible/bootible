@@ -1,0 +1,123 @@
+device,screen,width_px,height_px,exact_ratio,nominal_aspect,size_in,panel_native_orientation,form_factor,panel,refresh_hz,touch,test_profile,matrix_group,source,notes
+Steam Deck (LCD),Only,1280,800,8:5,16:10,7.0,"Portrait, rotated by OS",Horizontal,LCD,60,Yes,16:10,SteamOS / Bazzite,Sheet + kernel quirk,"Panel is 800×1280 and Linux rotates it (quirk entry ""Jupiter"")."
+Steam Deck OLED,Only,1280,800,8:5,16:10,7.4,"Portrait, rotated by OS",Horizontal,OLED,90,Yes,16:10,SteamOS / Bazzite,Sheet + kernel quirk,"Panel is 800×1280 (quirk entry ""Galileo"")."
+ASUS ROG Ally,Only,1920,1080,16:9,16:9,7.0,Landscape (no kernel quirk),Horizontal,IPS,120,Yes,16:9 FHD+,Windows / Bazzite,Sheet + kernel quirk,
+ASUS ROG Ally X,Only,1920,1080,16:9,16:9,7.0,Landscape (no kernel quirk),Horizontal,IPS,120,Yes,16:9 FHD+,Windows / Bazzite,Sheet + kernel quirk,
+ROG Xbox Ally,Only,1920,1080,16:9,16:9,7.0,Landscape (no kernel quirk),Horizontal,IPS,120,Yes,16:9 FHD+,Windows / Bazzite,Sheet + kernel quirk,
+ROG Xbox Ally X,Only,1920,1080,16:9,16:9,7.0,Landscape (no kernel quirk),Horizontal,IPS,120,Yes,16:9 FHD+,Windows / Bazzite,Sheet + kernel quirk,
+Lenovo Legion Go,Only,2560,1600,8:5,16:10,8.8,"Portrait, rotated by OS",Horizontal (detachable),IPS,144,Yes,16:10,Windows / Bazzite,Sheet + kernel quirk,Panel is 1600×2560.
+Lenovo Legion Go S,Only,1920,1200,8:5,16:10,8.0,Landscape (no kernel quirk),Horizontal,IPS,120,Yes,16:10,SteamOS / Windows / Bazzite,Sheet + kernel quirk,
+Lenovo Legion Go 2,Only,1920,1200,8:5,16:10,8.8,Landscape (no kernel quirk),Horizontal (detachable),OLED,144,Yes,16:10,Windows / Bazzite,Sheet + kernel quirk,Newer than most kernel quirk entries; check on hardware.
+MSI Claw A1M,Only,1920,1080,16:9,16:9,7.0,Landscape (no kernel quirk),Horizontal,IPS,120,Yes,16:9 FHD+,Windows / Bazzite,Sheet + kernel quirk,
+MSI Claw 7 AI+,Only,1920,1080,16:9,16:9,7.0,Landscape (no kernel quirk),Horizontal,IPS,120,Yes,16:9 FHD+,Windows / Bazzite,Sheet + kernel quirk,
+MSI Claw 8 AI+,Only,1920,1200,8:5,16:10,8.0,Landscape (no kernel quirk),Horizontal,IPS,120,Yes,16:10,Windows / Bazzite,Sheet + kernel quirk,
+MSI Claw A8,Only,1920,1200,8:5,16:10,8.0,Landscape (no kernel quirk),Horizontal,IPS,120,Yes,16:10,Windows / Bazzite,Sheet + kernel quirk,
+GPD Win 4,Only,1920,1080,16:9,16:9,6.0,Landscape (no kernel quirk),Horizontal (slider),IPS,60,Yes,16:9 FHD+,Windows / Bazzite,Sheet + kernel quirk,
+GPD Win Mini (2023–24),Only,1920,1080,16:9,16:9,7.0,"Portrait, rotated by OS",Clamshell,LTPS,60,Yes,16:9 FHD+,Windows / Bazzite,Sheet + kernel quirk,Quirk matches model G1617-01; check the 2025 model.
+GPD Win 5,Only,1920,1080,16:9,16:9,7.0,Not checked,Horizontal,LTPS,120,Yes,16:9 FHD+,Windows / Bazzite,Sheet,
+ZOTAC Gaming Zone,Only,1920,1080,16:9,16:9,7.0,"Portrait, rotated by OS",Horizontal,AMOLED,120,Yes,16:9 FHD+,Windows / Bazzite,Sheet + kernel quirk,Panel is 1080×1920.
+AYN Loki Max / Loki Zero,Only,1920,1080,16:9,16:9,6.0,"Portrait, rotated by OS",Horizontal,IPS,60,Yes,16:9 FHD+,Windows / Bazzite,Sheet + kernel quirk,Panel is 1080×1920.
+Anbernic Win600,Only,1280,720,16:9,16:9,5.94,"Portrait, rotated by OS",Horizontal,IPS,60,Yes,16:9 SD,Windows / Bazzite,Sheet + kernel quirk,Panel is 720×1280.
+AYANEO Flip DS,Top,1920,1080,16:9,16:9,7.0,"Portrait, rotated by OS","Clamshell, dual screen",IPS,144,Yes,16:9 FHD+,Not in matrix yet,Sheet + kernel quirk,Top panel is 1080×1920.
+AYANEO Flip DS,Bottom,960,640,3:2,3:2,3.5,"Portrait, rotated by OS","Clamshell, dual screen",IPS,,Yes,3:2,Not in matrix yet,Sheet + kernel quirk,Bottom panel is 640×960. Refresh not listed separately.
+AYN Thor,Top,1920,1080,16:9,16:9,6.0,"Portrait, rotated 90°","Clamshell, dual screen",AMOLED,120,Yes,16:9 FHD+,Android + ROCKNIX,Sheet + kernel panel,Panel is 1080×1920.
+AYN Thor,Bottom,1240,1080,31:27,31:27,3.92,"Portrait, rotated 90°","Clamshell, dual screen",AMOLED,60,Yes,31:27,Android + ROCKNIX,Sheet + kernel panel,"Panel is 1080×1240. Different size, ratio and refresh from the top screen."
+AYN Odin 2,Only,1920,1080,16:9,16:9,6.0,Not in mainline kernel,Horizontal,IPS,60,Yes,16:9 FHD+,Android + ROCKNIX,Sheet,
+AYN Odin 2 Mini,Only,1920,1080,16:9,16:9,5.0,Not in mainline kernel,Horizontal,Mini LED,60,Yes,16:9 FHD+,Android + ROCKNIX,Sheet,
+AYN Odin 2 Portal,Only,1920,1080,16:9,16:9,7.0,"Portrait, rotated 270°",Horizontal,AMOLED,120,Yes,16:9 FHD+,Android + ROCKNIX,Sheet + kernel panel,Panel is 1080×1920.
+AYN Odin 3,Only,1920,1080,16:9,16:9,6.0,Portrait (panel 1080×1920),Horizontal,AMOLED,120,Yes,16:9 FHD+,Android + ROCKNIX,Sheet + kernel panel,Uses the same panel description as the Thor top screen.
+Retroid Pocket 2S,Only,640,480,4:3,4:3,3.5,Not checked,Horizontal,IPS,60,Yes,4:3 SD,Android,Sheet,
+Retroid Pocket 3+,Only,1334,750,667:375,≈16:9,4.7,Not checked,Horizontal,IPS,60,Yes,16:9 SD,Android,Sheet,Not exactly 16:9.
+Retroid Pocket 4 / 4 Pro,Only,1334,750,667:375,≈16:9,4.7,Not checked,Horizontal,IPS,60,Yes,16:9 SD,Android,Sheet,Not exactly 16:9.
+Retroid Pocket 5,Only,1920,1080,16:9,16:9,5.5,Not checked,Horizontal,AMOLED,60,Yes,16:9 FHD+,Android + ROCKNIX,Sheet,
+Retroid Pocket Mini (V1),Only,1280,960,4:3,4:3 (reported),3.7,Not checked,Horizontal,AMOLED,60,Yes,4:3 HD,Android + ROCKNIX,Sheet + RetroHandhelds,"Reports 1280×960, but the panel is a 1240×1080 screen partly hidden by the bezel; output is about 928 lines. Don't trust the reported mode."
+Retroid Pocket Mini V2,Only,1240,1080,31:27,31:27,3.92,Not checked,Horizontal,AMOLED,60,Yes,31:27,Android + ROCKNIX,Sheet,
+Retroid Pocket Flip 2,Only,1920,1080,16:9,16:9,5.5,Not checked,Clamshell,AMOLED,60,Yes,16:9 FHD+,Android + ROCKNIX,Sheet,
+Retroid Pocket Classic,Only,1240,1080,31:27,31:27,3.92,Not checked,Vertical,AMOLED,60,Yes,31:27,Android,Sheet,Same panel family as the Thor bottom screen and Pocket DMG.
+Retroid Pocket 6,Only,1920,1080,16:9,16:9,5.5,Portrait (panel 1080×1920),Horizontal,AMOLED,120,Yes,16:9 FHD+,Android + ROCKNIX,Sheet + kernel panel,
+Retroid Pocket Nova,Only,1280,960,4:3,4:3,4.5,Landscape,Horizontal,AMOLED,120,Yes,4:3 HD,Android + ROCKNIX,Sheet + kernel panel,
+Retroid Pocket G2,Only,1920,1080,16:9,16:9,5.5,Not checked,Horizontal,AMOLED,60,Yes,16:9 FHD+,Android,Sheet,
+Retroid Pocket Duo,Top,1920,1080,16:9,16:9,5.5,Not checked,"Clamshell, dual screen",AMOLED,120,Yes,16:9 FHD+,Not in matrix yet,Sheet only,Released Oct 2026; check on hardware.
+Retroid Pocket Duo,Bottom,1280,960,4:3,4:3,4.5,Not checked,"Clamshell, dual screen",AMOLED,120,Yes,4:3 HD,Not in matrix yet,Sheet only,Released Oct 2026; check on hardware.
+Retroid Pocket Duo Lite,Top,1920,1080,16:9,16:9,5.5,Not checked,"Clamshell, dual screen",TFT,60,Yes,16:9 FHD+,Not in matrix yet,Sheet only,
+Retroid Pocket Duo Lite,Bottom,1280,960,4:3,4:3,4.2,Not checked,"Clamshell, dual screen",TFT,60,Yes,4:3 HD,Not in matrix yet,Sheet only,
+Anbernic RG556,Only,1920,1080,16:9,16:9,5.48,Not checked,Horizontal,AMOLED,60,Yes,16:9 FHD+,Android,Sheet,
+Anbernic RG557,Only,1920,1080,16:9,16:9,5.48,Not checked,Horizontal,AMOLED,60,Yes,16:9 FHD+,Android,Sheet,
+Anbernic RG Cube,Only,720,720,1:1,1:1,3.95,Not checked,Horizontal,IPS,60,Yes,1:1,Android,Sheet,
+Anbernic RG406V,Only,960,720,4:3,4:3,4.0,Not checked,Vertical,IPS,60,Yes,4:3 HD,Android,Sheet,
+Anbernic RG406H,Only,960,720,4:3,4:3,4.0,Not checked,Horizontal,IPS,60,Yes,4:3 HD,Android,Sheet,
+Anbernic RG Slide,Only,1280,960,4:3,4:3,4.7,Not checked,Horizontal (slider),LTPS,120,Yes,4:3 HD,Android,Sheet,
+Anbernic RG476H,Only,1280,960,4:3,4:3,4.7,Not checked,Horizontal,LTPS,120,Yes,4:3 HD,Android,Sheet,
+Anbernic RG477M,Only,1280,960,4:3,4:3,4.7,Not checked,Horizontal,LTPS,120,Yes,4:3 HD,Android,Sheet,
+Anbernic RG477V,Only,1280,960,4:3,4:3,4.7,Not checked,Vertical,LTPS,120,Yes,4:3 HD,Android,Sheet,
+Anbernic RG405M,Only,640,480,4:3,4:3,4.0,Not checked,Horizontal,IPS,60,Yes,4:3 SD,Android,Sheet,
+Anbernic RG405V,Only,640,480,4:3,4:3,4.0,Not checked,Vertical,IPS,60,Yes,4:3 SD,Android,Sheet,
+Anbernic RG505,Only,960,544,30:17,≈16:9,4.95,Not checked,Horizontal,OLED,60,Yes,16:9 SD,Android,Sheet,Not exactly 16:9.
+Anbernic RG DS,Top,640,480,4:3,4:3,4.0,Not stated in kernel,"Clamshell, dual screen",IPS,60,Yes,4:3 SD,Android + ROCKNIX,Sheet + kernel panel,The kernel uses one panel description for both screens: 640×480 each.
+Anbernic RG DS,Bottom,640,480,4:3,4:3,4.0,Not stated in kernel,"Clamshell, dual screen",IPS,60,Yes,4:3 SD,Android + ROCKNIX,Sheet + kernel panel,The kernel uses one panel description for both screens: 640×480 each.
+Anbernic RG DS Plus,Top,1024,768,4:3,4:3,4.3,Not checked,"Clamshell, dual screen",IPS,,Yes,4:3 HD,Not in matrix yet,Sheet only,Upcoming; specs not confirmed.
+Anbernic RG DS Plus,Bottom,1024,768,4:3,4:3,4.3,Not checked,"Clamshell, dual screen",IPS,,Yes,4:3 HD,Not in matrix yet,Sheet only,Upcoming; specs not confirmed.
+Anbernic RG DDS,Top,1200,720,5:3,5:3,4.7,Not checked,"Clamshell, dual screen",IPS,60,Yes,5:3,Not in matrix yet,Sheet only,Upcoming; screens differ in size and ratio.
+Anbernic RG DDS,Bottom,960,720,4:3,4:3,4.0,Not checked,"Clamshell, dual screen",IPS,60,Yes,4:3 HD,Not in matrix yet,Sheet only,Upcoming; screens differ in size and ratio.
+Anbernic RG Vita Pro,Only,1920,1080,16:9,16:9,5.5,"Portrait, rotated 270°",Horizontal,IPS,60,Yes,16:9 FHD+,Android + ROCKNIX,Sheet + kernel panel,Panel is 1080×1920.
+AYANEO Pocket S2,Only,2560,1440,16:9,16:9,6.3,Not checked,Horizontal,IPS,60,Yes,16:9 FHD+,Android + ROCKNIX,Sheet,
+AYANEO Pocket DMG,Only,1240,1080,31:27,31:27,3.92,Not checked,Vertical,OLED,60,Yes,31:27,Android + ROCKNIX,Sheet,
+AYANEO Pocket EVO,Only,1920,1080,16:9,16:9,7.0,Not checked,Horizontal,OLED,165,Yes,16:9 FHD+,Android + ROCKNIX,Sheet,
+AYANEO Pocket ACE,Only,1620,1080,3:2,3:2,4.5,Not checked,Horizontal,IPS,60,Yes,3:2,Android + ROCKNIX,Sheet,
+AYANEO Pocket Micro,Only,960,640,3:2,3:2,3.5,Not checked,Horizontal,IPS,60,Yes,3:2,Android,Sheet,
+AYANEO Pocket Air,Only,1920,1080,16:9,16:9,5.5,Not checked,Horizontal,AMOLED,60,Yes,16:9 FHD+,Android,Sheet,
+AYANEO Pocket DS,Top,1920,1080,16:9,16:9,7.0,Portrait (panel 1080×1920),"Clamshell, dual screen",OLED,165,Yes,16:9 FHD+,Not in matrix yet,Sheet + kernel panel,Top uses the same panel description as the Odin 2 Portal.
+AYANEO Pocket DS,Bottom,1024,768,4:3,4:3,5.0,Portrait (panel 768×1024),"Clamshell, dual screen",IPS,,Yes,4:3 HD,Not in matrix yet,Sheet + kernel panel,"Different size, ratio and panel type from the top screen."
+KONKR Pocket Fit,Only,1920,1080,16:9,16:9,6.0,Not checked,Horizontal,LCD,144,Yes,16:9 FHD+,Android + ROCKNIX,Sheet,
+Mangmi Air X,Only,1920,1080,16:9,16:9,5.5,Not checked,Horizontal,IPS,60,Yes,16:9 FHD+,Android + ROCKNIX,Sheet,
+Logitech G Cloud,Only,1920,1080,16:9,16:9,7.0,Not checked,Horizontal,IPS,60,Yes,16:9 FHD+,Android,Sheet,
+Razer Edge,Only,2400,1080,20:9,20:9,6.8,Not checked,Horizontal (detachable),AMOLED,144,Yes,20:9,Android,Sheet,
+Anbernic RG35XX (original),Only,640,480,4:3,4:3,3.5,Not checked,Vertical,IPS,60,No,4:3 SD,Retro Linux,Sheet,
+Anbernic RG35XX Plus,Only,640,480,4:3,4:3,3.5,Landscape,Vertical,IPS,60,No,4:3 SD,Retro Linux,Sheet + kernel panel,
+Anbernic RG35XX H,Only,640,480,4:3,4:3,3.5,Not in mainline kernel,Horizontal,IPS,60,No,4:3 SD,Retro Linux,Sheet,
+Anbernic RG35XX 2024,Only,640,480,4:3,4:3,3.5,Not in mainline kernel,Vertical,IPS,60,No,4:3 SD,Retro Linux,Sheet,
+Anbernic RG35XX SP,Only,640,480,4:3,4:3,3.5,Not in mainline kernel,Clamshell,IPS,60,No,4:3 SD,Retro Linux,Sheet,
+Anbernic RG35XX Pro,Only,640,480,4:3,4:3,3.5,Not checked,Vertical,IPS,60,No,4:3 SD,Retro Linux,Sheet,
+Anbernic RG28XX,Only,640,480,4:3,4:3,2.83,Portrait (panel 480×640),Horizontal,IPS,60,No,4:3 SD,Retro Linux,Sheet + kernel panel,
+Anbernic RG34XX,Only,720,480,3:2,3:2,3.4,Not checked,Horizontal,IPS,110,No,3:2,Retro Linux,Sheet,Sheet lists 110 Hz; check.
+Anbernic RG34XX SP,Only,720,480,3:2,3:2,3.4,Not checked,Clamshell,IPS,110,No,3:2,Retro Linux,Sheet,Sheet lists 110 Hz; check.
+Anbernic RG40XX H,Only,640,480,4:3,4:3,4.0,Not checked,Horizontal,IPS,60,No,4:3 SD,Retro Linux,Sheet,
+Anbernic RG40XX V,Only,640,480,4:3,4:3,4.0,Not checked,Vertical,IPS,60,No,4:3 SD,Retro Linux,Sheet,
+Anbernic RG CubeXX,Only,720,720,1:1,1:1,3.95,Not checked,Horizontal,IPS,60,No,1:1,Retro Linux,Sheet,
+Anbernic RG351P,Only,480,320,3:2,3:2,3.5,Not in mainline kernel,Horizontal,IPS,60,No,3:2,Retro Linux,Sheet,"Sheet lists 320×480, which suggests a portrait panel like the RG351M's; check."
+Anbernic RG351M,Only,480,320,3:2,3:2,3.5,"Portrait, rotated 270°",Horizontal,IPS,60,No,3:2,Retro Linux,Sheet + kernel panel,
+Anbernic RG351V,Only,640,480,4:3,4:3,3.5,Landscape,Vertical,IPS,60,No,4:3 SD,Retro Linux,Sheet + kernel panel,
+Anbernic RG351MP,Only,640,480,4:3,4:3,3.5,Not checked,Horizontal,IPS,60,No,4:3 SD,Retro Linux,Sheet,
+Anbernic RG353P / RG353PS,Only,640,480,4:3,4:3,3.5,Landscape,Horizontal,IPS,60,P: Yes; PS: No,4:3 SD,Retro Linux,Sheet + kernel panel,
+Anbernic RG353M,Only,640,480,4:3,4:3,3.5,Not in mainline kernel,Horizontal,IPS,60,Yes,4:3 SD,Retro Linux,Sheet,
+Anbernic RG353V / RG353VS,Only,640,480,4:3,4:3,3.5,Landscape,Vertical,IPS,60,V: Yes; VS: No,4:3 SD,Retro Linux,Sheet + kernel panel,Two panel revisions exist (V1 and V2); both 640×480.
+Anbernic RG503,Only,960,544,30:17,≈16:9,4.95,Not checked,Horizontal,OLED,60,No,16:9 SD,Retro Linux,Sheet,Not exactly 16:9.
+Anbernic RG552,Only,1920,1152,5:3,5:3,5.36,Not checked,Horizontal,IPS,60,Yes,5:3,Retro Linux,Sheet,
+Anbernic RG ARC-D / ARC-S,Only,640,480,4:3,4:3,4.0,"Portrait, rotated 90°",Horizontal,IPS,60,D: Yes; S: No,4:3 SD,Retro Linux,Sheet + kernel panel,Panel is 480×640.
+Miyoo Mini (v1–v3),Only,640,480,4:3,4:3,2.8,Not checked,Vertical,IPS,60,No,4:3 SD,Retro Linux,Sheet,
+Miyoo Mini v4,Only,750,560,75:56,≈4:3,2.8,Not checked,Vertical,IPS,60,No,4:3 SD,Retro Linux,Sheet,"Not exactly 4:3, and differs from earlier Mini revisions."
+Miyoo Mini Plus,Only,640,480,4:3,4:3,3.5,Not checked,Vertical,IPS,60,No,4:3 SD,Retro Linux,Sheet,
+Miyoo Mini Flip,Only,750,560,75:56,≈4:3,2.8,Not checked,Clamshell,IPS,60,No,4:3 SD,Retro Linux,Sheet,Not exactly 4:3.
+Miyoo A30,Only,640,480,4:3,4:3,2.8,Not checked,Horizontal,IPS,60,No,4:3 SD,Retro Linux,Sheet,
+Miyoo Flip,Only,640,480,4:3,4:3,3.5,Not checked,Clamshell,IPS,60,No,4:3 SD,Retro Linux,Sheet,
+TrimUI Brick,Only,1024,768,4:3,4:3,3.2,Not checked,Vertical,IPS,60,No,4:3 HD,Retro Linux,Sheet,
+TrimUI Brick Pro,Only,1024,768,4:3,4:3,3.95,Not checked,Vertical,IPS,60,No,4:3 HD,Retro Linux,Sheet,
+TrimUI Smart Pro,Only,1280,720,16:9,16:9,4.96,Not checked,Horizontal,IPS,60,No,16:9 SD,Retro Linux,Sheet,
+TrimUI Smart Pro S,Only,1280,720,16:9,16:9,4.96,Not checked,Horizontal,IPS,60,No,16:9 SD,Retro Linux,Sheet,
+R36S,Only,640,480,4:3,4:3,3.5,Not checked,Vertical,IPS,60,No,4:3 SD,Retro Linux,Sheet,Clones ship different panels; the image's device tree must match the panel.
+R36S Plus / R36 Max,Only,720,720,1:1,1:1,4.0,Not checked,Vertical,IPS,60,No,1:1,Retro Linux,Sheet,
+R36H,Only,640,480,4:3,4:3,3.5,Not checked,Horizontal,IPS,60,No,4:3 SD,Retro Linux,Sheet,
+Powkiddy RGB30,Only,720,720,1:1,1:1,4.0,Square,Horizontal,IPS,60,No,1:1,Retro Linux,Sheet + kernel panel,
+Powkiddy RGB20SX,Only,720,720,1:1,1:1,4.0,Square,Vertical,IPS,60,No,1:1,Retro Linux,Sheet + kernel panel,Uses the RGB30 panel.
+Powkiddy RGB10 Max 3,Only,1280,720,16:9,16:9,5.0,"Portrait, rotated 270°",Horizontal,IPS,60,No,16:9 SD,Retro Linux,Sheet + kernel panel,Panel is 720×1280.
+Powkiddy RGB10 Max 3 Pro,Only,854,480,427:240,≈16:9,5.0,Not checked,Horizontal,IPS,60,No,16:9 SD,Retro Linux,Sheet,Not exactly 16:9.
+Powkiddy X55,Only,1280,720,16:9,16:9,5.5,"Portrait, rotated 270°",Horizontal,IPS,60,No,16:9 SD,Retro Linux,Sheet + kernel panel,Panel is 720×1280.
+Powkiddy X35S,Only,640,480,4:3,4:3,3.5,Not checked,Vertical,IPS,60,No,4:3 SD,Retro Linux,Sheet,
+Powkiddy RK2023,Only,640,480,4:3,4:3,3.5,Landscape,Horizontal,IPS,60,No,4:3 SD,Retro Linux,Sheet + kernel panel,
+Powkiddy RGB10X,Only,640,480,4:3,4:3,3.5,Not checked,Horizontal,IPS,60,No,4:3 SD,Retro Linux,Sheet,
+Powkiddy RGB20 Pro,Only,1024,768,4:3,4:3,3.2,Not checked,Vertical,IPS,60,No,4:3 HD,Retro Linux,Sheet only,Only one source; check.
+ODROID-GO Advance,Only,480,320,3:2,3:2,3.5,"Portrait, rotated 270°",Horizontal,TFT,60,No,3:2,Retro Linux,Sheet + kernel panel,
+ODROID-GO Super,Only,854,480,427:240,≈16:9,5.0,Not checked,Horizontal,TFT,60,No,16:9 SD,Retro Linux,Sheet,Not exactly 16:9.
+GameForce Chi,Only,640,480,4:3,4:3,3.45,Landscape,Horizontal,IPS,60,No,4:3 SD,Retro Linux,Sheet + kernel panel,
+GameForce Ace,Only,1920,1080,16:9,16:9,5.5,"Portrait, rotated 90°",Horizontal,IPS,60,Yes,16:9 FHD+,Retro Linux,Sheet + kernel panel,
+MagicX XU Mini M,Only,640,480,4:3,4:3,2.8,Not checked,Horizontal,IPS,60,No,4:3 SD,Retro Linux,Sheet,

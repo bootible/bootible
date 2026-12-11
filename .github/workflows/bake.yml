@@ -1,0 +1,317 @@
+name: Bake test images
+
+# Bakes the VM images the L3 tests boot, stores them in R2 and records each one
+# in test/matrix/os-versions.yaml. Design: docs/v2/test-matrix/build-plan.md
+#
+# - SteamOS stable: Valve's repair image installs itself in QEMU, then SteamOS's
+#   own updater brings it to the newest stable build. Renovate can't follow
+#   SteamOS, so the weekly run is what notices a new release: when the version
+#   it reaches changes, it opens a PR.
+# - Bazzite: bootc-image-builder turns the exact image tag in os-versions.yaml
+#   into a disk. Renovate bumps that tag in a PR, and the PR bakes it.
+# test/matrix/bake/targets.mts decides which targets a run bakes.
+
+on:
+  pull_request:
+    paths:
+      - test/matrix/bake/**
+      - "!test/matrix/bake/**/*.test.ts" # tests don't change the image
+      - test/matrix/os-versions.yaml # a Renovate bump of an image tag
+      - .github/workflows/bake.yml
+  schedule:
+    - cron: "0 16 * * 6" # weekly, Sunday 05:00 NZDT
+  workflow_dispatch:
+    inputs:
+      target:
+        description: What to bake
+        type: choice
+        options: [steamos-stable, bazzite-deck]
+        default: steamos-stable
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bake-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    name: Plan bakes
+    # R2 secrets never reach PRs from forks.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    outputs:
+      bakes: ${{ steps.plan.outputs.bakes }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # compares the PR with its base
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+      - run: npm ci
+      - id: plan
+        env:
+          EVENT: ${{ github.event_name }}
+          DISPATCH_TARGET: ${{ inputs.target }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: npx tsx test/matrix/bake/targets.mts "$EVENT" "$DISPATCH_TARGET"
+
+  bake:
+    name: Bake ${{ matrix.target }}
+    needs: plan
+    if: needs.plan.outputs.bakes != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.bakes) }}
+    # bootc-image-builder fails to mount podman's store on the ubuntu-26.04
+    # runner (kernel 7.0): https://github.com/osbuild/osbuild/issues/2579
+    # Move Bazzite to ubuntu-latest once that is fixed.
+    runs-on: ${{ matrix.kind == 'bazzite' && 'ubuntu-24.04' || 'ubuntu-latest' }}
+    timeout-minutes: 150
+    permissions:
+      contents: write # commit the record to the PR, or push a branch for one
+      pull-requests: write
+      issues: write # fallback when Actions may not open PRs
+    env:
+      TARGET: ${{ matrix.target }}
+      KIND: ${{ matrix.kind }}
+      LABEL: ${{ matrix.label }}
+      IMAGE: ${{ matrix.image }}
+      BASE_LATEST: ${{ matrix.baseLatest }}
+      CHANNEL: stable
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # On a PR, the branch itself, so the record can be committed to it.
+          ref: ${{ github.head_ref || github.ref }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+      - run: npm ci
+
+      - name: Check secrets
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          BAKE_SSH_KEY: ${{ secrets.BAKE_SSH_KEY }}
+        run: |
+          missing=
+          for name in R2_ACCOUNT_ID R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY R2_BUCKET BAKE_SSH_KEY; do
+            [ -n "${!name}" ] || missing="$missing $name"
+          done
+          if [ -n "$missing" ]; then echo "::error::Missing repository secrets:$missing"; exit 1; fi
+
+      - name: Already in R2?
+        # An image target's version is known before the bake. If R2 already
+        # has it, its manifest's checksum is the one to record, and nothing is
+        # baked again.
+        if: matrix.image != ''
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+        run: |
+          s3() { aws --endpoint-url "https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com" "$@"; }
+          key="$TARGET/${IMAGE##*:}/manifest.json"
+          if s3 s3 cp --no-progress "s3://$R2_BUCKET/$key" "$RUNNER_TEMP/manifest.json" 2> /dev/null; then
+            cat "$RUNNER_TEMP/manifest.json"
+            jq -r '"VERSION=\(.version)\nBUILD_ID=\(.build_id)\nBRANCH=\(.branch)\nSHA256=\(.sha256)"' \
+              "$RUNNER_TEMP/manifest.json" >> "$GITHUB_ENV"
+            echo "UPLOADED=false" >> "$GITHUB_ENV"
+            echo "BAKED=already" >> "$GITHUB_ENV"
+            echo "$key is already in R2; not baked again."
+          fi
+
+      - name: Make room
+        # A bake peaks at about 25 GB (SteamOS: the repair image, the installed
+        # disk and the compressed copy; Bazzite: the image, the disk and the
+        # compressed copy). Work on whichever disk has the most space, after
+        # removing toolchains this job never uses.
+        if: env.BAKED != 'already'
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          df -h / /mnt || true
+          work=$RUNNER_TEMP/bake
+          if [ -d /mnt ] && [ "$(df --output=avail /mnt | tail -1)" -gt "$(df --output=avail / | tail -1)" ]; then work=/mnt/bake; fi
+          sudo mkdir -p "$work" && sudo chown "$(id -u):$(id -g)" "$work"
+          echo "WORK=$work" >> "$GITHUB_ENV"
+          df -h "$work"
+
+      - name: Install QEMU
+        if: env.BAKED != 'already'
+        run: |
+          pkgs=(qemu-system-x86 qemu-utils ovmf unzip)
+          [ "$KIND" = bazzite ] && pkgs+=(podman)
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends "${pkgs[@]}"
+      - name: Enable KVM
+        if: env.BAKED != 'already'
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm
+
+      # --- SteamOS ----------------------------------------------------------
+      - name: Find Valve's newest repair image
+        id: image
+        if: matrix.kind == 'steamos'
+        run: npx tsx test/matrix/bake/steamos/resolve.mts
+      - name: Download and unpack it
+        # Valve publishes no checksums, so the one recorded is our own.
+        if: matrix.kind == 'steamos'
+        env:
+          URL: ${{ steps.image.outputs.url }}
+          NAME: ${{ steps.image.outputs.name }}
+        run: |
+          curl -fL --retry 3 --retry-delay 10 -sS -o "$WORK/repair.img.zip" "$URL"
+          {
+            echo "SOURCE_NAME=$NAME"
+            echo "SOURCE_URL=$URL"
+            echo "SOURCE_SHA256=$(sha256sum "$WORK/repair.img.zip" | cut -d' ' -f1)"
+          } >> "$GITHUB_ENV"
+          unzip -p "$WORK/repair.img.zip" > "$WORK/repair.img"
+          rm "$WORK/repair.img.zip"
+          ls -l "$WORK/repair.img"
+      - name: Bake SteamOS
+        if: matrix.kind == 'steamos'
+        env:
+          BAKE_SSH_KEY: ${{ secrets.BAKE_SSH_KEY }}
+          BAKE_DELETE_SOURCE: "1"
+        run: |
+          key=$RUNNER_TEMP/bake-key
+          (umask 077 && printf '%s\n' "$BAKE_SSH_KEY" > "$key")
+          bash test/matrix/bake/steamos/bake.sh "$CHANNEL" "$WORK/repair.img" "$key" "$WORK"
+          rm -f "$key"
+          cat "$WORK/bake.env" >> "$GITHUB_ENV"
+
+      # --- Bazzite ----------------------------------------------------------
+      - name: Bake Bazzite
+        if: matrix.kind == 'bazzite' && env.BAKED != 'already'
+        env:
+          BAKE_SSH_KEY: ${{ secrets.BAKE_SSH_KEY }}
+        run: |
+          key=$RUNNER_TEMP/bake-key
+          (umask 077 && printf '%s\n' "$BAKE_SSH_KEY" > "$key")
+          sudo BAKE_TARGET="$TARGET" bash test/matrix/bake/bazzite/bake.sh "$IMAGE" "$key" "$WORK"
+          rm -f "$key"
+          sudo chown -R "$(id -u):$(id -g)" "$WORK"
+          cat "$WORK/bake.env" >> "$GITHUB_ENV"
+
+      - name: Upload to R2
+        # Keys are <target>/<version>/<file>. A version already in R2 is not
+        # uploaded again: its manifest's checksum is the one recorded.
+        if: env.BAKED != 'already'
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          # R2 does not support the newer default request checksums.
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          s3() { aws --endpoint-url "https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com" "$@"; }
+          prefix="$TARGET/$VERSION"
+          file=$(basename "$QCOW2")
+          if s3 s3api head-object --bucket "$R2_BUCKET" --key "$prefix/manifest.json" > /dev/null 2>&1; then
+            s3 s3 cp --no-progress "s3://$R2_BUCKET/$prefix/manifest.json" "$WORK/manifest.json"
+            echo "SHA256=$(jq -r .sha256 "$WORK/manifest.json")" >> "$GITHUB_ENV"
+            echo "UPLOADED=false" >> "$GITHUB_ENV"
+            echo "$prefix is already in R2; not uploaded again."
+            exit 0
+          fi
+          jq -n --arg target "$TARGET" --arg version "$VERSION" --arg build_id "$BUILD_ID" --arg branch "$BRANCH" \
+            --arg file "$file" --arg sha256 "$SHA256" --arg source "$SOURCE_NAME" --arg source_url "$SOURCE_URL" \
+            --arg source_sha256 "$SOURCE_SHA256" --arg commit "$GITHUB_SHA" --arg run "$RUN_URL" \
+            '{target: $target, version: $version, build_id: $build_id, branch: $branch, file: $file, sha256: $sha256,
+              source: {name: $source, url: $source_url, sha256: $source_sha256}, commit: $commit, run: $run}' \
+            > "$WORK/manifest.json"
+          cat "$WORK/manifest.json"
+          # Fewer, larger parts, and a retry: R2 has rejected a 6 GB multipart
+          # upload with InvalidPart on CompleteMultipartUpload.
+          aws configure set default.s3.multipart_chunksize 64MB
+          for try in 1 2 3; do
+            s3 s3 cp --no-progress "$QCOW2" "s3://$R2_BUCKET/$prefix/$file" && break
+            [ "$try" -lt 3 ] || { echo "::error::Upload to R2 failed three times"; exit 1; }
+            echo "Upload attempt $try failed; retrying."
+            sleep 30
+          done
+          # The manifest goes last: its presence means the image is complete.
+          s3 s3 cp --no-progress "$WORK/manifest.json" "s3://$R2_BUCKET/$prefix/manifest.json"
+          echo "UPLOADED=true" >> "$GITHUB_ENV"
+
+      - name: Record in os-versions.yaml
+        id: record
+        run: npx tsx test/matrix/bake/record.mts "$TARGET" "$VERSION" "$SHA256" "$BASE_LATEST"
+
+      - name: Commit the record
+        if: steps.record.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add test/matrix/os-versions.yaml
+          git commit -m "chore(matrix): Record the $TARGET bake, $LABEL $VERSION" \
+            -m "Build $BUILD_ID on $BRANCH. sha256 $SHA256."
+          if [ "$EVENT" = pull_request ]; then
+            # Other targets' bakes may have pushed a record first.
+            for try in 1 2 3; do
+              git push origin "HEAD:$HEAD_REF" && exit 0
+              git pull --rebase origin "$HEAD_REF"
+            done
+            echo "::error::Could not push the record"; exit 1
+          fi
+          branch="bake/$TARGET-$VERSION"
+          git push --force origin "HEAD:refs/heads/$branch"
+          title="Test matrix: $TARGET is now $VERSION"
+          body="The weekly bake reached $LABEL $VERSION (build $BUILD_ID) on \`$BRANCH\` and stored it in R2."
+          if gh pr create --base "${GITHUB_REF_NAME}" --head "$branch" --title "$title" --body "$body"; then exit 0; fi
+          # Repositories that don't let Actions open PRs get an issue instead.
+          compare="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/$GITHUB_REF_NAME...$branch?expand=1"
+          gh issue create --title "$title" --body "$body Open the PR: $compare"
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "## Bake $TARGET"
+            if [ -n "${VERSION:-}" ]; then
+              echo "| | |"
+              echo "| --- | --- |"
+              echo "| $LABEL | $VERSION (build $BUILD_ID, \`$BRANCH\`) |"
+              echo "| sha256 | \`${SHA256:-}\` |"
+              echo "| Baked | ${BAKED:-yes} |"
+              echo "| Uploaded | ${UPLOADED:-no} |"
+              echo "| Recorded | ${{ steps.record.outputs.changed || 'no' }} |"
+            else
+              echo "The bake did not finish. The serial log and screenshots are in the run's artifacts."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the VM logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bake-${{ matrix.target }}-logs
+          path: |
+            ${{ env.WORK }}/*.log
+            ${{ env.WORK }}/*.png
+          if-no-files-found: ignore

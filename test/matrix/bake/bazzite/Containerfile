@@ -1,0 +1,6 @@
+# The Bazzite image a test VM is built from: the published image, unchanged
+# apart from SSH, which Bazzite ships turned off. bake.sh passes the exact
+# tag from test/matrix/os-versions.yaml.
+ARG IMAGE
+FROM ${IMAGE}
+RUN systemctl enable sshd.service

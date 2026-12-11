@@ -131,6 +131,35 @@ End-to-end device discovery: run a Deck provision with a fixed `buildId`, listen
 npm run test:e2e -- --case discovery:beacon-e2e
 ```
 
+## Backends
+
+Every VM case runs through a backend, chosen with `--backend` (default `ti`):
+
+| Backend | VMs | Where it runs |
+|---------|-----|---------------|
+| `ti` | `bazzite`, `cachyos`, `win11`, `win11home` | Gavin's Hyper-V host, through the `ti` module |
+| `qemu` | `steamos-stable` | Any Linux host with KVM: CI's nightly L3 job, or locally |
+
+The Linux cases (`deck-provision`, `discovery`) run on any Linux VM the backend has. `--vm` picks it: `--vm cachyos` under `ti`, `--vm steamos-stable` under `qemu`. The Windows cases stay on their own VM.
+
+### `qemu`
+
+Each case boots a fresh qcow2 overlay of the image `bake.yml` made and put in R2, so every case starts from the same clean disk. Before the case runs, the backend turns on passwordless sudo with the bake's test password, the way the `ti` images have it. The provision script can't answer a sudo prompt over ssh.
+
+The guest sits on a tap network at `10.77.0.10`, not on QEMU's user network. The user network drops the guest's broadcasts, so the discovery beacon would never reach the host. `test/matrix/qemu/net-up.sh` sets up the tap device, dnsmasq and NAT. Run it once as root:
+
+```bash
+sudo test/matrix/qemu/net-up.sh            # sudo test/matrix/qemu/net-up.sh --down removes it
+export BOOTIBLE_QEMU_IMAGES=/path/to/images  # holds steamos-stable.qcow2
+export BOOTIBLE_QEMU_KEY=/path/to/bake_key   # the private half of the BAKE_SSH_KEY secret
+npm run test:e2e -- --backend qemu --vm steamos-stable
+npm run test:e2e -- --backend qemu --vm steamos-stable --case deck:minimal
+```
+
+Optional: `BOOTIBLE_QEMU_WORK` (overlay folder; defaults to a folder in tmp), `BOOTIBLE_QEMU_CPUS` and `BOOTIBLE_QEMU_MEM` (default 4 and `6G`). Under WSL with mirrored networking, Windows Internet Connection Sharing holds the DHCP port, so run the network, QEMU and the harness inside their own network namespace.
+
+Gaming Mode and Decky need a real Deck. QEMU covers the desktop session only.
+
 ## Elevated PowerShell requirement
 
 Lifecycle commands (`ti up`, `ti reset`, `ti down`) drive Hyper-V and **require elevation** (admin user or Hyper-V Administrators membership).
@@ -182,7 +211,7 @@ npm run test:e2e -- --kind bootstrap --vm win11
 
 Bootible *owns* `~/.ssh/authorized_keys` on Linux. The provision script writes it fresh, then appends any GitHub-authorized users. **If the ti public key is not in the case's `ssh.authorizedKeys` config, the script wipes it and the harness locks itself out.**
 
-Every Linux case (`deck-provision`, `discovery`) must use `withTiKey(config)` in `generate.mts`. This function adds the ti public key to the config's `ssh.authorizedKeys` before generation. If you see a case without it, fix it.
+Every Linux case (`deck-provision`, `discovery`) must use `withTiKey(config, [machine.pubkey])` in `generate.mts`. This function adds the ti public key, plus the backend's own key (the bake key under `qemu`), to the config's `ssh.authorizedKeys` before generation. If you see a case without it, fix it.
 
 **Recovery if locked out:**
 - `ti reset <vm>` (re-boots pristine).
@@ -192,9 +221,9 @@ Every Linux case (`deck-provision`, `discovery`) must use `withTiKey(config)` in
 
 Only needed for VM lifecycle. `ti ssh` and `ti ip` do not require elevation.
 
-### SteamOS is not testable
+### SteamOS runs under QEMU, not Hyper-V
 
-Real SteamOS has no Hyper-V drivers and cannot run as a Hyper-V guest. Use `bazzite` as the immutable-OS proxy for automated tests. SteamOS-specific validation (decky, sysext, real-Deck-only features) happens on a physical Steam Deck and is marked as manual in the coverage map.
+Real SteamOS has no Hyper-V drivers and cannot run as a `ti` guest. It runs under the `qemu` backend instead (see [Backends](#backends)), in desktop mode only. Gaming Mode, Decky and other real-Deck-only features are checked on a physical Steam Deck and marked as manual in the coverage map.
 
 ## Exit codes
 
