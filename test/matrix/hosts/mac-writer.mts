@@ -40,6 +40,22 @@ function attach(image: string): string {
   return disk;
 }
 
+/** Detach a disk image. macOS can hold a volume it just saw mounted (Spotlight,
+ *  say) for a moment, so a "Resource busy" is tried again before it counts. */
+function detach(disk: string): void {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      run("hdiutil", ["detach", disk, "-force"]);
+      return;
+    } catch (error) {
+      const said = `${(error as Error).message} ${(error as { stderr?: string }).stderr ?? ""}`;
+      if (attempt >= 5 || !/Resource busy/.test(said)) throw error;
+      console.log(`${disk} is busy; detaching again (attempt ${attempt + 1} of 5)`);
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 2000);
+    }
+  }
+}
+
 /** Check the disk's table and the BOOTIBLE partition's file system, label and files against the plan. */
 function checkDisk(
   plan: MediaPlan,
@@ -182,7 +198,7 @@ function writeAndCheck(
     }
     if (report) checkDisk(plan, disk, report, work, check);
   } finally {
-    run("hdiutil", ["detach", disk, "-force"]);
+    detach(disk);
   }
   if (report && plan.base) {
     baseParts.forEach((p, i) => {
