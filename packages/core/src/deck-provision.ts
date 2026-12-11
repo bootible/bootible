@@ -10,6 +10,7 @@ import {
 } from "./deck-apps";
 import type { DeckConfig } from "./deck-config";
 import { deckWallpaperFile, normalizeDeckConfig } from "./deck-config";
+import { keyboardFitBlock } from "./deck-keyboard-fit";
 import { normaliseModel } from "./device-match";
 import { describeDeckPlan, planLines } from "./plan-description";
 import {
@@ -1000,6 +1001,7 @@ sudo hostnamectl set-hostname ${shq(cfg.hostname)}`);
     waydroidBlock(cfg),
     // A script made on the web is one file: it has no image to carry.
     standalone ? "" : wallpaperBlock(cfg),
+    keyboardFitBlock(cfg.keyboardFit),
     // The beacon tells the desktop app the device is ready; a script made on
     // the web has no app listening.
     standalone ? "" : beaconBlock(cfg),

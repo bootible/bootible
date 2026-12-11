@@ -441,11 +441,23 @@ Left over:
       they were ("already installed").
 - [ ] Verify from the app itself has not been run since the wallpaper check was
       added; the 63 of 63 came from the same check script run over SSH.
-- [ ] The Desktop Mode keyboard is cut off at display scales above 100%, and the
-      stick's README has the person lower the scale by hand. No documented
-      setting pins the keyboard's size. Three untested candidates: Steam's own
-      UI scale switch, KDE's `[Xwayland] Scale` in `kwinrc`, and a window rule
-      that forces the keyboard's size (Gavin, 12 Dec 2026).
+- [x] The Desktop Mode keyboard was cut off at display scales above 100%
+      (Gavin, 12 Dec 2026). Setup now installs "Fit the Steam keyboard", on by
+      default: 96 dpi for X11 apps makes the keyboard the screen's width, a KWin
+      rule pins it above the panel, and a watcher re-applies both at login and
+      on every scale change (`deck-keyboard-fit.ts`). On a real Deck the step
+      held at 100%, 125%, 135% and 150%. Steam's own switch and `xrdb` changed
+      nothing; `[Xwayland] Scale` would blur every X11 app.
+- [x] The keyboard fit through a restart of the Deck (12 Dec 2026): at 135% the
+      watcher ran once in the new session, the dpi figure and the rule were in
+      place, and Gavin saw the keyboard fit.
+- [ ] The keyboard fit has not been seen from the app: its switch in the running
+      app, the whole setup script from a stick, and Verify's new check.
+- [ ] The keyboard fit costs X11 apps their scaling: Steam's own windows draw at
+      100% size while the desktop is scaled. With a second screen the keyboard's
+      place is left to Steam. The keyboard's Move key is overridden by the rule.
+      The stick's README still has the person lower the scale before the first
+      run, since the fix is not there until setup has run.
 - [ ] The Deck wallpaper for a script made on the browser page: one downloaded
       file carries no image. It needs a file picker on the Deck or an image
       saved with the profile.

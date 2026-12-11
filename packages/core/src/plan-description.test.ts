@@ -129,6 +129,7 @@ describe("describeDeckPlan", () => {
     ]);
     expect(items(plan, "Set up")).toEqual([
       "A rollback snapshot, taken before anything else",
+      "The Steam keyboard fitted to the screen in Desktop Mode",
       "SSH access (1 key)",
     ]);
   });
@@ -179,6 +180,7 @@ describe("describeDeckPlan", () => {
     const plan = describeDeckPlan({
       ...DEFAULT_DECK_CONFIG,
       createSnapshot: false,
+      keyboardFit: false,
       flatpakApps: [],
       decky: { enabled: false, plugins: [] },
       proton: { ge: false, protonUpQt: false, protontricks: false },

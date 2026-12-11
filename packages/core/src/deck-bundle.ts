@@ -43,7 +43,7 @@ function readme(cfg: DeckConfig): string {
 After SteamOS is installed, switch to Desktop Mode and:
   1. Steam + X opens the on-screen keyboard. If it's cut off at the screen
      edges, open System Settings > Display & Monitor and lower Scale from the
-     default 135% until the keyboard fits.
+     default 135% until the keyboard fits.${cfg.keyboardFit ? "\n     Setup then makes the keyboard fit at any scale, so you can raise it again." : ""}
   2. Open Konsole.
   3. Run:  passwd   (skip if the Deck already has a password; the script needs it)
   4. Run:  bash /run/media/*/BOOTIBLE/bootible/provision.sh
