@@ -68,7 +68,10 @@ jobs:
       fail-fast: false
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.bakes) }}
-    runs-on: ubuntu-latest
+    # bootc-image-builder fails to mount podman's store on the ubuntu-26.04
+    # runner (kernel 7.0): https://github.com/osbuild/osbuild/issues/2579
+    # Move Bazzite to ubuntu-latest once that is fixed.
+    runs-on: ${{ matrix.kind == 'bazzite' && 'ubuntu-24.04' || 'ubuntu-latest' }}
     timeout-minutes: 150
     permissions:
       contents: write # commit the record to the PR, or push a branch for one
