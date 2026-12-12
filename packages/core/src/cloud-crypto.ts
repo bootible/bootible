@@ -191,12 +191,16 @@ export async function unlockWithRecovery(
   return dek ? { ok: true, value: dek } : { ok: false, error: "bad-recovery" };
 }
 
-/** Set a new passphrase for the same DEK (recovery wrap is preserved). */
+/**
+ * Set a new passphrase for the same DEK (recovery wrap is preserved). The KDF
+ * params stay the material's own unless told otherwise: one set serves both
+ * wraps, so changing it here would leave the recovery code unable to open its.
+ */
 export async function rewrapWithPassphrase(
   m: KeyMaterial,
   dek: Uint8Array,
   newPassphrase: string,
-  params: KdfParams = DEFAULT_KDF,
+  params: KdfParams = m.params,
 ): Promise<KeyMaterial> {
   const passphraseSalt = randomBytes(16);
   const kekP = await deriveKek(newPassphrase, passphraseSalt, params);
@@ -205,6 +209,27 @@ export async function rewrapWithPassphrase(
     params,
     passphraseSalt: toB64(passphraseSalt),
     wrappedByPassphrase: await seal(kekP, dek),
+  };
+}
+
+/**
+ * A new recovery code for the same DEK (the passphrase wrap is preserved). The
+ * old code stops opening it once this material replaces the old.
+ */
+export async function rewrapWithRecovery(
+  m: KeyMaterial,
+  dek: Uint8Array,
+): Promise<{ material: KeyMaterial; recoveryCode: string }> {
+  const recoveryCode = formatRecovery(base32(randomBytes(16)));
+  const recoverySalt = randomBytes(16);
+  const kekR = await deriveKek(normaliseRecovery(recoveryCode), recoverySalt, m.params);
+  return {
+    recoveryCode,
+    material: {
+      ...m,
+      recoverySalt: toB64(recoverySalt),
+      wrappedByRecovery: await seal(kekR, dek),
+    },
   };
 }
 

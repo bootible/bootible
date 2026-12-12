@@ -5,6 +5,7 @@ import {
   encryptSecrets,
   type KdfParams,
   rewrapWithPassphrase,
+  rewrapWithRecovery,
   unlockWithPassphrase,
   unlockWithRecovery,
 } from "./cloud-crypto";
@@ -51,6 +52,32 @@ describe("cloud-crypto E2E key scheme", () => {
     if (!r.ok) return;
     expect(await decryptSecrets(r.value, enc)).toEqual({ ok: true, value: secrets });
     expect((await unlockWithRecovery(m2, setup.recoveryCode)).ok).toBe(true);
+  });
+
+  it("re-wrap keeps the material's own KDF cost, so the recovery code still opens it", async () => {
+    const setup = await createKeyMaterial("old", FAST);
+    const m2 = await rewrapWithPassphrase(setup.material, setup.dek, "new");
+    expect(m2.params).toEqual(FAST);
+    expect((await unlockWithPassphrase(m2, "new")).ok).toBe(true);
+    expect((await unlockWithRecovery(m2, setup.recoveryCode)).ok).toBe(true);
+  });
+
+  it("new recovery code: opens the same DEK; the old code fails; the passphrase still works", async () => {
+    const setup = await createKeyMaterial("pass", FAST);
+    const enc = await encryptSecrets(setup.dek, secrets);
+    const made = await rewrapWithRecovery(setup.material, setup.dek);
+    expect(made.recoveryCode).not.toBe(setup.recoveryCode);
+    expect(made.recoveryCode).toMatch(/^[0-9A-Z]{4}(-[0-9A-Z]{1,4})+$/);
+    expect((await unlockWithRecovery(made.material, setup.recoveryCode)).ok).toBe(false);
+    const r = await unlockWithRecovery(made.material, made.recoveryCode);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(await decryptSecrets(r.value, enc)).toEqual({ ok: true, value: secrets });
+    // The passphrase's wrap is carried over untouched.
+    expect(made.material.wrappedByPassphrase).toBe(setup.material.wrappedByPassphrase);
+    expect(made.material.passphraseSalt).toBe(setup.material.passphraseSalt);
+    expect((await unlockWithPassphrase(made.material, "pass")).ok).toBe(true);
+    expect(JSON.stringify(made.material)).not.toContain(made.recoveryCode);
   });
 
   it("a wrong DEK fails to decrypt secrets (GCM tag rejects, no garbage)", async () => {

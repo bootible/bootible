@@ -142,16 +142,16 @@ function builtFile(path: string): Response {
   return new Response("Not found", { status: 404 });
 }
 
-async function setup(sessionAgeMs = 0, more: readonly string[] = []) {
+async function setup(sessionAgeMs = 0) {
   const host = `h${++hosts}.test`;
   const ORIGIN = `http://${host}`;
   const db = freshDb(
     "0000_better_auth.sql",
+    "0001_app.sql",
     "0002_two_factor.sql",
     "0005_link.sql",
     "0006_link_secrets.sql",
     "0007_passkey.sql",
-    ...more,
   );
   const env = {
     DATABASE: withAuthShape(db),
@@ -460,7 +460,7 @@ describe("GET /account", () => {
     expect(res.headers.get("Cache-Control")).toBe("no-store");
     expect(res.headers.get("X-Frame-Options")).toBe("DENY");
     expect(res.headers.get("Content-Security-Policy")).toBe(
-      "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self'; form-action 'none'; base-uri 'none'",
+      "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self'; form-action 'none'; base-uri 'none'",
     );
   });
 
@@ -492,6 +492,7 @@ interface OverviewBody {
   email: string;
   hasPassword: boolean;
   twoFactor: boolean;
+  syncPassphrase: boolean;
   canAddPasskey: boolean;
   providers: { id: string; linked: boolean }[];
   passkeys: { id: string; name: string | null; synced: boolean; createdAt: string | null }[];
@@ -1233,7 +1234,7 @@ describe("deleting the account", () => {
 
   /** An account with something in every table, and a second account beside it. */
   async function full(sessionAgeMs = 0) {
-    const made = await setup(sessionAgeMs, ["0001_app.sql"]);
+    const made = await setup(sessionAgeMs);
     const { db } = made;
     await made.otherAccount();
     await made.giveProvider("google");
@@ -1384,5 +1385,122 @@ describe("deleting the account", () => {
       .prepare(`SELECT id FROM "user" WHERE email = 'u@example.com'`)
       .first<{ id: string }>();
     expect(row?.id).not.toBe("u1");
+  });
+});
+
+describe("the sync key from the account space", () => {
+  const KEY = {
+    kdf: "argon2id",
+    params_json: '{"memorySize":65536,"iterations":3,"parallelism":1}',
+    passphrase_salt: "ps",
+    recovery_salt: "rs",
+    wrapped_by_passphrase: "wp",
+    wrapped_by_recovery: "wr",
+  };
+  type Made = Awaited<ReturnType<typeof setup>>;
+
+  const put = (made: Made, body: unknown, origin = `http://${made.host}`, asAccount = true) =>
+    app.request(
+      `http://${made.host}/api/keys`,
+      {
+        method: "PUT",
+        headers: {
+          "content-type": "application/json",
+          Origin: origin,
+          ...(asAccount ? made.signedIn : {}),
+        },
+        body: JSON.stringify(body),
+      },
+      made.env,
+    );
+  const stored = async (made: Made) =>
+    (await (await made.get("/api/keys")).json()) as typeof KEY & { updated_at: number };
+
+  it("tells the account space whether there is a sync passphrase", async () => {
+    const made = await setup();
+    expect((await made.overview()).syncPassphrase).toBe(false);
+    expect((await put(made, { ...KEY, updated_at: 5 })).status).toBe(200);
+    expect((await made.overview()).syncPassphrase).toBe(true);
+  });
+
+  it("replaces the copy that was read, and sets the time itself", async () => {
+    const made = await setup();
+    await put(made, { ...KEY, updated_at: 5 });
+    const res = await put(made, { ...KEY, wrapped_by_passphrase: "wp2", expect_updated_at: 5 });
+    expect(res.status).toBe(200);
+    const now = await stored(made);
+    expect(now.wrapped_by_passphrase).toBe("wp2");
+    expect(now.updated_at).toBeGreaterThan(5);
+    expect(await res.json()).toEqual({ ok: true, updated_at: now.updated_at });
+  });
+
+  it("moves the time on even when the stored one is ahead of the clock", async () => {
+    const made = await setup();
+    const ahead = Date.now() + 86_400_000;
+    await put(made, { ...KEY, updated_at: ahead });
+    expect((await put(made, { ...KEY, expect_updated_at: ahead })).status).toBe(200);
+    expect((await stored(made)).updated_at).toBe(ahead + 1);
+  });
+
+  it("turns down a change made from a copy that has since been replaced", async () => {
+    const made = await setup();
+    await put(made, { ...KEY, updated_at: 5 });
+    const first = await put(made, { ...KEY, wrapped_by_passphrase: "first", expect_updated_at: 5 });
+    expect(first.status).toBe(200);
+    const second = await put(made, {
+      ...KEY,
+      wrapped_by_passphrase: "second",
+      expect_updated_at: 5,
+    });
+    expect(second.status).toBe(409);
+    expect(await second.json()).toEqual({ error: "changed" });
+    expect((await stored(made)).wrapped_by_passphrase).toBe("first");
+  });
+
+  it("makes no key where there was none when a copy is expected", async () => {
+    const made = await setup();
+    expect((await put(made, { ...KEY, expect_updated_at: 5 })).status).toBe(409);
+    expect((await made.get("/api/keys")).status).toBe(404);
+  });
+
+  it.each([
+    "passphrase_salt",
+    "recovery_salt",
+    "wrapped_by_passphrase",
+    "wrapped_by_recovery",
+  ] as const)("does not replace a key with one missing its %s", async (part) => {
+    const made = await setup();
+    await put(made, { ...KEY, updated_at: 5 });
+    for (const extra of [{ updated_at: 6 }, { expect_updated_at: 5 }]) {
+      const res = await put(made, { ...KEY, ...extra, [part]: "" });
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({ error: "incomplete" });
+    }
+    expect(await stored(made)).toEqual({ ...KEY, updated_at: 5 });
+  });
+
+  it("refuses a page on another site, and nobody", async () => {
+    const made = await setup();
+    await put(made, { ...KEY, updated_at: 5 });
+    const body = { ...KEY, wrapped_by_passphrase: "theirs", expect_updated_at: 5 };
+    expect((await put(made, body, "https://evil.example")).status).toBe(403);
+    expect((await put(made, { ...body, updated_at: 9 }, "https://evil.example")).status).toBe(403);
+    expect((await put(made, body, undefined, false)).status).toBe(401);
+    expect(await stored(made)).toEqual({ ...KEY, updated_at: 5 });
+  });
+
+  it("still takes the app's write, which sends no Origin and its own time", async () => {
+    const made = await setup();
+    const res = await app.request(
+      `http://${made.host}/api/keys`,
+      {
+        method: "PUT",
+        headers: { "content-type": "application/json", ...made.signedIn },
+        body: JSON.stringify({ ...KEY, updated_at: 77 }),
+      },
+      made.env,
+    );
+    expect(res.status).toBe(200);
+    expect(await stored(made)).toEqual({ ...KEY, updated_at: 77 });
   });
 });

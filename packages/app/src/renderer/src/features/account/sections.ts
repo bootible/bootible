@@ -15,6 +15,7 @@ import {
   type ProviderInfo,
   type ProviderReturn,
   type SignIn,
+  type SyncKeyProblem,
   type TwoFactorSetup,
 } from "./port";
 import { twoFactorKey, twoFactorPicture } from "./two-factor";
@@ -41,6 +42,7 @@ export type SectionId =
   | "passkeys"
   | "password"
   | "two-factor"
+  | "sync"
   | "providers"
   | "sign-ins"
   | "delete";
@@ -559,6 +561,161 @@ export const twoFactorSection: SectionDef = {
   },
 };
 
+const SYNC_ABOUT =
+  "Your sync passphrase locks the passwords you save to your account. It is not your account password. bootible never sees it, so it can't be reset for you: your recovery code is the only other way back to them.";
+const WORKING_KEY = "Working out your key…";
+const WEAK_PASSPHRASE = { problem: "Use a passphrase of at least 8 characters.", field: "next" };
+
+/** What a key change that did not go through says in its dialog. */
+function syncProblem(
+  problem: Exclude<SyncKeyProblem, "none">,
+  wrong: { problem: string; field: string },
+): { problem: string; field?: string } {
+  if (problem === "wrong") return wrong;
+  if (problem === "moved") {
+    return { problem: "Your sync passphrase was changed somewhere else just now. Try again." };
+  }
+  return {
+    problem: "This device couldn't do the key work. Try on a computer, or in the bootible app.",
+  };
+}
+
+export const syncSection: SectionDef = {
+  id: "sync",
+  title: "Sync passphrase",
+  build(overview, ctx) {
+    const { root, body, status } = panel(this);
+    if (!overview.syncPassphrase) {
+      body.append(
+        el("p", "account-state", "No sync passphrase yet."),
+        el(
+          "p",
+          "account-panel-intro muted",
+          "You set one in the bootible app, the first time you save a password to your account.",
+        ),
+      );
+      return root;
+    }
+    body.append(
+      el("p", "account-state", "A sync passphrase is set."),
+      el("p", "account-panel-intro muted", SYNC_ABOUT),
+    );
+
+    const WRONG_PASSPHRASE = { problem: "That passphrase isn't right.", field: "passphrase" };
+    const next = {
+      key: "next",
+      label: "New sync passphrase",
+      kind: "passphrase",
+      help: "At least 8 characters.",
+    } as const;
+    /** The account has no sync passphrase after all: show it as it is. */
+    const gone = () =>
+      ctx.reload({
+        section: "sync",
+        kind: "warning",
+        message: "This account has no sync passphrase any more.",
+      });
+
+    /** One way of setting a new passphrase: with the old one, or the recovery code. */
+    const setsPassphrase = (
+      label: string,
+      dialog: { title: string; body: string; submitLabel: string },
+      opener: { key: "passphrase" | "code"; label: string; kind: "passphrase" | "recovery-code" },
+      wrong: { problem: string; field: string },
+      changed: string,
+    ): HTMLButtonElement => {
+      const trigger = button("btn-ghost", label);
+      const refused = "Couldn't change your sync passphrase. Nothing was changed.";
+      trigger.addEventListener("click", () =>
+        act(ctx, trigger, status, refused, async () => {
+          const done = await ask<"changed" | "none">({
+            ...dialog,
+            fields: [opener, next],
+            working: WORKING_KEY,
+            refused,
+            async submit(values) {
+              const typed = values[opener.key] ?? "";
+              const result = await ctx.port.changeSyncPassphrase(
+                opener.key === "code" ? { recoveryCode: typed } : { passphrase: typed },
+                values.next ?? "",
+              );
+              if (result === "weak") return WEAK_PASSPHRASE;
+              if (result === "changed" || result === "none") return { done: result };
+              return syncProblem(result, wrong);
+            },
+          });
+          trigger.disabled = false;
+          if (done === "none") await gone();
+          else if (done) status.set({ kind: "success", message: changed });
+        }),
+      );
+      return trigger;
+    };
+
+    const change = setsPassphrase(
+      "Change sync passphrase",
+      {
+        title: "Change your sync passphrase",
+        body: "Your saved passwords stay as they are, and your recovery code stays the same.",
+        submitLabel: "Change passphrase",
+      },
+      { key: "passphrase", label: "Your current sync passphrase", kind: "passphrase" },
+      WRONG_PASSPHRASE,
+      "Sync passphrase changed. Your recovery code is the same as before.",
+    );
+    const forgot = setsPassphrase(
+      "Forgot it? Use your recovery code",
+      {
+        title: "Set a new sync passphrase",
+        body: "Enter your recovery code, then choose a new passphrase. Your saved passwords stay as they are.",
+        submitLabel: "Set passphrase",
+      },
+      { key: "code", label: "Recovery code", kind: "recovery-code" },
+      { problem: "That recovery code isn't right.", field: "code" },
+      "Sync passphrase changed.",
+    );
+
+    const recovery = button("btn-ghost", "Get a new recovery code");
+    const refused = "Couldn't make a new recovery code. Nothing was changed.";
+    recovery.addEventListener("click", () =>
+      act(ctx, recovery, status, refused, async () => {
+        const made = await ask<{ code: string } | "none">({
+          title: "Get a new recovery code",
+          body: "Your current recovery code will stop working. Enter your sync passphrase to make a new one.",
+          fields: [{ key: "passphrase", label: "Your sync passphrase", kind: "passphrase" }],
+          submitLabel: "Make a new code",
+          working: WORKING_KEY,
+          refused,
+          async submit(values) {
+            const result = await ctx.port.newRecoveryCode(values.passphrase ?? "");
+            if (typeof result === "object" || result === "none") return { done: result };
+            return syncProblem(result, WRONG_PASSPHRASE);
+          },
+        });
+        recovery.disabled = false;
+        if (made === "none") {
+          await gone();
+          return;
+        }
+        if (!made) return;
+        await showCodes({
+          title: "Save your recovery code",
+          body: "If you forget your sync passphrase, this code is the only way back to your saved passwords. It is shown only once: save it somewhere safe. Your old code no longer works.",
+          codes: [made.code],
+          copyLabel: "Copy code",
+          savedLabel: "I've saved it",
+        });
+        status.set({ kind: "success", message: "New recovery code made." });
+      }),
+    );
+
+    const actions = el("div", "account-actions");
+    actions.append(change, forgot, recovery);
+    body.append(actions);
+    return root;
+  },
+};
+
 const PROVIDER_NAMES: Record<string, string> = {
   google: "Google",
   github: "GitHub",
@@ -855,6 +1012,7 @@ export const SECTIONS: readonly SectionDef[] = [
   passkeysSection,
   passwordSection,
   twoFactorSection,
+  syncSection,
   providersSection,
   signInsSection,
   deleteSection,

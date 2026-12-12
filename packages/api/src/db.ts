@@ -153,6 +153,38 @@ export async function listPasskeys(
   }));
 }
 
+/**
+ * Replace the wrapped DEK material only if it is still the copy last read:
+ * `expected` is that copy's updated_at. False when it has changed since, or has
+ * gone. Two changes made from the same copy cannot both land.
+ */
+export async function replaceKeys(
+  db: D1Like,
+  accountId: string,
+  k: KeyRow,
+  expected: number,
+): Promise<boolean> {
+  const done = await db
+    .prepare(
+      `UPDATE account_keys SET kdf = ?, params_json = ?, passphrase_salt = ?, recovery_salt = ?,
+         wrapped_by_passphrase = ?, wrapped_by_recovery = ?, updated_at = ?
+       WHERE account_id = ? AND updated_at = ?`,
+    )
+    .bind(
+      k.kdf,
+      k.params_json,
+      k.passphrase_salt,
+      k.recovery_salt,
+      k.wrapped_by_passphrase,
+      k.wrapped_by_recovery,
+      k.updated_at,
+      accountId,
+      expected,
+    )
+    .run();
+  return done.meta.changes > 0;
+}
+
 /** Account deletion: wipe this account's profiles and wrapped key material. */
 export async function deleteAccountData(db: D1Like, accountId: string): Promise<void> {
   await db.prepare("DELETE FROM profile WHERE account_id = ?").bind(accountId).run();

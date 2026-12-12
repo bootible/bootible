@@ -1,6 +1,6 @@
 # Design: the account space
 
-Status: approved by Gavin, 13 Dec 2026 ("Yes, build it"). Steps 1 to 5 of the build order are built; the rest is not. See "What is built" at the end.
+Status: approved by Gavin, 13 Dec 2026 ("Yes, build it"). Steps 1 to 6 of the build order are built; step 7 is not. See "What is built" at the end.
 
 ## Why
 
@@ -164,7 +164,28 @@ Step 5, 13 Dec 2026: **Delete account**.
 - **Order.** What the account saved goes first and the sign-in last, so a failure part-way leaves a sign-in to try again with.
 - **Not sent:** an email saying the account was deleted.
 
-Not run on a real account yet: steps 1 to 5 on staging in a browser, signed in.
+Step 6, 13 Dec 2026: **Sync passphrase**.
+
+| Part | Where |
+|---|---|
+| The section and its three dialogs | `features/account/sections.ts` (`syncSection`) |
+| The key work, done in the browser | `features/account/sync-key.ts`, on `packages/core/src/cloud-crypto.ts` (`rewrapWithPassphrase`, new `rewrapWithRecovery`) |
+| Storing the wrapped key | `packages/api/src/index.ts` (`PUT /api/keys`), `packages/api/src/db.ts` (`replaceKeys`) |
+| What the page may run | `packages/api/src/account-csp.ts` |
+
+- **Three things to do**, each a dialog: **Change sync passphrase** (current passphrase, new one), **Forgot it? Use your recovery code** (recovery code, new passphrase), **Get a new recovery code** (passphrase; the new code is shown once, rule 6, and the old one stops working). An account with no sync passphrase is told it is set in the app; setting the first one is not on the web.
+- **Rule 5.** The page reads the wrapped key, opens it, wraps it again and sends that back. Neither passphrase, the recovery code nor the open key is sent. A test reads what went over the wire.
+- **Nothing is saved until it has been checked.** After wrapping, the page opens the new wrap again and compares the key byte for byte, and checks the other wrap came through untouched. If either fails it saves nothing.
+- **Two changes from the same copy cannot both land.** The page sends the `updated_at` of the copy it read as `expect_updated_at`; the server replaces the key only if that is still the copy it holds, else 409. Without this, a passphrase change on one device and a new recovery code on another could each write back the other's old half, and one of them would stop working without anyone being told. The app's own write sends no `expect_updated_at` and is unchanged.
+- **`PUT /api/keys` is stricter for everyone:** a key with a salt or a wrap missing is refused (400), and a page on another site is refused (403).
+- **One cost for both wraps.** A stored key has one set of Argon2id settings for its two wraps. `rewrapWithPassphrase` used to default to today's settings, which would have left the recovery code unable to open its wrap if the settings ever changed; it now keeps the key's own.
+- **The key work is fetched when first needed**, not with the page. The page's rules now allow WebAssembly by name, for Argon2id.
+- **No account password is asked for.** The passphrase or recovery code is the proof: without one of them the key cannot be opened, so nothing can be made to send.
+- **A device that cannot do the key work** (too little memory for Argon2id) is told to use a computer or the app, and nothing is saved.
+
+Run in a real browser, 13 Dec 2026: the built page, under its real rules, against a stand-in server holding a key made at the app's real Argon2id cost. A wrong passphrase was turned down in place; the change left the old passphrase locked out and the new one and the recovery code opening the saved password; a new recovery code opened it and the old one no longer did; nothing typed was in what was sent. Not run on staging against an account's own key. Not built: setting the first sync passphrase on the web, and re-wrapping a key at a higher Argon2id cost.
+
+Not run on a real account yet: steps 1 to 6 on staging in a browser, signed in.
 
 ## Not in this design
 

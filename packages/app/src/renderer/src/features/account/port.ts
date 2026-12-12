@@ -31,6 +31,8 @@ export interface Overview {
   hasPassword: boolean;
   /** Two-factor sign-in is on. */
   twoFactor: boolean;
+  /** The account has a sync passphrase, which locks its saved passwords. */
+  syncPassphrase: boolean;
   /** False when the sign-in is too old for the server to take a new passkey. */
   canAddPasskey: boolean;
   passkeys: PasskeyInfo[];
@@ -83,6 +85,20 @@ export type RemovePasskeyResult =
   | "stale"
   /** It is the only way in to the account. */
   | "last";
+
+/** What opens the sync key: the passphrase, or the recovery code when it is forgotten. */
+export type SyncKeyBy = { passphrase: string } | { recoveryCode: string };
+
+/** Why the sync key was left as it was. */
+export type SyncKeyProblem =
+  /** The passphrase or recovery code given does not open it. */
+  | "wrong"
+  /** The account has no sync passphrase (any more). */
+  | "none"
+  /** It was changed somewhere else between being read and being saved. */
+  | "moved"
+  /** This device could not do the key work. */
+  | "cannot";
 
 /** How unlinking a provider ended. */
 export type UnlinkProviderResult =
@@ -140,6 +156,14 @@ export interface AccountPort {
    */
   linkProvider(id: string, password: string): Promise<"leaving" | "wrong" | "stale">;
   unlinkProvider(id: string, password: string): Promise<UnlinkProviderResult>;
+  /**
+   * Give the sync key a new passphrase. The key work is done where this runs:
+   * neither passphrase, nor the recovery code, is sent anywhere. `weak` is a
+   * new passphrase under 8 characters.
+   */
+  changeSyncPassphrase(by: SyncKeyBy, next: string): Promise<"changed" | "weak" | SyncKeyProblem>;
+  /** A new recovery code, shown once. The old one stops working. */
+  newRecoveryCode(passphrase: string): Promise<{ code: string } | SyncKeyProblem>;
   /**
    * Delete the account and everything bootible holds for it. There is no way
    * back. `password` is empty for an account that has none.
