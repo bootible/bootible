@@ -361,10 +361,17 @@ Left over:
 - [ ] The Game Theme Music pin's install has not run end to end from bootible on
       a Deck (setup there needs the sudo password); the by-hand install of the
       same zip is what was seen working.
-- [ ] Verify passes a plugin that Steam could not load. Steam writes "Error
-      loading plugin <name>" to `~/.local/share/Steam/logs/cef_log.txt`; a check
-      could read the newest such line per plugin, the way it already reads a
-      plugin's own crash log.
+- [x] Verify fails a plugin that Steam could not load (12 Dec 2026). Decky
+      writes "Error loading plugin <name> (v<version>) <reason>" to
+      `~/.local/share/Steam/logs/cef_log.txt`; the plugin check reads it and says
+      "Steam could not load it: <reason>". Only a line about the installed
+      version counts, a later "Loaded <name>" clears it, and no log is not a
+      failure. Tested against the line a real Deck wrote for Game Theme Music.
+- [ ] The "Loaded <name>" line that clears a load error has not been seen in a
+      real Deck's log: its wording is from Decky's source as remembered, not from
+      a capture. If Decky words it differently, a plugin that failed once and
+      then loaded in the same Steam session would still fail Verify until Steam
+      restarts.
 - [ ] Take the Emuchievements pin out once the Decky store offers a build newer
       than 2.0.5. The script already goes back to the store by itself then; the
       pin is only dead weight. The fix is merged upstream (EmuDeck/Emuchievements,
@@ -475,13 +482,14 @@ Left over:
       choices now hold the keyboard fit, and the checks generated from them, run
       over SSH, gave 64 of 64, the keyboard and wallpaper checks among them.
 - [ ] The keyboard fit's switch has not been looked at in the running app.
-- [ ] A stick swapped while the Deck sleeps comes back unreadable (12 Dec 2026):
+- [x] A stick swapped while the Deck sleeps comes back unreadable (12 Dec 2026):
       the Deck slept with the stick mounted, the stick was rewritten on the PC
       and put back, and on waking the Deck wrote its remembered boot record over
       the new one (main and backup exFAT boot records then had different volume
       serials, so the checksum failed and neither SteamOS nor Windows would
       mount it). Writing the stick again fixed it. Not an app fault; the stick's
-      README could say to eject the stick on the Deck before taking it out.
+      README now says to eject the stick on the Deck before taking it out, and
+      not to take it out or rewrite it while the Deck sleeps with it in.
 - [x] "Windows blocked access to the drive or folder" on the Watching for your
       device screen (Gavin, 12 Dec 2026). The detail was `bind EACCES
       0.0.0.0:50474`: a game on the PC held the UDP port bootible listens on, and

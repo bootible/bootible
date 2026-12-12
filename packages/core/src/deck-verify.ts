@@ -156,6 +156,27 @@ if logs:
         if "Plugin._main() done" in line and "exception=" in line:
             print("it crashed on its last start: " + line.split("exception=", 1)[1].strip().rstrip(">"))
             sys.exit(1)
+# A clean start is still not working: Steam can refuse the plugin's page code,
+# and Decky then writes "Error loading plugin <name> (v<version>) <reason>" to
+# Steam's log for this session (Game Theme Music 1.7.1-1, real Deck, 11 Dec
+# 2026). Only the installed version's line counts, and a later "Loaded <name>"
+# clears it. No log, or one that can't be read, is no evidence either way.
+refused = None
+try:
+    steam_log = open(os.path.expanduser("~/.local/share/Steam/logs/cef_log.txt"), errors="replace")
+except Exception:
+    steam_log = []
+for line in steam_log:
+    error = "Error loading plugin " + sys.argv[1] + " (v"
+    if error in line:
+        version, _, reason = line.split(error, 1)[1].partition(") ")
+        mine = not pkg.get("version") or version == pkg.get("version")
+        refused = reason.split('", source:', 1)[0].strip() if mine else None
+    elif "Loaded " + sys.argv[1] + '"' in line:
+        refused = None
+if refused is not None:
+    print("Steam could not load it: " + (refused or "no reason given"))
+    sys.exit(1)
 BOOTIBLE_PY`,
       );
     }
