@@ -12,20 +12,29 @@ import {
   failureText,
   type Overview,
   type PasskeyInfo,
+  type ProviderInfo,
+  type ProviderReturn,
   type SignIn,
   type TwoFactorSetup,
 } from "./port";
 import { twoFactorKey, twoFactorPicture } from "./two-factor";
 
+/** A line said in a section after the account is read again. Good news unless told. */
+export interface SectionNote {
+  section: SectionId;
+  message: string;
+  kind?: "success" | "info" | "warning" | "error";
+}
+
 export interface SectionContext {
   port: AccountPort;
   /** Read the account again and redraw; `note` is shown in the section named. */
-  reload(note?: { section: SectionId; message: string }): Promise<void>;
+  reload(note?: SectionNote): Promise<void>;
   /** The sign-in has ended: go back to signing in. */
   signedOut(): void;
 }
 
-export type SectionId = "email" | "passkeys" | "password" | "two-factor" | "sign-ins";
+export type SectionId = "email" | "passkeys" | "password" | "two-factor" | "providers" | "sign-ins";
 
 export interface SectionDef {
   id: SectionId;
@@ -541,6 +550,159 @@ export const twoFactorSection: SectionDef = {
   },
 };
 
+const PROVIDER_NAMES: Record<string, string> = {
+  google: "Google",
+  github: "GitHub",
+  discord: "Discord",
+  twitch: "Twitch",
+};
+const providerName = (id: string): string => PROVIDER_NAMES[id] ?? id;
+
+/** What to say in the section when the person comes back from a provider. */
+export function providerReturnNote(back: ProviderReturn, overview: Overview): SectionNote {
+  const name = providerName(back.provider);
+  const section = "providers" as const;
+  if (overview.providers.some((p) => p.id === back.provider && p.linked)) {
+    return { section, message: `${name} linked.` };
+  }
+  if (back.error === "email_doesn't_match") {
+    return {
+      section,
+      kind: "warning",
+      message: `That ${name} account uses a different email address from your bootible account, so it wasn't linked.`,
+    };
+  }
+  if (back.error === "account_already_linked_to_different_user") {
+    return {
+      section,
+      kind: "warning",
+      message: `That ${name} account is already linked to another bootible account.`,
+    };
+  }
+  if (back.error && back.error !== "access_denied") {
+    return { section, kind: "error", message: `Couldn't link ${name}. Try again.` };
+  }
+  return { section, kind: "info", message: `${name} wasn't linked.` };
+}
+
+function providerRow(
+  p: ProviderInfo,
+  hasPassword: boolean,
+  ctx: SectionContext,
+  status: StatusLine,
+): HTMLElement {
+  const name = providerName(p.id);
+  const password = { key: "password", label: "Your password", kind: "current-password" } as const;
+
+  if (!p.linked) {
+    const link = button("btn-ghost", "Link");
+    link.setAttribute("aria-label", `Link ${name}`);
+    const refused = `Couldn't link ${name}. Try again.`;
+    link.addEventListener("click", () =>
+      act(ctx, link, status, refused, async () => {
+        const result = hasPassword
+          ? await ask<"leaving" | "stale">({
+              title: `Link ${name}`,
+              body: `You'll sign in to ${name}, then come back here. Enter your password to go on.`,
+              fields: [password],
+              submitLabel: `Continue to ${name}`,
+              refused,
+              async submit(values) {
+                const answer = await ctx.port.linkProvider(p.id, values.password ?? "");
+                return answer === "wrong" ? WRONG_PASSWORD : { done: answer };
+              },
+            })
+          : await ctx.port.linkProvider(p.id, "");
+        if (result === "leaving") {
+          status.set({ kind: "loading", message: `Taking you to ${name}…` });
+          return;
+        }
+        link.disabled = false;
+        if (result === "stale") {
+          status.set({ kind: "warning", message: `Sign in again to link ${name}.` });
+        }
+      }),
+    );
+    return row(name, "Not linked.", link);
+  }
+
+  const unlink = button("btn-ghost", "Unlink");
+  unlink.setAttribute("aria-label", `Unlink ${name}`);
+  const title = `Unlink ${name}?`;
+  const body = `You won't be able to sign in to bootible with ${name}. Your other ways of signing in still work.`;
+  const refused = `Couldn't unlink ${name}. Try again.`;
+  const LAST = `${name} is the only way in to your account. Set a password or add a passkey first.`;
+  const unlinked = () => ctx.reload({ section: "providers", message: `${name} unlinked.` });
+
+  unlink.addEventListener("click", () =>
+    act(ctx, unlink, status, refused, async () => {
+      if (hasPassword) {
+        const done = await ask({
+          title,
+          body: `${body} Enter your password to unlink it.`,
+          fields: [password],
+          submitLabel: `Unlink ${name}`,
+          cancelLabel: "Keep it",
+          danger: true,
+          refused,
+          async submit(values) {
+            const result = await ctx.port.unlinkProvider(p.id, values.password ?? "");
+            if (result === "wrong") return WRONG_PASSWORD;
+            return result === "last" ? { problem: LAST } : { done: true };
+          },
+        });
+        unlink.disabled = false;
+        if (done) await unlinked();
+        return;
+      }
+      const yes = await confirmDialog({
+        title,
+        body,
+        confirmLabel: `Unlink ${name}`,
+        cancelLabel: "Keep it",
+        danger: true,
+      });
+      unlink.disabled = false;
+      if (!yes) return;
+      const result = await ctx.port.unlinkProvider(p.id, "");
+      if (result === "unlinked") {
+        await unlinked();
+        return;
+      }
+      status.set({
+        kind: "warning",
+        message: result === "last" ? LAST : `Sign in again to unlink ${name}.`,
+      });
+    }),
+  );
+  return row(name, "Linked. You can sign in to bootible with it.", unlink);
+}
+
+export const providersSection: SectionDef = {
+  id: "providers",
+  title: "Other ways to sign in",
+  build(overview, ctx) {
+    const { root, body, status } = panel(this);
+    if (!overview.providers.length) {
+      body.append(el("p", "account-empty", "No other ways to sign in are set up here."));
+      return root;
+    }
+    body.append(
+      el(
+        "p",
+        "account-panel-intro muted",
+        `Sign in to bootible with an account you already have. It has to use the same email address as your bootible account, ${overview.email}.`,
+      ),
+    );
+    const list = el("ul", "account-list");
+    list.append(
+      ...overview.providers.map((p) => providerRow(p, overview.hasPassword, ctx, status)),
+    );
+    body.append(list);
+    return root;
+  },
+};
+
 function signInRow(s: SignIn, ctx: SectionContext, status: StatusLine): HTMLElement {
   const about = `Signed in ${day(s.startedAt)}. Last used ${day(s.lastUsedAt)}.`;
   if (s.current) return row(s.device, about, undefined, "This device");
@@ -608,5 +770,6 @@ export const SECTIONS: readonly SectionDef[] = [
   passkeysSection,
   passwordSection,
   twoFactorSection,
+  providersSection,
   signInsSection,
 ];

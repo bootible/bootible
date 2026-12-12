@@ -19,6 +19,12 @@ export interface SignIn {
   current: boolean;
 }
 
+/** Google, GitHub, Discord or Twitch, as a way to sign in. */
+export interface ProviderInfo {
+  id: string;
+  linked: boolean;
+}
+
 export interface Overview {
   email: string;
   /** False for an account that signs in only with a provider or a passkey. */
@@ -28,7 +34,16 @@ export interface Overview {
   /** False when the sign-in is too old for the server to take a new passkey. */
   canAddPasskey: boolean;
   passkeys: PasskeyInfo[];
+  /** Every provider this server offers, and any the account is linked to. */
+  providers: ProviderInfo[];
   signIns: SignIn[];
+}
+
+/** What the person came back from a provider with, after asking to link it. */
+export interface ProviderReturn {
+  provider: string;
+  /** The account system's word for why it was not linked, if it said one. */
+  error: string | null;
 }
 
 /** Why a call to the account did not go through. */
@@ -65,6 +80,14 @@ export type RemovePasskeyResult =
   /** The password given was not the account's. */
   | "wrong"
   /** No password on the account, and the sign-in is too old to stand as proof. */
+  | "stale"
+  /** It is the only way in to the account. */
+  | "last";
+
+/** How unlinking a provider ended. */
+export type UnlinkProviderResult =
+  | "unlinked"
+  | "wrong"
   | "stale"
   /** It is the only way in to the account. */
   | "last";
@@ -111,6 +134,12 @@ export interface AccountPort {
   stopTwoFactor(password: string): Promise<"off" | "wrong">;
   /** A new set; the old codes stop working. */
   newBackupCodes(password: string): Promise<string[] | "wrong">;
+  /**
+   * Begin linking a provider. `leaving` means this place is on its way to the
+   * provider, which sends the person back when they have signed in there.
+   */
+  linkProvider(id: string, password: string): Promise<"leaving" | "wrong" | "stale">;
+  unlinkProvider(id: string, password: string): Promise<UnlinkProviderResult>;
   endSignIn(id: string): Promise<void>;
   endOtherSignIns(): Promise<void>;
   signOut(): Promise<void>;

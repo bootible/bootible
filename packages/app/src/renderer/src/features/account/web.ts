@@ -11,7 +11,7 @@ import "./account.css";
 import appIconSmall from "../../assets/app-icon-32.svg";
 import { watchInput } from "../../lib/input-mode";
 import { mountAccountSpace } from "./AccountSpace";
-import { httpPort } from "./http-port";
+import { httpPort, providerReturn } from "./http-port";
 
 /** Where the page lives; signed out, the same address is the sign-in page. */
 const HERE = "/account";
@@ -29,5 +29,6 @@ if (host) {
   mountAccountSpace(host, httpPort(), {
     onSignedOut: () => window.location.assign(HERE),
     startAt: window.location.hash.slice(1),
+    cameBack: providerReturn(),
   });
 }
