@@ -17,6 +17,8 @@ export interface AccountSpaceOptions {
   onSignedOut(): void;
   /** The section the address names (the text after #), shown first. */
   startAt?: string;
+  /** Called when the account has been deleted, after the screen has said so. */
+  onDeleted?(): void;
   /** The person has just come back from a provider they asked to link. */
   cameBack?: ProviderReturn | null;
 }
@@ -121,7 +123,25 @@ export function mountAccountSpace(
     }
   }
 
-  const ctx: SectionContext = { port, reload, signedOut: options.onSignedOut };
+  /** The account is gone: nothing here can be used any more, so say so and stop. */
+  function deleted(): void {
+    const heading = el("h1", "account-title", "Account deleted");
+    heading.tabIndex = -1;
+    const gone = el("div", "account-gone");
+    gone.append(
+      heading,
+      el(
+        "p",
+        "muted",
+        "Your bootible account and everything saved in it have been deleted. You can close this page.",
+      ),
+    );
+    host.replaceChildren(gone);
+    heading.focus();
+    options.onDeleted?.();
+  }
+
+  const ctx: SectionContext = { port, reload, signedOut: options.onSignedOut, deleted };
 
   void reload();
   return { reload: () => reload() };

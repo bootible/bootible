@@ -283,3 +283,13 @@
     align-items: stretch;
   }
 }
+
+/* What is left on screen once the account has been deleted. */
+.account-gone {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.account-gone .account-title:focus {
+  outline: none;
+}

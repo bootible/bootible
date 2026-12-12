@@ -705,9 +705,10 @@ Left over:
           (13 Dec 2026).
     - [x] Step 4: Other ways to sign in, linking and unlinking Google,
           GitHub, Discord and Twitch (13 Dec 2026).
-    - [ ] Steps 1 to 4 looked at on staging with a real account.
-    - [ ] Steps 5 to 7: delete account, sync passphrase, then the app's
-          Account screen.
+    - [x] Step 5: Delete account, which now removes everything held for
+          it and asks for proof (13 Dec 2026).
+    - [ ] Steps 1 to 5 looked at on staging with a real account.
+    - [ ] Steps 6 and 7: sync passphrase, then the app's Account screen.
   - [ ] Passkeys inside the apps: Android (Credential Manager and a Digital Asset
         Links file on `bootible.dev`), Windows (a native call from the app), Mac
         (Associated Domains, after Apple signing). Linux has no system passkeys,

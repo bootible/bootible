@@ -142,7 +142,7 @@ function builtFile(path: string): Response {
   return new Response("Not found", { status: 404 });
 }
 
-async function setup(sessionAgeMs = 0) {
+async function setup(sessionAgeMs = 0, more: readonly string[] = []) {
   const host = `h${++hosts}.test`;
   const ORIGIN = `http://${host}`;
   const db = freshDb(
@@ -151,6 +151,7 @@ async function setup(sessionAgeMs = 0) {
     "0005_link.sql",
     "0006_link_secrets.sql",
     "0007_passkey.sql",
+    ...more,
   );
   const env = {
     DATABASE: withAuthShape(db),
@@ -1198,5 +1199,190 @@ describe("other ways to sign in", () => {
       expect(raw.status).toBe(404);
     }
     expect(await linkedTo(db)).toEqual(["discord", "google"]);
+  });
+});
+
+describe("deleting the account", () => {
+  /** Every table that can hold something of an account's, and the column that says whose. */
+  const HELD: readonly [table: string, column: string][] = [
+    ["user", "id"],
+    ["session", "userId"],
+    ["account", "userId"],
+    ["passkey", "userId"],
+    ["twoFactor", "userId"],
+    ["profile", "account_id"],
+    ["account_keys", "account_id"],
+    ["link_request", "account_id"],
+    ["link_token", "account_id"],
+    ["link_secret", "account_id"],
+    ["verification", "value"],
+  ];
+
+  /** How many rows each table holds for an account. */
+  async function holds(db: Awaited<ReturnType<typeof setup>>["db"], id: string) {
+    const counts: Record<string, number> = {};
+    for (const [table, column] of HELD) {
+      const row = await db
+        .prepare(`SELECT COUNT(*) AS n FROM "${table}" WHERE "${column}" = ?`)
+        .bind(id)
+        .first<{ n: number }>();
+      counts[table] = row?.n ?? 0;
+    }
+    return counts;
+  }
+
+  /** An account with something in every table, and a second account beside it. */
+  async function full(sessionAgeMs = 0) {
+    const made = await setup(sessionAgeMs, ["0001_app.sql"]);
+    const { db } = made;
+    await made.otherAccount();
+    await made.giveProvider("google");
+    await made.signInAs("tok-phone", PHONE, 1);
+    // Put there directly: the server takes no new passkey from an old sign-in.
+    await db
+      .prepare(
+        `INSERT INTO "passkey" (id, "publicKey", "userId", "credentialID", counter, "deviceType", "backedUp") VALUES ('mine', 'k', 'u1', 'c1', 0, 'singleDevice', 0)`,
+      )
+      .run();
+    const at = Date.now();
+    const later = at + 600_000;
+    const soon = new Date(later).toISOString();
+    for (const id of ["u1", "u2"]) {
+      await db
+        .prepare(
+          `INSERT INTO profile (account_id, id, name, ui_json, secrets_enc, updated_at) VALUES (?, 'p', 'Deck', '{}', 'sealed', ?)`,
+        )
+        .bind(id, at)
+        .run();
+      await db
+        .prepare(
+          `INSERT INTO account_keys (account_id, kdf, params_json, passphrase_salt, recovery_salt, wrapped_by_passphrase, wrapped_by_recovery, updated_at) VALUES (?, 'argon2id', '{}', 's', 'r', 'wp', 'wr', ?)`,
+        )
+        .bind(id, at)
+        .run();
+      await db
+        .prepare(
+          `INSERT INTO "twoFactor" (id, secret, "backupCodes", "userId") VALUES (?, 'sec', 'codes', ?)`,
+        )
+        .bind(`tf-${id}`, id)
+        .run();
+      await db
+        .prepare(
+          `INSERT INTO link_request (id, code, secret_hash, status, account_id, expires_at) VALUES (?, 'c', 'h', 'approved', ?, ?)`,
+        )
+        .bind(`lr-${id}`, id, later)
+        .run();
+      await db
+        .prepare(`INSERT INTO link_token (token_hash, account_id, expires_at) VALUES (?, ?, ?)`)
+        .bind(`lt-${id}`, id, later)
+        .run();
+      await db
+        .prepare(
+          `INSERT INTO link_secret (request_id, account_id, secret_hash, bundle, expires_at) VALUES (?, ?, 'h', 'b', ?)`,
+        )
+        .bind(`ls-${id}`, id, later)
+        .run();
+      await db
+        .prepare(
+          `INSERT INTO verification (id, identifier, value, "expiresAt", "createdAt", "updatedAt") VALUES (?, ?, ?, ?, ?, ?)`,
+        )
+        .bind(`v-${id}`, `reset-password:${id}`, id, soon, soon, soon)
+        .run();
+    }
+    return made;
+  }
+
+  /** Asks the server to delete the account, from its own page unless told otherwise. */
+  const destroy = (
+    made: Awaited<ReturnType<typeof setup>>,
+    body: unknown,
+    origin = `http://${made.host}`,
+    asAccount = true,
+  ) =>
+    app.request(
+      `http://${made.host}/api/account`,
+      {
+        method: "DELETE",
+        headers: {
+          "content-type": "application/json",
+          Origin: origin,
+          ...(asAccount ? made.signedIn : {}),
+        },
+        body: JSON.stringify(body),
+      },
+      made.env,
+    );
+
+  it("removes everything held for the account, and nothing of anyone else's", async () => {
+    const made = await full();
+    await made.givePassword("correct horse");
+    const before = await holds(made.db, "u1");
+    // Something in every table, or this proves nothing.
+    expect(Object.entries(before).filter(([, n]) => n === 0)).toEqual([]);
+    const theirs = await holds(made.db, "u2");
+
+    const res = await destroy(made, { password: "correct horse" });
+    expect(res.status).toBe(200);
+    expect(await holds(made.db, "u1")).toEqual(
+      Object.fromEntries(HELD.map(([table]) => [table, 0])),
+    );
+    expect(await holds(made.db, "u2")).toEqual(theirs);
+
+    // The sign-in that asked is gone with the rest.
+    expect((await made.get("/api/account/overview")).status).toBe(401);
+    expect(await (await made.accountPage()).text()).not.toBe(BUILT_PAGE);
+  });
+
+  it.each([
+    ["the wrong password", { password: "not it" }],
+    ["no password", {}],
+  ])("deletes nothing with %s", async (_name, body) => {
+    const made = await full();
+    await made.givePassword("correct horse");
+    const before = await holds(made.db, "u1");
+    const res = await destroy(made, body);
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: "wrong_password" });
+    expect(await holds(made.db, "u1")).toEqual(before);
+  });
+
+  it("takes a sign-in made today as proof on an account with no password, and no older one", async () => {
+    const today = await full();
+    expect((await destroy(today, {})).status).toBe(200);
+    expect((await holds(today.db, "u1")).user).toBe(0);
+
+    const old = await full(25 * 3_600_000);
+    const before = await holds(old.db, "u1");
+    const stale = await destroy(old, {});
+    expect(stale.status).toBe(403);
+    expect(await stale.json()).toEqual({ error: "stale" });
+    expect(await holds(old.db, "u1")).toEqual(before);
+  });
+
+  it("refuses a page on another site and nobody, and deletes nothing", async () => {
+    const made = await full();
+    const before = await holds(made.db, "u1");
+    expect((await destroy(made, {}, "https://evil.example")).status).toBe(403);
+    expect((await destroy(made, {}, undefined, false)).status).toBe(401);
+    expect(await holds(made.db, "u1")).toEqual(before);
+  });
+
+  it("lets the same email address make a new account afterwards", async () => {
+    const made = await full();
+    expect((await destroy(made, {})).status).toBe(200);
+    const again = await app.request(
+      `http://${made.host}/api/auth/sign-up/email`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json", Origin: `http://${made.host}` },
+        body: JSON.stringify({ name: "U", email: "u@example.com", password: "correct horse" }),
+      },
+      made.env,
+    );
+    expect(again.status).toBe(200);
+    const row = await made.db
+      .prepare(`SELECT id FROM "user" WHERE email = 'u@example.com'`)
+      .first<{ id: string }>();
+    expect(row?.id).not.toBe("u1");
   });
 });

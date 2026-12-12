@@ -336,3 +336,27 @@ describe("linking and unlinking a provider from a page", () => {
     });
   });
 });
+
+describe("deleting the account from a page", () => {
+  it.each([
+    [{ status: 200, body: { ok: true } }, "deleted"],
+    [{ status: 403, body: { error: "wrong_password" } }, "wrong"],
+    [{ status: 403, body: { error: "stale" } }, "stale"],
+  ] as const)("%o is %s", async (answer, expected) => {
+    const { port, calls } = browser([answer]);
+    expect(await port.deleteAccount("pw")).toBe(expected);
+    expect(calls).toEqual([
+      {
+        url: "/api/account",
+        method: "DELETE",
+        body: { password: "pw" },
+        credentials: "same-origin",
+      },
+    ]);
+  });
+
+  it("is a failure, not a deletion, when the server fails", async () => {
+    const { port } = browser([{ status: 500 }]);
+    expect(await kind(port.deleteAccount("pw"))).toBe("offline");
+  });
+});

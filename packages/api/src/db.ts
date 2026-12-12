@@ -158,3 +158,22 @@ export async function deleteAccountData(db: D1Like, accountId: string): Promise<
   await db.prepare("DELETE FROM profile WHERE account_id = ?").bind(accountId).run();
   await db.prepare("DELETE FROM account_keys WHERE account_id = ?").bind(accountId).run();
 }
+
+/**
+ * Account deletion: what the account system's own delete leaves behind. Its
+ * passkeys and two-factor secret, anything a phone was approving or collecting,
+ * and codes still waiting to be used (a password reset holds the account's id).
+ */
+export async function deleteAccountRecords(db: D1Like, accountId: string): Promise<void> {
+  const held: readonly [table: string, column: string][] = [
+    ["passkey", "userId"],
+    ["twoFactor", "userId"],
+    ["link_secret", "account_id"],
+    ["link_token", "account_id"],
+    ["link_request", "account_id"],
+    ["verification", "value"],
+  ];
+  for (const [table, column] of held) {
+    await db.prepare(`DELETE FROM "${table}" WHERE "${column}" = ?`).bind(accountId).run();
+  }
+}

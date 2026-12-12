@@ -32,9 +32,18 @@ export interface SectionContext {
   reload(note?: SectionNote): Promise<void>;
   /** The sign-in has ended: go back to signing in. */
   signedOut(): void;
+  /** The account has been deleted. */
+  deleted(): void;
 }
 
-export type SectionId = "email" | "passkeys" | "password" | "two-factor" | "providers" | "sign-ins";
+export type SectionId =
+  | "email"
+  | "passkeys"
+  | "password"
+  | "two-factor"
+  | "providers"
+  | "sign-ins"
+  | "delete";
 
 export interface SectionDef {
   id: SectionId;
@@ -765,6 +774,82 @@ export const signInsSection: SectionDef = {
 };
 
 /** The sections, in the order the page and its list of links show them. */
+const WHAT_GOES = "your saved setups, your saved passwords, your passkeys and the account itself";
+
+export const deleteSection: SectionDef = {
+  id: "delete",
+  title: "Delete account",
+  build(overview, ctx) {
+    const { root, body, status } = panel(this);
+    body.append(
+      el(
+        "p",
+        "account-panel-intro muted",
+        `Deleting your account removes ${WHAT_GOES}. It can't be undone.`,
+      ),
+    );
+    const remove = button("btn-ghost", "Delete account");
+    const refused = "Couldn't delete your account. Try again.";
+    const forGood = `Delete ${overview.email} for good?`;
+    const keep = "Keep my account";
+
+    remove.addEventListener("click", () =>
+      act(ctx, remove, status, refused, async () => {
+        // Asked twice: once naming what goes, once for the proof.
+        const first = await confirmDialog({
+          title: "Delete your bootible account?",
+          body: `This removes ${WHAT_GOES}, and signs you out everywhere. It can't be undone.`,
+          confirmLabel: "Continue",
+          cancelLabel: keep,
+          danger: true,
+        });
+        if (!first) {
+          remove.disabled = false;
+          return;
+        }
+        if (overview.hasPassword) {
+          const done = await ask({
+            title: forGood,
+            body: "There is no way to get it back. Enter your password to delete it.",
+            fields: [{ key: "password", label: "Your password", kind: "current-password" }],
+            submitLabel: "Delete my account",
+            cancelLabel: keep,
+            danger: true,
+            refused,
+            async submit(values) {
+              const result = await ctx.port.deleteAccount(values.password ?? "");
+              // An account with a password is never asked to sign in again.
+              return result === "deleted" ? { done: true } : WRONG_PASSWORD;
+            },
+          });
+          remove.disabled = false;
+          if (done) ctx.deleted();
+          return;
+        }
+        const second = await confirmDialog({
+          title: forGood,
+          body: "There is no way to get it back.",
+          confirmLabel: "Delete my account",
+          cancelLabel: keep,
+          danger: true,
+        });
+        remove.disabled = false;
+        if (!second) return;
+        const result = await ctx.port.deleteAccount("");
+        if (result === "deleted") {
+          ctx.deleted();
+          return;
+        }
+        status.set({ kind: "warning", message: "Sign in again to delete your account." });
+      }),
+    );
+    const actions = el("div", "account-actions");
+    actions.append(remove);
+    body.append(actions);
+    return root;
+  },
+};
+
 export const SECTIONS: readonly SectionDef[] = [
   emailSection,
   passkeysSection,
@@ -772,4 +857,5 @@ export const SECTIONS: readonly SectionDef[] = [
   twoFactorSection,
   providersSection,
   signInsSection,
+  deleteSection,
 ];
