@@ -635,6 +635,24 @@ Left over:
 - [ ] Linux app, with packaging, so bootible can run on the handheld itself.
 - [ ] Controller navigation, 44px targets and the admin prompt with a controller
       (UI review findings 80–85), which arrive with the on-device build.
+      Built in the renderer on 12 Dec 2026 and checked in a browser at 1280×800
+      and 1280×672, not yet with a real controller on a handheld:
+      - 80: the D-pad or left stick moves focus to the nearest control, A presses,
+        B is Back, the bumpers change tab, the right stick scrolls and Menu goes to
+        the screen's main button (`lib/controller.ts`). Only controllers with the
+        standard layout are listened to, so a flight stick or wheel does nothing.
+      - 81: with a finger or a controller every control is at least 44px
+        (`lib/input-mode.ts` marks the page, `styles.css` raises the control tokens).
+      - 85: a controller gets a ring twice as heavy.
+      - 84, first half: the app says "Tap Yes on the screen." for the Windows
+        permission prompt when a finger or controller is in use. A controller still
+        cannot answer that prompt itself: Windows shows it outside the app.
+      - A window 720px tall or shorter gives its height to the content (smaller
+        bars, padding and title).
+      Left: 82 (the window is taller than the Ally's work area; set in the main
+      process), 83 (no on-screen keyboard is brought up for text boxes), 84's
+      second half (on-device apply shows a PowerShell console), and one run with a
+      real controller on a Deck and an Ally.
 - [ ] Auto-update.
 
 ## Stage 6 — Launch

@@ -70,7 +70,9 @@ Dark and light themes. The app follows the system setting; View, Theme overrides
 ## Interaction
 
 - **One focus ring everywhere**, on `:focus-visible`: a 2px gap in the surface colour, then 2px of `--brand`.
-- **Minimum target:** 32px with a pointer. Controls are built so they can grow to 44px for touch without a redesign.
+- **Minimum target:** 32px with a pointer, 44px with a finger or a controller. Every control takes its size from the control-height tokens, and the page raises those when `lib/input-mode` marks it `data-targets="large"`. A control with a pixel size of its own stays small on a handheld.
+- **Controller:** the D-pad moves focus to the nearest control, A presses, B is Back, Menu goes to the screen's one primary button. While a controller is in use the ring is 4px, and the footer says what the buttons do.
+- **Short windows:** at 720px tall or less the bars, the page's top and bottom padding and the title shrink.
 - **One primary button per screen.**
 - Selected state never relies on colour alone.
 - Every screen must hold up in Windows contrast themes and at 100% to 200% display scaling.

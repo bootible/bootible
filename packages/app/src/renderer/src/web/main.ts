@@ -19,6 +19,7 @@ import "../features/rog/adapter";
 import appIconSmall from "../assets/app-icon-32.svg";
 import { hydrateDevices, hydratePlatforms } from "../features/rog/device";
 import { enterAccess, enterApps, enterConfigure } from "../features/wizard/screens";
+import { watchInput } from "../lib/input-mode";
 import { registerRoute, syncFromHash } from "../lib/router";
 import { wireShell } from "../lib/shell-events";
 import { enterCode } from "./code";
@@ -33,6 +34,7 @@ if (favicon) favicon.href = appIconSmall;
 wireShell((url) => {
   window.open(url, "_blank", "noopener");
 });
+watchInput();
 
 // The brand is the way back to the device picker from anywhere.
 document.querySelector<HTMLButtonElement>("#brand-home")?.addEventListener("click", () => {

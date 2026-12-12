@@ -12,7 +12,7 @@ import type {
 } from "../../components/MediaBuilder";
 import type { MediaBlocker, MediaContext } from "../../lib/device-adapter";
 import { el } from "../../lib/dom";
-import { onMac, permissionPrompt } from "../../lib/host";
+import { onMac, permissionAhead, permissionPrompt } from "../../lib/host";
 import { rog } from "../../lib/rog-state";
 import { session } from "../../lib/session";
 import { gatherUsbRequest, isCleanInstall } from "./request";
@@ -393,8 +393,7 @@ function runOnDevice(): MediaActionMethod {
     kind: "action",
     id: "device",
     label: "Run on device",
-    intro:
-      "Applies your setup now, to the Windows that is already installed on this device, with restore points before and after.",
+    intro: `Applies your setup now, to the Windows that is already installed on this device, with restore points before and after. ${permissionAhead()}`,
     actionLabel: "Apply now",
     // Only a handheld can be configured in place: on any other PC this stays
     // here, disabled, and says why.

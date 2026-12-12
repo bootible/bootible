@@ -24,6 +24,7 @@ import { startWatching } from "./features/rog/watch";
 import { hydrateVerifyExisting } from "./features/verify/existing";
 import { enterAccess, enterApps, enterConfigure, enterMedia } from "./features/wizard/screens";
 import { artifactPath } from "./lib/done";
+import { watchInput } from "./lib/input-mode";
 import { registerRoute, syncFromHash } from "./lib/router";
 import { wireShell } from "./lib/shell-events";
 
@@ -37,6 +38,7 @@ const welcomeLogo = document.querySelector<HTMLImageElement>("#welcome-logo");
 if (welcomeLogo) welcomeLogo.src = appIcon;
 
 wireShell((url) => void window.bootible?.openPath?.(url));
+watchInput();
 
 // The footer shows the real app version (the only place a version appears).
 const versionText = document.querySelector<HTMLElement>("#app-version");
