@@ -72,9 +72,12 @@ No device needed.
 - [x] `plan.md` is still the original phase roadmap, marked as a draft; rewrite it or
       point it here. Done 11 Dec 2026: its status line says it is background and points
       here.
-- [ ] Delete the plans that are built (`plans/README.md`: deleted when realised). The
-      browser setup page's plan is gone. `web-signin-profiles.md` goes once stage 3's
-      checks pass; `device-check-page.md` once its staging checks are ticked.
+- [x] Delete the plans that are built (`plans/README.md`: deleted when realised). The
+      browser setup page's plan went first; `web-signin-profiles.md` and
+      `device-check-page.md` went on 12 Dec 2026, their stage 3 checks ticked.
+      `media-plan-stage-1.md` and `macos-stage-2.md` stay until their real-device
+      checks are done. What is left to do, and in what order, is in
+      [plans/close-out-2026-12.md](plans/close-out-2026-12.md).
 - [x] Go through the open GitHub issues: 8–12 and 14–18 (raised against v1) closed on
       7 Dec 2026; 13 and 20 kept.
 
@@ -126,7 +129,7 @@ Gavin's hands, one checklist, shortest path first:
 [standards/device-session.md](standards/device-session.md). Anything that fails is
 fixed before stage 4. It draws on the 7 December test run,
 [standards/ui-overhaul-test-plan.md](standards/ui-overhaul-test-plan.md) and
-[plans/device-check-page.md](plans/device-check-page.md) (Task 6).
+the device check page's build plan (deleted now it is built).
 
 - [x] Phone sign-in on staging: all seven checks passed (7 Dec 2026).
 - [x] Deck: the downloaded script ran end to end with no warnings (8 Dec 2026).
@@ -540,13 +543,16 @@ Left over:
 
 - [ ] The media plan in core, so the macOS and Linux writers carry out the same
       layouts as Windows ([media-plan-stage-1.md](plans/media-plan-stage-1.md),
-      test matrix roadmap stage 1). Built; waiting on a real Ally stick and a real
-      Deck stick from a staging build before merge.
+      test matrix roadmap stage 1). Built and merged (pull request 97). A real
+      Deck stick written by a build with it ran clean on 12 Dec 2026; a real Ally
+      stick from such a build has not been run yet.
 - [ ] macOS app, with notarization ([macos-stage-2.md](plans/macos-stage-2.md), test
       matrix roadmap stage 2, in four pull requests). A (merged): the Mac build,
-      its CI host job and the macOS writer tested on disk images. B1: the app
+      its CI host job and the macOS writer tested on disk images. B1 (merged,
+      pull request 100): the app
       writing the Deck sticks on a Mac behind one password prompt; needs a real
-      Mac and a spare stick to finish. B2: the Windows installer on a Mac (the
+      Mac and a spare stick to finish. B2 (merged, pull request 104): the
+      Windows installer on a Mac (the
       ISO download without Fido, and `wimlib`, built from source and shipped with
       its licence and source, to split the install image); needs a real Mac, a
       spare stick and an Ally to finish. C: signing and notarisation, which needs

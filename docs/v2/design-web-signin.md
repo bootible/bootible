@@ -129,7 +129,7 @@ B is the one that meets the project's rule. It is also the larger piece: the pho
 
 ## As built
 
-First slice, 7 Dec 2026. Plan: [`plans/web-signin-profiles.md`](plans/web-signin-profiles.md).
+First slice, 7 Dec 2026. Its build plan was deleted once it was built and checked.
 
 | Part | Where |
 |---|---|
