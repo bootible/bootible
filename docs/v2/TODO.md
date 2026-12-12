@@ -693,7 +693,10 @@ Left over:
   - [ ] Migration `0007` and the API on production (Gavin's go-ahead).
   - [x] A place to see and remove the account's passkeys: `/passkeys` on the
         API's address, built 13 Dec 2026.
-  - [ ] A link to that page from the app's account screen.
+  - [ ] The account space, on the web and in the app: passkeys, password,
+        email, two-factor, sync passphrase, sign-ins, linked providers and
+        deleting the account. Designed in `design-account-space.md`
+        (13 Dec 2026), not built. It replaces the `/passkeys` page.
   - [ ] Passkeys inside the apps: Android (Credential Manager and a Digital Asset
         Links file on `bootible.dev`), Windows (a native call from the app), Mac
         (Associated Domains, after Apple signing). Linux has no system passkeys,
