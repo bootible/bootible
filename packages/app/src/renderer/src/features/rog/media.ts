@@ -7,6 +7,7 @@ import { KeptDownloadRow, keptSummary } from "../../components/KeptDownload";
 import type {
   MediaActionMethod,
   MediaActionResult,
+  MediaApplyMethod,
   MediaMethod,
   MediaWriteMethod,
 } from "../../components/MediaBuilder";
@@ -393,51 +394,34 @@ function exportConfig(): MediaActionMethod {
 }
 
 /** Apply the setup to the Windows this app is running on. */
-function runOnDevice(): MediaActionMethod {
+function runOnDevice(): MediaApplyMethod {
   return {
-    kind: "action",
+    kind: "apply",
     id: "device",
     label: "Run on device",
-    intro: `Applies your setup now, to the Windows that is already installed on this device, with restore points before and after. ${permissionAhead()}`,
-    actionLabel: "Apply now",
-    // Only a handheld can be configured in place: on any other PC this stays
-    // here, disabled, and says why.
-    unavailable: async () =>
-      (await window.bootible?.getDevice?.())
-        ? ""
-        : "bootible isn't running on a supported handheld. Run bootible on the handheld itself to apply there, or build a USB from this PC.",
-    run: async (): Promise<MediaActionResult> => {
-      const api = window.bootible;
-      if (!api?.applyDevice) {
+    intro: `Applies your setup now, to the Windows that is already installed on this device, with restore points before and after. You can follow each step here. ${permissionAhead()}`,
+    flow: {
+      actionLabel: "Apply now",
+      // Only a handheld can be configured in place: on any other PC this stays
+      // here, disabled, and says why.
+      unavailable: async () =>
+        (await window.bootible?.getDevice?.())
+          ? ""
+          : "bootible isn't running on a supported handheld. Run bootible on the handheld itself to apply there, or build a USB from this PC.",
+      deviceName: device,
+      waitingMessage: permissionPrompt,
+      api: () => {
+        const api = window.bootible;
+        const onProgress = api?.onApplyProgress;
+        if (!api?.applyDevice || !onProgress) return undefined;
         return {
-          kind: "error",
-          error: { message: "Applying only works inside the bootible app." },
+          // The FULL chosen config (base, modifiers, removals), the same request
+          // every other method sends.
+          apply: () => api.applyDevice(gatherUsbRequest()),
+          onProgress,
+          openPath: (path) => api.openPath(path),
         };
-      }
-      // The FULL chosen config (base, modifiers, removals), the same request
-      // every other method sends.
-      const result = await api.applyDevice(gatherUsbRequest());
-      if (result.status === "cancelled") return { kind: "cancelled" };
-      if (result.status === "blocked") {
-        return {
-          kind: "state",
-          state: "blocked",
-          title: "Not a recognised handheld",
-          message:
-            "Nothing was changed. Run on device only works when bootible is running on a supported handheld. From here you can still build a USB or export a config file.",
-        };
-      }
-      return {
-        kind: "state",
-        state: "applying",
-        title: `Configuring your ${device()}`,
-        message:
-          "An elevated window is running the setup; bootible can't see when it ends. Restore points are taken before and after, so you can roll back.",
-        details: [
-          ["restore points", "before and after"],
-          ["log", "C:\\bootible\\bootstrap.log"],
-        ],
-      };
+      },
     },
   };
 }

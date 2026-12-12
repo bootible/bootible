@@ -177,6 +177,8 @@
 }
 
 .media-progress-details > summary {
+  min-height: var(--control-sm);
+  align-content: center;
   cursor: pointer;
   width: fit-content;
 }

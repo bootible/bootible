@@ -14,6 +14,7 @@ export type JobKind =
   | "deck-reimage"
   | "usb-format"
   | "android-apply"
+  | "device-apply"
   | "host-install";
 
 export type JobOutcome = "done" | "failed" | "cancelled";

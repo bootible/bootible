@@ -6,8 +6,9 @@ import type {
   AndroidAppOption,
   AndroidConfig,
   AndroidPlanResult,
-  AndroidStepEvent,
   AppGroup,
+  ApplyDeviceResult,
+  ApplyProgress,
   BaseOption,
   BasePlan,
   CancelWriteResult,
@@ -39,6 +40,7 @@ import type {
   RegionOption,
   RemovalEntry,
   SaveResult,
+  SetupStepEvent,
   UsbBuildRequest,
   UsbDisk,
   UsbProgress,
@@ -126,8 +128,8 @@ const api = {
       ipcRenderer.invoke(CHANNELS.androidUndo, serial),
     /** Stop the running setup after its current step. */
     cancel: (): Promise<OpResult> => ipcRenderer.invoke(CHANNELS.androidCancel),
-    onStep: (cb: (event: AndroidStepEvent) => void): (() => void) => {
-      const listener = (_e: unknown, event: AndroidStepEvent) => cb(event);
+    onStep: (cb: (event: SetupStepEvent) => void): (() => void) => {
+      const listener = (_e: unknown, event: SetupStepEvent) => cb(event);
       ipcRenderer.on(CHANNELS.androidStep, listener);
       return () => ipcRenderer.removeListener(CHANNELS.androidStep, listener);
     },
@@ -177,8 +179,13 @@ const api = {
     ipcRenderer.on(CHANNELS.usbProgress, (_e, event: UsbProgress) => cb(event));
   },
   openPath: (path: string): Promise<string> => ipcRenderer.invoke(CHANNELS.shellOpen, path),
-  applyDevice: (req: UsbBuildRequest): Promise<{ status: "blocked" | "cancelled" | "launched" }> =>
+  applyDevice: (req: UsbBuildRequest): Promise<ApplyDeviceResult> =>
     ipcRenderer.invoke(CHANNELS.deviceApply, req),
+  onApplyProgress: (cb: (event: ApplyProgress) => void): (() => void) => {
+    const listener = (_e: unknown, event: ApplyProgress) => cb(event);
+    ipcRenderer.on(CHANNELS.deviceApplyProgress, listener);
+    return () => ipcRenderer.removeListener(CHANNELS.deviceApplyProgress, listener);
+  },
   cloud: {
     status: (): Promise<{
       signedIn: boolean;

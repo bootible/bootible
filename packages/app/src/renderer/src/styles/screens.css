@@ -334,6 +334,43 @@
   line-height: var(--leading-body);
 }
 
+/* ── media: set up the device the app runs on (ApplyFlow) ────────────────── */
+
+.apply-flow {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.apply-log {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-2) var(--space-4);
+}
+
+.apply-log[hidden] {
+  display: none;
+}
+
+.apply-log-details {
+  flex: 1 1 100%;
+  font-size: var(--text-sm);
+  color: var(--dim);
+}
+
+.apply-log-details > summary {
+  width: fit-content;
+  min-height: var(--control-sm);
+  align-content: center;
+  cursor: pointer;
+}
+
+/* The full log is longer than a step's details: give it more room. */
+.apply-log-text {
+  max-height: 320px;
+}
+
 .usb-changed {
   margin: 0;
   color: var(--ink);

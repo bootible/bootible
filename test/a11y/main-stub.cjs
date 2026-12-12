@@ -1,7 +1,8 @@
 // Loaded into the app's main process by the accessibility walk (electron -r),
 // before the app's own code. It stands in for the things the walk cannot
 // have, or must not read, on the machine it runs on: a USB drive, a write to it,
-// a person answering a save or folder window, and that person's SSH keys.
+// a handheld to set up and the setup itself, a person answering a save or folder
+// window, and that person's SSH keys.
 // Nothing here ships: the app's own code is untouched.
 "use strict";
 
@@ -70,6 +71,43 @@ const fakes = {
     }
     return { started: true };
   },
+  // The app runs on a handheld, so Run on device can be used, and the setup it
+  // starts is a stand-in that ends with one step done, one skipped and one failed.
+  // Nothing on this computer is changed.
+  "device:get": () => ({
+    id: "rog-ally",
+    name: "Stand-in handheld",
+    os: "windows",
+    system: "Windows 11",
+    provisioning: "on-device",
+    emulationCount: 0,
+  }),
+  "device:apply": (event) =>
+    new Promise((resolve) => {
+      const logPath = join(process.env.TEMP, "apply.log");
+      const send = (progress) => {
+        if (!event.sender.isDestroyed()) event.sender.send("device:apply-progress", progress);
+      };
+      const step = (id, label, status, detail) =>
+        send({ type: "step", step: { id, label, status, ...(detail ? { detail } : {}) } });
+      send({
+        type: "plan",
+        steps: [
+          { id: "prepare", label: "Get ready" },
+          { id: "module:power", label: "Power & thermals" },
+          { id: "module:ssh-key", label: "SSH access" },
+        ],
+        logPath,
+      });
+      setTimeout(() => {
+        send({ type: "started" });
+        step("prepare", "Get ready", "ok");
+        step("module:power", "Power & thermals", "failed", "powercfg /setactive x\nexit code 1");
+        step("module:ssh-key", "SSH access", "skipped", "no SSH public key provided");
+        send({ type: "log", lines: ["[stand-in] winget ready", "[stand-in] exit code 1"] });
+        resolve({ status: "done", logPath });
+      }, 200);
+    }),
   "usb:cancel": () => {
     if (!running) return { ok: false, message: "Nothing is running." };
     running({ pct: 35, message: "Cancelled. The USB drive was not changed.", status: "cancelled" });

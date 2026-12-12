@@ -93,6 +93,13 @@ const WALK = [
       { click: "Write USB" },
     ],
   },
+  // Run on device, with a stand-in setup (main-stub.cjs) that ends with a step
+  // done, one skipped and one failed.
+  {
+    name: "windows / media (applied)",
+    see: "Setup finished, 1 step didn't work",
+    steps: [{ click: "Run on device" }, { click: "Apply now" }],
+  },
   // The save window is answered by the stand-in, into the walk's own folder.
   {
     name: "windows / done",

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { allyExecutor } from "./ally-executor";
-import { generateBootstrapScript } from "./bootstrap";
+import { buildBootstrap, generateBootstrapScript } from "./bootstrap";
 import type { DeviceEntry } from "./registry";
 
 const device: DeviceEntry = {
@@ -101,5 +101,70 @@ describe("generateBootstrapScript", () => {
   it("wraps each step so one failure does not abort the rest", () => {
     expect(script).toContain("try {");
     expect(script).toContain("catch {");
+  });
+});
+
+describe("buildBootstrap: the steps it reports", () => {
+  const options = {
+    device,
+    config: {
+      schema: 2 as const,
+      device: "rog-ally",
+      modules: ["power", "ssh-key", "apps"],
+      settings: { sleep_mode: "hibernate", selected_apps: ["vlc"] },
+    },
+    executorFactory: allyExecutor,
+  };
+  const built = buildBootstrap(options);
+
+  it("lists the steps in the order the script runs them", () => {
+    expect(built.steps.map((s) => s.id)).toEqual([
+      "prepare",
+      "restore-before",
+      "module:power",
+      "module:ssh-key",
+      "apps",
+      "restore-after",
+    ]);
+    expect(built.steps.find((s) => s.id === "module:power")?.label).toBe("Power & thermals");
+  });
+
+  it("reports every listed step from the script, running then settled", () => {
+    for (const step of built.steps.filter((s) => s.id !== "module:ssh-key")) {
+      const start = built.script.indexOf(`Start-BootibleStep '${step.id}'`);
+      const end = built.script.indexOf(`Complete-BootibleStep '${step.id}'`);
+      expect(start, step.id).toBeGreaterThan(-1);
+      expect(end, step.id).toBeGreaterThan(start);
+    }
+    const order = built.steps.map((s) => built.script.indexOf(`'${s.id}'`));
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(built.script.indexOf("Write-BootibleEnd 'done'")).toBeGreaterThan(
+      built.script.indexOf("bootible onboard complete"),
+    );
+  });
+
+  it("reports a module skipped at build time as skipped, with its reason", () => {
+    expect(built.script).toContain(
+      "Write-BootibleStep 'module:ssh-key' 'SSH access' 'skipped' 'no SSH public key provided'",
+    );
+  });
+
+  it("marks a step failed only for a command that failed, logged as a problem", () => {
+    const power = built.script.slice(
+      built.script.indexOf("Start-BootibleStep 'module:power'"),
+      built.script.indexOf("Complete-BootibleStep 'module:power'"),
+    );
+    expect(power).toContain("powercfg");
+    expect(power).toContain('Write-BootibleProblem "  exit code $LASTEXITCODE"');
+    expect(power).toContain('catch { Write-BootibleProblem "  failed: $_" }');
+  });
+
+  it("does not call apps put off to the next sign-in a failure", () => {
+    expect(built.script).toContain("These install the next time you sign in: ");
+    expect(built.script).toContain("Complete-BootibleStep 'apps' 'Install your apps' $appsNote");
+  });
+
+  it("is the same script generateBootstrapScript makes", () => {
+    expect(generateBootstrapScript(options)).toBe(built.script);
   });
 });
