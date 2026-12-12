@@ -44,11 +44,18 @@ export function arrival() {
     named: clean(root?.dataset.title) || clean(heading?.textContent),
     title: document.title,
     focusOnHeading: heading !== null && document.activeElement === heading,
-    focusInScreen: root !== null && root.contains(document.activeElement),
+    // A dialog the screen opened (the on-screen keyboard) is part of the screen.
+    focusInScreen:
+      root !== null &&
+      (root.contains(document.activeElement) ||
+        document.querySelector("dialog:modal")?.contains(document.activeElement) === true),
   };
 }
 
-/** Everything on show that Tab should reach, as descriptions. */
+/**
+ * Everything on show that Tab should reach, as descriptions. With a modal
+ * dialog open, that is what the dialog holds: the rest of the page is inert.
+ */
 export function tabbables() {
   const shown = (e) => {
     if (!e.checkVisibility({ checkVisibilityCSS: true, checkOpacity: false })) return false;
@@ -62,8 +69,9 @@ export function tabbables() {
       .slice(0, 40);
     return `${e.tagName.toLowerCase()}${e.id ? `#${e.id}` : ""} "${text}"`;
   };
+  const modal = document.querySelector("dialog:modal");
   const all = [
-    ...document.querySelectorAll(
+    ...(modal ?? document).querySelectorAll(
       'button, a[href], input:not([type="hidden"]), select, textarea, summary, [tabindex]',
     ),
   ];

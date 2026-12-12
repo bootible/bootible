@@ -44,6 +44,9 @@ const CONTROLLER = ts.transpileModule(
 /** The walk: how each screen is reached from the one before. */
 const WALK = [
   { name: "welcome", steps: [{ hash: "welcome" }] },
+  // A on the email box, as a controller presses it: the on-screen keyboard opens.
+  // Changing screen in the next entry closes it.
+  { name: "welcome (keyboard)", see: "Symbols", steps: [{ pad: "#welcome-email" }] },
   { name: "platform", steps: [{ hash: "platform" }] },
   { name: "verifymail", steps: [{ hash: "verifymail" }] },
   { name: "twofa", steps: [{ hash: "twofa" }] },
@@ -162,6 +165,23 @@ const feature = (name, value) => ({ name, value });
 
 async function take(step) {
   if (step.hash) await app.evaluate(`location.hash = ${JSON.stringify(step.hash)}`);
+  else if (step.pad) {
+    // Focus the control and press A on it through the app's own controller code.
+    const pressed = await app.evaluate(`(() => {
+      const exports = {};
+      ${CONTROLLER}
+      const control = [...document.querySelectorAll(${JSON.stringify(step.pad)})].find((e) => e.checkVisibility());
+      if (!control) return false;
+      control.focus();
+      const pad = exports.createController();
+      const rest = exports.readPad({ buttons: [], axes: [] });
+      pad.update(rest, 0);
+      pad.update({ ...rest, press: true }, 16);
+      pad.update(rest, 32);
+      return true;
+    })()`);
+    if (!pressed) throw new Error(`Nothing to press A on for ${step.pad}`);
+  }
   else if (step.fill) {
     const filled = await app.evaluate(`(() => {
       const field = [...document.querySelectorAll(${JSON.stringify(step.fill)})].find((e) => e.checkVisibility());

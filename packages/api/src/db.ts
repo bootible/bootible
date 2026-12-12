@@ -134,6 +134,25 @@ export async function putKeys(db: D1Like, accountId: string, k: KeyRow): Promise
     .run();
 }
 
+/** The account's passkeys, oldest first, without their key material. */
+export async function listPasskeys(
+  db: D1Like,
+  userId: string,
+): Promise<{ id: string; name: string | null; synced: boolean; createdAt: string | null }[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT "id", "name", "backedUp", "createdAt" FROM "passkey" WHERE "userId" = ? ORDER BY "createdAt", "id"`,
+    )
+    .bind(userId)
+    .all<{ id: string; name: string | null; backedUp: number; createdAt: string | null }>();
+  return results.map((r) => ({
+    id: r.id,
+    name: r.name,
+    synced: !!r.backedUp,
+    createdAt: r.createdAt,
+  }));
+}
+
 /** Account deletion: wipe this account's profiles and wrapped key material. */
 export async function deleteAccountData(db: D1Like, accountId: string): Promise<void> {
   await db.prepare("DELETE FROM profile WHERE account_id = ?").bind(accountId).run();
