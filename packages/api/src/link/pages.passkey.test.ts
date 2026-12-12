@@ -162,13 +162,24 @@ describe("Use a passkey on the sign-in page", () => {
 });
 
 describe("Add a passkey on the approve page", () => {
-  const page = (offer = true) => approvePage(ID, "7K3Q", "n1", "u@example.com", offer);
+  const page = (offer = true) =>
+    approvePage(ID, "7K3Q", "n1", "u@example.com", offer ? "here" : "none");
   const allow = () => (document.querySelector('[data-allow="true"]') as PageNode).click();
   const refuse = () => (document.querySelector('[data-allow="false"]') as PageNode).click();
 
-  it("is left out of the page for a sign-in too old to add one", () => {
+  it("is left out of the page when no offer is asked for", () => {
     expect(page(false)).not.toContain('id="passkey-offer"');
     expect(page(false)).not.toContain("Add a passkey</button>");
+  });
+
+  it("is a link to the passkeys page for a sign-in too old to add one here", async () => {
+    const html = approvePage(ID, "7K3Q", "n1", "u@example.com", "page");
+    expect(html).toContain('<a class="button primary" href="/passkeys">Add a passkey</a>');
+    expect(html).not.toContain('id="passkey-add"');
+    load(html, [{ status: 200 }], { gives: {} });
+    allow();
+    await settle();
+    expect(byId("passkey-offer").hidden).toBe(false);
   });
 
   it("is in the page, hidden, for a recent sign-in", () => {
