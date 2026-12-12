@@ -4,6 +4,7 @@ import {
   AccountError,
   type AccountPort,
   type AddPasskeyResult,
+  type ChangeEmailResult,
   type Overview,
   type RemovePasskeyResult,
   type TwoFactorSetup,
@@ -34,6 +35,8 @@ const FIXABLE = new Set([
   "stale",
   "last_way_in",
   "weak",
+  "invalid_email",
+  "same_email",
   "INVALID_PASSWORD",
   "PASSWORD_TOO_SHORT",
   "PASSWORD_TOO_LONG",
@@ -133,6 +136,13 @@ export function httpPort(win: PortWindow = window as unknown as PortWindow): Acc
       if (reason === "wrong_password") return "wrong";
       if (reason === "stale") return "stale";
       return reason === "last_way_in" ? "last" : "removed";
+    },
+    async changeEmail(next, password): Promise<ChangeEmailResult> {
+      const { reason } = await attempt("/api/account/email/change", { newEmail: next, password });
+      if (reason === "wrong_password") return "wrong";
+      if (reason === "stale") return "stale";
+      if (reason === "same_email") return "same";
+      return reason ? "invalid" : "sent";
     },
     async changePassword(current, next) {
       const { reason } = await attempt("/api/auth/change-password", {

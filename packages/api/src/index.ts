@@ -13,6 +13,7 @@ import {
   tombstoneProfile,
   upsertProfile,
 } from "./db";
+import { emailChangeNotice, sendEmail } from "./email";
 import type { Env } from "./env";
 import { peekLink } from "./link/db";
 import {
@@ -257,6 +258,34 @@ app.post("/api/account/password/set", async (c) => {
   return c.json({ ok: true });
 });
 
+// Ask to move the account to a new email address, with proof. A link goes to
+// the new address and the change happens when it is opened; the old address is told.
+app.post("/api/account/email/change", async (c) => {
+  if (!fromOwnPage(c)) return c.json({ error: "forbidden" }, 403);
+  const session = await c.get("auth").api.getSession({ headers: c.req.raw.headers });
+  if (!session?.user) return c.json({ error: "unauthorized" }, 401);
+  const body = (await c.req.json().catch(() => ({}))) as { newEmail?: unknown; password?: unknown };
+  const newEmail = str(body.newEmail).trim().toLowerCase();
+  if (newEmail.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newEmail)) {
+    return c.json({ error: "invalid_email" }, 400);
+  }
+  if (newEmail === session.user.email.toLowerCase()) return c.json({ error: "same_email" }, 400);
+  const ways = await waysIn(c, session.user.id);
+  const proved = await proof(c, ways.passwordHash, str(body.password), session.session.createdAt);
+  if (proved !== "ok") return c.json({ error: proved }, 403);
+  await c.get("auth").api.changeEmail({
+    body: { newEmail, callbackURL: ACCOUNT_PATH },
+    headers: c.req.raw.headers,
+  });
+  // The old address is told whether or not the new one is free, so the answer
+  // here never says which. A notice that can't be sent doesn't undo the request.
+  const notice = emailChangeNotice(newEmail, new URL(ACCOUNT_PATH, c.req.url).href);
+  await sendEmail(c.env, session.user.email, notice.subject, notice.html).catch((error) =>
+    console.warn("[email] change notice not sent", error),
+  );
+  return c.json({ ok: true });
+});
+
 // End one other sign-in. The asking one ends with Sign out, not here.
 app.post("/api/account/sign-ins/end", async (c) => {
   if (!fromOwnPage(c)) return c.json({ error: "forbidden" }, 403);
@@ -292,6 +321,8 @@ app.use("/api/profiles/:id", linkReadCors);
 // A passkey is removed with proof (/api/account/passkeys/remove), never by the
 // account system's own call, which asks for none.
 app.all("/api/auth/passkey/delete-passkey", (c) => c.json({ error: "not_found" }, 404));
+// The same goes for a change of email address (/api/account/email/change).
+app.all("/api/auth/change-email", (c) => c.json({ error: "not_found" }, 404));
 
 // All better-auth endpoints (sign-in, callbacks, session).
 app.all("/api/auth/*", (c) => c.get("auth").handler(c.req.raw));

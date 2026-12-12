@@ -62,3 +62,32 @@ export function resetPasswordEmail(url: string): { subject: string; html: string
     ),
   };
 }
+
+export function changeEmailEmail(url: string): { subject: string; html: string } {
+  return {
+    subject: "Confirm your new bootible email",
+    html: layout(
+      "Confirm your new email",
+      "You asked to use this address for your bootible account. It changes when you confirm. If you didn't ask, ignore this email and nothing changes.",
+      url,
+      "Confirm new email",
+    ),
+  };
+}
+
+/** Sent to the address an account is moving away from. Names the new one. */
+export function emailChangeNotice(
+  newEmail: string,
+  accountUrl: string,
+): { subject: string; html: string } {
+  const shown = newEmail.replace(/[&<>"]/g, (ch) => `&#${ch.charCodeAt(0)};`);
+  return {
+    subject: "Your bootible email is being changed",
+    html: layout(
+      "Your email is being changed",
+      `Someone signed in to your bootible account asked to change its email to ${shown}. It changes once that address is confirmed. If this wasn't you, open your account and change your password now.`,
+      accountUrl,
+      "Open your account",
+    ),
+  };
+}

@@ -2,7 +2,7 @@ import { createHash, createSign, generateKeyPairSync, type KeyObject } from "nod
 import { base32 } from "@better-auth/utils/base32";
 import { createOTP } from "@better-auth/utils/otp";
 import { hashPassword } from "better-auth/crypto";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { signInId } from "./account";
 import type { Bindings } from "./env";
 import app from "./index";
@@ -862,5 +862,142 @@ describe("two-factor, as the account space uses it", () => {
     expect(after.results).toHaveLength(1);
     token = after.results[0]?.token ?? "";
     expect((await overview()).twoFactor).toBe(false);
+  });
+});
+
+describe("changing the account's email address", () => {
+  /** Catches what would go to the email service; nothing leaves the test. */
+  function catchEmails(env: Bindings) {
+    (env as { RESEND_API_KEY?: string }).RESEND_API_KEY = "re_test";
+    const sent: { to: string; subject: string; html: string }[] = [];
+    vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
+      sent.push(JSON.parse(init.body as string));
+      return new Response("{}", { status: 200 });
+    });
+    return sent;
+  }
+  afterEach(() => vi.unstubAllGlobals());
+
+  const emailOf = async (db: Awaited<ReturnType<typeof setup>>["db"], id = "u1") =>
+    (
+      await db
+        .prepare(`SELECT "email" FROM "user" WHERE id = ?`)
+        .bind(id)
+        .first<{ email: string }>()
+    )?.email;
+  /** The address inside an email's button. */
+  const linkIn = (html: string) => (/href="([^"]+)"/.exec(html)?.[1] ?? "").replace(/&amp;/g, "&");
+
+  it("sends a link to the new address, tells the old one, and changes nothing until the link is opened", async () => {
+    const { db, host, env, account, givePassword } = await setup();
+    await givePassword("correct horse");
+    const sent = catchEmails(env);
+    const res = await account("email/change", {
+      newEmail: " New@Example.com ",
+      password: "correct horse",
+    });
+    expect(res.status).toBe(200);
+    expect(await emailOf(db)).toBe("u@example.com");
+
+    expect(sent.map((m) => [m.to, m.subject])).toEqual([
+      ["new@example.com", "Confirm your new bootible email"],
+      ["u@example.com", "Your bootible email is being changed"],
+    ]);
+    expect(sent[1]?.html).toContain("new@example.com");
+    expect(linkIn(sent[1]?.html ?? "")).toBe(`http://${host}/account`);
+
+    const link = linkIn(sent[0]?.html ?? "");
+    expect(new URL(link).searchParams.get("callbackURL")).toBe("/account");
+    const opened = await app.request(link, {}, env);
+    expect(opened.status).toBe(302);
+    expect(opened.headers.get("Location")).toBe("/account");
+    expect(await emailOf(db)).toBe("new@example.com");
+  });
+
+  it("keeps a new account's verification email as it was", async () => {
+    const { host, env } = await setup();
+    const sent = catchEmails(env);
+    await app.request(
+      `http://${host}/api/auth/sign-up/email`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json", Origin: `http://${host}` },
+        body: JSON.stringify({ name: "N", email: "fresh@example.com", password: "correct horse" }),
+      },
+      env,
+    );
+    expect(sent.map((m) => [m.to, m.subject])).toEqual([
+      ["fresh@example.com", "Verify your bootible email"],
+    ]);
+    expect(new URL(linkIn(sent[0]?.html ?? "")).searchParams.get("callbackURL")).toBe("/verified");
+  });
+
+  it.each([
+    ["the wrong password", "not it"],
+    ["no password", ""],
+  ])("refuses with %s, and sends nothing", async (_name, password) => {
+    const { env, account, givePassword } = await setup();
+    await givePassword("correct horse");
+    const sent = catchEmails(env);
+    const res = await account("email/change", { newEmail: "new@example.com", password });
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: "wrong_password" });
+    expect(sent).toEqual([]);
+  });
+
+  it.each([
+    ["not an address", "nope", "invalid_email"],
+    ["an address with a space", "a b@example.com", "invalid_email"],
+    ["the address it has, in other letters", "U@Example.com", "same_email"],
+  ])("refuses %s", async (_name, newEmail, error) => {
+    const { env, account } = await setup();
+    const sent = catchEmails(env);
+    const res = await account("email/change", { newEmail });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error });
+    expect(sent).toEqual([]);
+  });
+
+  it("takes a sign-in made today as proof on an account with no password, and no older one", async () => {
+    const today = await setup();
+    const sent = catchEmails(today.env);
+    expect((await today.account("email/change", { newEmail: "new@example.com" })).status).toBe(200);
+    expect(sent).toHaveLength(2);
+
+    const old = await setup(25 * 3_600_000);
+    const stale = await old.account("email/change", { newEmail: "new@example.com" });
+    expect(stale.status).toBe(403);
+    expect(await stale.json()).toEqual({ error: "stale" });
+  });
+
+  it("answers the same for an address another account has, sends it no link, and still tells the old address", async () => {
+    const { db, env, account, otherAccount } = await setup();
+    await otherAccount();
+    const sent = catchEmails(env);
+    const res = await account("email/change", { newEmail: "v@example.com" });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true });
+    expect(sent.map((m) => m.to)).toEqual(["u@example.com"]);
+    expect(await emailOf(db)).toBe("u@example.com");
+    expect(await emailOf(db, "u2")).toBe("v@example.com");
+  });
+
+  it("refuses a page on another site, nobody, and the account system's own call", async () => {
+    const { host, env, account, signedIn } = await setup();
+    const sent = catchEmails(env);
+    const body = { newEmail: "new@example.com" };
+    expect((await account("email/change", body, "https://evil.example")).status).toBe(403);
+    expect((await account("email/change", body, undefined, false)).status).toBe(401);
+    const raw = await app.request(
+      `http://${host}/api/auth/change-email`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json", Origin: `http://${host}`, ...signedIn },
+        body: JSON.stringify(body),
+      },
+      env,
+    );
+    expect(raw.status).toBe(404);
+    expect(sent).toEqual([]);
   });
 });

@@ -69,6 +69,16 @@ export type RemovePasskeyResult =
   /** It is the only way in to the account. */
   | "last";
 
+/** How asking for a new email address ended. */
+export type ChangeEmailResult =
+  | "sent"
+  | "wrong"
+  | "stale"
+  /** Not an email address. */
+  | "invalid"
+  /** The address the account already has. */
+  | "same";
+
 /** What turning two-factor on hands back to finish with. */
 export interface TwoFactorSetup {
   /** The otpauth:// address an authenticator app scans. */
@@ -84,6 +94,12 @@ export interface AccountPort {
   addPasskey(): Promise<AddPasskeyResult>;
   /** `password` is empty for an account that has none. */
   removePasskey(id: string, password: string): Promise<RemovePasskeyResult>;
+  /**
+   * Ask to move the account to a new address. `sent` means a link went to it;
+   * the address changes when that link is opened. `password` is empty for an
+   * account that has none.
+   */
+  changeEmail(next: string, password: string): Promise<ChangeEmailResult>;
   /** Changing it ends every other sign-in. */
   changePassword(current: string, next: string): Promise<"changed" | "wrong" | "weak">;
   /** For an account with no password yet. */

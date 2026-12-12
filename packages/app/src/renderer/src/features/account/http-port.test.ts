@@ -226,3 +226,20 @@ describe("changes the server can turn down for a reason", () => {
     ]);
   });
 });
+
+describe("asking for a new email address from a page", () => {
+  it.each([
+    [{ status: 200, body: { ok: true } }, "sent"],
+    [{ status: 403, body: { error: "wrong_password" } }, "wrong"],
+    [{ status: 403, body: { error: "stale" } }, "stale"],
+    [{ status: 400, body: { error: "invalid_email" } }, "invalid"],
+    [{ status: 400, body: { error: "same_email" } }, "same"],
+  ] as const)("%o is %s", async (answer, expected) => {
+    const { port, calls } = browser([answer]);
+    expect(await port.changeEmail("new@example.com", "pw")).toBe(expected);
+    expect(calls[0]).toMatchObject({
+      url: "/api/account/email/change",
+      body: { newEmail: "new@example.com", password: "pw" },
+    });
+  });
+});
