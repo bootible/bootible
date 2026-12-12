@@ -107,9 +107,10 @@ describe("matrixPlan", () => {
     expect(plan.hosts).toEqual([
       { host: "win-x64", runner: "windows-latest", writer: "diskpart-vdisk" },
       { host: "mac-arm64", runner: "macos-latest", writer: "hdiutil" },
+      { host: "linux-x64", runner: "ubuntu-latest", writer: "losetup" },
     ]);
     expect(plan.skipped).toContainEqual(
-      expect.objectContaining({ id: "linux-x64", kind: "host", status: "planned" }),
+      expect.objectContaining({ id: "win10-x64", kind: "host", status: "research" }),
     );
   });
 

@@ -15,6 +15,7 @@ import { launch } from "../../a11y/app.mjs";
 const LAYOUT: Record<string, { exe: string; resources: string }> = {
   win32: { exe: "bootible.exe", resources: "resources" },
   darwin: { exe: "Contents/MacOS/bootible", resources: "Contents/Resources" },
+  linux: { exe: "bootible", resources: "resources" },
 };
 
 /** Files electron-builder.yml ships as extraResources. */
@@ -31,7 +32,7 @@ const RESOURCES = [
 const dir = process.argv[2];
 const layout = LAYOUT[process.platform];
 if (!dir || !layout) {
-  console.error("usage: tsx test/matrix/hosts/smoke.mts <unpacked app folder> (Windows and macOS)");
+  console.error("usage: tsx test/matrix/hosts/smoke.mts <unpacked app folder> (Windows, macOS and Linux)");
   process.exit(2);
 }
 const exe = resolve(dir, layout.exe);
@@ -85,6 +86,22 @@ if (existsSync(exe) && process.platform === "darwin") {
     { encoding: "utf8" },
   );
   check(compiled.status === 0, `the password prompt's AppleScript compiles ${compiled.stderr.trim()}`.trim());
+}
+
+if (existsSync(exe) && process.platform === "linux") {
+  // The Linux writer runs as the user in Node mode from inside app.asar. Started
+  // with no job, it must load (no Electron import in its chunks) and say so.
+  const runner = join(dir, layout.resources, "app.asar", "out", "main", "linux-writer-runner.js");
+  const run = spawnSync(exe, [runner], {
+    env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
+    encoding: "utf8",
+    timeout: 30_000,
+  });
+  const said = `${run.stdout}${run.stderr}`.trim();
+  check(
+    run.status === 1 && said.includes("No job file was given to the writer."),
+    `the Linux writer starts in Node mode (exit ${run.status}: ${said.split("\n")[0]})`,
+  );
 }
 
 if (existsSync(exe)) {

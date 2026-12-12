@@ -7,7 +7,7 @@ import type {
   MediaWriteMethod,
 } from "../../components/MediaBuilder";
 import { el } from "../../lib/dom";
-import { onMac, permissionPrompt } from "../../lib/host";
+import { permissionPrompt, wholeDisks } from "../../lib/host";
 import { session } from "../../lib/session";
 import { deckState } from "./config";
 
@@ -43,16 +43,16 @@ function provisionUsb(): MediaWriteMethod {
     flow: {
       writer: "deck-provision",
       // Windows formats and copies onto a mounted volume, so it is picked by drive
-      // LETTER. A Mac has no letters: it erases the whole disk, picked by NUMBER.
-      mode: onMac() ? "number" : "letter",
+      // LETTER. A Mac or Linux has no letters: it erases the whole disk, picked by NUMBER.
+      mode: wholeDisks() ? "number" : "letter",
       fetchDisks,
-      startMessage: onMac() ? permissionPrompt() : "Getting your setup ready",
+      startMessage: wholeDisks() ? permissionPrompt() : "Getting your setup ready",
       start: async (disk, letter) => {
         noteIntent();
         return (
           (await window.bootible?.writeDeckProvisionUsb?.({
             driveLetter: letter,
-            ...(onMac() ? { diskNumber: disk.number } : {}),
+            ...(wholeDisks() ? { diskNumber: disk.number } : {}),
             expect: { name: disk.name, sizeGb: disk.sizeGb },
             config: deckState,
           })) ?? NO_BRIDGE
@@ -60,7 +60,7 @@ function provisionUsb(): MediaWriteMethod {
       },
       cancel: async () => window.bootible?.cancelWrite?.(),
       eject: async (disk, letter) =>
-        (await (onMac()
+        (await (wholeDisks()
           ? window.bootible?.ejectUsbDisk?.(disk.number)
           : window.bootible?.ejectUsb?.(letter))) ?? { ok: false },
       nextSteps: () =>

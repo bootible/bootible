@@ -252,11 +252,19 @@ jobs:
                        echo "APP_DIR=packages/app/dist/mac-arm64/bootible.app" >> "$GITHUB_ENV" ;;
             mac-x64) npx electron-builder --mac dir --x64 --publish never -c.mac.identity=null
                      echo "APP_DIR=packages/app/dist/mac/bootible.app" >> "$GITHUB_ENV" ;;
+            linux-x64) npx electron-builder --linux AppImage --x64 --publish never
+                       echo "APP_DIR=packages/app/dist/linux-unpacked" >> "$GITHUB_ENV" ;;
             *) echo "::error::No packaging step for host $HOST yet"; exit 1 ;;
           esac
       - name: Smoke test the packaged app
         shell: bash
-        run: npx tsx test/matrix/hosts/smoke.mts "$APP_DIR"
+        # Linux runners have no screen, so the app opens its window on a virtual one.
+        run: |
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            xvfb-run -a npx tsx test/matrix/hosts/smoke.mts "$APP_DIR"
+          else
+            npx tsx test/matrix/hosts/smoke.mts "$APP_DIR"
+          fi
       - name: Keep the Mac app
         # Zipped with ditto so the bundle keeps its links and modes, for trying
         # the build on a real Mac. Unsigned, so it is never handed to anyone else.
@@ -268,6 +276,16 @@ jobs:
           name: bootible-mac-arm64
           path: bootible-mac-arm64.zip
           retention-days: 7
+      - name: Keep the Linux app
+        # The AppImage, for trying the build on a Linux PC or a Steam Deck in
+        # Desktop Mode. Unsigned, so it is never handed to anyone else.
+        if: matrix.host.host == 'linux-x64'
+        uses: actions/upload-artifact@v4
+        with:
+          name: bootible-linux-x64
+          path: packages/app/dist/bootible-x86_64.AppImage
+          retention-days: 7
+          if-no-files-found: error
       - name: Write every L1 payload to a disk image
         # The macOS writer opens the raw disk, so it runs as root. It writes only
         # to disk images it attached itself.
@@ -282,3 +300,18 @@ jobs:
         if: matrix.host.writer == 'hdiutil'
         shell: bash
         run: sudo -E env "PATH=$PATH" npx tsx test/matrix/hosts/mac-writer.mts --app "$APP_DIR"
+      - name: Write every Deck stick to a loop device
+        # Runs as the runner's own user: the table and files are worked out as
+        # the user and only the generated script runs as root, through sudo here
+        # and the password prompt in the app. It writes only to loop devices it
+        # attached itself.
+        if: matrix.host.writer == 'losetup'
+        shell: bash
+        run: |
+          sudo apt-get install -y --no-install-recommends gdisk dosfstools exfatprogs
+          npx tsx test/matrix/hosts/linux-writer.mts
+      - name: Write every Deck stick through the packaged app
+        # The same, but written by the app's own runner in Node mode, as the app starts it.
+        if: matrix.host.writer == 'losetup'
+        shell: bash
+        run: npx tsx test/matrix/hosts/linux-writer.mts --app "$APP_DIR"
