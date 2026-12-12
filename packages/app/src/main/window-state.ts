@@ -47,6 +47,27 @@ function overlapArea(a: Rect, b: Rect): number {
 }
 
 /**
+ * The first window, with nothing saved. On a screen with room for it, the
+ * default size centred in the work area. On a handheld's screen (the Ally's
+ * work area is about 1280x672 at its default scaling) the default would hang
+ * off the edge, so the window fills the work area and starts maximised.
+ */
+export function firstWindow(area: Rect): WindowState {
+  if (area.width < DEFAULT_WIDTH || area.height < DEFAULT_HEIGHT) {
+    return { bounds: { ...area }, maximized: true };
+  }
+  return {
+    bounds: {
+      x: Math.round(area.x + (area.width - DEFAULT_WIDTH) / 2),
+      y: Math.round(area.y + (area.height - DEFAULT_HEIGHT) / 2),
+      width: DEFAULT_WIDTH,
+      height: DEFAULT_HEIGHT,
+    },
+    maximized: false,
+  };
+}
+
+/**
  * Fit saved bounds to the displays that exist now. The window goes to the work
  * area it overlaps most (a monitor that has since been unplugged leaves none, so
  * it falls back to the first, the primary). It is never smaller than the minimum

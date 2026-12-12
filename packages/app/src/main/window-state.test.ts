@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clampBounds, MIN_HEIGHT, MIN_WIDTH, parseWindowState } from "./window-state";
+import { clampBounds, firstWindow, MIN_HEIGHT, MIN_WIDTH, parseWindowState } from "./window-state";
 
 const primary = { x: 0, y: 0, width: 1920, height: 1040 };
 const second = { x: 1920, y: 0, width: 1280, height: 984 };
@@ -59,5 +59,20 @@ describe("parseWindowState", () => {
     expect(parseWindowState("null")).toBeNull();
     expect(parseWindowState('{"bounds":{"x":"1","y":2,"width":3,"height":4}}')).toBeNull();
     expect(parseWindowState('{"bounds":{"x":1,"y":2,"width":null,"height":4}}')).toBeNull();
+  });
+});
+
+describe("firstWindow", () => {
+  it("fills a handheld's work area and starts maximised, so nothing hangs off the screen", () => {
+    // The ROG Ally at its default scaling: 1920x1080 at 150% less the taskbar.
+    const ally = { x: 0, y: 0, width: 1280, height: 672 };
+    expect(firstWindow(ally)).toEqual({ bounds: ally, maximized: true });
+  });
+
+  it("starts at the default size, centred, where there is room", () => {
+    expect(firstWindow({ x: 0, y: 0, width: 1920, height: 1040 })).toEqual({
+      bounds: { x: 440, y: 160, width: 1040, height: 720 },
+      maximized: false,
+    });
   });
 });
