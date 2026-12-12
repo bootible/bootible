@@ -14,6 +14,10 @@ export interface StandaloneOptions {
   detect: DeviceEntry["detect"];
   /** Shown as "Made on bootible.dev, {madeOn}". */
   madeOn: string;
+  /** A Sunshine password saved in the person's account and unlocked on their
+   *  phone. The script sets it without asking, then takes it out of its own
+   *  file (carried-password.ts). Never a password typed on the page. */
+  sunshinePass?: string;
 }
 
 export const NOTHING_YET = "Nothing has changed yet.";

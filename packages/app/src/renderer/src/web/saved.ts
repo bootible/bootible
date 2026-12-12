@@ -14,7 +14,8 @@ import {
   SignInEnded,
 } from "./link";
 import { webRegistry } from "./registry";
-import { loadSaved, type SavedRow, savedRows } from "./saved-profiles";
+import { setSavedPasswordSource } from "./saved-password";
+import { loadSaved, NO_PASSWORDS, type SavedRow, savedRows } from "./saved-profiles";
 
 // "Use a saved profile": the handheld shows a QR code, the person signs in on
 // their phone, and the page lists the account's saved profiles. Nothing is
@@ -26,9 +27,13 @@ const LIST = "Your saved profiles";
 const ENDED = "Your sign-in has ended. Scan again.";
 const NEW_CODE = "Show a new code";
 const TRY_AGAIN = "Try again";
+const PASSWORDS_ARRIVED = "Your saved passwords arrived. The script won't ask for them.";
+const PASSWORD_INCLUDED = "Your saved Sunshine password is included. The script won't ask for it.";
 
 /** The profile loaded into the wizard: its name and what to say about it on the last step. */
 let loaded: { name: string; notes: string[] } | null = null;
+/** The account's id for that profile: what its saved password is kept under. */
+let loadedId = "";
 
 export function loadedProfile(): Readonly<{ name: string; notes: readonly string[] }> | null {
   return loaded;
@@ -39,6 +44,21 @@ export function clearLoadedProfile(): void {
 }
 
 let client: LinkClient | null = null;
+
+/** The loaded profile's saved Sunshine password, once the phone has sent it. */
+function loadedPassword(): string | undefined {
+  return (loaded && loadedId && client?.password?.(loadedId)) || undefined;
+}
+setSavedPasswordSource(loadedPassword);
+
+const arrivedMessage = (): HTMLElement =>
+  StatusMessage({ kind: "info", message: PASSWORDS_ARRIVED }, { live: true });
+
+/** Saved passwords came from the phone: say so wherever the person is now. */
+function passwordsArrived(): void {
+  view()?.querySelector<HTMLElement>(".saved-passwords")?.replaceChildren(arrivedMessage());
+  if (location.hash === "#media") showNotes();
+}
 // Every state the view draws takes a number, and leaving the view takes one too:
 // an answer that arrives for an older one draws nothing.
 let turn = 0;
@@ -134,7 +154,7 @@ async function showQr(notice?: string): Promise<void> {
   try {
     const started = await link.start(onEvent);
     code = started.code;
-    qr = await qrCode(qrAddress(location.origin, started.id));
+    qr = await qrCode(qrAddress(location.origin, started.id, link.key?.() ?? undefined));
   } catch (err) {
     // A newer state owns the client now; leave its polling alone.
     if (mine !== turn) return;
@@ -216,7 +236,12 @@ async function showList(): Promise<void> {
   // Whose account said yes, so a code approved by someone else is noticed before
   // one of their profiles is used. Text only: the email is never markup.
   const email = link.account();
+  // The phone may still be opening the saved passwords, so this starts empty
+  // and is filled, and read out, when they come.
+  const arrived = el("div", "saved-passwords");
+  if (link.hasPasswords?.()) arrived.append(arrivedMessage());
   const account = email ? [el("p", "saved-account", `Signed in as ${email}`)] : [];
+  link.collectPasswords?.(passwordsArrived);
 
   if (profiles.length === 0) {
     host.replaceChildren(
@@ -240,7 +265,7 @@ async function showList(): Promise<void> {
   });
   const list = el("div", "method-list saved-list");
   list.append(...cards);
-  host.replaceChildren(...account, status, list);
+  host.replaceChildren(...account, arrived, status, list);
 
   async function press(card: HTMLButtonElement, profile: ProfilePayload): Promise<void> {
     if (pressing) return;
@@ -258,6 +283,7 @@ async function showList(): Promise<void> {
       // The view was left while this loaded: the person is doing something else now.
       if (mine !== turn) return;
       loaded = { name: profile.name, notes };
+      loadedId = profile.id;
       location.hash = "media";
     } catch {
       cards.forEach((c, i) => {
@@ -313,10 +339,15 @@ function showNotes(): void {
   if (!main) return;
   main.querySelector(":scope > .saved-notes")?.remove();
   if (!loaded || loaded.notes.length === 0) return;
+  // The note about passwords is written when the profile loads; the password
+  // may come from the phone after that.
+  const notes = loadedPassword()
+    ? loaded.notes.map((note) => (note === NO_PASSWORDS ? PASSWORD_INCLUDED : note))
+    : loaded.notes;
   const box = el("section", "saved-notes");
   box.append(el("h2", "saved-notes-title", `From your saved profile “${loaded.name}”`));
   const list = el("ul", "saved-notes-list");
-  list.append(...loaded.notes.map((note) => el("li", "", note)));
+  list.append(...notes.map((note) => el("li", "", note)));
   box.append(list);
   main.prepend(box);
 }

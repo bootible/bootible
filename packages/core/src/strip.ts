@@ -18,6 +18,12 @@ import { UNIVERSAL_FLOOR } from "./bases";
 import { BEACON_PORT } from "./beacon";
 import { type BootibleConfig, secretValues } from "./bootible-config";
 import { writeWindowsManifestPs } from "./build-manifest";
+import {
+  WINDOWS_REMOVE_AFTER_USE,
+  WINDOWS_REMOVE_FROM_DOWNLOAD,
+  WINDOWS_REMOVE_PASSWORD,
+  windowsCarriedPrompt,
+} from "./carried-password";
 import { catalogApp } from "./catalog";
 import { generateGithubReleaseInstall } from "./github-install";
 import { generateMakerDownloadInstall } from "./maker-download";
@@ -299,7 +305,7 @@ $Log = "$Root\\strip.log"
 New-Item -ItemType Directory -Force -Path $Root | Out-Null
 ${standalone ? STANDALONE_LOG : KIT_LOG}
 ${generateNoQuickEdit()}
-${standalone ? `${STALE_CLEANUP}\n${sunshinePrompt(config)}` : ""}try { ${writeWindowsManifestPs({ schema: 1, os: "windows", path: "strip", buildId: config.settings?.build_id as string | undefined, hostname: computerName, config }, "$Root")} } catch { Write-Strip "build.json failed: $_" }
+${standalone ? `${STALE_CLEANUP}\n${sunshinePrompt(config, standalone.sunshinePass)}` : ""}try { ${writeWindowsManifestPs({ schema: 1, os: "windows", path: "strip", buildId: config.settings?.build_id as string | undefined, hostname: computerName, config }, "$Root")} } catch { Write-Strip "build.json failed: $_" }
 ${renameBlock}
 
 # Remember the desktop shortcuts that exist BEFORE installs, so we only sweep the
@@ -352,7 +358,7 @@ $env:PATH = "$env:LOCALAPPDATA\\Microsoft\\WindowsApps;$env:PATH"
 ${generateWingetSourceRepair("Write-Strip")}
 
 # ── FLOOR + selected modules (tuning, debloat, and any apps you picked) ──
-${standalone ? standaloneModules(config) : [moduleLines(config), sunshineOrigins(config)].filter(Boolean).join("\n")}
+${standalone ? standaloneModules(config, standalone.sunshinePass) : [moduleLines(config), sunshineOrigins(config)].filter(Boolean).join("\n")}
 
 ${standalone ? "" : WALLPAPER_BLOCK}${appBlock}
 
@@ -465,7 +471,9 @@ function standaloneHeader(config: BootibleConfig, standalone: StandaloneOptions)
   const say = (text: string, colour?: string) =>
     `  Write-Host ${psQuote(text)}${colour ? ` -ForegroundColor ${colour}` : ""}`;
   const check = windowsDeviceCheck(standalone.detect);
-  const plan = planLines(describeWindowsPlan(config));
+  // A saved password is carried only where the script would otherwise ask for one.
+  const carriesSaved = !!standalone.sunshinePass && wantsSunshinePrompt(config);
+  const plan = planLines(describeWindowsPlan(config, { savedSunshinePass: carriesSaved }));
   const carriesSecret = secretValues(config).length > 0;
   return `# bootible setup, made on bootible.dev for one device.
 # Run it as it is: it shows what it will do and waits for one key. Nothing on
@@ -475,7 +483,7 @@ $ErrorActionPreference = 'Continue'
 $Root = "$env:SystemDrive\\bootible"
 $bootSelf = $PSCommandPath
 ${STANDALONE_ASK}
-function Wait-BootibleClose {
+${carriesSaved ? `${WINDOWS_REMOVE_PASSWORD}\n` : ""}function Wait-BootibleClose {
   # The .cmd from bootible.dev runs a copy of this script from the temp folder.
   # Nothing needs the copy from here on, and closing the window with its X
   # instead of a key skips whatever comes after the prompt, so it goes now.
@@ -530,7 +538,7 @@ ${say(NOTHING_YET)}
     Wait-BootibleClose
     exit 0
   }
-  # Waiting on a process across the permission prompt is not dependable, so the
+${carriesSaved ? `${WINDOWS_REMOVE_FROM_DOWNLOAD}\n` : ""}  # Waiting on a process across the permission prompt is not dependable, so the
   # second window also leaves a marker when it has finished.
   function Test-BootibleDone { $d = Get-Item "$Root\\strip.done" -ErrorAction SilentlyContinue; return ($d -and $d.LastWriteTime -ge $bootStarted) }
   try { $bootProc.WaitForExit() } catch {
@@ -594,8 +602,9 @@ const wantsSunshinePrompt = (config: BootibleConfig): boolean =>
 
 /** The Sunshine password, asked for on the device when the page was not given
  *  one. Asked first, so the rest runs without anyone watching. */
-function sunshinePrompt(config: BootibleConfig): string {
+function sunshinePrompt(config: BootibleConfig, carriedPass?: string): string {
   if (!wantsSunshinePrompt(config)) return "";
+  if (carriedPass) return windowsCarriedPrompt(carriedPass);
   return `$bootSunPass = ''
 try {
   $bootSec = Read-Host 'Choose a Sunshine password' -AsSecureString
@@ -607,7 +616,7 @@ try {
 /** The chosen modules for a standalone script. Two are decided on the device:
  *  Remote Desktop by the Windows edition found there, and the Sunshine sign-in
  *  by the password typed there. */
-function standaloneModules(config: BootibleConfig): string {
+function standaloneModules(config: BootibleConfig, carriedPass?: string): string {
   const chosen = new Set(stripModuleIds(config));
   const blocks = [moduleLines(config, (id) => id !== "remote-desktop", slowStepNote, true)];
   const origins = sunshineOrigins(config);
@@ -621,6 +630,7 @@ function standaloneModules(config: BootibleConfig): string {
     Write-Strip 'Sunshine sign-in set'
   } catch { Write-Strip "  Sunshine sign-in failed: $_" }
 } else { Write-Strip 'Sunshine sign-in skipped: no password was given' }`);
+    if (carriedPass) blocks.push(WINDOWS_REMOVE_AFTER_USE);
   }
   if (chosen.has("remote-desktop")) {
     blocks.push(`# Remote Desktop needs Windows Pro; Home has no server for it.

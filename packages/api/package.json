@@ -7,6 +7,7 @@
   "description": "bootible cloud API — Cloudflare Worker (better-auth + D1) for accounts & E2E profile sync.",
   "scripts": {
     "typecheck": "tsc --noEmit",
+    "build:unlock": "node scripts/build-unlock.mjs",
     "db:generate": "better-auth generate --config ./scripts/auth.cli.ts --output ./migrations/0000_better_auth.sql -y",
     "dev": "wrangler dev",
     "migrate:local": "wrangler d1 migrations apply bootible-local --local",

@@ -31,7 +31,12 @@ function withAuthShape(db: D1Like): D1Database {
 }
 
 async function setup() {
-  const db = freshDb("0000_better_auth.sql", "0001_app.sql", "0005_link.sql");
+  const db = freshDb(
+    "0000_better_auth.sql",
+    "0001_app.sql",
+    "0005_link.sql",
+    "0006_link_secrets.sql",
+  );
   const profile = {
     name: "Deck",
     device_id: null,

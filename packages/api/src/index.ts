@@ -13,9 +13,10 @@ import {
 } from "./db";
 import type { Env } from "./env";
 import { peekLink } from "./link/db";
-import { approvePage, goneLinkPage, type Provider, signInPage } from "./link/pages";
+import { approvePage, goneLinkPage, type Provider, signInPage, UNLOCK_PATH } from "./link/pages";
 import { forLinkReader, linkReadCors, linkReader } from "./link/reader";
 import { linkRoutes } from "./link/routes";
+import { UNLOCK_JS } from "./link/unlock.bundle";
 import { setupRoutes } from "./setups/routes";
 import { originAllowed } from "./sightings/worker";
 
@@ -43,18 +44,28 @@ app.route("/", linkRoutes(accountId));
 // The short code a setup page saves choices under, and reads them back with.
 app.route("/", setupRoutes());
 
+// The approve page's second script. Registered before /link/:id, which would take it for an id.
+app.get(UNLOCK_PATH, (c) => {
+  c.header("Content-Type", "text/javascript; charset=utf-8");
+  c.header("Cache-Control", "public, max-age=3600");
+  c.header("X-Content-Type-Options", "nosniff");
+  return c.body(UNLOCK_JS);
+});
+
 // The page a phone opens after scanning the code on a handheld: sign in, then approve.
 app.get("/link/:id", async (c) => {
   const id = c.req.param("id");
   const nonceBytes = crypto.getRandomValues(new Uint8Array(16));
   const nonce = btoa(String.fromCharCode(...nonceBytes));
-  const send = (html: string, status: 200 | 404 | 410) => {
+  // The approve page alone loads the script that opens saved passwords, which
+  // runs Argon2id as WebAssembly. Every other page keeps the one inline script.
+  const send = (html: string, status: 200 | 404 | 410, unlock = false) => {
     c.header("Cache-Control", "no-store");
     c.header("Referrer-Policy", "no-referrer");
     c.header("X-Frame-Options", "DENY");
     c.header(
       "Content-Security-Policy",
-      `default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}'; connect-src 'self'; form-action 'none'; base-uri 'none'`,
+      `default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}'${unlock ? " 'self' 'wasm-unsafe-eval'" : ""}; connect-src 'self'; form-action 'none'; base-uri 'none'`,
     );
     return c.html(html, status);
   };
@@ -65,7 +76,7 @@ app.get("/link/:id", async (c) => {
   if (!user) {
     return send(signInPage(id, Object.keys(socialProviders(c.env)) as Provider[], nonce), 200);
   }
-  return send(approvePage(id, link.code, nonce, user.email ?? ""), 200);
+  return send(approvePage(id, link.code, nonce, user.email ?? ""), 200, true);
 });
 
 // A link token read comes from the setup page on an allowed origin, so it gets that

@@ -272,7 +272,7 @@ Slice one (Download) is built on branch `claude/zen-wing-02160e`. Slice two (Sen
 - **Decky plugin pictures are not shown** on the web, and the plugin list is a saved copy (above).
 - **The rollback snapshot** is listed in the Deck script's preview when it is on.
 - **The list names more than the choices.** A fresh review found the script did things the list left out. It now also says: a restore point is taken first (Windows); Copilot is removed and Recall turned off (part of "Windows defaults"); desktop shortcuts the installers add are cleared; Trayscale comes with Tailscale (Deck).
-- **The page never takes a Sunshine password.** It takes the user name; the script asks for the password on the device, on Windows and on the Deck.
+- **The page never takes a Sunshine password.** It takes the user name; the script asks for the password on the device, on Windows and on the Deck. The one exception is a password saved in the person's account and sent by their phone after signing in ([design-web-signin.md](design-web-signin.md), second slice): the script carries that one, sets it, and takes it out of its own file.
 - **SSH keys already on the device are kept.** The script adds the chosen keys to them; it never replaces the key file.
 - With no file on disk (pasted into a terminal) the Windows script says to save it as a file and stops. The save-itself path belongs to slice two.
 

@@ -139,7 +139,7 @@ function withAuthShape(db: D1Like): D1Database {
 }
 
 async function setup(over: Partial<Bindings> = {}) {
-  const db = freshDb("0000_better_auth.sql", "0005_link.sql");
+  const db = freshDb("0000_better_auth.sql", "0005_link.sql", "0006_link_secrets.sql");
   const started = await startLink(db, Date.now());
   const env = {
     DATABASE: withAuthShape(db),
@@ -245,5 +245,45 @@ describe("GET /link/:id", () => {
     const a = (await get(started.id)).headers.get("Content-Security-Policy");
     const b = (await get(started.id)).headers.get("Content-Security-Policy");
     expect(a).not.toBe(b);
+  });
+});
+
+describe("the approve page's saved passwords step", () => {
+  it("is in the page, hidden, with its script beside the inline one", async () => {
+    const { started, get } = await setup();
+    const html = await (await get(started.id, true)).text();
+    expect(html).toContain('<form id="unlock" hidden');
+    expect(html).toContain("Send your saved passwords too?");
+    expect(html).toContain('<script src="/link/unlock.js" defer></script>');
+    expect(html).toContain("bootible can't read them.");
+  });
+
+  it("lets the approve page alone load that script and run its WebAssembly", async () => {
+    const { started, get } = await setup();
+    const approve = (await get(started.id, true)).headers.get("Content-Security-Policy") ?? "";
+    const nonce = /script-src 'nonce-([^']+)'/.exec(approve)?.[1] ?? "";
+    expect(approve).toBe(
+      `default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}' 'self' 'wasm-unsafe-eval'; connect-src 'self'; form-action 'none'; base-uri 'none'`,
+    );
+    const signIn = (await get(started.id)).headers.get("Content-Security-Policy") ?? "";
+    expect(signIn).not.toContain("'self' 'wasm-unsafe-eval'");
+    expect(signIn).not.toContain("unsafe-eval'; connect");
+  });
+
+  it("serves the script, and does not take its address for a request id", async () => {
+    const { get } = await setup();
+    const res = await get("unlock.js");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Content-Type")).toBe("text/javascript; charset=utf-8");
+    expect(res.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    const js = await res.text();
+    expect(js.length).toBeGreaterThan(10_000);
+    expect(js).toContain("bootibleUnlock");
+  });
+
+  it("keeps the sign-in page's one script as it was, with the handheld's key kept in the tab", () => {
+    const html = signInPage(ID, [], "n1");
+    expect(html).not.toContain("/link/unlock.js");
+    expect(html).toContain('sessionStorage.setItem("bootible-link-key:" + id');
   });
 });

@@ -1,5 +1,6 @@
 import { BEACON_PORT } from "./beacon";
 import { deckManifestJson } from "./build-manifest";
+import { deckCarriedPassword } from "./carried-password";
 import { catalogApp } from "./catalog";
 import { toB64 } from "./cloud-crypto";
 import {
@@ -604,14 +605,16 @@ function rdpBlock(): string {
 else warn "KDE Remote Desktop (krdpserver) isn't on this SteamOS"; fi`;
 }
 
-function streamingBlock(cfg: DeckConfig): string {
+function streamingBlock(cfg: DeckConfig, carriedPass?: string): string {
   const lines: string[] = [];
   if (cfg.sunshine.enabled || cfg.rdp) lines.push(`say "Streaming / remote"`);
   if (cfg.sunshine.enabled) {
     lines.push(fpInstall("dev.lizardbyte.app.Sunshine"));
     lines.push(sunshineSettingsBlock(cfg));
     // Pre-set the web-UI credentials (`sunshine --creds <user> <pass>`).
-    if (cfg.sunshine.user && cfg.sunshine.promptPass) {
+    if (cfg.sunshine.user && cfg.sunshine.promptPass && carriedPass) {
+      lines.push(deckCarriedPassword(shq(cfg.sunshine.user), carriedPass));
+    } else if (cfg.sunshine.user && cfg.sunshine.promptPass) {
       // Password kept OFF the USB — prompt for it here, on-device, instead.
       lines.push(`printf '\\nSunshine password for %s: ' ${shq(cfg.sunshine.user)}`);
       lines.push("read -rs _sunpass || true; echo");
@@ -903,7 +906,7 @@ const STRICT = "set -euo pipefail\n";
 function standalonePreamble(input: Partial<DeckConfig>, standalone: StandaloneOptions): string {
   const line = (text: string, indent = "") => `${indent}printf '%s\\n' ${shq(text)}`;
   const models = (standalone.detect?.models ?? []).map(normaliseModel).filter(Boolean);
-  const plan = planLines(describeDeckPlan(input));
+  const plan = planLines(describeDeckPlan(input, { savedSunshinePass: !!standalone.sunshinePass }));
   const modelCheck =
     models.length > 0
       ? `BOOTIBLE_MODEL="$(cat /sys/class/dmi/id/product_name 2>/dev/null | tr -cd '[:alnum:]' | tr '[:upper:]' '[:lower:]' || true)"
@@ -1084,7 +1087,7 @@ sudo hostnamectl set-hostname ${shq(cfg.hostname)}`);
     deckyBlock(cfg),
     protonBlock(cfg),
     emudeckBlock(cfg),
-    streamingBlock(cfg),
+    streamingBlock(cfg, standalone?.sunshinePass),
     tailscaleBlock(cfg),
     networkBlock(cfg),
     sshBlock(cfg, !!standalone),

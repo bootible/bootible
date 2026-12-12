@@ -17,7 +17,11 @@ function setup(signedIn: string | null = "acct-1", over: Partial<Bindings> = {})
     linkRoutes(async () => signedIn),
   );
   const env = {
-    DATABASE: freshDb("0000_better_auth.sql", "0005_link.sql") as unknown as D1Database,
+    DATABASE: freshDb(
+      "0000_better_auth.sql",
+      "0005_link.sql",
+      "0006_link_secrets.sql",
+    ) as unknown as D1Database,
     ALLOWED_ORIGINS: HANDHELD,
     LINK_LIMIT: { limit: async () => ({ success: true }) },
     ...over,
