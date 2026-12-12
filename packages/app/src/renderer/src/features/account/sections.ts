@@ -33,6 +33,8 @@ export interface SectionContext {
   reload(note?: SectionNote): Promise<void>;
   /** The sign-in has ended: go back to signing in. */
   signedOut(): void;
+  /** The screen is the app's: what needs a browser is pointed to, not offered. */
+  inApp?: boolean;
   /** The account has been deleted. */
   deleted(): void;
 }
@@ -281,7 +283,9 @@ export const passkeysSection: SectionDef = {
         el(
           "p",
           "muted",
-          "This browser can't make passkeys. Try another browser, or open this page on your phone.",
+          ctx.inApp
+            ? "A passkey can't be added from the app yet. Add one from your bootible account in a browser."
+            : "This browser can't make passkeys. Try another browser, or open this page on your phone.",
         ),
       );
     } else if (!overview.canAddPasskey) {
@@ -860,11 +864,19 @@ export const providersSection: SectionDef = {
         `Sign in to bootible with an account you already have. It has to use the same email address as your bootible account, ${overview.email}.`,
       ),
     );
-    const list = el("ul", "account-list");
-    list.append(
-      ...overview.providers.map((p) => providerRow(p, overview.hasPassword, ctx, status)),
-    );
-    body.append(list);
+    // Linking goes to the provider's site and back to a web page, so the app
+    // lists what is linked and says where the rest is done.
+    const shown = ctx.inApp ? overview.providers.filter((p) => p.linked) : overview.providers;
+    if (shown.length) {
+      const list = el("ul", "account-list");
+      list.append(...shown.map((p) => providerRow(p, overview.hasPassword, ctx, status)));
+      body.append(list);
+    } else {
+      body.append(el("p", "account-empty", "None linked yet."));
+    }
+    if (ctx.inApp && shown.length < overview.providers.length) {
+      body.append(el("p", "muted", "To link another, open your bootible account in a browser."));
+    }
     return root;
   },
 };

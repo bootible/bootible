@@ -28,6 +28,7 @@ export const CHANNELS = {
   basePlan: "base:plan",
   basesGet: "bases:get",
   beaconDevice: "beacon:device",
+  cloudAccountCall: "cloud:accountCall",
   cloudCancelSocial: "cloud:cancelSocial",
   cloudDisable2FA: "cloud:disable2FA",
   cloudEnable2FA: "cloud:enable2FA",

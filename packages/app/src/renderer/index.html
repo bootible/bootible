@@ -18,6 +18,7 @@
           <div class="acct-menu" id="account-menu" popover>
             <p class="acct-state" id="account-sync-state" hidden></p>
             <button class="acct-item" id="account-sync" type="button" hidden></button>
+            <button class="acct-item" id="account-manage" type="button" hidden>Manage account</button>
             <button class="acct-item" id="account-2fa" type="button" hidden>Turn on two-factor sign-in</button>
             <button class="acct-item" id="account-signout" type="button" hidden>Sign out</button>
             <button class="acct-item" id="account-signin" type="button" hidden>Sign in</button>
@@ -188,6 +189,11 @@
               <p class="auth-msg auth-msg--ok" id="verify-status" role="status" hidden></p>
             </div>
           </div>
+        </main>
+
+        <!-- ───────────────────── YOUR ACCOUNT (features/account) ───────────────────── -->
+        <main class="view" data-view="youraccount" data-title="Your account">
+          <div id="account-space"></div>
         </main>
 
         <!-- ───────────────────── TWO-FACTOR (sign-in challenge) ───────────────────── -->

@@ -15,6 +15,7 @@ import "./styles/shell.css";
 import "./features/android/adapter";
 import "./features/deck/adapter";
 import "./features/rog/adapter";
+import "./features/account/app";
 import appIcon from "./assets/app-icon.svg";
 import appIconSmall from "./assets/app-icon-32.svg";
 import { watchKeyboard } from "./components/OnScreenKeyboard";

@@ -97,6 +97,7 @@ export function renderAccount(state: AccountState): void {
   const btn = document.querySelector<HTMLButtonElement>("#account-btn");
   const label = document.querySelector<HTMLElement>("#account-email");
   const twofa = document.querySelector<HTMLButtonElement>("#account-2fa");
+  const manage = document.querySelector<HTMLButtonElement>("#account-manage");
   const signOut = document.querySelector<HTMLButtonElement>("#account-signout");
   const signIn = document.querySelector<HTMLButtonElement>("#account-signin");
   if (!btn) return;
@@ -112,6 +113,7 @@ export function renderAccount(state: AccountState): void {
       ? "Turn off two-factor sign-in"
       : "Turn on two-factor sign-in";
   }
+  if (manage) manage.hidden = !state.signedIn;
   if (signOut) signOut.hidden = !state.signedIn;
   if (signIn) signIn.hidden = state.signedIn;
   // The sync lines belong to an account: gone with it, and filled in by renderSync.

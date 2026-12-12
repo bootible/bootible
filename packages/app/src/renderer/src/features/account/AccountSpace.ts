@@ -21,6 +21,12 @@ export interface AccountSpaceOptions {
   onDeleted?(): void;
   /** The person has just come back from a provider they asked to link. */
   cameBack?: ProviderReturn | null;
+  /**
+   * The screen is one of the app's, not a web page: the app's header signs out,
+   * its account menu has the sync passphrase, and a link to a section must not
+   * change the address, which is the app's screen.
+   */
+  inApp?: boolean;
 }
 
 export interface AccountSpace {
@@ -34,6 +40,8 @@ export function mountAccountSpace(
   options: AccountSpaceOptions,
 ): AccountSpace {
   host.classList.add("account-space");
+  const inApp = options.inApp === true;
+  const sections = inApp ? SECTIONS.filter((section) => section.id !== "sync") : SECTIONS;
 
   const head = el("header", "account-head");
   const title = el("h1", "account-title", "Your account");
@@ -44,15 +52,29 @@ export function mountAccountSpace(
   const headStatus = statusLine(headLine);
   const titles = el("div", "account-head-text");
   titles.append(title, who);
-  head.append(titles, signOut);
+  head.append(titles);
+  if (!inApp) head.append(signOut);
 
   const nav = el("nav", "account-nav");
   nav.setAttribute("aria-label", "Account sections");
   const links = el("ul", "account-nav-list");
-  for (const section of SECTIONS) {
+  for (const section of sections) {
     const item = el("li");
     const link = el("a", "account-nav-link", section.title);
     link.href = `#${section.id}`;
+    if (inApp) {
+      link.addEventListener("click", (event) => {
+        event.preventDefault();
+        const target = document.getElementById(section.id);
+        if (!target || !main.contains(target)) return;
+        target.scrollIntoView?.();
+        const heading = target.querySelector<HTMLElement>("h2");
+        if (heading) {
+          heading.tabIndex = -1;
+          heading.focus({ preventScroll: true });
+        }
+      });
+    }
     item.append(link);
     links.append(item);
   }
@@ -85,7 +107,7 @@ export function mountAccountSpace(
       given ?? (first && options.cameBack ? providerReturnNote(options.cameBack, overview) : null);
     who.textContent = overview.email ? `Signed in as ${overview.email}` : "";
     nav.hidden = false;
-    main.replaceChildren(...SECTIONS.map((section) => section.build(overview, ctx)));
+    main.replaceChildren(...sections.map((section) => section.build(overview, ctx)));
     if (note) {
       const line = main.querySelector<HTMLElement>(`#${note.section} .account-panel-status`);
       if (line) statusLine(line).set({ kind: note.kind ?? "success", message: note.message });
@@ -133,7 +155,9 @@ export function mountAccountSpace(
       el(
         "p",
         "muted",
-        "Your bootible account and everything saved in it have been deleted. You can close this page.",
+        inApp
+          ? "Your bootible account and everything saved in it have been deleted."
+          : "Your bootible account and everything saved in it have been deleted. You can close this page.",
       ),
     );
     host.replaceChildren(gone);
@@ -141,7 +165,13 @@ export function mountAccountSpace(
     options.onDeleted?.();
   }
 
-  const ctx: SectionContext = { port, reload, signedOut: options.onSignedOut, deleted };
+  const ctx: SectionContext = {
+    port,
+    reload,
+    signedOut: options.onSignedOut,
+    deleted,
+    inApp,
+  };
 
   void reload();
   return { reload: () => reload() };

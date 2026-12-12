@@ -241,6 +241,11 @@ body[data-view="home"] .view[data-view="home"] {
   display: grid;
 }
 
+/* The account space lays itself out (features/account/account.css). */
+body[data-view="youraccount"] .view[data-view="youraccount"] {
+  display: block;
+}
+
 body[data-view="platform"] .view[data-view="platform"] {
   display: flex;
 }

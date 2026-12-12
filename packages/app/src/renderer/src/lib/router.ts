@@ -12,6 +12,7 @@ export const VIEWS = [
   "verifymail",
   "twofa",
   "twofasetup",
+  "youraccount",
   "platform",
   "devices",
   "home",
