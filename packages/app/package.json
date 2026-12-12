@@ -13,6 +13,7 @@
     "build:app": "electron-vite build",
     "build:web": "vite build --config vite.web.config.ts",
     "dev:web": "vite --config vite.web.config.ts",
+    "dev:account": "vite --config vite.account.config.ts",
     "refresh:decky": "tsx scripts/refresh-decky.mts",
     "preview": "electron-vite preview",
     "dist": "electron-vite build && tsx scripts/patch-portable-launcher.mts && electron-builder --win portable"

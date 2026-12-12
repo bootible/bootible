@@ -689,14 +689,19 @@ Left over:
         pages" in [design-web-signin.md](design-web-signin.md).
   - [x] Migration `0007` and the API on staging (13 Dec 2026). Gavin added a
         passkey there from his phone the same day.
-  - [ ] On a real phone: sign in with the passkey, and the passkeys page.
+  - [x] On a real phone: sign in with the passkey (Gavin, staging, 13 Dec 2026).
   - [ ] Migration `0007` and the API on production (Gavin's go-ahead).
   - [x] A place to see and remove the account's passkeys: `/passkeys` on the
         API's address, built 13 Dec 2026.
   - [ ] The account space, on the web and in the app: passkeys, password,
         email, two-factor, sync passphrase, sign-ins, linked providers and
         deleting the account. Designed in `design-account-space.md`
-        (13 Dec 2026), not built. It replaces the `/passkeys` page.
+        (13 Dec 2026). It replaces the `/passkeys` page.
+    - [x] Step 1: the web page at `/account`, with Passkeys and Where you're
+          signed in (13 Dec 2026).
+    - [ ] Step 1 looked at on staging with a real account.
+    - [ ] Steps 2 to 7: password and two-factor, email, linked providers,
+          delete account, sync passphrase, then the app's Account screen.
   - [ ] Passkeys inside the apps: Android (Credential Manager and a Digital Asset
         Links file on `bootible.dev`), Windows (a native call from the app), Mac
         (Associated Domains, after Apple signing). Linux has no system passkeys,

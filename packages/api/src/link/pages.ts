@@ -11,8 +11,9 @@
  *
  * Passkeys: the sign-in page takes one, and the approve page offers to add one
  * to the phone once the device is allowed. Both use the browser's own JSON
- * helpers, and a phone without them is never shown the buttons. The passkeys
- * page (/passkeys) lists the account's passkeys, adds one and removes one.
+ * helpers, and a phone without them is never shown the buttons. Seeing and
+ * removing passkeys is the account space's job (/account, see ../account.ts and
+ * the app's features/account).
  */
 
 export type Provider = "google" | "github" | "discord" | "twitch";
@@ -47,12 +48,12 @@ const PASSKEY_NOT_ADDED = "No passkey was added.";
 const PASSKEY_STALE = "Sign in again to add a passkey.";
 /** Kept in the tab by the sign-in page, so the approve page does not offer one again. */
 const PASSKEY_USED = "bootible-passkey-used";
-/** Where the passkeys page is served. */
-export const PASSKEYS_PATH = "/passkeys";
+/** Where the account space is served, and its passkeys section. */
+export const ACCOUNT_PATH = "/account";
+export const ACCOUNT_PASSKEYS = `${ACCOUNT_PATH}#passkeys`;
 const PASSKEY_OFFER_TITLE = "Skip the password next time?";
 const PASSKEY_OFFER_BODY =
   "Add a passkey, and this phone signs you in to bootible with its fingerprint, face or screen lock.";
-const NOT_REMOVED = "Couldn't remove that passkey. Try again.";
 
 const esc = (s: string): string =>
   s
@@ -81,11 +82,6 @@ button:disabled{opacity:.6;cursor:default}
 .code{font:800 56px/1 ui-monospace,'JetBrains Mono',Consolas,monospace;letter-spacing:.12em;text-align:center;margin:8px 0 24px;color:var(--ink)}
 .msg{min-height:1.45em;color:var(--danger);margin:0 0 12px}
 .foot{font-size:14px;margin:16px 0 0}
-ul{list-style:none;margin:0 0 16px;padding:0}
-li{padding:12px;margin:0 0 12px;border-radius:8px;border:1px solid var(--line-strong);background:var(--surface)}
-li p{margin:0 0 12px}
-li .name{color:var(--ink);font-weight:600;margin:0}
-li button:last-child{margin:0}
 `;
 
 function shell(title: string, body: string, script = "", nonce = "", file = ""): string {
@@ -331,8 +327,9 @@ export function signInPage(
 
 /**
  * Where the approve page's offer of a passkey leads. "here": the page adds one
- * itself. "page": a link to the passkeys page, for a sign-in too old for the
- * server to take one from, where the person signs in again first. "none": no offer.
+ * itself. "page": a link to the account space's passkeys, for a sign-in too old
+ * for the server to take one from, where the person signs in again first. "none":
+ * no offer.
  */
 export type PasskeyOffer = "here" | "page" | "none";
 
@@ -349,7 +346,7 @@ export function approvePage(
     passkeyOffer === "here"
       ? `<button type="button" class="primary" id="passkey-add">Add a passkey</button>
     <p class="msg" id="passkey-msg" role="alert"></p>`
-      : `<a class="button primary" href="${PASSKEYS_PATH}">Add a passkey</a>`;
+      : `<a class="button primary" href="${ACCOUNT_PASSKEYS}">Add a passkey</a>`;
   const offer =
     passkeyOffer === "none"
       ? ""
@@ -383,151 +380,6 @@ export function approvePage(
   <p id="result" hidden></p>${offer}
 </main>`;
   return shell("Allow this device?", body, APPROVE_SCRIPT, nonce, UNLOCK_PATH);
-}
-
-const PASSKEYS_SCRIPT = `
-(function () {
-  var root = document.getElementById("app");
-  var msg = document.getElementById("msg");
-  var say = function (t) { msg.textContent = t; };
-  var again = function () { location.assign(root.dataset.here); };
-  var post = function (path, body) {
-    return fetch("/api/auth/" + path, { method: "POST", headers: { "content-type": "application/json" }, credentials: "same-origin", body: JSON.stringify(body) });
-  };
-  var failed = function (r, other) {
-    if (r.status === 429) { say(root.dataset.busy); return; }
-    if (r.status === 401) { again(); return; }
-    say(r.status >= 500 ? root.dataset.offline : other);
-  };
-
-  // Signing out and coming back shows the sign-in page, then this page again.
-  document.querySelectorAll("[data-sign-out]").forEach(function (b) {
-    b.addEventListener("click", function () {
-      say("");
-      b.disabled = true;
-      post("sign-out", {})
-        .then(function (r) { if (r.ok) { again(); return; } b.disabled = false; failed(r, root.dataset.offline); })
-        .catch(function () { b.disabled = false; say(root.dataset.offline); });
-    });
-  });
-
-  // Remove asks once more, on the row itself, before anything is removed.
-  document.querySelectorAll("li[data-passkey]").forEach(function (row) {
-    var remove = row.querySelector("[data-remove]");
-    var confirm = row.querySelector("[data-confirm]");
-    var yes = row.querySelector("[data-yes]");
-    remove.addEventListener("click", function () { say(""); remove.hidden = true; confirm.hidden = false; yes.focus(); });
-    row.querySelector("[data-keep]").addEventListener("click", function () { confirm.hidden = true; remove.hidden = false; remove.focus(); });
-    yes.addEventListener("click", function () {
-      say("");
-      yes.disabled = true;
-      post("passkey/delete-passkey", { id: row.dataset.passkey })
-        .then(function (r) { if (r.ok) { again(); return; } yes.disabled = false; failed(r, root.dataset.notRemoved); })
-        .catch(function () { yes.disabled = false; say(root.dataset.offline); });
-    });
-  });
-
-  var add = document.getElementById("passkey-add");
-  if (!add) { return; }
-  var PKC = window.PublicKeyCredential;
-  if (!(PKC && PKC.parseCreationOptionsFromJSON && navigator.credentials)) {
-    document.getElementById("cannot").hidden = false;
-    return;
-  }
-  add.hidden = false;
-  add.addEventListener("click", function () {
-    say("");
-    add.disabled = true;
-    var stop = function (t) { add.disabled = false; say(t); };
-    var refusedBy = function (r) {
-      if (r.status === 403) { stop(root.dataset.stale); return; }
-      add.disabled = false;
-      failed(r, root.dataset.notAdded);
-    };
-    fetch("/api/auth/passkey/generate-register-options?authenticatorAttachment=platform", { credentials: "same-origin" })
-      .then(function (r) {
-        if (!r.ok) { refusedBy(r); return; }
-        return r.json().then(function (options) {
-          return navigator.credentials.create({ publicKey: PKC.parseCreationOptionsFromJSON(options) }).then(function (made) {
-            return post("passkey/verify-registration", { response: made.toJSON() }).then(function (v) {
-              if (!v.ok) { refusedBy(v); return; }
-              again();
-            });
-          }, function (err) { stop(err && err.name === "InvalidStateError" ? root.dataset.have : root.dataset.notAdded); });
-        });
-      })
-      .catch(function () { stop(root.dataset.offline); });
-  });
-})();
-`;
-
-/** One of the account's passkeys, as the passkeys page shows it. */
-export interface PasskeyRow {
-  id: string;
-  name: string | null;
-  /** True when the phone's maker keeps it on the person's other devices too. */
-  synced: boolean;
-  /** When it was added, as the database holds it; null when unknown. */
-  createdAt: string | null;
-}
-
-function addedOn(createdAt: string | null): string {
-  const at = createdAt ? new Date(createdAt) : null;
-  if (!at || Number.isNaN(at.getTime())) return "";
-  const day = at.toLocaleDateString("en-GB", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    timeZone: "UTC",
-  });
-  return `Added ${day}. `;
-}
-
-/**
- * The account's passkeys: each with Remove, and a way to add one. `recent` is
- * whether the sign-in is new enough for the server to take a new passkey; when
- * it is not, the page offers to sign in again in place of Add a passkey.
- */
-export function passkeysPage(
-  email: string,
-  passkeys: readonly PasskeyRow[],
-  recent: boolean,
-  nonce = "",
-): string {
-  const rows = passkeys
-    .map(
-      (p) => `<li data-passkey="${esc(p.id)}">
-      <p class="name">${esc(p.name || "Passkey")}</p>
-      <p>${esc(addedOn(p.createdAt))}${p.synced ? "Kept on your other devices too." : "On one device only."}</p>
-      <button type="button" data-remove>Remove</button>
-      <div data-confirm hidden>
-        <p>Remove this passkey? You won't be able to sign in to bootible with it.</p>
-        <button type="button" data-yes>Yes, remove</button>
-        <button type="button" data-keep>Keep it</button>
-      </div>
-    </li>`,
-    )
-    .join("\n    ");
-  const list = passkeys.length
-    ? `<ul>
-    ${rows}
-  </ul>`
-    : "<p>No passkeys yet.</p>";
-  const add = recent
-    ? `<p>${esc(PASSKEY_OFFER_BODY)}</p>
-  <button type="button" class="primary" id="passkey-add" hidden>Add a passkey</button>
-  <p id="cannot" hidden>This browser can't make passkeys. Open this page in your phone's own browser.</p>`
-    : `<p>To add a passkey, sign in again first.</p>
-  <button type="button" class="primary" data-sign-out>Sign in again</button>`;
-  const account = email ? `\n  <p>Signed in as ${esc(email)}</p>` : "";
-  const body = `<main id="app" data-here="${PASSKEYS_PATH}" data-offline="${esc(OFFLINE)}" data-busy="${esc(BUSY)}" data-have="${esc(PASSKEY_HAVE)}" data-not-added="${esc(PASSKEY_NOT_ADDED)}" data-stale="${esc(PASSKEY_STALE)}" data-not-removed="${esc(NOT_REMOVED)}">
-  <h1>Your passkeys</h1>${account}
-  ${list}
-  ${add}
-  <p class="msg" id="msg" role="alert"></p>
-  <button type="button" data-sign-out>Sign out</button>
-</main>`;
-  return shell("Your passkeys", body, PASSKEYS_SCRIPT, nonce);
 }
 
 export function donePage(allowed: boolean): string {

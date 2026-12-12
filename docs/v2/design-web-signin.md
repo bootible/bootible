@@ -197,7 +197,7 @@ A passkey is tied for good to the name it was made under. Changing that name lat
 | Table `passkey` | `packages/api/migrations/0007_passkey.sql` |
 | **Use a passkey** on the sign-in page; **Add a passkey** on the approve page | `packages/api/src/link/pages.ts` |
 | Whether the approve page adds one itself or links to the passkeys page | `packages/api/src/index.ts` (`PASSKEY_OFFER_MS`) |
-| The passkeys page, `GET /passkeys`: the account's passkeys, **Add a passkey**, **Remove** | `packages/api/src/link/pages.ts`, `packages/api/src/index.ts`, `packages/api/src/db.ts` |
+| Seeing, adding and removing passkeys: the account space at `/account` (`/passkeys` forwards to it) | `design-account-space.md` |
 
 How it goes:
 
@@ -207,17 +207,17 @@ How it goes:
 What limits it:
 
 - The server takes a passkey only from its own pages (`origin` is the API's own address), so another page under `bootible.dev` cannot use one.
-- Adding one needs a sign-in under a day old; that is the plugin's rule. Past 23 hours the approve page's **Add a passkey** is a link to the passkeys page, which asks the person to **Sign in again** first. Gavin's first run on staging, 13 Dec 2026, showed why: his phone was still signed in from an earlier day, and the first build left the offer out altogether.
+- Adding one needs a sign-in under a day old; that is the plugin's rule. Past 23 hours the approve page's **Add a passkey** is a link to the account space's passkeys, which asks the person to **Sign in again** first. Gavin's first run on staging, 13 Dec 2026, showed why: his phone was still signed in from an earlier day, and the first build left the offer out altogether.
 - Staging has its own name. A passkey made while testing is never offered on production, where it would fail.
 - A passkey sign-in does not ask for the authenticator code. The phone has already asked for its fingerprint, face or screen lock.
 - The buttons use the browser's own helpers (`PublicKeyCredential.parseRequestOptionsFromJSON` and `parseCreationOptionsFromJSON`, and `toJSON()` on the result). A phone whose browser lacks them is not shown the buttons. Which phone browsers have them was not checked against a list.
 - The offer is not shown to a person who just signed in with a passkey, or after **No**.
 
-The passkeys page (`/passkeys` on the API's address) lists the account's passkeys with the day each was added and whether the phone's maker keeps it on the person's other devices. **Remove** asks once more on the row before anything goes. Signed out, the address shows the sign-in page and comes back. Nothing in the app or on bootible.dev links to it yet; the approve page does, for an old sign-in.
+The account space (`/account` on the API's address, see `design-account-space.md`) lists the account's passkeys with the day each was added and whether the device's maker keeps it on the person's other devices. **Remove** asks first. Signed out, the address shows the sign-in page and comes back. Nothing in the app links to it yet; the approve page does, for an old sign-in. The first build of this was a phone-sized page at `/passkeys`, replaced on 13 Dec 2026.
 
-Run on staging by Gavin, 13 Dec 2026: scan, sign in with email, password and authenticator code, allow, add a passkey. Signing in with it, and the passkeys page, were not run on a phone.
+Run on staging by Gavin, 13 Dec 2026: scan, sign in with email, password and authenticator code, allow, add a passkey. He then signed in with it from a second scan.
 
-Not built: passkeys inside the Windows, Mac and Android apps, a name for each passkey, and a link to the passkeys page from the app.
+Not built: passkeys inside the Windows, Mac and Android apps, a name for each passkey, and a link to the account space from the app.
 
 Before the API is deployed anywhere, migration `0007` has to be on that environment's database.
 

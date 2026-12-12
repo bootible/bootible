@@ -292,6 +292,8 @@
 
 .media-dialog {
   width: min(440px, calc(100vw - var(--space-6) * 2));
+  /* The reset in styles.css takes the browser's own centring away. */
+  margin: auto;
   padding: var(--space-6);
   background: var(--surface);
   border: 1px solid var(--line-strong);
