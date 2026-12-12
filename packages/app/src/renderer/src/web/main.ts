@@ -21,6 +21,7 @@ import { hydrateDevices, hydratePlatforms } from "../features/rog/device";
 import { enterAccess, enterApps, enterConfigure } from "../features/wizard/screens";
 import { registerRoute, syncFromHash } from "../lib/router";
 import { wireShell } from "../lib/shell-events";
+import { keepChoices, restoreChoices } from "./keep";
 import { enterLastStep, enterSaved } from "./saved";
 
 const markImg = document.querySelector<HTMLImageElement>("#brand-mark");
@@ -45,4 +46,8 @@ registerRoute("apps", () => void enterApps());
 registerRoute("access", () => void enterAccess());
 registerRoute("media", () => void enterLastStep());
 
-syncFromHash();
+// A reload returns to the same step with every choice as it was, except the
+// passwords, which are never kept (web/keep). The first screen waits for the
+// choices, so it is drawn once and drawn right.
+window.addEventListener("pagehide", keepChoices);
+void restoreChoices().finally(syncFromHash);

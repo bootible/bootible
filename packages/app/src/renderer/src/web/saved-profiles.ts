@@ -123,19 +123,35 @@ async function lookUpGithubKeys(user: string): Promise<void> {
 
 /** Selects the profile's device, loads bases for Windows, applies the profile. Returns notes to show. */
 export async function loadSaved(p: ProfilePayload): Promise<{ notes: string[] }> {
-  const device = p.device_id ? await window.bootible?.selectDevice?.(p.device_id) : null;
-  if (!p.device_id || !device)
-    throw new Error(`${p.device_id ?? "No device"} can't be set up here.`);
-  session.deviceId = p.device_id;
-  session.deviceName = device.name;
-  session.deviceOs = device.os;
-
   const profile = toProfile(p);
-  const deck = usesDeckCarrier(device.os);
-  const notes = deck ? loadDeck(profile) : await loadWindows(profile);
-  if (deck ? deckState.sunshine.enabled : rog.sunshineEnabled) notes.push(NO_PASSWORDS);
+  const { notes, os } = await loadChoices(p.device_id ?? "", profile);
+  if (usesDeckCarrier(os) ? deckState.sunshine.enabled : rog.sunshineEnabled)
+    notes.push(NO_PASSWORDS);
   if (hasInstallOnlyChoices(profile.ui)) notes.push(INSTALL_ONLY);
   return { notes };
+}
+
+/** Selects the device and applies the choices, through the same bindings the
+ *  screens use. Shared by a profile from the account and the choices the page
+ *  kept for a reload (web/keep). */
+export async function loadChoices(
+  deviceId: string,
+  profile: Profile,
+): Promise<{ notes: string[]; os: string }> {
+  const device = deviceId ? await window.bootible?.selectDevice?.(deviceId) : null;
+  if (!deviceId || !device) throw new Error(`${deviceId || "No device"} can't be set up here.`);
+  session.deviceId = deviceId;
+  session.deviceName = device.name;
+  session.deviceOs = device.os;
+  const notes = usesDeckCarrier(device.os) ? loadDeck(profile) : await loadWindows(profile);
+  return { notes, os: device.os };
+}
+
+/** The selected device's choices as a profile, passwords included (in
+ *  `secrets`). Null before a device is picked. */
+export function currentChoices(): Profile | null {
+  if (!session.deviceId) return null;
+  return (usesDeckCarrier(session.deviceOs) ? deckProfile : rogProfile).capture("");
 }
 
 // The generators name every picked app id in the script, even one with nothing
