@@ -225,7 +225,16 @@ jobs:
         with:
           node-version: "22"
           cache: "npm"
-      - run: npm ci
+      - name: Install
+        shell: bash
+        # wrangler's workerd (packages/api only) has no Windows Arm build, and
+        # the app never needs it, so Windows Arm installs just the app's packages.
+        run: |
+          if [ "${{ matrix.host.host }}" = "win-arm64" ]; then
+            npm ci -w @bootible/app -w @bootible/core --include-workspace-root
+          else
+            npm ci
+          fi
       - run: npm run build:app -w @bootible/app
       - name: Cache wimlib
         if: startsWith(matrix.host.host, 'mac-')
