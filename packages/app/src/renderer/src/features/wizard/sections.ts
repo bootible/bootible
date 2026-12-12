@@ -760,16 +760,29 @@ function imagesSection(binding: ImagesBinding, ctx: ScreenContext): SectionHandl
     const btn = el("button", "img-btn", item.label);
     btn.type = "button";
     const name = el("span", "img-name", item.path ? fileName(item.path) : "");
+    // Shown only while an image is chosen: clearing it leaves the device's own.
+    const remove = el("button", "link-button", "Remove");
+    remove.type = "button";
+    remove.hidden = !item.path;
+    remove.setAttribute("aria-label", `Remove ${item.label.replace(/^Choose |…$/g, "")}`);
     btn.addEventListener("click", () => {
       void (async () => {
         const path = await window.bootible?.browseImage?.();
         if (!path) return;
         item.set(path);
         name.textContent = fileName(path);
+        remove.hidden = false;
         ctx.changed();
       })();
     });
-    row.append(btn, name);
+    remove.addEventListener("click", () => {
+      item.set("");
+      name.textContent = "";
+      remove.hidden = true;
+      btn.focus();
+      ctx.changed();
+    });
+    row.append(btn, name, remove);
     wrap.append(row);
   }
   return { root: Section(binding.title, [wrap]) };

@@ -304,6 +304,25 @@ describe("access, Windows", () => {
     expect(rog.wifiPass).toBe("");
   });
 
+  it("Remove clears a chosen wallpaper, and shows only while one is chosen", async () => {
+    rog.wallpaperPath = "/Users/someone/Pictures/wallpaper.jpg";
+    rog.lockscreenPath = "";
+    await open();
+    const rows = [...(section("access", "images")?.querySelectorAll(".img-pick") ?? [])];
+    const [wall, lock] = rows.map((r) => ({
+      name: r.querySelector(".img-name") as HTMLElement,
+      remove: r.querySelector<HTMLButtonElement>(".link-button") as HTMLButtonElement,
+    }));
+    expect(wall?.name.textContent).toBe("wallpaper.jpg");
+    expect(wall?.remove.hidden).toBe(false);
+    expect(wall?.remove.getAttribute("aria-label")).toBe("Remove wallpaper");
+    expect(lock?.remove.hidden).toBe(true);
+    wall?.remove.click();
+    expect(rog.wallpaperPath).toBe("");
+    expect(wall?.name.textContent).toBe("");
+    expect(wall?.remove.hidden).toBe(true);
+  });
+
   it("Wi-Fi left on with no name blocks Continue", async () => {
     await open();
     rog.acctUser = "gavin";
