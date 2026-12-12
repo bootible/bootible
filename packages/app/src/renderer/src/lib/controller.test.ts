@@ -5,6 +5,7 @@ import {
   type Box,
   type ControllerWindow,
   createController,
+  nearest,
   type PadLike,
   type PadState,
   REPEAT_AFTER_MS,
@@ -898,5 +899,44 @@ describe("watching for a controller", () => {
     expect(fake.win.cancelAnimationFrame).toHaveBeenCalled();
     expect(fake.listeners.has("gamepadconnected")).toBe(false);
     expect(fake.waiting()).toBe(0);
+  });
+});
+
+// Found by the screen walk on the Windows Access screen: a wide field above a
+// row of choice cards beat the card next door, so one card was never reached.
+describe("a control wholly above or below is never left or right", () => {
+  it("goes left to the control in its row, not to a wide field above", () => {
+    const field = add(main, "input", [78, 380, 640, 44]);
+    const local = add(main, "input", [91, 479, 24, 24]);
+    const online = add(main, "input", [485, 479, 24, 24]);
+    expect(nearest(rectOf(online), [field, local], "left", rectOf)).toBe(local);
+    expect(nearest(rectOf(local), [field, online], "right", rectOf)).toBe(online);
+  });
+
+  it("still goes up to that field from each of them", () => {
+    const field = add(main, "input", [78, 380, 640, 44]);
+    const local = add(main, "input", [91, 479, 24, 24]);
+    const online = add(main, "input", [485, 479, 24, 24]);
+    expect(nearest(rectOf(local), [field, online], "up", rectOf)).toBe(field);
+    expect(nearest(rectOf(online), [field, local], "up", rectOf)).toBe(field);
+    expect(nearest(rectOf(field), [local, online], "left", rectOf)).toBeNull();
+    expect(nearest(rectOf(field), [local, online], "right", rectOf)).toBeNull();
+  });
+
+  it("moves along the row with the controller", () => {
+    add(main, "input", [78, 380, 640, 44]);
+    const local = add(main, "input", [91, 479, 24, 24]);
+    const online = add(main, "input", [485, 479, 24, 24]);
+    const pad1 = controller();
+    online.focus();
+    pad1.tap({ direction: "left" });
+    expect(document.activeElement).toBe(local);
+  });
+
+  it("keeps a control off to a corner reachable both ways", () => {
+    const here = add(main, "button", [0, 0, 100, 44]);
+    const corner = add(main, "button", [300, 200, 100, 44]);
+    expect(nearest(rectOf(here), [corner], "right", rectOf)).toBe(corner);
+    expect(nearest(rectOf(here), [corner], "down", rectOf)).toBe(corner);
   });
 });

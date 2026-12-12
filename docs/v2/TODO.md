@@ -468,8 +468,11 @@ Left over:
       page, for the Steam Deck: two ticks changed on **Choose what gets set up**
       and a device name and Sunshine user name typed on the next step all came
       back after a real reload, on the same step, and what the tab kept held no
-      password. Not seen: the Windows handheld route in a real browser, and any
-      browser on a handheld. With a GitHub name in the choices the first screen
+      password. The Windows handheld route was seen on 12 Dec 2026 in a
+      Chromium browser on a PC: a base picked, two ticks changed and a device
+      name typed came back after a real reload on the same step, all 116 tick
+      boxes as they were, and what the tab kept held no password field's
+      contents. Not seen: any browser on a handheld. With a GitHub name in the choices the first screen
       after a reload waits up to five seconds for GitHub.
 
 - [x] A desktop wallpaper choice for the Deck, in the app. Gaming Mode has no
@@ -521,7 +524,11 @@ Left over:
       display scale" and "provision finished; 0 warning(s)". The Deck's saved
       choices now hold the keyboard fit, and the checks generated from them, run
       over SSH, gave 64 of 64, the keyboard and wallpaper checks among them.
-- [ ] The keyboard fit's switch has not been looked at in the running app.
+- [ ] The keyboard fit's switch has not been looked at in the running app. On
+      the browser setup page it was read on 12 Dec 2026: **Fit the Steam
+      keyboard**, ticked by default for the Steam Deck, with its one-line
+      warning that Steam's own windows stay at 100% size. The app draws the same
+      screen from the same code, but its window was not opened.
 - [x] A stick swapped while the Deck sleeps comes back unreadable (12 Dec 2026):
       the Deck slept with the stick mounted, the stick was rewritten on the PC
       and put back, and on waking the Deck wrote its remembered boot record over
@@ -656,10 +663,17 @@ Left over:
         cannot answer that prompt itself: Windows shows it outside the app.
       - A window 720px tall or shorter gives its height to the content (smaller
         bars, padding and title).
-      Left: 82 (the window is taller than the Ally's work area; set in the main
-      process), 83 (no on-screen keyboard is brought up for text boxes), 84's
+      The write screen was measured the same way on 12 Dec 2026, with stand-in
+      drives and no real write: choosing a drive, the erase tick box, **Write
+      USB**, waiting, progress with **Cancel**, the finished panel with **Eject**,
+      the erase question, the three tabs and the app's sign-in, two-factor and
+      sync passphrase screens. Nothing was under 44px and everything could be
+      reached with the D-pad. Not measured: the done, watch and verify screens
+      with real results in them, the saved profile list and the account menu.
+      Left: 83 (no on-screen keyboard is brought up for text boxes), 84's
       second half (on-device apply shows a PowerShell console), and one run with a
-      real controller on a Deck and an Ally.
+      real controller on a Deck and an Ally. 82 (the window was taller than the
+      Ally's work area) is in pull request 125.
 - [ ] Auto-update.
 
 ## Stage 6 — Launch

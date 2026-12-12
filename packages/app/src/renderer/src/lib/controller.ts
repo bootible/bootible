@@ -157,6 +157,11 @@ function distance(from: Box, to: Box, direction: Direction): number | null {
   }
   const along = Math.max(0, forward ? toStart - fromEnd : fromStart - toEnd);
   const aside = Math.max(0, toLow - fromHigh, fromLow - toHigh);
+  // A control wholly to one side that starts no further along is beside this
+  // one, not ahead of it: a wide field above a row of cards is up from each
+  // card, and never left or right of one. Without this it cost nothing to get
+  // to and beat the card next door.
+  if (!touching && along === 0 && aside > 0) return null;
   // A control straight ahead beats a nearer one off to the side.
   const drift = Math.abs((toLow + toHigh) / 2 - (fromLow + fromHigh) / 2);
   return along + aside * 3 + drift / 100;
