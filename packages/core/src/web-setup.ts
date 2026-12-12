@@ -26,10 +26,22 @@ export interface WebWindowsRequest extends UsbBuildRequest {
   sshGithubUser?: string;
   /** Ask for the Sunshine password on the device, so the file never holds it. */
   sunshinePromptPass?: boolean;
+  /** The Sunshine password saved in the person's account, unlocked on their
+   *  phone. The script sets it without asking, then takes it out of its file. */
+  savedSunshinePass?: string;
 }
 
-function standaloneFor(device: DeviceEntry, madeOn: string): StandaloneOptions {
-  return { deviceName: device.name, detect: device.detect, madeOn };
+function standaloneFor(
+  device: DeviceEntry,
+  madeOn: string,
+  sunshinePass?: string,
+): StandaloneOptions {
+  return {
+    deviceName: device.name,
+    detect: device.detect,
+    madeOn,
+    ...(sunshinePass ? { sunshinePass } : {}),
+  };
 }
 
 function randomId(): string {
@@ -49,8 +61,11 @@ export function buildWindowsSetup(
     ...req,
     edition: "pro",
     // A password typed on a web page would sit in the downloaded file in plain
-    // text. The script asks for it on the device instead.
+    // text, so it is dropped and the script asks on the device. A password saved
+    // in the person's account is another matter (`savedSunshinePass`): the
+    // script carries it, sets it, and takes it out of its own file.
     sunshinePass: undefined,
+    savedSunshinePass: undefined,
     wallpaperPath: undefined,
     lockscreenPath: undefined,
   };
@@ -68,6 +83,7 @@ export function buildWindowsSetup(
     settings.sunshine_user = sunshineUser;
     settings.sunshine_prompt_pass = true;
   }
+  const carried = settings.sunshine_prompt_pass === true ? req.savedSunshinePass : undefined;
   // The device is already in use: add to the SSH keys on it, never replace them.
   settings.ssh_keep_existing_keys = true;
   const computerName = windowsComputerName(req.hostname);
@@ -78,11 +94,11 @@ export function buildWindowsSetup(
     modules: modules.size > 0 ? [...modules] : undefined,
     settings,
   });
-  const script = generateStripScript(config, standaloneFor(device, madeOn));
+  const script = generateStripScript(config, standaloneFor(device, madeOn, carried));
   return {
     filename: "bootible-setup.cmd",
     content: `${WINDOWS_STARTER}\n${script}`.replace(/\r?\n/g, "\r\n"),
-    plan: describeWindowsPlan(config),
+    plan: describeWindowsPlan(config, { savedSunshinePass: !!carried }),
   };
 }
 
@@ -116,16 +132,21 @@ const WINDOWS_STARTER = [
  * The setup script for a Steam Deck (or another SteamOS handheld).
  * @param wallpaperBase64 A JPEG for the Desktop Mode wallpaper, as base64 text.
  *   It is carried inside the script, so making the script uploads nothing.
+ * @param savedSunshinePass The Sunshine password saved in the person's account,
+ *   unlocked on their phone. The script sets it without asking, then takes it
+ *   out of its own file.
  */
 export function buildDeckSetup(
   config: DeckConfig,
   device: DeviceEntry,
   madeOn: string,
   wallpaperBase64?: string,
+  savedSunshinePass?: string,
 ): SetupFile {
   // The build id is how the desktop app recognises its own device; there is no app here.
   // A password typed on a web page would sit in the downloaded file in plain
-  // text. The script asks for it on the device instead.
+  // text, so it is dropped and the script asks on the device. A saved one is
+  // carried apart from the choices and comes out of the file once it is used.
   const sunshine = {
     ...config.sunshine,
     pass: undefined,
@@ -139,12 +160,14 @@ export function buildDeckSetup(
     // The name is what the Deck's saved choices and Verify go by.
     wallpaperPath: wallpaperBase64 ? EMBEDDED_WALLPAPER_FILE : undefined,
   };
+  const carried = sunshine.promptPass ? savedSunshinePass : undefined;
   return {
     filename: "bootible-setup.sh",
-    content: generateDeckProvision(input, standaloneFor(device, madeOn), wallpaperBase64).replace(
-      /\r\n/g,
-      "\n",
-    ),
-    plan: describeDeckPlan(input),
+    content: generateDeckProvision(
+      input,
+      standaloneFor(device, madeOn, carried),
+      wallpaperBase64,
+    ).replace(/\r\n/g, "\n"),
+    plan: describeDeckPlan(input, { savedSunshinePass: !!carried }),
   };
 }

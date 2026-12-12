@@ -16,6 +16,7 @@ import { el } from "../lib/dom";
 import { rog } from "../lib/rog-state";
 import { session } from "../lib/session";
 import { webDevice } from "./registry";
+import { savedSunshinePass } from "./saved-password";
 import { webWallpaper } from "./wallpaper";
 
 // The one way a setup leaves bootible.dev: a script to download and run on the
@@ -41,6 +42,7 @@ function windowsFile(entry: DeviceEntry): SetupFile {
       // page, the script fetches them on the device instead.
       sshGithubUser: rog.github.keys.length === 0 ? rog.githubUser || undefined : undefined,
       sunshinePromptPass: rog.sunshinePromptPass,
+      savedSunshinePass: savedSunshinePass(),
     },
     entry,
     today(),
@@ -48,7 +50,7 @@ function windowsFile(entry: DeviceEntry): SetupFile {
 }
 
 function deckFile(entry: DeviceEntry): SetupFile {
-  return buildDeckSetup(deckState, entry, today(), webWallpaper()?.base64);
+  return buildDeckSetup(deckState, entry, today(), webWallpaper()?.base64, savedSunshinePass());
 }
 
 async function sha256(text: string): Promise<string> {
