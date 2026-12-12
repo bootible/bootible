@@ -92,6 +92,7 @@ interface Fake {
     newBackupCodes: string[] | "wrong";
     linkProvider: "leaving" | "wrong" | "stale";
     unlinkProvider: UnlinkProviderResult;
+    deleteAccount: "deleted" | "wrong" | "stale";
   };
 }
 
@@ -113,6 +114,7 @@ function fake(first: Overview | AccountError = OVERVIEW): Fake {
       newBackupCodes: [],
       linkProvider: "leaving",
       unlinkProvider: "unlinked",
+      deleteAccount: "deleted",
     },
     port: {} as AccountPort,
   };
@@ -151,6 +153,7 @@ function fake(first: Overview | AccountError = OVERVIEW): Fake {
     newBackupCodes: answering("newBackupCodes"),
     linkProvider: answering("linkProvider"),
     unlinkProvider: answering("unlinkProvider"),
+    deleteAccount: answering("deleteAccount"),
     endSignIn: (id) => change(`endSignIn ${id}`)(),
     endOtherSignIns: change("endOtherSignIns"),
     signOut: change("signOut"),
@@ -203,6 +206,7 @@ describe("the account space", () => {
       ["Two-factor sign-in", "#two-factor"],
       ["Other ways to sign in", "#providers"],
       ["Where you're signed in", "#sign-ins"],
+      ["Delete account", "#delete"],
     ]);
     for (const link of links) {
       const section = host.querySelector(link.getAttribute("href") ?? "");
@@ -224,7 +228,7 @@ describe("the account space", () => {
     f.next = [OVERVIEW];
     buttonNamed(host, "Try again")?.click();
     await settle();
-    expect(host.querySelectorAll(".account-panel")).toHaveLength(6);
+    expect(host.querySelectorAll(".account-panel")).toHaveLength(7);
   });
 
   it("goes back to signing in when the sign-in has ended", async () => {
@@ -991,5 +995,121 @@ describe("Other ways to sign in", () => {
       expect(text(line)).toBe(message);
       expect(line?.classList.contains(kind)).toBe(true);
     });
+  });
+});
+
+describe("Delete account", () => {
+  const press = async () => {
+    buttonNamed(inSection("delete", ".account-actions") as HTMLElement, "Delete account")?.click();
+    await settle();
+  };
+  const asked = () => text(document.querySelector("dialog h2"));
+  const WHAT = "your saved setups, your saved passwords, your passkeys and the account itself";
+
+  it("says what goes before anything is pressed", async () => {
+    await mount(fake());
+    expect(text(inSection("delete", ".account-panel-intro"))).toBe(
+      `Deleting your account removes ${WHAT}. It can't be undone.`,
+    );
+  });
+
+  it("asks twice, the second time for the password, then says the account is gone", async () => {
+    const f = fake(WITH_PASSWORD);
+    const { host, onSignedOut } = await mount(f);
+    await press();
+    expect(asked()).toBe("Delete your bootible account?");
+    expect(text(document.querySelector("dialog"))).toContain(WHAT);
+    expect(f.calls).toEqual(["overview"]);
+    answer("confirm");
+    await settle();
+
+    expect(asked()).toBe("Delete u@example.com for good?");
+    expect(f.calls).toEqual(["overview"]);
+    type("Your password", "correct horse");
+    await submit();
+    expect(f.calls).toEqual(["overview", "deleteAccount correct horse"]);
+
+    expect(text(host.querySelector("h1"))).toBe("Account deleted");
+    expect(document.activeElement).toBe(host.querySelector("h1"));
+    expect(host.querySelector(".account-panel")).toBeNull();
+    expect(host.querySelector("button")).toBeNull();
+    expect(onSignedOut).not.toHaveBeenCalled();
+  });
+
+  it("deletes nothing when the person keeps the account at the first question", async () => {
+    const f = fake(WITH_PASSWORD);
+    const { host } = await mount(f);
+    await press();
+    answer("cancel");
+    await settle();
+    expect(document.querySelector("dialog")).toBeNull();
+    expect(f.calls).toEqual(["overview"]);
+    expect(host.querySelectorAll(".account-panel").length).toBeGreaterThan(0);
+    expect(buttonNamed(host, "Delete account")?.disabled).toBe(false);
+  });
+
+  it("deletes nothing when the person keeps the account at the second question", async () => {
+    const f = fake(WITH_PASSWORD);
+    await mount(f);
+    await press();
+    answer("confirm");
+    await settle();
+    document.querySelector<HTMLButtonElement>('dialog [data-action="cancel"]')?.click();
+    await settle();
+    expect(f.calls).toEqual(["overview"]);
+  });
+
+  it("stays open on a wrong password", async () => {
+    const f = fake(WITH_PASSWORD);
+    f.answers.deleteAccount = "wrong";
+    const { host } = await mount(f);
+    await press();
+    answer("confirm");
+    await settle();
+    type("Your password", "x");
+    await submit();
+    expect(dialogSays()).toBe("That password isn't right.");
+    expect(text(host.querySelector("h1"))).toBe("Your account");
+  });
+
+  it("asks twice with no password too", async () => {
+    const f = fake();
+    const { host } = await mount(f);
+    await press();
+    answer("confirm");
+    await settle();
+    expect(asked()).toBe("Delete u@example.com for good?");
+    expect(f.calls).toEqual(["overview"]);
+    answer("confirm");
+    await settle();
+    expect(f.calls).toEqual(["overview", "deleteAccount"]);
+    expect(text(host.querySelector("h1"))).toBe("Account deleted");
+  });
+
+  it("asks an old sign-in with no password to sign in again", async () => {
+    const f = fake();
+    f.answers.deleteAccount = "stale";
+    const { host } = await mount(f);
+    await press();
+    answer("confirm");
+    await settle();
+    answer("confirm");
+    await settle();
+    expect(text(inSection("delete", ".account-panel-status"))).toBe(
+      "Sign in again to delete your account.",
+    );
+    expect(text(host.querySelector("h1"))).toBe("Your account");
+  });
+
+  it("says so when the server can't be reached, and leaves the account on screen", async () => {
+    const f = fake();
+    await mount(f);
+    f.fail = new AccountError("offline");
+    await press();
+    answer("confirm");
+    await settle();
+    answer("confirm");
+    await settle();
+    expect(text(inSection("delete", ".account-panel-status"))).toContain("Couldn't reach bootible");
   });
 });

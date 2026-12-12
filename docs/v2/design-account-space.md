@@ -1,6 +1,6 @@
 # Design: the account space
 
-Status: approved by Gavin, 13 Dec 2026 ("Yes, build it"). Steps 1 to 4 of the build order are built; the rest is not. See "What is built" at the end.
+Status: approved by Gavin, 13 Dec 2026 ("Yes, build it"). Steps 1 to 5 of the build order are built; the rest is not. See "What is built" at the end.
 
 ## Why
 
@@ -150,7 +150,21 @@ Step 4, 13 Dec 2026: **Other ways to sign in**.
 
 Not run against a real provider: the tests stand in for GitHub. Staging has to have a provider's keys for this section to list anything.
 
-Not run on a real account yet: steps 1 to 4 on staging in a browser, signed in.
+Step 5, 13 Dec 2026: **Delete account**.
+
+| Part | Where |
+|---|---|
+| The section, and its two questions | `features/account/sections.ts` (`deleteSection`) |
+| What the screen says once the account is gone | `features/account/AccountSpace.ts` (`deleted`) |
+| Deleting, with proof | `packages/api/src/index.ts` (`DELETE /api/account`), `packages/api/src/db.ts` (`deleteAccountData`, `deleteAccountRecords`) |
+
+- **The gap is closed.** `DELETE /api/account` used to remove the saved setups and the wrapped keys, with no proof, and leave the rest. It now asks for proof (rule 1) and removes everything: saved setups and wrapped keys, passkeys, the two-factor secret, links to providers, anything a phone was approving or collecting, codes waiting to be used, every sign-in, and the account itself. A test fills every table for two accounts and checks one is emptied and the other untouched.
+- **Rule 7.** The first question names what goes. The second names the account by its email address and asks for the password. An account with no password is asked the second question too, and needs a sign-in made today.
+- **Afterwards** the screen says the account is deleted and offers nothing else. The same email address can make a new account.
+- **Order.** What the account saved goes first and the sign-in last, so a failure part-way leaves a sign-in to try again with.
+- **Not sent:** an email saying the account was deleted.
+
+Not run on a real account yet: steps 1 to 5 on staging in a browser, signed in.
 
 ## Not in this design
 

@@ -140,6 +140,11 @@ export interface AccountPort {
    */
   linkProvider(id: string, password: string): Promise<"leaving" | "wrong" | "stale">;
   unlinkProvider(id: string, password: string): Promise<UnlinkProviderResult>;
+  /**
+   * Delete the account and everything bootible holds for it. There is no way
+   * back. `password` is empty for an account that has none.
+   */
+  deleteAccount(password: string): Promise<"deleted" | "wrong" | "stale">;
   endSignIn(id: string): Promise<void>;
   endOtherSignIns(): Promise<void>;
   signOut(): Promise<void>;

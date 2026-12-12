@@ -78,10 +78,10 @@ const FIXABLE = new Set([
 ]);
 
 export function httpPort(win: PortWindow = window as unknown as PortWindow): AccountPort {
-  async function call(path: string, body?: unknown): Promise<Response> {
+  async function call(path: string, body?: unknown, method = "POST"): Promise<Response> {
     try {
       return await win.fetch(path, {
-        method: body === undefined ? "GET" : "POST",
+        method: body === undefined ? "GET" : method,
         credentials: "same-origin",
         ...(body === undefined
           ? {}
@@ -105,8 +105,9 @@ export function httpPort(win: PortWindow = window as unknown as PortWindow): Acc
   async function attempt(
     path: string,
     body: unknown,
+    method?: string,
   ): Promise<{ reason: string | null; data: Record<string, unknown> }> {
-    const res = await call(path, body);
+    const res = await call(path, body, method);
     const data = ((await res.json().catch(() => null)) ?? {}) as Record<string, unknown>;
     if (res.ok) return { reason: null, data };
     const reason = typeof data.error === "string" ? data.error : data.code;
@@ -233,6 +234,11 @@ export function httpPort(win: PortWindow = window as unknown as PortWindow): Acc
       if (reason === "wrong_password") return "wrong";
       if (reason === "stale") return "stale";
       return reason === "last_way_in" ? "last" : "unlinked";
+    },
+    async deleteAccount(password) {
+      const { reason } = await attempt("/api/account", { password }, "DELETE");
+      if (reason === "wrong_password") return "wrong";
+      return reason === "stale" ? "stale" : "deleted";
     },
     endSignIn: (id) => done("/api/account/sign-ins/end", { id }),
     endOtherSignIns: () => done("/api/account/sign-ins/end-others", {}),

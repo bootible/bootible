@@ -3,6 +3,7 @@ import { findSignIn, type StoredSignIn, signInRows } from "./account";
 import { createAuth, socialProviders } from "./auth";
 import {
   deleteAccountData,
+  deleteAccountRecords,
   getKeys,
   getProfile,
   type KeyRow,
@@ -646,10 +647,24 @@ app.put("/api/keys", async (c) => {
 });
 
 // ── Account ──────────────────────────────────────────────────────────────────
+// Delete the account and everything held for it, with proof: its saved setups
+// and wrapped keys, its passkeys and two-factor secret, its links to providers,
+// every sign-in, and the account itself. What it saved goes first, so a failure
+// part-way leaves a sign-in to try again with.
 app.delete("/api/account", async (c) => {
-  const acct = await accountId(c);
-  if (!acct) return c.json({ error: "unauthorized" }, 401);
-  await deleteAccountData(c.env.DATABASE, acct);
+  const session = await c.get("auth").api.getSession({ headers: c.req.raw.headers });
+  if (!session?.user) return c.json({ error: "unauthorized" }, 401);
+  if (!fromOwnPage(c)) return c.json({ error: "forbidden" }, 403);
+  const body = (await c.req.json().catch(() => ({}))) as { password?: unknown };
+  const id = session.user.id;
+  const ways = await waysIn(c, id);
+  const proved = await proof(c, ways.passwordHash, str(body.password), session.session.createdAt);
+  if (proved !== "ok") return c.json({ error: proved }, 403);
+  await deleteAccountData(c.env.DATABASE, id);
+  await deleteAccountRecords(c.env.DATABASE, id);
+  const { internalAdapter } = await c.get("auth").$context;
+  await internalAdapter.deleteUserSessions(id);
+  await internalAdapter.deleteUser(id);
   return c.json({ ok: true });
 });
 
