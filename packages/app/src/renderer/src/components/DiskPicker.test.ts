@@ -321,6 +321,20 @@ describe("DiskPicker: native radios and its own Refresh (findings 49, 72)", () =
     expect(m.radios()[0]?.hasAttribute("aria-describedby")).toBe(false);
   });
 
+  it("on a Mac, says the copy isn't ready instead of sending the user to Explorer", async () => {
+    const before = window.bootible;
+    window.bootible = { ...before, hostOs: "mac" } as typeof window.bootible;
+    try {
+      const m = mount("letter");
+      await m.picker.refresh();
+      expect(m.picker.root.querySelector(".disk-option-reason")?.textContent).toBe(
+        "A Mac can't copy files to this drive yet.",
+      );
+    } finally {
+      window.bootible = before;
+    }
+  });
+
   it.each([
     "letter",
     "number",

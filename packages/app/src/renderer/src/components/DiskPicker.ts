@@ -1,4 +1,5 @@
 import { el } from "../lib/dom";
+import { onMac } from "../lib/host";
 import { withIcon } from "../lib/icons";
 import { uid } from "./Field";
 import { StatusMessage } from "./StatusMessage";
@@ -51,7 +52,12 @@ export interface DiskPickerHandle {
 }
 
 const NO_MEDIA = "No card or drive inserted";
-const NO_LETTER = "No drive letter. Format it in Explorer first.";
+/** Why a drive with no letter can't be picked. A Mac gives drives no letters
+ *  at all, so there the drive is fine and the copy is what isn't ready. */
+const noLetter = (): string =>
+  onMac()
+    ? "A Mac can't copy files to this drive yet."
+    : "No drive letter. Format it in Explorer first.";
 
 /** The drive letter for a disk ("E"), or "" if it has none. */
 function letterOf(disk: DiskRow): string {
@@ -105,7 +111,7 @@ export function DiskPicker(o: DiskPickerOptions): DiskPickerHandle {
   const unusable = (disk: DiskRow): string => {
     if (disk.busy) return disk.busy;
     if (!(disk.sizeGb > 0)) return NO_MEDIA;
-    if (o.mode === "letter" && letterOf(disk) === "") return NO_LETTER;
+    if (o.mode === "letter" && letterOf(disk) === "") return noLetter();
     return "";
   };
   const usable = (disk: DiskRow): boolean => unusable(disk) === "";
