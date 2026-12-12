@@ -21,7 +21,8 @@ this file is the order of work, not those plans.
   check page (`/check/`) and the new site at `/preview`.
 - **Production API:** migrated and deployed on 12 Dec 2026 on Gavin's go-ahead, for the
   setup page's short code. Phone sign-in's routes answer there but a sign-in has not been
-  tried on production, and `RESEND_API_KEY` is not set, so account emails do not send.
+  tried on production. `RESEND_API_KEY` was set there on 12 Dec 2026; no email has been
+  sent from production to prove it.
 - **Not on production:** the device check page's "Add to the registry" endpoint.
 - **Windows app:** pre-release
   [v2.0.0-alpha.1](https://github.com/bootible/bootible/releases/tag/v2.0.0-alpha.1).
@@ -607,8 +608,9 @@ Left over:
 
 ## Stage 6 — Launch
 
-- [ ] Set `RESEND_API_KEY` on the production API. Staging has it; production does not,
-      so verification and password-reset emails would not send there.
+- [x] Set `RESEND_API_KEY` on the production API. Set by Gavin on 12 Dec 2026 and
+      listed among production's secrets. Not proven by a sent email: the first
+      sign-up on production is the check.
 - [ ] Passkeys, as the last build step: the account system (better-auth has a passkey
       plugin; check its docs when planning), a way to register one in the app, and a
       button on the phone sign-in page.
