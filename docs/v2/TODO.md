@@ -687,9 +687,13 @@ Left over:
         **Add a passkey** after allowing a device. Built 13 Dec 2026, tested against
         the real account system with a software passkey; see "Passkeys on the phone
         pages" in [design-web-signin.md](design-web-signin.md).
-  - [ ] Migration `0007` and the API on staging, then one run on a real phone.
+  - [x] Migration `0007` and the API on staging (13 Dec 2026). Gavin added a
+        passkey there from his phone the same day.
+  - [ ] On a real phone: sign in with the passkey, and the passkeys page.
   - [ ] Migration `0007` and the API on production (Gavin's go-ahead).
-  - [ ] A place to see and remove the account's passkeys. There is none yet.
+  - [x] A place to see and remove the account's passkeys: `/passkeys` on the
+        API's address, built 13 Dec 2026.
+  - [ ] A link to that page from the app's account screen.
   - [ ] Passkeys inside the apps: Android (Credential Manager and a Digital Asset
         Links file on `bootible.dev`), Windows (a native call from the app), Mac
         (Associated Domains, after Apple signing). Linux has no system passkeys,

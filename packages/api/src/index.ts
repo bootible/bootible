@@ -5,6 +5,7 @@ import {
   getKeys,
   getProfile,
   type KeyRow,
+  listPasskeys,
   listProfiles,
   type ProfileRow,
   putKeys,
@@ -13,7 +14,15 @@ import {
 } from "./db";
 import type { Env } from "./env";
 import { peekLink } from "./link/db";
-import { approvePage, goneLinkPage, type Provider, signInPage, UNLOCK_PATH } from "./link/pages";
+import {
+  approvePage,
+  goneLinkPage,
+  PASSKEYS_PATH,
+  type Provider,
+  passkeysPage,
+  signInPage,
+  UNLOCK_PATH,
+} from "./link/pages";
 import { forLinkReader, linkReadCors, linkReader } from "./link/reader";
 import { linkRoutes } from "./link/routes";
 import { UNLOCK_JS } from "./link/unlock.bundle";
@@ -24,10 +33,35 @@ type Ctx = Context<Env>;
 const app = new Hono<Env>();
 
 /**
- * The account system adds a passkey only from a sign-in under a day old. The approve
- * page offers one a little inside that, so the offer never leads to a refusal.
+ * The account system adds a passkey only from a sign-in under a day old. The pages
+ * offer one a little inside that, and past it send the person to sign in again, so
+ * the offer never leads to a refusal.
  */
 const PASSKEY_OFFER_MS = 23 * 60 * 60 * 1000;
+
+const recentSignIn = (createdAt: Date | string): boolean =>
+  Date.now() - new Date(createdAt).getTime() < PASSKEY_OFFER_MS;
+
+/** A nonce for a page's one inline script. */
+function newNonce(): string {
+  return btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16))));
+}
+
+/**
+ * Sends one of the phone's pages: private, unframed, and allowed only its own
+ * nonce'd script. `unlock` also allows the script that opens saved passwords,
+ * which runs Argon2id as WebAssembly; the approve page alone asks for it.
+ */
+function sendPage(c: Ctx, html: string, status: 200 | 404 | 410, nonce: string, unlock = false) {
+  c.header("Cache-Control", "no-store");
+  c.header("Referrer-Policy", "no-referrer");
+  c.header("X-Frame-Options", "DENY");
+  c.header(
+    "Content-Security-Policy",
+    `default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}'${unlock ? " 'self' 'wasm-unsafe-eval'" : ""}; connect-src 'self'; form-action 'none'; base-uri 'none'`,
+  );
+  return c.html(html, status);
+}
 
 // better-auth instance, cached per origin per isolate. Re-creating it on every
 // request (plugins + D1 dialect setup) is a big slice of the auth latency; geolocation
@@ -61,20 +95,9 @@ app.get(UNLOCK_PATH, (c) => {
 // The page a phone opens after scanning the code on a handheld: sign in, then approve.
 app.get("/link/:id", async (c) => {
   const id = c.req.param("id");
-  const nonceBytes = crypto.getRandomValues(new Uint8Array(16));
-  const nonce = btoa(String.fromCharCode(...nonceBytes));
-  // The approve page alone loads the script that opens saved passwords, which
-  // runs Argon2id as WebAssembly. Every other page keeps the one inline script.
-  const send = (html: string, status: 200 | 404 | 410, unlock = false) => {
-    c.header("Cache-Control", "no-store");
-    c.header("Referrer-Policy", "no-referrer");
-    c.header("X-Frame-Options", "DENY");
-    c.header(
-      "Content-Security-Policy",
-      `default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}'${unlock ? " 'self' 'wasm-unsafe-eval'" : ""}; connect-src 'self'; form-action 'none'; base-uri 'none'`,
-    );
-    return c.html(html, status);
-  };
+  const nonce = newNonce();
+  const send = (html: string, status: 200 | 404 | 410, unlock = false) =>
+    sendPage(c, html, status, nonce, unlock);
   if (!/^[a-f0-9]{32}$/.test(id)) return send(goneLinkPage(), 404);
   const link = await peekLink(c.env.DATABASE, id, Date.now());
   if (link?.status !== "waiting") return send(goneLinkPage(), 410);
@@ -82,8 +105,22 @@ app.get("/link/:id", async (c) => {
   if (!session?.user) {
     return send(signInPage(id, Object.keys(socialProviders(c.env)) as Provider[], nonce), 200);
   }
-  const recent = Date.now() - new Date(session.session.createdAt).getTime() < PASSKEY_OFFER_MS;
-  return send(approvePage(id, link.code, nonce, session.user.email ?? "", recent), 200, true);
+  const offer = recentSignIn(session.session.createdAt) ? "here" : "page";
+  return send(approvePage(id, link.code, nonce, session.user.email ?? "", offer), 200, true);
+});
+
+// The account's passkeys: see them, add one, remove one. Signed out, it is the
+// sign-in page, which comes back here.
+app.get(PASSKEYS_PATH, async (c) => {
+  const nonce = newNonce();
+  const session = await c.get("auth").api.getSession({ headers: c.req.raw.headers });
+  if (!session?.user) {
+    const providers = Object.keys(socialProviders(c.env)) as Provider[];
+    return sendPage(c, signInPage("", providers, nonce, PASSKEYS_PATH), 200, nonce);
+  }
+  const passkeys = await listPasskeys(c.env.DATABASE, session.user.id);
+  const recent = recentSignIn(session.session.createdAt);
+  return sendPage(c, passkeysPage(session.user.email ?? "", passkeys, recent, nonce), 200, nonce);
 });
 
 // A link token read comes from the setup page on an allowed origin, so it gets that

@@ -184,6 +184,13 @@ async function setup(sessionAgeMs = 0) {
     );
   }
 
+  /** The passkeys page, as the signed-in account or as nobody. */
+  const passkeysPage = async (asAccount = true): Promise<Response> =>
+    app.request(`${ORIGIN}/passkeys`, asAccount ? { headers: signedIn } : {}, env);
+
+  /** Asks the server to remove a passkey, as the signed-in account. */
+  const remove = async (id: string): Promise<Response> => post("delete-passkey", { id }, signedIn);
+
   /** The page a signed-in phone sees after scanning a handheld's code. */
   async function approve(): Promise<Response> {
     const started = await startLink(db, Date.now());
@@ -199,6 +206,8 @@ async function setup(sessionAgeMs = 0) {
     register,
     signIn,
     approve,
+    passkeysPage,
+    remove,
   };
 }
 
@@ -266,11 +275,13 @@ describe("passkeys", () => {
     expect(html).toContain('<div id="passkey-offer" hidden');
   });
 
-  it("leaves the offer out after a sign-in the server would find too old", async () => {
+  it("links to the passkeys page after a sign-in the server would find too old", async () => {
     const { approve } = await setup(23.5 * 3_600_000);
     const html = await (await approve()).text();
     expect(html).toContain("Allow this device?");
-    expect(html).not.toContain('id="passkey-offer"');
+    expect(html).toContain('<div id="passkey-offer" hidden');
+    expect(html).toContain('<a class="button primary" href="/passkeys">Add a passkey</a>');
+    expect(html).not.toContain('id="passkey-add"');
   });
 
   it("removes the passkey when the account's user is deleted", async () => {
@@ -280,5 +291,107 @@ describe("passkeys", () => {
     await db.prepare(`DELETE FROM "user" WHERE id = 'u1'`).run();
     const left = await db.prepare(`SELECT id FROM "passkey"`).all();
     expect(left.results).toHaveLength(0);
+  });
+});
+
+describe("GET /passkeys", () => {
+  it("is the sign-in page for a person who is not signed in, and comes back here", async () => {
+    const { passkeysPage } = await setup();
+    const res = await passkeysPage(false);
+    expect(res.status).toBe(200);
+    const html = await res.text();
+    expect(html).toContain("Sign in to bootible");
+    expect(html).toContain('data-next="/passkeys"');
+    expect(html).not.toContain("Your passkeys");
+  });
+
+  it("says the account has none before one is added", async () => {
+    const { passkeysPage } = await setup();
+    const html = await (await passkeysPage()).text();
+    expect(html).toContain("<h1>Your passkeys</h1>");
+    expect(html).toContain("<p>Signed in as u@example.com</p>");
+    expect(html).toContain("No passkeys yet.");
+    expect(html).toContain('id="passkey-add"');
+  });
+
+  it("lists a passkey the account added, by its id, without its key", async () => {
+    const { db, device, register, passkeysPage } = await setup();
+    await register(device);
+    const row = await db
+      .prepare(`SELECT "id", "publicKey" FROM "passkey"`)
+      .first<{ id: string; publicKey: string }>();
+    const html = await (await passkeysPage()).text();
+    expect(html).toContain(`<li data-passkey="${row?.id}">`);
+    expect(html).toContain("On one device only.");
+    expect(html).not.toContain(row?.publicKey ?? "no key");
+  });
+
+  it("does not list another account's passkey", async () => {
+    const { db, passkeysPage } = await setup();
+    const now = new Date().toISOString();
+    await db
+      .prepare(
+        `INSERT INTO "user" (id, name, email, emailVerified, createdAt, updatedAt) VALUES ('u2', 'V', 'v@example.com', 1, ?, ?)`,
+      )
+      .bind(now, now)
+      .run();
+    await db
+      .prepare(
+        `INSERT INTO "passkey" (id, "publicKey", "userId", "credentialID", counter, "deviceType", "backedUp") VALUES ('theirs', 'k', 'u2', 'c', 0, 'singleDevice', 0)`,
+      )
+      .run();
+    const html = await (await passkeysPage()).text();
+    expect(html).toContain("No passkeys yet.");
+    expect(html).not.toContain("theirs");
+  });
+
+  it("offers to sign in again, not to add, after a sign-in the server would find too old", async () => {
+    const { passkeysPage } = await setup(23.5 * 3_600_000);
+    const html = await (await passkeysPage()).text();
+    expect(html).toContain("To add a passkey, sign in again first.");
+    expect(html).not.toContain('id="passkey-add"');
+  });
+
+  it("sends the headers that keep the page private, and allows only its own script", async () => {
+    const { passkeysPage } = await setup();
+    for (const res of [await passkeysPage(), await passkeysPage(false)]) {
+      expect(res.headers.get("Cache-Control")).toBe("no-store");
+      expect(res.headers.get("X-Frame-Options")).toBe("DENY");
+      const csp = res.headers.get("Content-Security-Policy") ?? "";
+      const nonce = /script-src 'nonce-([^']+)'/.exec(csp)?.[1] ?? "";
+      expect(csp).toBe(
+        `default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}'; connect-src 'self'; form-action 'none'; base-uri 'none'`,
+      );
+      expect(await res.text()).toContain(`<script nonce="${nonce}">`);
+    }
+  });
+});
+
+describe("removing a passkey", () => {
+  it("takes the account's own passkey away, and it no longer signs in", async () => {
+    const { db, device, register, remove, signIn } = await setup();
+    await register(device);
+    const row = await db.prepare(`SELECT "id" FROM "passkey"`).first<{ id: string }>();
+    expect((await remove(row?.id ?? "")).status).toBe(200);
+    expect((await db.prepare(`SELECT "id" FROM "passkey"`).all()).results).toHaveLength(0);
+    expect((await signIn(device)).status).toBe(401);
+  });
+
+  it("refuses to remove another account's passkey", async () => {
+    const { db, remove } = await setup();
+    const now = new Date().toISOString();
+    await db
+      .prepare(
+        `INSERT INTO "user" (id, name, email, emailVerified, createdAt, updatedAt) VALUES ('u2', 'V', 'v@example.com', 1, ?, ?)`,
+      )
+      .bind(now, now)
+      .run();
+    await db
+      .prepare(
+        `INSERT INTO "passkey" (id, "publicKey", "userId", "credentialID", counter, "deviceType", "backedUp") VALUES ('theirs', 'k', 'u2', 'c', 0, 'singleDevice', 0)`,
+      )
+      .run();
+    expect((await remove("theirs")).status).toBeGreaterThanOrEqual(400);
+    expect((await db.prepare(`SELECT "id" FROM "passkey"`).all()).results).toHaveLength(1);
   });
 });
