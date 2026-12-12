@@ -43,7 +43,7 @@ see that it can still fail.
 Welcome, the welcome screen with the on-screen keyboard open on its email box, platform, verify email, two-step code, and for a Windows handheld and a
 Linux handheld: devices, home, configure, apps, access and build media. For Windows
 also watch, verify, done, and build media while a write is running, after it is
-cancelled and after it finishes. Signed in: the sync key screen and its recovery
+cancelled and after it finishes, and after Run on device has set the device up. Signed in: the sync key screen and its recovery
 code, and the three steps of two-step setup.
 
 ## Stand-ins
@@ -54,7 +54,7 @@ stand-ins for those, and the app's own code is not changed:
 | Stand-in | What it replaces |
 |---|---|
 | `service.mjs` | The account service: one made-up account with no sync key and no two-step sign-in |
-| `main-stub.cjs` | The USB drive list, the write and its Cancel, the save and folder windows, and the SSH keys on the Access screen (one made-up key, so the keys of whoever runs the walk are never shown or read out) |
+| `main-stub.cjs` | The USB drive list, the write and its Cancel, the handheld the app runs on and the setup Run on device starts (nothing is changed), the save and folder windows, and the SSH keys on the Access screen (one made-up key, so the keys of whoever runs the walk are never shown or read out) |
 
 So these screens are checked as the app draws them, but the write behind them is not
 real. On a desk with more than one screen the window opens on a screen that is not the

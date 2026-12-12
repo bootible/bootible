@@ -84,20 +84,23 @@ export const WINGET_NOTHING_TO_DO = -1978335189;
  *  try/catch never sees it, so a reg.exe "Invalid syntax" used to pass silently.
  *  With `wingetResults`, a `winget install` that had nothing to do says so:
  *  winget exits -1978335189 (0x8a15002b) for an app that is already there, and on a
- *  real Ally that read as a failed Sunshine install. */
+ *  real Ally that read as a failed Sunshine install. `fail` is the function a
+ *  failure is logged with (the log function unless given), so a script can tell
+ *  which of its steps had one (Write-BootibleProblem, apply-progress.ts). */
 export function psStep(
   cmd: string[],
   log: string,
   secrets: string[],
   wingetResults = false,
+  fail = log,
 ): string {
   const line = toPowerShellLine(cmd);
-  const failed = `($LASTEXITCODE) { ${log} "  exit code $LASTEXITCODE" }`;
+  const failed = `($LASTEXITCODE) { ${fail} "  exit code $LASTEXITCODE" }`;
   const wingetInstall = wingetResults && cmd[0] === "winget" && cmd[1] === "install";
   const exitCheck = isStatement(cmd)
     ? ""
     : wingetInstall
       ? `; if ($LASTEXITCODE -eq ${WINGET_NOTHING_TO_DO}) { ${log} "  already installed" } elseif ${failed}`
       : `; if ${failed}`;
-  return `${log} ${psQuote(redactSecrets(line, secrets))}\ntry { ${line}${exitCheck} } catch { ${log} "  failed: $_" }`;
+  return `${log} ${psQuote(redactSecrets(line, secrets))}\ntry { ${line}${exitCheck} } catch { ${fail} "  failed: $_" }`;
 }

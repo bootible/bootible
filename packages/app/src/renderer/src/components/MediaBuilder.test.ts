@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type { WriteStartResult } from "@bootible/core";
+import type { ApplyDeviceResult, WriteStartResult } from "@bootible/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DiskRow } from "./DiskPicker";
 import {
@@ -324,19 +324,47 @@ describe("MediaBuilder: one-step outcomes", () => {
     expect(complete.querySelector(".find-device")).not.toBeNull();
   });
 
-  it("Blocked and Applying are their own states, not the done screen (finding 33)", async () => {
-    let state: "blocked" | "applying" = "blocked";
+  it("Blocked is its own state, not the done screen, and a setup on this device locks the tabs (finding 33)", async () => {
+    let result: ApplyDeviceResult = { status: "blocked" };
+    let finish: (() => void) | null = null;
     const m = mount([
-      actionMethod("device", "Run on device", async () => ({
-        kind: "state",
-        state,
-        title: state === "blocked" ? "Not a recognised handheld" : "Configuring your device",
-        message: "What happened.",
-        details: state === "applying" ? [["log", "C:\\bootible\\bootstrap.log"]] : undefined,
-      })),
+      writeMethod(),
+      {
+        kind: "apply",
+        id: "device",
+        label: "Run on device",
+        intro: "Applies your setup now.",
+        flow: {
+          actionLabel: "Apply now",
+          deviceName: () => "ROG Ally",
+          waitingMessage: () => "Waiting for Windows permission.",
+          api: () => ({
+            apply: () =>
+              new Promise<ApplyDeviceResult>((resolve) => {
+                finish = () => resolve(result);
+              }),
+            onProgress: () => () => {},
+            openPath: async () => "",
+          }),
+        },
+      },
     ]);
     await m.builder.enter();
-    await press(m, "device");
+    m.tab("device").click();
+    const press = async () => {
+      m.panel("device").querySelector<HTMLButtonElement>(".btn-primary")?.click();
+      await flush();
+    };
+    await press();
+    // While it runs, the other outcome can't be chosen.
+    expect(m.builder.running).toBe(true);
+    expect(m.tab("usb").disabled).toBe(true);
+    expect(m.builder.root.querySelector(".tabs-reason")?.textContent).toContain(
+      "A setup is running on this device.",
+    );
+    (finish as unknown as () => void)();
+    await flush();
+    expect(m.builder.running).toBe(false);
     const block = () => m.panel("device").querySelector(".media-state") as HTMLElement;
     expect(block().dataset.state).toBe("blocked");
     expect(block().querySelector(".icon-warning")).not.toBeNull();
@@ -344,11 +372,11 @@ describe("MediaBuilder: one-step outcomes", () => {
     expect(m.onDone).not.toHaveBeenCalled();
     expect(m.panel("device").querySelector(".media-complete")?.hasAttribute("hidden")).toBe(true);
 
-    state = "applying";
-    m.panel("device").querySelector<HTMLButtonElement>(".btn-primary")?.click();
+    result = { status: "done" };
+    await press();
+    (finish as unknown as () => void)();
     await flush();
-    expect(block().dataset.state).toBe("applying");
-    expect(block().textContent).toContain("C:\\bootible\\bootstrap.log");
+    expect(block()).toBeNull();
     expect(m.onDone).not.toHaveBeenCalled();
   });
 

@@ -7,7 +7,7 @@ import type {
   AndroidFacts,
   AndroidPlanResult,
   AndroidPlanStep,
-  AndroidStepEvent,
+  SetupStepEvent,
 } from "@bootible/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { type UsbSetupApi, UsbSetupFlow } from "./UsbSetupFlow";
@@ -85,7 +85,7 @@ interface Setup {
 }
 
 function mount(setup: Setup = {}) {
-  let onStep: ((event: AndroidStepEvent) => void) | null = null;
+  let onStep: ((event: SetupStepEvent) => void) | null = null;
   let finishApply: (result: AndroidApplyResult) => void = () => {};
   const current = setup.current ?? { config: config() };
   const scanOf = (): AdbDeviceScan =>
@@ -107,7 +107,7 @@ function mount(setup: Setup = {}) {
     ),
     undo: vi.fn(async () => done({ ok: 1, skipped: 0 })),
     cancel: vi.fn(async () => ({ ok: true })),
-    onStep: vi.fn((cb: (event: AndroidStepEvent) => void) => {
+    onStep: vi.fn((cb: (event: SetupStepEvent) => void) => {
       onStep = cb;
       return () => {
         onStep = null;
@@ -134,7 +134,7 @@ function mount(setup: Setup = {}) {
     connect: () => q(".usb-connect-state").textContent ?? "",
     why: () => (q<HTMLElement>(".media-blocked").hidden ? "" : q(".media-blocked").textContent),
     row: (id: string) => q(`[data-step="${id}"]`),
-    emit: (event: AndroidStepEvent) => onStep?.(event),
+    emit: (event: SetupStepEvent) => onStep?.(event),
     finish: (result: AndroidApplyResult) => finishApply(result),
     complete: () => q<HTMLElement>(".media-complete"),
     panel: () => q<HTMLElement>(".media-progress"),

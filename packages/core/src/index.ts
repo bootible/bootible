@@ -42,7 +42,8 @@ export type {
   AndroidAppOption,
   AndroidPlanResult,
   AndroidPlanStep,
-  AndroidStepEvent,
+  ApplyDeviceResult,
+  ApplyProgress,
   BaseOption,
   BasePlan,
   CancelWriteResult,
@@ -69,6 +70,7 @@ export type {
   ProvisionResult,
   RegionOption,
   SaveResult,
+  SetupStepEvent,
   UsbBuildRequest,
   UsbDisk,
   UsbProgress,
@@ -80,6 +82,21 @@ export type {
 export { CHANNELS } from "./app-ipc";
 export type { DeviceSummary, SystemInfo } from "./app-view";
 export { deviceSummary, prettyOs, selectDevice } from "./app-view";
+export type {
+  ProgressLine,
+  ProgressRead,
+  ProgressReader,
+  ScriptStepStatus,
+} from "./apply-progress";
+export {
+  createProgressReader,
+  formatProgressLine,
+  generateStepReporting,
+  PROGRESS_PREFIX,
+  psSettledStep,
+  psStepBlock,
+  readLine,
+} from "./apply-progress";
 export type { AppEntry, AppGroup } from "./apps";
 export { APP_GROUPS, appWingetIds } from "./apps";
 export type {
@@ -93,8 +110,8 @@ export type { Base } from "./bases";
 export { BASES, baseById, baseModuleIds, UNIVERSAL_FLOOR } from "./bases";
 export type { BeaconMessage, BeaconOptions } from "./beacon";
 export { BEACON_PORT, generateBeaconScript, LEGACY_BEACON_PORTS, parseBeacon } from "./beacon";
-export type { BootstrapOptions } from "./bootstrap";
-export { generateBootstrapScript } from "./bootstrap";
+export type { Bootstrap, BootstrapOptions, BootstrapStep } from "./bootstrap";
+export { buildBootstrap, generateBootstrapScript } from "./bootstrap";
 export type {
   BuildManifest,
   DeckBuildManifest,

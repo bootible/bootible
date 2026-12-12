@@ -3,8 +3,8 @@ import type {
   AdbDeviceScan,
   AndroidAppOption,
   AndroidPlanResult,
-  AndroidStepEvent,
   Profile,
+  SetupStepEvent,
 } from "@bootible/core";
 import { DEFAULT_ANDROID_CONFIG } from "@bootible/core/browser";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -74,7 +74,7 @@ function stubApi() {
     apply: vi.fn(async () => ({ ok: 1, failed: 0, skipped: 0, dryRun: false, changed: [] })),
     undo: vi.fn(async () => ({ ok: 0, failed: 0, skipped: 0, dryRun: false, changed: [] })),
     cancel: vi.fn(async () => ({ ok: true })),
-    onStep: vi.fn((_cb: (event: AndroidStepEvent) => void) => () => {}),
+    onStep: vi.fn((_cb: (event: SetupStepEvent) => void) => () => {}),
   };
   const api = {
     getAndroidApps: vi.fn(async () => apps),

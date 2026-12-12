@@ -1,3 +1,4 @@
+import type { SetupStepEvent } from "@bootible/core";
 import { el } from "../lib/dom";
 import { type IconName, icon } from "../lib/icons";
 
@@ -92,10 +93,12 @@ export function StepList(label: string): StepListHandle {
     const text = el("div", "step-text");
     const name = el("span", "step-label");
     const reason = el("span", "step-reason");
-    const details = el("details", "media-progress-details");
+    // A step's own disclosure, not a progress readout: the progress panel is
+    // the live region that announces each step.
+    const details = el("details", "step-details");
     const summary = el("summary", "", "Show details");
     summary.append(el("span", "visually-hidden", ` for ${row.label}`));
-    const raw = el("pre", "media-progress-raw");
+    const raw = el("pre", "step-raw");
     details.append(summary, raw);
     text.append(name, reason, details);
     item.append(mark, text);
@@ -141,4 +144,39 @@ export function StepList(label: string): StepListHandle {
       return n;
     },
   };
+}
+
+/** "no apps selected" → "No apps selected". */
+const sentence = (text: string | undefined): string | undefined =>
+  text ? text.charAt(0).toUpperCase() + text.slice(1) : text;
+
+/** A step event as a row, for every flow that runs steps (a device over a USB
+ *  cable, this device). A failure's raw output is never the message. */
+export function stepEventRow(event: SetupStepEvent): StepRow {
+  const base = { id: event.id, label: event.label };
+  switch (event.status) {
+    case "running":
+      return { ...base, status: "running" };
+    case "ok":
+      return { ...base, status: "ok", reason: sentence(event.detail) };
+    case "skipped":
+      return { ...base, status: "skipped", reason: sentence(event.detail) };
+    case "would-run":
+      return {
+        ...base,
+        status: "would-run",
+        reason: "Would run in a real setup.",
+        detail: event.detail,
+      };
+    case "failed":
+      // A cancel is already in plain words; anything else is the tool's output.
+      return event.detail?.startsWith("Cancelled")
+        ? { ...base, status: "failed", reason: event.detail }
+        : {
+            ...base,
+            status: "failed",
+            reason: "This step failed. The other steps carried on.",
+            detail: event.detail,
+          };
+  }
 }

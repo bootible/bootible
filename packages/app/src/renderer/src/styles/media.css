@@ -166,22 +166,28 @@
   background: var(--success);
 }
 
-/* Raw system text, behind "Show details". */
-.media-progress-details {
+/* Raw system text, behind "Show details" (the progress panel's, and a step's). */
+.media-progress-details,
+.step-details {
   font-size: var(--text-sm);
   color: var(--dim);
 }
 
-.media-progress-details[hidden] {
+.media-progress-details[hidden],
+.step-details[hidden] {
   display: none;
 }
 
-.media-progress-details > summary {
+.media-progress-details > summary,
+.step-details > summary {
+  min-height: var(--control-sm);
+  align-content: center;
   cursor: pointer;
   width: fit-content;
 }
 
-.media-progress-raw {
+.media-progress-raw,
+.step-raw {
   margin: var(--space-2) 0 0;
   padding: var(--space-3);
   max-height: 160px;
