@@ -52,6 +52,12 @@ Plug this stick in while the Deck is awake. If it was in the Deck while it
 slept, unplug it and plug it back in first: a Deck that wakes with a stick
 still in can keep showing that stick's old files, even after it's rewritten.
 
+Before you take the stick out, eject it on the Deck: in the tray by the
+clock, open Disks & Devices and choose Safely remove. Don't take it out, or
+write it again on a PC, while the Deck sleeps with it in. On waking, the Deck
+can write over the stick, and then neither the Deck nor a PC will open it
+until it's written again.
+
 It takes a btrfs snapshot first and installs everything via update-safe methods
 (Flatpak / Proton-GE / Decky / Distrobox), so a SteamOS update won't wipe it.
 

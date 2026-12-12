@@ -339,6 +339,55 @@ describe.skipIf(!PYTHON)("Decky plugin check (real python3)", () => {
     expect(music("Game Theme Music", "1.8.2-1")?.status).toBe("pass");
   });
 
+  // Steam can refuse a plugin that is installed and whose own start was clean:
+  // Decky then writes this line to Steam's log (real Deck, 11 Dec 2026).
+  describe("a plugin Steam could not load", () => {
+    const STEAM_LOG = ".local/share/Steam/logs/cef_log.txt";
+    const said = (text: string) =>
+      `[5912:5912:1211/210716.187069:INFO:CONSOLE(1)] "%c Decky %c PluginLoader %c background: #16a085; color: black; background: #1abc9c; background: transparent; ${text}", source: https://steamloopback.host/library.js (1)\n`;
+    const REFUSED = said(
+      "Error loading plugin Game Theme Music (v1.7.1-1) TypeError: Cannot convert a Symbol value to a string",
+    );
+    const music = (version: string, log: string) =>
+      runVerify({ decky: { enabled: true, plugins: ["Game Theme Music"] } }, undefined, undefined, {
+        realPython: true,
+        files: {
+          "homebrew/plugins/Game Theme Music/plugin.json": '{"name": "Game Theme Music"}',
+          "homebrew/plugins/Game Theme Music/package.json": JSON.stringify({ version }),
+          [STEAM_LOG]: log,
+        },
+      }).checks.find((c) => c.id === "plugin:Game Theme Music");
+
+    it("fails, with Steam's own reason", () => {
+      expect(
+        music("1.9.0", said("Error loading plugin Game Theme Music (v1.9.0) Boom")),
+      ).toMatchObject({ status: "fail", detail: "Steam could not load it: Boom" });
+    });
+
+    it("passes when the line is about a version that is no longer installed", () => {
+      expect(music("1.8.2-1", REFUSED)?.status).toBe("pass");
+    });
+
+    it("passes when Steam loaded it after the error", () => {
+      const log = `${said("Error loading plugin Game Theme Music (v1.9.0) Boom")}${said("Loaded Game Theme Music")}`;
+      expect(music("1.9.0", log)?.status).toBe("pass");
+    });
+
+    it("does not take another plugin's lines for this one's", () => {
+      const log = `${said("Error loading plugin Game Theme Music Extra (v1.9.0) Boom")}${said("Error loading plugin Game Theme Music (v1.9.0) Boom")}${said("Loaded Game Theme Music Extra")}`;
+      expect(music("1.9.0", log)?.status).toBe("fail");
+    });
+
+    it("passes when Steam has no log to read", () => {
+      expect(
+        runVerify({ decky: { enabled: true, plugins: ["Syncthing"] } }, undefined, undefined, {
+          realPython: true,
+          files: PLUGIN,
+        }).checks.find((c) => c.id === "plugin:Syncthing")?.status,
+      ).toBe("pass");
+    });
+  });
+
   // A store zip can list a helper for the installer to download. Game Theme
   // Music came out without yt-dlp and Verify passed it (real Deck, 11 Dec 2026).
   it("fails a plugin missing a helper program it lists, and passes once it is there", () => {
