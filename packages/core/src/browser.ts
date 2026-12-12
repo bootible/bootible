@@ -58,6 +58,15 @@ export type {
 } from "./device-capabilities";
 export { capabilitiesFor, devicesWithCapabilities } from "./device-capabilities";
 export { windowsComputerName } from "./hostname";
+export type { LinkBundle, LinkKeyPair, LinkPasswords } from "./link-secrets";
+export {
+  isLinkPublicKey,
+  MAX_BUNDLE_CHARS,
+  newLinkKeyPair,
+  openFromLink,
+  parseLinkBundle,
+  sealForLink,
+} from "./link-secrets";
 export type { PlanHeading, PlanSection } from "./plan-description";
 export { describeDeckPlan, describeWindowsPlan, planLines } from "./plan-description";
 export { PLATFORMS, platformForOs, ROADMAP_DEVICES } from "./platforms";

@@ -166,6 +166,11 @@ body[data-view="saved"] .view[data-view="saved"] {
   color: var(--muted);
 }
 
+/* Filled when the phone has sent the saved passwords; until then it takes no room. */
+.saved-passwords:empty {
+  display: none;
+}
+
 /* No badge: the name and the device are the whole card. */
 .saved-card {
   grid-template-columns: 1fr auto;

@@ -18,7 +18,8 @@ import { scriptable } from "./bridge";
 // same things on each screen.
 
 const NOT_HERE = "Set this one up from the bootible app.";
-const NO_PASSWORDS = "Saved passwords aren't included. The script asks for them when it runs.";
+export const NO_PASSWORDS =
+  "Saved passwords aren't included. The script asks for them when it runs.";
 const INSTALL_ONLY = "Install choices, Wi-Fi and wallpaper in this profile aren't used here.";
 
 export interface SavedRow {

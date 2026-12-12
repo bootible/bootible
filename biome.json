@@ -10,7 +10,8 @@
       "vitest.config.ts",
       "biome.json",
       "!**/dist",
-      "!**/coverage"
+      "!**/coverage",
+      "!packages/api/src/link/unlock.bundle.ts"
     ]
   },
   "assist": { "actions": { "source": { "organizeImports": "on" } } },

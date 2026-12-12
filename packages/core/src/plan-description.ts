@@ -61,7 +61,19 @@ function keys(count: number, githubUser: string | undefined): string {
 }
 
 /** What the generated Windows script will do for this config. */
-export function describeWindowsPlan(config: BootibleConfig): PlanSection[] {
+/** The Sunshine line when the script carries the password saved in the account. */
+export const SAVED_SIGN_IN = "Sunshine sign-in, with your saved password";
+
+/** What a plan can't tell from the choices alone. */
+export interface PlanOptions {
+  /** The script carries a Sunshine password saved in the person's account. */
+  savedSunshinePass?: boolean;
+}
+
+export function describeWindowsPlan(
+  config: BootibleConfig,
+  options: PlanOptions = {},
+): PlanSection[] {
   const plan = new Plan();
   const settings = config.settings ?? {};
   const chosen = new Set(config.modules ?? []);
@@ -84,7 +96,7 @@ export function describeWindowsPlan(config: BootibleConfig): PlanSection[] {
     } else if (mod.id === "remote-desktop") {
       plan.add("Set up", "Remote Desktop (skipped on Windows Home)");
     } else if (mod.id === "sunshine-creds") {
-      plan.add("Set up", "Sunshine sign-in");
+      plan.add("Set up", options.savedSunshinePass ? SAVED_SIGN_IN : "Sunshine sign-in");
     } else if (mod.id === "static-ip") {
       const ip = (settings.static_ip as StaticIp | undefined)?.ip;
       plan.add("Change", ip ? `Fixed address: ${ip}` : "Fixed address");
@@ -114,7 +126,10 @@ export function describeWindowsPlan(config: BootibleConfig): PlanSection[] {
 }
 
 /** What the generated Steam Deck script will do for this config. */
-export function describeDeckPlan(input: Partial<DeckConfig>): PlanSection[] {
+export function describeDeckPlan(
+  input: Partial<DeckConfig>,
+  options: PlanOptions = {},
+): PlanSection[] {
   const cfg = normalizeDeckConfig(input);
   const plan = new Plan();
 
@@ -155,7 +170,7 @@ export function describeDeckPlan(input: Partial<DeckConfig>): PlanSection[] {
   }
   if (cfg.rdp) plan.add("Set up", "Remote Desktop into Desktop Mode");
   if (cfg.sunshine.enabled && cfg.sunshine.user && (cfg.sunshine.pass || cfg.sunshine.promptPass)) {
-    plan.add("Set up", "Sunshine sign-in");
+    plan.add("Set up", options.savedSunshinePass ? SAVED_SIGN_IN : "Sunshine sign-in");
   }
   return plan.done();
 }

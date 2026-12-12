@@ -22,7 +22,7 @@ describe("link reader", () => {
   let db: D1Like;
   let token: string;
   beforeEach(async () => {
-    db = freshDb("0000_better_auth.sql", "0005_link.sql");
+    db = freshDb("0000_better_auth.sql", "0005_link.sql", "0006_link_secrets.sql");
     const s = await startLink(db, T);
     await decideLink(db, s.id, "acct-1", true, T + 1);
     const collected = await collectLink(db, s.id, s.secret, T + 2);
