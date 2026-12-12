@@ -67,8 +67,15 @@ jobs:
           if-no-files-found: ignore
 
   emulator:
+    name: emulator (API ${{ matrix.api-level }})
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        # Android 10 to 13: the app's minSdk (29) up to the Thor's Android 13.
+        # API 32 (12L) has no plain image, so every level uses google_apis.
+        api-level: [29, 30, 31, 32, 33]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -93,12 +100,12 @@ jobs:
       - name: Build the app and its tests before the emulator starts
         working-directory: android
         run: gradle assembleDebug assembleDebugAndroidTest
-      - name: Emulator tests, Android 13, one display then two
+      - name: Emulator tests, one display then two
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 33
+          api-level: ${{ matrix.api-level }}
           arch: x86_64
-          target: default
+          target: google_apis
           profile: pixel_6
           disable-animations: true
           working-directory: android
@@ -106,7 +113,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: android-emulator-test-reports
+          name: android-emulator-test-reports-api${{ matrix.api-level }}
           path: |
             android/build-reports/
             android/app/build/reports/androidTests/

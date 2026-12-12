@@ -1,7 +1,7 @@
 name: Android over ADB
 
 # The PC app's Android setup (packages/app/src/main/android-executor.ts) run
-# for real against an Android 13 emulator dressed as the AYN Thor: it is
+# for real against Android 10 to 13 emulators dressed as the AYN Thor: it is
 # recognised, apps install, the AYN controller settings and the child-process
 # limit are written, and Undo puts them back. See test/android/adb-emulator.mts.
 
@@ -29,9 +29,15 @@ permissions:
 
 jobs:
   emulator:
-    name: Android 13 emulator as the Thor
+    name: Emulator as the Thor (API ${{ matrix.api-level }})
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # Android 10 to 13: the app's minSdk (29) up to the Thor's Android 13.
+        # API 32 (12L) has no plain image, so every level uses google_apis.
+        api-level: [29, 30, 31, 32, 33]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -47,7 +53,7 @@ jobs:
       - name: Set up over ADB on the emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 33
+          api-level: ${{ matrix.api-level }}
           target: google_apis
           arch: x86_64
           disable-animations: true
