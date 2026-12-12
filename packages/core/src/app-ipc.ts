@@ -66,6 +66,7 @@ export const CHANNELS = {
   deckWriteProvisionUsb: "deck:writeProvisionUsb",
   deckWriteReimageUsb: "deck:writeReimageUsb",
   deviceApply: "device:apply",
+  deviceApplyProgress: "device:apply-progress",
   deviceGet: "device:get",
   deviceSelect: "device:select",
   deviceVerify: "device:verify",
@@ -325,12 +326,44 @@ export interface AndroidApplyRequest {
   dryRun: boolean;
 }
 
-/** One step's progress while applying. */
-export interface AndroidStepEvent {
+/** One step's progress while a setup runs: an Android device over ADB, or the
+ *  Windows this app runs on (the "##bootible" lines, apply-progress.ts). */
+export interface SetupStepEvent {
   id: string;
   label: string;
   status: "running" | "ok" | "failed" | "skipped" | "would-run";
   detail?: string;
+}
+
+/** What main sends while the setup runs on this device (device:apply-progress). */
+export type ApplyProgress =
+  /** Every step the setup will run, in order, before any of them starts, and
+   *  the file its full log is kept in. */
+  | { type: "plan"; steps: { id: string; label: string }[]; logPath: string }
+  /** Windows permission was given: the setup is running. */
+  | { type: "started" }
+  | { type: "step"; step: SetupStepEvent }
+  /** New lines of the setup's own output, for the log panel. */
+  | { type: "log"; lines: string[] }
+  /** The last event of a run that sent a plan. The run's result can reach the
+   *  renderer before the events sent ahead of it, so the renderer waits for
+   *  this before it reads the steps. */
+  | { type: "end" };
+
+/** How a setup on this device ended (device:apply). */
+export interface ApplyDeviceResult {
+  /** blocked: not a recognised handheld; cancelled: the confirm was answered
+   *  Cancel; busy: a setup is already running; declined: Windows permission was
+   *  refused; done: the setup ran to its end (its steps say how each went);
+   *  failed: it could not start, or stopped part-way. */
+  status: "blocked" | "cancelled" | "busy" | "declined" | "done" | "failed";
+  /** What happened and what to do, in plain words (busy, declined, failed). */
+  message?: string;
+  /** The raw text behind a failure, for "Show details". */
+  detail?: string;
+  /** The full log of the run, kept on this computer for support. Set only
+   *  for a run that sent a plan, whose events end with {type: "end"}. */
+  logPath?: string;
 }
 
 export interface AndroidApplyResult {

@@ -1,6 +1,7 @@
 import type { UsbProgress, UserError } from "@bootible/core";
 import { el } from "../lib/dom";
-import { icon, withIcon } from "../lib/icons";
+import { withIcon } from "../lib/icons";
+import { ApplyFlow, type ApplyFlowOptions } from "./ApplyFlow";
 import { CompletionPanel } from "./CompletionPanel";
 import { ErrorNote } from "./ErrorNote";
 import { type AsyncStatus, type StatusLine, statusLine } from "./StatusMessage";
@@ -34,16 +35,7 @@ export type MediaActionResult =
   /** Saved to this computer: leave for the done screen with a receipt. */
   | { kind: "done"; receipt: MediaReceipt }
   /** Media was produced: the shared completion panel, in place. */
-  | { kind: "complete"; title: string; nextSteps: string }
-  /** Not finished and not failed: refused ("blocked") or still running
-   *  elsewhere ("applying"). Never shown as a success. */
-  | {
-      kind: "state";
-      state: "blocked" | "applying";
-      title: string;
-      message: string;
-      details?: readonly (readonly [string, string])[];
-    };
+  | { kind: "complete"; title: string; nextSteps: string };
 
 interface MethodBase {
   id: string;
@@ -64,7 +56,7 @@ export interface MediaWriteMethod extends MethodBase {
   flow: Omit<WriteFlowOptions, "completionExtra" | "onRunningChange">;
 }
 
-/** An outcome that is one action: export, save a kit, run on this device. */
+/** An outcome that is one action: export, save a kit. */
 export interface MediaActionMethod extends MethodBase {
   kind: "action";
   actionLabel: string;
@@ -81,7 +73,18 @@ export interface MediaSetupMethod extends MethodBase {
   flow: Omit<UsbSetupOptions, "onRunningChange">;
 }
 
-export type MediaMethod = MediaWriteMethod | MediaActionMethod | MediaSetupMethod;
+/** An outcome applied to the device the app runs on, watched step by step:
+ *  start, permission, live steps and log, done. */
+export interface MediaApplyMethod extends MethodBase {
+  kind: "apply";
+  flow: Omit<ApplyFlowOptions, "onRunningChange">;
+}
+
+export type MediaMethod =
+  | MediaWriteMethod
+  | MediaActionMethod
+  | MediaSetupMethod
+  | MediaApplyMethod;
 
 export interface MediaBuilderOptions {
   methods: readonly MediaMethod[];
@@ -105,6 +108,7 @@ export interface MediaBuilderHandle {
 
 const LOCKED = "A write is running. Cancel it or wait for it to finish before switching.";
 const SETUP_LOCKED = "A setup is running. Cancel it or wait for it to finish before switching.";
+const APPLY_LOCKED = "A setup is running on this device. Wait for it to finish before switching.";
 const GENERIC_ACTION_ERROR: UserError = {
   message: "That didn't finish. Check the drive or folder is still there, then try again.",
 };
@@ -177,6 +181,17 @@ export function MediaBuilder(o: MediaBuilderOptions): MediaBuilderHandle {
     return panel;
   };
 
+  const applyPanel = (method: MediaApplyMethod): HTMLElement => {
+    const panel = el("div", "media-panel");
+    const flow = ApplyFlow({
+      ...method.flow,
+      onRunningChange: (running) => setRunning(running, APPLY_LOCKED),
+    });
+    entered.push(() => flow.enter());
+    panel.append(...head(method), flow.root);
+    return panel;
+  };
+
   const actionPanel = (method: MediaActionMethod): HTMLElement => {
     const panel = el("div", "media-panel");
     const actions = el("div", "media-actions");
@@ -211,8 +226,6 @@ export function MediaBuilder(o: MediaBuilderOptions): MediaBuilderHandle {
           nextSteps: result.nextSteps,
           extra: o.completionExtra?.(),
         });
-      } else if (result.kind === "state") {
-        outcome.append(stateBlock(result));
       }
     };
 
@@ -261,7 +274,9 @@ export function MediaBuilder(o: MediaBuilderOptions): MediaBuilderHandle {
           ? writePanel(method)
           : method.kind === "setup"
             ? setupPanel(method)
-            : actionPanel(method),
+            : method.kind === "apply"
+              ? applyPanel(method)
+              : actionPanel(method),
     })),
   });
   // One outcome leaves nothing to choose, and a lone tab reads as a button
@@ -284,23 +299,4 @@ export function MediaBuilder(o: MediaBuilderOptions): MediaBuilderHandle {
       noteLine.set(status);
     },
   };
-}
-
-/** "Blocked" or "Applying": its own block with its own icon, never the success
- *  panel. Blocked is a warning; applying says the work is going on elsewhere. */
-function stateBlock(result: Extract<MediaActionResult, { kind: "state" }>): HTMLElement {
-  const block = el("section", "media-state");
-  block.dataset.state = result.state;
-  block.setAttribute("role", "status");
-  const title = el("h2", "media-state-title", result.title);
-  title.prepend(icon(result.state === "blocked" ? "warning" : "info"));
-  block.append(title, el("p", "media-state-msg", result.message));
-  if (result.details?.length) {
-    const list = el("dl", "media-state-details");
-    for (const [key, value] of result.details) {
-      list.append(el("dt", "", key), el("dd", "", value));
-    }
-    block.append(list);
-  }
-  return block;
 }

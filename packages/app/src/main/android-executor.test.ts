@@ -1,4 +1,4 @@
-import type { AndroidConfig, AndroidStepEvent, DeviceEntry } from "@bootible/core";
+import type { AndroidConfig, DeviceEntry, SetupStepEvent } from "@bootible/core";
 import { DEFAULT_ANDROID_CONFIG } from "@bootible/core";
 import { describe, expect, it } from "vitest";
 import {
@@ -34,7 +34,7 @@ interface FakeDevice {
 function fakeDeps(device: FakeDevice, over: Partial<ExecutorDeps> = {}) {
   const ran: string[] = [];
   const installs: string[][] = [];
-  const events: AndroidStepEvent[] = [];
+  const events: SetupStepEvent[] = [];
   const receipts = new Map<string, ReceiptEntry[]>();
   const ok = (stdout = ""): AdbResult => ({ code: 0, stdout, stderr: "" });
   const deps: ExecutorDeps = {

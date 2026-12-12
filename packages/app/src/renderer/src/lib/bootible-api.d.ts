@@ -6,8 +6,9 @@ import type {
   AndroidAppOption,
   AndroidConfig,
   AndroidPlanResult,
-  AndroidStepEvent,
   AppGroup,
+  ApplyDeviceResult,
+  ApplyProgress,
   BaseOption,
   BasePlan,
   CancelWriteResult,
@@ -38,6 +39,7 @@ import type {
   RegionOption,
   RemovalEntry,
   SaveResult,
+  SetupStepEvent,
   UsbBuildRequest,
   UsbDisk,
   UsbProgress,
@@ -90,7 +92,11 @@ export interface BootibleApi {
   /** Save the whole setup as a config file on this computer. */
   exportConfig(req: UsbBuildRequest): Promise<SaveResult | null>;
   openPath(path: string): Promise<string>;
-  applyDevice(req: UsbBuildRequest): Promise<{ status: "blocked" | "cancelled" | "launched" }>;
+  /** Apply the setup to the Windows this app runs on. Resolves when the run
+   *  ends; its steps and output arrive through onApplyProgress meanwhile. */
+  applyDevice(req: UsbBuildRequest): Promise<ApplyDeviceResult>;
+  /** Follow a setup running on this device. Returns the unsubscribe. */
+  onApplyProgress?(cb: (event: ApplyProgress) => void): () => void;
   /** The removable USB disks. REJECTS when they can't be read, so a failed
    *  scan is never mistaken for "no drives". */
   getUsbDisks(): Promise<UsbDisk[]>;
@@ -109,7 +115,7 @@ export interface BootibleApi {
     /** Stop the running setup after its current step. */
     cancel(): Promise<OpResult>;
     /** Subscribe to step progress; returns the unsubscribe. */
-    onStep(cb: (event: AndroidStepEvent) => void): () => void;
+    onStep(cb: (event: SetupStepEvent) => void): () => void;
   };
   getDeckPasswordManagers(): Promise<PasswordManager[]>;
   getDeckyPlugins(): Promise<DeckyStorePlugin[]>;

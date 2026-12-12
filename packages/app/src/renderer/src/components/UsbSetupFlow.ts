@@ -7,8 +7,8 @@ import type {
   AndroidConfig,
   AndroidPlanResult,
   AndroidPlanStep,
-  AndroidStepEvent,
   OpResult,
+  SetupStepEvent,
   UserError,
 } from "@bootible/core";
 import { el } from "../lib/dom";
@@ -19,7 +19,7 @@ import { ErrorNote } from "./ErrorNote";
 import { uid } from "./Field";
 import { ProgressPanel } from "./ProgressPanel";
 import { StatusMessage } from "./StatusMessage";
-import { StepList, type StepRow } from "./StepList";
+import { StepList, type StepRow, stepEventRow } from "./StepList";
 
 /** The calls the flow makes to main (window.bootible.android). */
 export interface UsbSetupApi {
@@ -29,7 +29,7 @@ export interface UsbSetupApi {
   apply(req: AndroidApplyRequest): Promise<AndroidApplyResult>;
   undo(serial: string): Promise<AndroidApplyResult>;
   cancel(): Promise<OpResult>;
-  onStep(cb: (event: AndroidStepEvent) => void): () => void;
+  onStep(cb: (event: SetupStepEvent) => void): () => void;
 }
 
 export interface UsbSetupOptions {
@@ -118,36 +118,6 @@ function planRow(step: AndroidPlanStep): StepRow {
     };
   }
   return { ...base, status: "todo", reason: step.reason, detail: step.commands?.join("\n") };
-}
-
-/** A step event as a row. A failure's raw output is never the message. */
-function eventRow(event: AndroidStepEvent): StepRow {
-  const base = { id: event.id, label: event.label };
-  switch (event.status) {
-    case "running":
-      return { ...base, status: "running" };
-    case "ok":
-      return { ...base, status: "ok", reason: event.detail };
-    case "skipped":
-      return { ...base, status: "skipped", reason: event.detail };
-    case "would-run":
-      return {
-        ...base,
-        status: "would-run",
-        reason: "Would run in a real setup.",
-        detail: event.detail,
-      };
-    case "failed":
-      // A cancel is already in plain words; anything else is the tool's output.
-      return event.detail?.startsWith("Cancelled")
-        ? { ...base, status: "failed", reason: event.detail }
-        : {
-            ...base,
-            status: "failed",
-            reason: "This step failed. The other steps carried on.",
-            detail: event.detail,
-          };
-  }
 }
 
 const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
@@ -664,7 +634,7 @@ export function UsbSetupFlow(o: UsbSetupOptions): UsbSetupHandle {
     });
     sync();
     const off = api.onStep((event) => {
-      steps.update(eventRow(event));
+      steps.update(stepEventRow(event));
       if (event.status === "running") {
         panel.update({
           pct: (settled.size / total()) * 100,

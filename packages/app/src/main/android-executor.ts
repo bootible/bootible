@@ -19,12 +19,12 @@ import {
   type AndroidPlanResult,
   type AndroidPlanStep,
   type AndroidSource,
-  type AndroidStepEvent,
   buildAndroidPlan,
   type DeviceEntry,
   identifyAndroidDevice,
   normalizeAndroidConfig,
   parseAndroidFacts,
+  type SetupStepEvent,
 } from "@bootible/core";
 
 export interface AdbResult {
@@ -53,7 +53,7 @@ export interface ExecutorDeps {
   /** Pending undos per device, keyed by AndroidFacts.deviceId. */
   readReceipt: (deviceId: string) => ReceiptEntry[];
   writeReceipt: (deviceId: string, entries: ReceiptEntry[]) => void;
-  emit: (event: AndroidStepEvent) => void;
+  emit: (event: SetupStepEvent) => void;
   /** True once the user has asked to stop. Checked before each step: the steps
    *  not yet started are skipped, and what already ran stays (with its undo). */
   cancelled?: () => boolean;

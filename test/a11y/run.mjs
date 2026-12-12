@@ -96,6 +96,13 @@ const WALK = [
       { click: "Write USB" },
     ],
   },
+  // Run on device, with a stand-in setup (main-stub.cjs) that ends with a step
+  // done, one skipped and one failed.
+  {
+    name: "windows / media (applied)",
+    see: "Setup finished, 1 step didn't work",
+    steps: [{ click: "Run on device" }, { click: "Apply now" }],
+  },
   // The save window is answered by the stand-in, into the walk's own folder.
   {
     name: "windows / done",
@@ -283,7 +290,13 @@ try {
     if (screen.see) {
       const text = await app.evaluate("document.body.innerText");
       if (!text.includes(screen.see)) {
-        throw new Error(`${screen.name}: the screen does not show "${screen.see}".`);
+        // What it shows instead, so a drifted walk can be read from the log.
+        const shown = await app.evaluate(
+          `document.querySelector(${JSON.stringify(`.view[data-view=${want}]`)})?.innerText ?? ""`,
+        );
+        throw new Error(
+          `${screen.name}: the screen does not show "${screen.see}". It shows:\n${shown.slice(0, 2000)}`,
+        );
       }
     }
     if (!here.heading) findings.push("the screen has no heading");
