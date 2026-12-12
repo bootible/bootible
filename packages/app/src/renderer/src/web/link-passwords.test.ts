@@ -36,7 +36,7 @@ function server(...bundle: Answer[]) {
   return {
     get,
     calls,
-    then: (...more: Answer[]) => queue.push(...more),
+    add: (...more: Answer[]) => queue.push(...more),
     asked: () => calls.filter((c) => c.url === `${BASE}/api/link/${ID}/secrets`),
   };
 }
@@ -133,7 +133,7 @@ describe("collecting saved passwords", () => {
     expect(client.hasPasswords?.()).toBe(false);
     expect(client.password?.("p1")).toBeNull();
 
-    api.then(await sealed(client.key?.() as string, PASSWORDS));
+    api.add(await sealed(client.key?.() as string, PASSWORDS));
     await vi.advanceTimersByTimeAsync(POLL_MS);
     await settle(() => expect(arrive).toHaveBeenCalledTimes(1));
     expect(client.hasPasswords?.()).toBe(true);
@@ -206,7 +206,7 @@ describe("collecting saved passwords", () => {
     await settle(() => expect(api.asked()).toHaveLength(2));
     await vi.advanceTimersByTimeAsync(POLL_MS);
     await settle(() => expect(api.asked()).toHaveLength(3));
-    api.then(await sealed(client.key?.() as string, PASSWORDS));
+    api.add(await sealed(client.key?.() as string, PASSWORDS));
     await vi.advanceTimersByTimeAsync(POLL_MS);
     await settle(() => expect(arrive).toHaveBeenCalledTimes(1));
   });
@@ -228,7 +228,7 @@ describe("collecting saved passwords", () => {
     client.collectPasswords?.(arrive);
     await settle(() => expect(api.asked()).toHaveLength(1));
     client.stop();
-    api.then(await sealed(client.key?.() as string, PASSWORDS));
+    api.add(await sealed(client.key?.() as string, PASSWORDS));
     await vi.advanceTimersByTimeAsync(POLL_MS);
     await settle(() => expect(arrive).toHaveBeenCalledTimes(1));
     expect(client.password?.("p1")).toBe("correct horse");
@@ -247,7 +247,7 @@ describe("collecting saved passwords", () => {
     await vi.advanceTimersByTimeAsync(POLL_MS);
     await settle(() => expect(api.asked()).toHaveLength(2));
     // The newest listener is the one told.
-    api.then(await sealed(client.key?.() as string, PASSWORDS));
+    api.add(await sealed(client.key?.() as string, PASSWORDS));
     await vi.advanceTimersByTimeAsync(POLL_MS);
     await settle(() => expect(second).toHaveBeenCalledTimes(1));
     expect(first).not.toHaveBeenCalled();
@@ -267,7 +267,7 @@ describe("saved passwords the handheld holds", () => {
   async function holding() {
     const api = server();
     const client = await approved(api);
-    api.then(await sealed(client.key?.() as string, PASSWORDS));
+    api.add(await sealed(client.key?.() as string, PASSWORDS));
     const arrive = vi.fn();
     client.collectPasswords?.(arrive);
     await settle(() => expect(arrive).toHaveBeenCalledTimes(1));
