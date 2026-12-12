@@ -300,3 +300,18 @@ jobs:
         if: matrix.host.writer == 'hdiutil'
         shell: bash
         run: sudo -E env "PATH=$PATH" npx tsx test/matrix/hosts/mac-writer.mts --app "$APP_DIR"
+      - name: Write every Deck stick to a loop device
+        # Runs as the runner's own user: the table and files are worked out as
+        # the user and only the generated script runs as root, through sudo here
+        # and the password prompt in the app. It writes only to loop devices it
+        # attached itself.
+        if: matrix.host.writer == 'losetup'
+        shell: bash
+        run: |
+          sudo apt-get install -y --no-install-recommends gdisk dosfstools exfatprogs
+          npx tsx test/matrix/hosts/linux-writer.mts
+      - name: Write every Deck stick through the packaged app
+        # The same, but written by the app's own runner in Node mode, as the app starts it.
+        if: matrix.host.writer == 'losetup'
+        shell: bash
+        run: npx tsx test/matrix/hosts/linux-writer.mts --app "$APP_DIR"

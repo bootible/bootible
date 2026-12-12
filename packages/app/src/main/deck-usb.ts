@@ -28,10 +28,12 @@ import { downloadsDir, prepareDeckUsbScript } from "./paths";
 import {
   confirmTarget,
   formatUsbDrive,
+  onLinux,
   onMac,
   psQuote,
   validDiskNumber,
   WRITER_QUIT_NOTE,
+  wholeDisk,
 } from "./usb";
 
 // ── Steam Deck / SteamOS carrier (Path A: provision-only USB) ────────────────
@@ -55,7 +57,7 @@ export async function writeDeckProvisionUsb(
   sender: WebContents,
   req: DeckProvisionUsbRequest,
 ): Promise<WriteStartResult> {
-  if (onMac()) return writeDeckProvisionUsbOnMac(sender, req);
+  if (onMac() || onLinux()) return writeDeckProvisionUsbOnMac(sender, req);
   const letter = (req.driveLetter.replace(/[:\\]/g, "")[0] ?? "").toUpperCase();
   if (!/^[A-Z]$/.test(letter)) {
     return { started: false, error: { message: "Choose a USB drive first." } };
@@ -228,6 +230,9 @@ async function writeDeckProvisionUsbOnMac(
 
   const target = await confirmTarget({ number: diskNumber }, req.expect);
   if (!target.ok) return refuse(target.error);
+  const whole = wholeDisk(diskNumber);
+  if (!whole)
+    return refuse({ message: "The USB drive was unplugged. Plug it back in and choose it again." });
   const label = `Writing the Steam Deck USB drive (${diskLabel(target.disk)})`;
   job.relabel(label);
 
@@ -252,7 +257,7 @@ async function writeDeckProvisionUsbOnMac(
       writer: "deck-provision",
       context: "deck-write",
       eraseFromPct: 47,
-      mac: { disk: `/dev/disk${diskNumber}`, plan },
+      mac: { ...whole, plan },
       job,
       kind: "deck-provision",
       label,
@@ -316,6 +321,9 @@ export async function writeDeckReimageUsb(
 
   const target = await confirmTarget({ number: diskNumber }, req.expect);
   if (!target.ok) return refuse(target.error);
+  const whole = wholeDisk(diskNumber);
+  if (!whole)
+    return refuse({ message: "The USB drive was unplugged. Plug it back in and choose it again." });
   const label = `Writing the SteamOS USB drive (${diskLabel(target.disk)})`;
   job.relabel(label);
 
@@ -339,8 +347,8 @@ export async function writeDeckReimageUsb(
     // Same build token as Path A — the reimaged Deck's beacon is matched as "mine".
     rememberDeckBuild(req.config);
     plan = deckReimageMediaPlan({ ...req.config, buildId: lastBuild.id });
-    // A Mac's writer takes the plan itself; the Windows script reads it from files.
-    if (!onMac()) staging = stageDeckBundle(plan);
+    // The Mac and Linux writers take the plan itself; the Windows script reads it from files.
+    if (!onMac() && !onLinux()) staging = stageDeckBundle(plan);
   } catch (error) {
     return refuse({
       message:
@@ -381,7 +389,7 @@ export async function writeDeckReimageUsb(
       }
     : {
         mac: {
-          disk: `/dev/disk${diskNumber}`,
+          ...whole,
           plan,
           image: kept ? { path: kept.path } : { url: img.url, ...(keepAt ? { keepAt } : {}) },
         },

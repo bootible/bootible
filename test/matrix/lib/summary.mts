@@ -23,7 +23,7 @@ export function runsInCi(job: TargetJob): boolean {
  *  (macOS: test/matrix/hosts/mac-writer.mts). The others come with their host's
  *  roadmap stage; until then the host runs its app build and smoke test only, and
  *  its writer test is listed as not run. */
-export const BUILT_WRITERS: ReadonlySet<HostWriter> = new Set<HostWriter>(["hdiutil"]);
+export const BUILT_WRITERS: ReadonlySet<HostWriter> = new Set<HostWriter>(["hdiutil", "losetup"]);
 
 const LAYER_NAMES: Record<CiLayer, string> = {
   l0: "L0 unit",

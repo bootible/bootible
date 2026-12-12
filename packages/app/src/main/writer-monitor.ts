@@ -228,7 +228,7 @@ export interface WriterMonitor {
 }
 
 /** The system the writer runs on: Windows asks with UAC, macOS asks for a password. */
-export type WriterHost = "windows" | "mac";
+export type WriterHost = "windows" | "mac" | "linux";
 
 /** The words that name the permission prompt, per host. */
 const PROMPT_COPY: Record<
@@ -248,6 +248,14 @@ const PROMPT_COPY: Record<
     declined: MAC_PASSWORD_DECLINED,
     noStart: "The USB writer couldn't start, so nothing was written. Press Write again.",
     stillOpen: "If the macOS password prompt is still open, choose Cancel.",
+  },
+  // The Linux runner starts at once and asks for the password itself, just before
+  // it writes, so these show only if the runner can't start.
+  linux: {
+    waiting: "Still waiting for the USB writer to start.",
+    declined: "The password prompt was closed, so nothing was written.",
+    noStart: "The USB writer couldn't start, so nothing was written. Press Write again.",
+    stillOpen: "If a password prompt is still open, close it.",
   },
 };
 

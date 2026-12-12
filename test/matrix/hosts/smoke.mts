@@ -88,6 +88,22 @@ if (existsSync(exe) && process.platform === "darwin") {
   check(compiled.status === 0, `the password prompt's AppleScript compiles ${compiled.stderr.trim()}`.trim());
 }
 
+if (existsSync(exe) && process.platform === "linux") {
+  // The Linux writer runs as the user in Node mode from inside app.asar. Started
+  // with no job, it must load (no Electron import in its chunks) and say so.
+  const runner = join(dir, layout.resources, "app.asar", "out", "main", "linux-writer-runner.js");
+  const run = spawnSync(exe, [runner], {
+    env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
+    encoding: "utf8",
+    timeout: 30_000,
+  });
+  const said = `${run.stdout}${run.stderr}`.trim();
+  check(
+    run.status === 1 && said.includes("No job file was given to the writer."),
+    `the Linux writer starts in Node mode (exit ${run.status}: ${said.split("\n")[0]})`,
+  );
+}
+
 if (existsSync(exe)) {
   const app = await launch({ view: "platform", exe });
   try {

@@ -1,0 +1,207 @@
+import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { deckProvisionMediaPlan, deckReimageMediaPlan, type MediaPlan } from "@bootible/core";
+import { describe, expect, it } from "vitest";
+import {
+  NOTHING_WRITTEN,
+  partitionNode,
+  patchDisk,
+  rootFailure,
+  rootScript,
+  sq,
+  writePlanToLinuxDisk,
+} from "./linux-disk-writer";
+
+const provision = (): MediaPlan => ({ ...deckProvisionMediaPlan({}), table: "new-gpt" });
+
+describe("patchDisk", () => {
+  it("keeps writes, and reads them back over zeros", () => {
+    const disk = patchDisk({ sectors: 2048n, sectorSize: 512 });
+    disk.write(512, Uint8Array.from([1, 2, 3]));
+    disk.write(513, Uint8Array.from([9]));
+    expect([...disk.read(511, 5)]).toEqual([0, 1, 9, 3, 0]);
+    expect(disk.patches).toHaveLength(2);
+  });
+
+  it("drops a write that only repeats the base image, and keeps one that changes it", () => {
+    const base = join(mkdtempSync(join(tmpdir(), "bootible-patch-")), "base.img");
+    writeFileSync(base, Buffer.alloc(4096, 7));
+    const disk = patchDisk({ sectors: 2048n, sectorSize: 512, base });
+    disk.write(0, Buffer.alloc(4096, 7));
+    expect(disk.patches).toEqual([]);
+    disk.write(512, Buffer.alloc(512, 1));
+    expect(disk.patches).toHaveLength(1);
+    // Repeating the changed sector is no longer a repeat of the base.
+    disk.write(512, Buffer.alloc(512, 7));
+    expect(disk.patches).toHaveLength(2);
+    expect([...disk.read(1023, 2)]).toEqual([7, 7]);
+    disk.close();
+  });
+
+  it("keeps a write that runs past the end of the base image, where the stick's contents are unknown", () => {
+    const base = join(mkdtempSync(join(tmpdir(), "bootible-patch-")), "base.img");
+    writeFileSync(base, Buffer.alloc(1000, 7));
+    const disk = patchDisk({ sectors: 2048n, sectorSize: 512, base });
+    disk.write(512, Buffer.concat([Buffer.alloc(488, 7), Buffer.alloc(24, 0)]));
+    expect(disk.patches).toHaveLength(1);
+    disk.close();
+  });
+});
+
+describe("partitionNode", () => {
+  it("adds a p after a name that ends in a digit", () => {
+    expect(partitionNode("/dev/sdb", 2)).toBe("/dev/sdb2");
+    expect(partitionNode("/dev/loop7", 1)).toBe("/dev/loop7p1");
+    expect(partitionNode("/dev/nvme0n1", 1)).toBe("/dev/nvme0n1p1");
+    expect(partitionNode("/dev/mmcblk0", 3)).toBe("/dev/mmcblk0p3");
+  });
+});
+
+describe("rootScript", () => {
+  const script = rootScript({
+    plan: provision(),
+    device: "/dev/sdb",
+    diskseq: 14,
+    size512: "250069680",
+    patches: [{ file: "/tmp/w it's/patch-0.bin", offset: 1024 }],
+    partitionIndex: 1,
+    staging: "/tmp/w it's/files",
+    progressFile: "/tmp/run.ndjson",
+    eraseFromPct: 47,
+  });
+
+  it("checks the stick is still the one chosen before it writes anything", () => {
+    const check = script.indexOf("/sys/block/sdb/diskseq");
+    expect(check).toBeGreaterThan(0);
+    expect(script).toContain(`[ "$(cat /sys/block/sdb/size)" = '250069680' ]`);
+    expect(check).toBeLessThan(script.indexOf("wipefs --all"));
+    expect(script).toContain(`exit ${NOTHING_WRITTEN}`);
+  });
+
+  it("quotes every path it was given", () => {
+    expect(script).toContain(
+      `dd if='/tmp/w it'\\''s/patch-0.bin' of="$DEV" bs=512 seek=2 status=none`,
+    );
+    expect(script).toContain(`cp -r '/tmp/w it'\\''s/files'/. "$MNT"/`);
+  });
+
+  it("makes the plan's file system on the plan's partition, with its label", () => {
+    expect(script).toContain("PART='/dev/sdb1'");
+    expect(script).toContain(`'mkfs.exfat' '-L' 'BOOTIBLE' "$PART"`);
+  });
+
+  it("writes the base image in pieces and reports each one", () => {
+    const withBase = rootScript({
+      plan: deckReimageMediaPlan({}),
+      device: "/dev/loop3",
+      diskseq: null,
+      size512: "2097152",
+      base: { path: "/home/deck/steamos.img", bytes: 3_000_000_000 },
+      patches: [],
+      partitionIndex: 9,
+      staging: "/tmp/files",
+      progressFile: "/tmp/run.ndjson",
+      eraseFromPct: 47,
+    });
+    expect(withBase).toContain("TOTAL=3000000000");
+    expect(withBase).toContain(
+      `say $((47 + done_bytes * 43 / TOTAL)) "Writing SteamOS to the USB drive"`,
+    );
+    expect(withBase).toContain("PART='/dev/loop3p9'");
+    expect(withBase).not.toContain("diskseq");
+  });
+
+  it("single-quotes for bash", () => {
+    expect(sq("a'b")).toBe(`'a'\\''b'`);
+  });
+});
+
+describe("rootFailure", () => {
+  it("says a closed password prompt wrote nothing", () => {
+    expect(rootFailure({ status: 126 }, "pkexec").message).toBe(
+      "The password prompt was closed, so nothing was written.",
+    );
+  });
+
+  it("gives the script's own last line otherwise", () => {
+    expect(
+      rootFailure(
+        { status: 3, stderr: "noise\nThe USB drive changed after it was chosen" },
+        "pkexec",
+      ).message,
+    ).toBe("The USB drive changed after it was chosen");
+  });
+});
+
+describe("writePlanToLinuxDisk", () => {
+  const sys: Record<string, string> = {
+    "/sys/block/sdb/size": "2097152\n",
+    "/sys/block/sdb/queue/logical_block_size": "512\n",
+  };
+
+  it("stages the table and files as the user, then runs one script as root", () => {
+    const progressFile = join(mkdtempSync(join(tmpdir(), "bootible-run-")), "run.ndjson");
+    writeFileSync(progressFile, "");
+    let seen: { script: string; staged: string[]; patches: number } | undefined;
+    const report = writePlanToLinuxDisk({
+      plan: provision(),
+      disk: "/dev/sdb",
+      diskseq: 14,
+      progressFile,
+      eraseFromPct: 47,
+      readSys: (p) => sys[p] ?? "",
+      findTool: (t) => `/usr/bin/${t}`,
+      runAsRoot: (script, elevate) => {
+        expect(elevate).toBe("pkexec");
+        const text = readFileSync(script, "utf8");
+        const staging = /cp -r '([^']+)'/.exec(text)?.[1] ?? "";
+        seen = {
+          script: text,
+          staged: readdirSync(staging),
+          patches: (text.match(/patch-\d+\.bin/g) ?? []).length,
+        };
+      },
+    });
+    expect(seen?.staged).toEqual(
+      expect.arrayContaining(provision().files.map((f) => f.path.split("/")[0])),
+    );
+    // A new GPT is the protective MBR, the primary table and the backup table.
+    expect(seen?.patches).toBeGreaterThanOrEqual(2);
+    expect(report.partition.index).toBe(1);
+    expect(readFileSync(progressFile, "utf8")).toContain("Waiting for your password");
+    // The staged files hold secrets, so they are gone afterwards.
+    const staging = /cp -r '([^']+)'/.exec(seen?.script ?? "")?.[1] ?? "";
+    expect(existsSync(staging)).toBe(false);
+  });
+
+  it("refuses before asking for a password when a tool is missing", () => {
+    let ran = false;
+    expect(() =>
+      writePlanToLinuxDisk({
+        plan: provision(),
+        disk: "/dev/sdb",
+        progressFile: join(tmpdir(), "unused.ndjson"),
+        eraseFromPct: 47,
+        readSys: (p) => sys[p] ?? "",
+        findTool: (t) => (t === "mkfs.exfat" ? null : `/usr/bin/${t}`),
+        runAsRoot: () => {
+          ran = true;
+        },
+      }),
+    ).toThrow("This computer is missing mkfs.exfat, so nothing was written.");
+    expect(ran).toBe(false);
+  });
+
+  it("refuses a plan that keeps the stick's table", () => {
+    expect(() =>
+      writePlanToLinuxDisk({
+        plan: { ...provision(), table: "keep" },
+        disk: "/dev/sdb",
+        progressFile: join(tmpdir(), "unused.ndjson"),
+        eraseFromPct: 47,
+        runAsRoot: () => {},
+      }),
+    ).toThrow("can't be written from Linux yet");
+  });
+});

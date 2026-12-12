@@ -17,8 +17,12 @@ import type { InstallImage, WindowsMediaCopy } from "./windows-media";
 import { CANCEL_SENTINEL } from "./writer-monitor";
 
 export interface MacWriterJob {
-  /** The whole disk, as /dev/diskN. */
+  /** The whole disk, as /dev/diskN on a Mac or /dev/sdX on Linux. */
   disk: string;
+  /** Linux: the disk's sequence number when it was chosen, checked again just before writing. */
+  diskseq?: number | null;
+  /** Linux: how the root script is run. A password prompt unless CI asks for sudo. */
+  elevate?: "pkexec" | "sudo";
   /** The plan with its files' text. The job file is readable only by its owner. */
   plan: MediaPlan;
   /** The base image: a local file, or a .zip to download first. */
@@ -80,6 +84,9 @@ export interface MacWriterDeps {
   }): PlanWriteReport;
   pid: number;
   windows?: WindowsMediaDeps;
+  /** The first progress line. A Mac's runner starts once the password is given;
+   *  the Linux runner asks for it later, just before it writes. */
+  startMessage?: string;
 }
 
 const MB = 1024 ** 2;
@@ -97,7 +104,7 @@ export async function runMacWriterJob(job: MacWriterJob, d: MacWriterDeps): Prom
     return;
   }
   d.writeFile(job.lockFile, `pid ${d.pid}\n`);
-  say(1, "Permission granted. Starting");
+  say(1, d.startMessage ?? "Permission granted. Starting");
   let media: PreparedWindowsMedia | undefined;
   try {
     // The driver can be missing: Windows installs without it.

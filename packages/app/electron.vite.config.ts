@@ -22,13 +22,14 @@ export default defineConfig({
     define: apiDefine,
     build: {
       rollupOptions: {
-        // The macOS writer runs as its own root process in Node mode
-        // (mac-writer-runner.ts), so it is a second entry beside the main process.
-        // It shares chunks with the main process; none of them may import
-        // Electron, which the Mac host smoke test checks by starting it.
+        // The macOS and Linux writers run as their own processes in Node mode
+        // (mac-writer-runner.ts, linux-writer-runner.ts), so they are entries beside
+        // the main process. They share chunks with it; none of them may import
+        // Electron, which the Mac and Linux host smoke tests check by starting them.
         input: {
           index: resolve(__dirname, "src/main/index.ts"),
           "mac-writer-runner": resolve(__dirname, "src/main/mac-writer-runner.ts"),
+          "linux-writer-runner": resolve(__dirname, "src/main/linux-writer-runner.ts"),
         },
       },
     },

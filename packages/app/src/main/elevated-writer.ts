@@ -54,8 +54,8 @@ export interface ElevatedWriterOptions {
   /** Windows: the writer invocation, already PowerShell-quoted, without
    *  -ProgressFile or -CancelFile (both are added here). */
   call?: string;
-  /** macOS: what the writer is to write. Given instead of `call`. */
-  mac?: Pick<MacWriterJob, "disk" | "plan" | "image" | "windows">;
+  /** macOS and Linux: what the writer is to write. Given instead of `call`. */
+  mac?: Pick<MacWriterJob, "disk" | "diskseq" | "plan" | "image" | "windows">;
   job: JobHandle;
   /** For the note that lets a later launch find this write still running. */
   kind: JobKind;
@@ -97,8 +97,10 @@ const POLL_MS = 500;
 /** After the launcher exits, give the last progress line time to land on disk. */
 const SETTLE_MS = 750;
 
-/** The macOS writer's script, built beside the main process (electron.vite.config.ts). */
+/** The macOS and Linux writers' scripts, built beside the main process (electron.vite.config.ts). */
 const macRunnerScript = (): string => join(__dirname, "mac-writer-runner.js");
+const linuxRunnerScript = (): string => join(__dirname, "linux-writer-runner.js");
+const onLinux = process.platform === "linux";
 
 export async function runElevatedWriter(o: ElevatedWriterOptions): Promise<ElevatedRun> {
   const id = randomBytes(6).toString("hex");
@@ -111,7 +113,7 @@ export async function runElevatedWriter(o: ElevatedWriterOptions): Promise<Eleva
   const recordPath = join(runsDir(), `${id}.json`);
 
   await writeFile(progressFile, "");
-  let launcher: { cmd: string; args: string[] };
+  let launcher: { cmd: string; args: string[]; env?: NodeJS.ProcessEnv };
   if (o.mac) {
     const job: MacWriterJob = {
       ...o.mac,
@@ -124,10 +126,18 @@ export async function runElevatedWriter(o: ElevatedWriterOptions): Promise<Eleva
     };
     // Only this user can read it: the plan holds the account password and the Wi-Fi key.
     await writeFile(runnerPath, JSON.stringify(job), { mode: 0o600 });
-    launcher = {
-      cmd: "osascript",
-      args: osascriptArgs(runnerCommand(process.execPath, macRunnerScript(), runnerPath)),
-    };
+    // Linux runs its runner as the person, in Node mode; it asks for the password
+    // itself, for the one script that writes the disk (linux-disk-writer.ts).
+    launcher = onLinux
+      ? {
+          cmd: process.execPath,
+          args: [linuxRunnerScript(), runnerPath],
+          env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
+        }
+      : {
+          cmd: "osascript",
+          args: osascriptArgs(runnerCommand(process.execPath, macRunnerScript(), runnerPath)),
+        };
   } else {
     if (!o.call) throw new Error("The Windows writer was started without its command.");
     const runner = buildRunnerScript({
@@ -167,7 +177,7 @@ export async function runElevatedWriter(o: ElevatedWriterOptions): Promise<Eleva
   const monitor = createWriterMonitor({
     writer: o.writer,
     context: o.context,
-    host: o.mac ? "mac" : "windows",
+    host: o.mac ? (onLinux ? "linux" : "mac") : "windows",
     eraseFromPct: o.eraseFromPct,
     now: Date.now,
     emit: (event) => sendProgress(o.sender, event),
@@ -216,6 +226,7 @@ export async function runElevatedWriter(o: ElevatedWriterOptions): Promise<Eleva
 
   let stderr = "";
   child = spawn(launcher.cmd, launcher.args, {
+    ...(launcher.env ? { env: launcher.env } : {}),
     windowsHide: true,
     stdio: ["ignore", "ignore", "pipe"],
   });

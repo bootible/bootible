@@ -33,6 +33,7 @@ import { imageRefusal } from "./images";
 import { ISO_CATALOG } from "./iso";
 import { jobs } from "./jobs";
 import { findKept, keptPath } from "./kept-downloads";
+import { diskNameBySeq, ejectLinuxDisk, listLinuxUsbDisks } from "./linux-disks";
 import { ejectMacDisk, listMacUsbDisks } from "./mac-disks";
 import type { MacWriterJob } from "./mac-writer-job";
 import { type StagedPlan, stageMediaPlan } from "./media-staging";
@@ -45,6 +46,16 @@ export { psQuote } from "./writer-monitor";
 
 /** True when the app runs on a Mac, where disks are read and written with diskutil. */
 export const onMac = (): boolean => process.platform === "darwin";
+export const onLinux = (): boolean => process.platform === "linux";
+
+/** The whole disk a picked number names, for the Mac and Linux writers, or null
+ *  if it has gone. On Linux the number is the disk's sequence number
+ *  (linux-disks.ts), which the writer checks again just before it writes. */
+export function wholeDisk(number: number): Pick<MacWriterJob, "disk" | "diskseq"> | null {
+  if (!onLinux()) return { disk: `/dev/disk${number}` };
+  const name = diskNameBySeq(number);
+  return name ? { disk: `/dev/${name}`, diskseq: number } : null;
+}
 
 /** What prepare-usb.ps1 searches the Microsoft Update Catalog for (its -DriverQuery). */
 const WIFI_DRIVER_QUERY = "MediaTek Wi-Fi 6E MT7922";
@@ -167,6 +178,7 @@ if (Test-Path $root) { 'FAILED' } else { 'EJECTED' }`;
 export async function ejectUsbDisk(diskNumber: number): Promise<OpResult> {
   if (validDiskNumber(diskNumber) === null) return { ok: false };
   if (onMac()) return ejectMacDisk(diskNumber);
+  if (onLinux()) return ejectLinuxDisk(diskNumber);
   try {
     const letter = (
       await runPwsh(
@@ -252,7 +264,9 @@ function stageUsbBundle(req: UsbBuildRequest): StagedPlan | null {
  *  the elevated writer, and IPC payloads aren't runtime-typed — so a non-integer
  *  must be rejected at the boundary, not trusted from the TS signature. */
 export function validDiskNumber(n: unknown): number | null {
-  return typeof n === "number" && Number.isInteger(n) && n >= 0 && n <= 99 ? n : null;
+  // Windows and macOS number disks from 0; Linux's sequence numbers keep counting up.
+  const max = onLinux() ? 2 ** 31 : 99;
+  return typeof n === "number" && Number.isInteger(n) && n >= 0 && n <= max ? n : null;
 }
 
 /** Re-read the USB disks and confirm the target is still the drive the user chose
@@ -293,6 +307,15 @@ export async function writeUsb(
   const missing = imageRefusal(req);
   if (missing) return { started: false, error: { message: missing } };
   if (onMac()) return writeUsbOnMac(sender, req);
+  if (onLinux()) {
+    return {
+      started: false,
+      error: {
+        message:
+          "A Windows install USB can't be written from Linux yet, so nothing was written. Write it from a Windows PC or a Mac.",
+      },
+    };
+  }
   const diskNumber = validDiskNumber(req.diskNumber);
   if (diskNumber === null) {
     return { started: false, error: { message: "Choose a USB drive first." } };
@@ -519,9 +542,9 @@ async function runPwsh(script: string, timeout = 30000): Promise<string> {
  *  matches what the user sees in Explorer (listing needs no admin). THROWS when
  *  the disks can't be read: a failed scan must never look like "no drives". */
 export async function listUsbDisks(): Promise<UsbDisk[]> {
-  if (onMac()) {
+  if (onMac() || onLinux()) {
     try {
-      return await listMacUsbDisks();
+      return await (onMac() ? listMacUsbDisks() : listLinuxUsbDisks());
     } catch (error) {
       const mapped = explain("disk-list", error);
       throw new Error(mapped.detail ? `${mapped.message} (${mapped.detail})` : mapped.message);
