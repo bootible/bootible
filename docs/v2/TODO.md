@@ -22,8 +22,14 @@ this file is the order of work, not those plans.
 - **Production API:** migrated and deployed on 12 Dec 2026 on Gavin's go-ahead, for the
   setup page's short code. Phone sign-in's routes answer there but a sign-in has not been
   tried on production. `RESEND_API_KEY` was set there on 12 Dec 2026; no email has been
-  sent from production to prove it.
-- **Not on production:** the device check page's "Add to the registry" endpoint.
+  sent from production to prove it. Migrated and deployed again on 13 Dec 2026 on
+  Gavin's go-ahead: migrations `0006` and `0007`, passkeys, and the account space at
+  `api.bootible.dev/account`. Checked there without a sign-in only.
+- **Device check endpoint on production:** the device check page's "Add to the registry"
+  endpoint (`bootible-sightings`) went to production on 13 Dec 2026, because
+  `deploy:production` deploys both workers. That was outside the go-ahead given that
+  day, which was for the API; told of it, Gavin said to keep it (13 Dec 2026). It has
+  not been tried there.
 - **Windows app:** pre-release
   [v2.0.0-alpha.1](https://github.com/bootible/bootible/releases/tag/v2.0.0-alpha.1).
 - **Hardware-validated:** Deck provision and full reimage, ROG clean install from a stick
@@ -690,7 +696,8 @@ Left over:
   - [x] Migration `0007` and the API on staging (13 Dec 2026). Gavin added a
         passkey there from his phone the same day.
   - [x] On a real phone: sign in with the passkey (Gavin, staging, 13 Dec 2026).
-  - [ ] Migration `0007` and the API on production (Gavin's go-ahead).
+  - [x] Migration `0007` and the API on production (13 Dec 2026, on Gavin's
+        go-ahead, with migration `0006`). No passkey has been added there yet.
   - [x] A place to see and remove the account's passkeys: `/passkeys` on the
         API's address, built 13 Dec 2026.
   - [ ] The account space, on the web and in the app: passkeys, password,
@@ -709,8 +716,16 @@ Left over:
           it and asks for proof (13 Dec 2026).
     - [x] Step 6: Sync passphrase on the web: change it, set a new one
           with the recovery code, get a new recovery code (13 Dec 2026).
-    - [ ] Steps 1 to 6 looked at on staging with a real account, the sync
-          passphrase against a real key.
+    - [x] Steps 1 to 6 looked at on staging with a real account, the sync
+          passphrase against a real key (13 Dec 2026, a test account that
+          was deleted at the end; Gavin linked the four providers on his own).
+    - [x] On production (13 Dec 2026, Gavin's go-ahead). Not yet used there
+          with a sign-in.
+    - [ ] The account page asks for Cloudflare's analytics script and its own
+          rules block it: one console error on every load. Stop asking for it.
+    - [ ] After a new email is confirmed, the page shows the new address but
+          does not say it changed.
+    - [ ] The recovery code wraps onto two lines in its dialog.
     - [x] Step 7: the app's Account screen, opened by **Manage account**
           in the account menu (13 Dec 2026). Not yet seen in the app's window.
     - [ ] The app's menu and its Account screen both turn two-factor on and
@@ -732,8 +747,9 @@ Left over:
       answers 200; deploy the device check endpoint (`bootible-sightings`).
       Done 12 Dec 2026 on Gavin's go-ahead: migrations 0002 to 0005 applied (the
       database held no users or profiles), the API deployed, and the link route
-      answers 200 for bootible.dev and 403 for another origin. Still to do: the
-      device check endpoint, which was not part of that go-ahead.
+      answers 200 for bootible.dev and 403 for another origin. The device
+      check endpoint was not part of that go-ahead; it went out on 13 Dec 2026
+      with the next API deploy (see the top of this file).
 - [x] Check every claim on `/preview` against what shipped. Done from source on
       12 Dec 2026: 31 claims, 8 lines not true yet, each with what would make it
       true, in [findings-launch-claims.md](findings-launch-claims.md). The page
