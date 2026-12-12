@@ -174,6 +174,12 @@ export interface BootibleApi {
     resendVerification(email: string): Promise<{ ok: boolean; error?: string }>;
     requestPasswordReset(email: string): Promise<{ ok: boolean; error?: string }>;
     signOut(): Promise<{ ok: boolean }>;
+    /** One of the Account screen's calls (main/account.ts lists them). Status 0: unreachable. */
+    accountCall(
+      method: string,
+      path: string,
+      body?: unknown,
+    ): Promise<{ status: number; body: unknown }>;
     keyStatus(): Promise<{
       signedIn: boolean;
       hasServerKey: boolean;

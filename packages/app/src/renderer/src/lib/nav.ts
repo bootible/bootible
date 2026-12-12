@@ -10,6 +10,7 @@ export const NO_DEVICE_VIEWS: ReadonlySet<string> = new Set([
   "verifymail",
   "twofa",
   "twofasetup",
+  "youraccount",
   "platform",
   "devices",
   "saved",

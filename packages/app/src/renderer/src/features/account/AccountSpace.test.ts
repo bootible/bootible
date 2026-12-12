@@ -1352,3 +1352,113 @@ describe("Sync passphrase", () => {
     expect(onSignedOut).toHaveBeenCalled();
   });
 });
+
+describe("the account space as a screen of the app", () => {
+  async function mountInApp(f: Fake) {
+    const host = document.createElement("main");
+    document.body.append(host);
+    const onSignedOut = vi.fn();
+    const onDeleted = vi.fn();
+    f.canMake = false;
+    mountAccountSpace(host, f.port, { onSignedOut, onDeleted, inApp: true });
+    await settle();
+    return { host, onSignedOut, onDeleted };
+  }
+
+  it("leaves signing out to the app's header and the sync passphrase to its menu", async () => {
+    const { host } = await mountInApp(fake({ ...OVERVIEW, syncPassphrase: true }));
+    expect(
+      buttonNamed(host.querySelector(".account-head") as HTMLElement, "Sign out"),
+    ).toBeUndefined();
+    expect(
+      [...host.querySelectorAll<HTMLAnchorElement>(".account-nav a")].map((a) => a.textContent),
+    ).toEqual([
+      "Email",
+      "Passkeys",
+      "Password",
+      "Two-factor sign-in",
+      "Other ways to sign in",
+      "Where you're signed in",
+      "Delete account",
+    ]);
+    expect(host.querySelector("#sync")).toBeNull();
+    expect(host.querySelectorAll(".account-panel")).toHaveLength(7);
+  });
+
+  it("goes to a section without changing the address, which is the app's screen", async () => {
+    const { host } = await mountInApp(fake());
+    const link = [...host.querySelectorAll<HTMLAnchorElement>(".account-nav a")].find(
+      (a) => a.textContent === "Password",
+    );
+    const click = new MouseEvent("click", { bubbles: true, cancelable: true });
+    link?.dispatchEvent(click);
+    expect(click.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(host.querySelector("#password h2"));
+  });
+
+  it("leaves the address alone on the web, where a section is part of it", async () => {
+    const { host } = await mount(fake());
+    const click = new MouseEvent("click", { bubbles: true, cancelable: true });
+    host.querySelector<HTMLAnchorElement>(".account-nav a")?.addEventListener("click", (e) => {
+      // jsdom would try to navigate; the screen itself must not have stopped it.
+      expect(e.defaultPrevented).toBe(false);
+      e.preventDefault();
+    });
+    host.querySelector<HTMLAnchorElement>(".account-nav a")?.dispatchEvent(click);
+    expect.assertions(1);
+  });
+
+  it("lists passkeys and says where one is added", async () => {
+    const { host } = await mountInApp(fake());
+    expect(text(inSection("passkeys", ".account-actions"))).toBe(
+      "A passkey can't be added from the app yet. Add one from your bootible account in a browser.",
+    );
+    expect(buttonNamed(host, "Add a passkey")).toBeUndefined();
+    expect(
+      buttonNamed(inSection("passkeys", ".account-list") as HTMLElement, "Remove"),
+    ).toBeDefined();
+  });
+
+  it("lists the linked ways to sign in, and says where another is linked", async () => {
+    const f = fake({
+      ...OVERVIEW,
+      providers: [
+        { id: "google", linked: true },
+        { id: "github", linked: false },
+      ],
+    });
+    await mountInApp(f);
+    const rows = [...(inSection("providers", ".account-list")?.querySelectorAll("li") ?? [])];
+    expect(rows).toHaveLength(1);
+    expect(text(rows[0])).toContain("Google");
+    expect(
+      buttonNamed(inSection("providers", ".account-panel-body") as HTMLElement, "Link"),
+    ).toBeUndefined();
+    expect(text(inSection("providers", ".account-panel-body"))).toContain(
+      "To link another, open your bootible account in a browser.",
+    );
+  });
+
+  it("says none are linked when none are, and nothing more when all are", async () => {
+    await mountInApp(fake({ ...OVERVIEW, providers: [{ id: "github", linked: false }] }));
+    expect(text(inSection("providers", ".account-empty"))).toBe("None linked yet.");
+    document.body.replaceChildren();
+    await mountInApp(fake({ ...OVERVIEW, providers: [{ id: "github", linked: true }] }));
+    expect(text(inSection("providers", ".account-panel-body"))).not.toContain("To link another");
+  });
+
+  it("says the account is deleted without talking about a page", async () => {
+    const { host, onDeleted } = await mountInApp(fake());
+    buttonNamed(inSection("delete", ".account-actions") as HTMLElement, "Delete account")?.click();
+    await settle();
+    answer("confirm");
+    await settle();
+    answer("confirm");
+    await settle();
+    expect(text(host.querySelector("h1"))).toBe("Account deleted");
+    expect(text(host.querySelector(".account-gone p"))).toBe(
+      "Your bootible account and everything saved in it have been deleted.",
+    );
+    expect(onDeleted).toHaveBeenCalledTimes(1);
+  });
+});

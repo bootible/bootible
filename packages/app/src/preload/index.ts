@@ -221,6 +221,13 @@ const api = {
     /** Stop waiting for a social sign-in to finish in the browser. */
     cancelSocial: (): Promise<{ ok: boolean }> => ipcRenderer.invoke(CHANNELS.cloudCancelSocial),
     signOut: (): Promise<{ ok: boolean }> => ipcRenderer.invoke(CHANNELS.cloudSignOut),
+    /** One of the Account screen's calls (main/account.ts lists them). Status 0: unreachable. */
+    accountCall: (
+      method: string,
+      path: string,
+      body?: unknown,
+    ): Promise<{ status: number; body: unknown }> =>
+      ipcRenderer.invoke(CHANNELS.cloudAccountCall, method, path, body),
     keyStatus: (): Promise<{
       signedIn: boolean;
       hasServerKey: boolean;

@@ -11,6 +11,7 @@ const APP_ONLY_VIEWS = [
   "verifymail",
   "twofa",
   "twofasetup",
+  "youraccount",
   "watch",
   "verify",
 ] as const;

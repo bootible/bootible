@@ -1,6 +1,6 @@
 # Design: the account space
 
-Status: approved by Gavin, 13 Dec 2026 ("Yes, build it"). Steps 1 to 6 of the build order are built; step 7 is not. See "What is built" at the end.
+Status: approved by Gavin, 13 Dec 2026 ("Yes, build it"). All seven steps of the build order are built. See "What is built" at the end.
 
 ## Why
 
@@ -185,7 +185,28 @@ Step 6, 13 Dec 2026: **Sync passphrase**.
 
 Run in a real browser, 13 Dec 2026: the built page, under its real rules, against a stand-in server holding a key made at the app's real Argon2id cost. A wrong passphrase was turned down in place; the change left the old passphrase locked out and the new one and the recovery code opening the saved password; a new recovery code opened it and the old one no longer did; nothing typed was in what was sent. Not run on staging against an account's own key. Not built: setting the first sync passphrase on the web, and re-wrapping a key at a higher Argon2id cost.
 
-Not run on a real account yet: steps 1 to 6 on staging in a browser, signed in.
+Step 7, 13 Dec 2026: **the app's Account screen**.
+
+| Part | Where |
+|---|---|
+| The screen, and the menu item that opens it | `features/account/app.ts`, `index.html` (`youraccount`, `#account-manage`) |
+| The account space's way to the account from the app | `features/account/app-port.ts` |
+| The one call the screen is given | `packages/app/src/main/account.ts` (`cloud:accountCall`), registered in `main/cloud.ts` |
+
+- **Manage account** in the header's account menu opens the same account space as the web page, as a screen of the app.
+- **The screen never holds the sign-in.** It asks the main process for one of thirteen calls, each an exact method and an exact path; anything else is refused before a request is made. The main process builds the address from the app's own API base, adds the token, and gives back the status and the answer with any token taken out. A test runs every call the screen makes against that list, and checks the list holds nothing the screen does not use.
+- **A replaced sign-in is kept.** Changing the password or two-factor replaces the token; the main process keeps the new one. Deleting the account ends the session in the app.
+- **What differs from the web page:**
+  - No **Sign out** on the screen: the header's menu has it, with its guard for work in progress.
+  - No **Sync passphrase** section: the app's menu sets and unlocks it, and holds the open key.
+  - **Passkeys** are listed and can be removed; adding one is pointed to a browser.
+  - **Other ways to sign in** lists what is linked, with Unlink; linking another is pointed to a browser.
+  - A link to a section scrolls to it without changing the address, which in the app names the screen.
+- **Left as they were:** the menu's own two-factor item and its screens. They and the Account screen's Two-factor section now do the same thing two ways.
+
+Not run in the app's window: the rule is that the app is never launched on Gavin's PC, so this is checked by tests and CI only. Not built in the app: adding a passkey, linking a provider, a new recovery code.
+
+Not run on a real account yet: steps 1 to 7 on staging, signed in.
 
 ## Not in this design
 

@@ -12,6 +12,7 @@ beforeEach(() => {
     <div id="account-menu">
       <p id="account-sync-state" hidden></p>
       <button id="account-sync" hidden></button>
+      <button id="account-manage" hidden>Manage account</button>
       <button id="account-2fa" hidden></button>
       <button id="account-signout" hidden>Sign out</button>
       <button id="account-signin" hidden>Sign in</button>
@@ -53,6 +54,7 @@ describe("renderAccount", () => {
     expect(byId("account-email").textContent).toBe("me@example.com");
     expect(byId("account-2fa").hidden).toBe(false);
     expect(byId("account-2fa").textContent).toBe("Turn on two-factor sign-in");
+    expect(byId("account-manage").hidden).toBe(false);
     expect(byId("account-signout").hidden).toBe(false);
     expect(byId("account-signin").hidden).toBe(true);
     expect(session.signedIn).toBe(true);
@@ -70,6 +72,7 @@ describe("renderAccount", () => {
     expect(byId("account-signin").hidden).toBe(false);
     expect(byId("account-signout").hidden).toBe(true);
     expect(byId("account-2fa").hidden).toBe(true);
+    expect(byId("account-manage").hidden).toBe(true);
     expect(session.signedIn).toBe(false);
   });
 });

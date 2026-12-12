@@ -711,7 +711,11 @@ Left over:
           with the recovery code, get a new recovery code (13 Dec 2026).
     - [ ] Steps 1 to 6 looked at on staging with a real account, the sync
           passphrase against a real key.
-    - [ ] Step 7: the app's Account screen.
+    - [x] Step 7: the app's Account screen, opened by **Manage account**
+          in the account menu (13 Dec 2026). Not yet seen in the app's window.
+    - [ ] The app's menu and its Account screen both turn two-factor on and
+          off: keep one.
+    - [ ] In the app: add a passkey, link a provider, get a new recovery code.
   - [ ] Passkeys inside the apps: Android (Credential Manager and a Digital Asset
         Links file on `bootible.dev`), Windows (a native call from the app), Mac
         (Associated Domains, after Apple signing). Linux has no system passkeys,

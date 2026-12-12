@@ -31,6 +31,7 @@ describe("webHtml", () => {
       'type="password"',
       "passphrase",
       "account-menu",
+      "account-space",
       "signout-dialog",
       "boot-wait",
       "Verify existing device",

@@ -22,6 +22,7 @@ import {
   unlockWithRecovery,
 } from "@bootible/core";
 import { app, ipcMain, safeStorage, shell } from "electron";
+import { accountCall } from "./account";
 import {
   cloudFailure,
   httpFailure,
@@ -746,6 +747,26 @@ export function registerCloudIpc(): void {
       return { ok: false, error: cloudFailure(e) };
     }
   });
+
+  // The Account screen's calls: an exact list, made with the token kept here.
+  ipcMain.handle(CHANNELS.cloudAccountCall, (_e, method: unknown, path: unknown, body: unknown) =>
+    accountCall(
+      {
+        apiBase: API_BASE,
+        fetch: (input, init) => fetch(input, init),
+        token: () => token,
+        keepToken: (replaced) => {
+          token = replaced;
+          saveToken(replaced);
+        },
+        endSession,
+        timeout,
+      },
+      method,
+      path,
+      body,
+    ),
+  );
 
   // Manual / post-save sync trigger. Returns the report, or null if not ready.
   ipcMain.handle(CHANNELS.cloudSyncNow, () => doSync());
