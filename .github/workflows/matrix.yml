@@ -227,6 +227,16 @@ jobs:
           cache: "npm"
       - run: npm ci
       - run: npm run build:app -w @bootible/app
+      - name: Cache wimlib
+        if: startsWith(matrix.host.host, 'mac-')
+        uses: actions/cache@v4
+        with:
+          path: packages/app/vendor/wimlib
+          key: wimlib-${{ matrix.host.host }}-${{ hashFiles('packages/app/scripts/build-wimlib.sh') }}
+      - name: Build wimlib
+        # The Mac app ships wimlib-imagex to split the Windows image.
+        if: startsWith(matrix.host.host, 'mac-')
+        run: bash packages/app/scripts/build-wimlib.sh
       - name: Package the app
         # Unpacked, so the smoke test starts the same files the release exe
         # carries. No certificate here, so the build is unsigned.
@@ -255,3 +265,9 @@ jobs:
         run: |
           brew install gptfdisk
           sudo -E env "PATH=$PATH" npx tsx test/matrix/hosts/mac-writer.mts
+      - name: Write every L1 payload through the packaged app
+        # The same, but written by the app's own runner in Node mode, as the
+        # macOS password prompt starts it.
+        if: matrix.host.writer == 'hdiutil'
+        shell: bash
+        run: sudo -E env "PATH=$PATH" npx tsx test/matrix/hosts/mac-writer.mts --app "$APP_DIR"

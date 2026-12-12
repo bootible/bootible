@@ -16,6 +16,9 @@ testResults.xml
 
 # Node
 node_modules/
+
+# Third-party tools built for packaging (packages/app/scripts/build-wimlib.sh)
+packages/app/vendor/
 dist/
 out/
 coverage/

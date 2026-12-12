@@ -1,9 +1,9 @@
 import { EventEmitter } from "node:events";
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { appendFile, mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { UsbProgress } from "@bootible/core";
+import { deckProvisionMediaPlan, type UsbProgress } from "@bootible/core";
 import type { BrowserWindow, WebContents } from "electron";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -42,6 +42,8 @@ const world = vi.hoisted(() => ({
   testOver: false,
   dialogAnswers: [] as number[],
   dialogs: [] as { message: string; detail: string; buttons: string[] }[],
+  /** What a Mac write handed to osascript, and the job file it pointed at. */
+  macLaunch: null as { args: string[]; job: Record<string, unknown>; mode: number } | null,
 }));
 
 const pause = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
@@ -87,8 +89,19 @@ async function slowWriter(base: string, exit: (code: number) => void): Promise<v
 }
 
 vi.mock("node:child_process", () => ({
-  spawn: (_command: string, args: string[]) => {
-    const runner = /-File "(.+)\.ps1"/.exec(args[args.length - 1] ?? "")?.[1];
+  spawn: (command: string, args: string[]) => {
+    // A Mac write: osascript runs the runner on a job file, named in the command.
+    const jobFile =
+      command === "osascript" ? /'([^']+)\.job\.json'$/.exec(args.at(-2) ?? "") : null;
+    if (jobFile?.[1]) {
+      const path = `${jobFile[1]}.job.json`;
+      world.macLaunch = {
+        args,
+        job: JSON.parse(readFileSync(path, "utf8")),
+        mode: statSync(path).mode & 0o777,
+      };
+    }
+    const runner = jobFile?.[1] ?? /-File "(.+)\.ps1"/.exec(args[args.length - 1] ?? "")?.[1];
     if (!runner) throw new Error("The launcher command names no runner script.");
     const child = new EventEmitter() as EventEmitter & { stderr: EventEmitter; kill(): void };
     child.stderr = new EventEmitter();
@@ -173,7 +186,7 @@ function fakeWindow(): Window {
 
 /** Start a write the way usb.ts does: a job in the list, cancellable from the
  *  window's close guard and from the renderer's Cancel button. */
-async function startWrite() {
+async function startWrite(host: "windows" | "mac" = "windows") {
   const registry = createJobRegistry();
   const events: UsbProgress[] = [];
   const win = fakeWindow();
@@ -205,7 +218,9 @@ async function startWrite() {
     writer: "windows-install",
     context: "usb-write",
     eraseFromPct: ERASE_FROM,
-    call: "'prepare-usb.ps1' -DiskNumber 9",
+    ...(host === "mac"
+      ? { mac: { disk: "/dev/disk9", plan: deckProvisionMediaPlan({ hostname: "deck" }) } }
+      : { call: "'prepare-usb.ps1' -DiskNumber 9" }),
     job: begun.job,
     kind: "usb-write",
     label: "Writing the USB drive",
@@ -237,6 +252,38 @@ beforeEach(async () => {
   world.testOver = false;
   world.dialogAnswers = [];
   world.dialogs = [];
+  world.macLaunch = null;
+});
+
+describe("a write on a Mac", () => {
+  it("asks for the Mac's password once, runs the bundled writer as root and watches it to the end", async () => {
+    const write = await startWrite("mac");
+    await write.over();
+
+    expect(write.ended).toEqual([{ outcome: "done", summary: "Done. The USB drive is ready." }]);
+    const launch = world.macLaunch;
+    if (!launch) throw new Error("The Mac write never started osascript.");
+    expect(launch.args).toContain(
+      "do shell script (item 1 of argv) with prompt (item 2 of argv) with administrator privileges",
+    );
+    expect(launch.args.at(-2)).toMatch(
+      /^ELECTRON_RUN_AS_NODE=1 '.+' '.+mac-writer-runner\.js' '.+\.job\.json'$/,
+    );
+    expect(launch.job).toMatchObject({
+      disk: "/dev/disk9",
+      eraseFromPct: ERASE_FROM,
+      plan: { media: "deck-provision-usb" },
+    });
+    expect(String(launch.job.progressFile)).toMatch(/\.ndjson$/);
+    expect(String(launch.job.cancelFile)).toMatch(/\.cancel$/);
+    // The job holds the setup's secrets, so only this user may read it.
+    if (process.platform !== "win32") expect(launch.mode).toBe(0o600);
+    // Nothing is left behind, the job file included. The files go after the end.
+    await until("the run's files being removed", () => readdirSync(runsDir()).length === 0);
+    await until("the job and progress files being removed", () =>
+      readdirSync(join(world.root, "temp")).every((f) => !f.startsWith("bootible-run-")),
+    );
+  });
 });
 
 afterEach(async () => {

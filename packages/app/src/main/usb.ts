@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
+import { existsSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
@@ -31,13 +32,21 @@ import { explain } from "./errors";
 import { ISO_CATALOG } from "./iso";
 import { jobs } from "./jobs";
 import { findKept, keptPath } from "./kept-downloads";
+import { ejectMacDisk, listMacUsbDisks } from "./mac-disks";
+import type { MacWriterJob } from "./mac-writer-job";
 import { type StagedPlan, stageMediaPlan } from "./media-staging";
-import { downloadsDir, prepareUsbScript } from "./paths";
+import { downloadsDir, prepareUsbScript, wimlibImagex } from "./paths";
 import { profileFor, targetDevice } from "./registry";
 import { identityForKeys } from "./ssh";
 import { buildFormatLauncher, FORMAT_DECLINED_EXIT, psQuote } from "./writer-monitor";
 
 export { psQuote } from "./writer-monitor";
+
+/** True when the app runs on a Mac, where disks are read and written with diskutil. */
+export const onMac = (): boolean => process.platform === "darwin";
+
+/** What prepare-usb.ps1 searches the Microsoft Update Catalog for (its -DriverQuery). */
+const WIFI_DRIVER_QUERY = "MediaTek Wi-Fi 6E MT7922";
 
 const execFileAsync = promisify(execFile);
 
@@ -156,6 +165,7 @@ if (Test-Path $root) { 'FAILED' } else { 'EJECTED' }`;
  *  via that letter (the physical device goes with it). */
 export async function ejectUsbDisk(diskNumber: number): Promise<OpResult> {
   if (validDiskNumber(diskNumber) === null) return { ok: false };
+  if (onMac()) return ejectMacDisk(diskNumber);
   try {
     const letter = (
       await runPwsh(
@@ -178,7 +188,7 @@ function localUsername(req: UsbBuildRequest): string {
 /** Stage the Ally stick's media plan: the bundle (autounattend + bootstrap +
  *  config + wifi) in a folder and the layout beside it. Null if there's no
  *  device profile. */
-function stageUsbBundle(req: UsbBuildRequest): StagedPlan | null {
+function usbMediaPlan(req: UsbBuildRequest): MediaPlan | null {
   const device = targetDevice();
   const profile = profileFor(device);
   if (!device || !profile) return null;
@@ -228,10 +238,13 @@ function stageUsbBundle(req: UsbBuildRequest): StagedPlan | null {
     lockscreenPath: req.lockscreenPath,
   };
 
-  return stageMediaPlan(
-    allyUsbMediaPlan(spec, profile.executor),
-    join(app.getPath("temp"), "bootible-usb-bundle"),
-  );
+  return allyUsbMediaPlan(spec, profile.executor);
+}
+
+/** The USB bundle staged for prepare-usb.ps1: its files in a folder, the layout beside it. */
+function stageUsbBundle(req: UsbBuildRequest): StagedPlan | null {
+  const plan = usbMediaPlan(req);
+  return plan ? stageMediaPlan(plan, join(app.getPath("temp"), "bootible-usb-bundle")) : null;
 }
 
 /** A real disk index, or null. `diskNumber` is interpolated RAW (unquoted) into
@@ -275,6 +288,7 @@ export async function writeUsb(
   sender: WebContents,
   req: UsbWriteRequest,
 ): Promise<WriteStartResult> {
+  if (onMac()) return writeUsbOnMac(sender, req);
   const diskNumber = validDiskNumber(req.diskNumber);
   if (diskNumber === null) {
     return { started: false, error: { message: "Choose a USB drive first." } };
@@ -380,6 +394,111 @@ export async function writeUsb(
   return { started: true };
 }
 
+/** The Windows install USB on a Mac: the same choices, written by the Mac
+ *  writer (mac-writer-job.ts) behind the macOS password prompt. */
+async function writeUsbOnMac(sender: WebContents, req: UsbWriteRequest): Promise<WriteStartResult> {
+  const diskNumber = validDiskNumber(req.diskNumber);
+  if (diskNumber === null) {
+    return { started: false, error: { message: "Choose a USB drive first." } };
+  }
+  if (req.account.mode === "local" && !localUsername(req)) {
+    return {
+      started: false,
+      error: { message: "Enter a Windows username on the Access screen first." },
+    };
+  }
+  if (!existsSync(wimlibImagex)) {
+    return {
+      started: false,
+      error: {
+        message:
+          "This copy of bootible is missing the tool that splits the Windows image, so nothing was written. Reinstall bootible and try again.",
+        detail: wimlibImagex,
+      },
+    };
+  }
+  let cancel: () => Promise<unknown> = async () => {};
+  const begun = jobs.begin({
+    kind: "usb-write",
+    label: "Writing the USB drive",
+    cancel: () => cancel(),
+    quitNote: WRITER_QUIT_NOTE,
+    notify: true,
+  });
+  if (!begun.ok) return { started: false, error: { message: begun.reason } };
+  const job = begun.job;
+  const refuse = (error: WriteStartResult["error"]): WriteStartResult => {
+    job.end("failed", error?.message);
+    return { started: false, error };
+  };
+
+  const target = await confirmTarget({ number: diskNumber }, req.expect);
+  if (!target.ok) return refuse(target.error);
+  const label = `Writing the USB drive (${diskLabel(target.disk)})`;
+  job.relabel(label);
+
+  let plan: MediaPlan | null;
+  try {
+    plan = usbMediaPlan(req);
+  } catch (error) {
+    return refuse(explain("save-files", error));
+  }
+  if (!plan) {
+    return refuse({
+      message: "No device is selected. Go back, choose your device, then try again.",
+    });
+  }
+  const iso = await macIsoSource(req);
+  if (!iso) return refuse({ message: "Choose a Windows language first." });
+
+  try {
+    const run = await runElevatedWriter({
+      sender,
+      writer: "windows-install",
+      context: "usb-write",
+      eraseFromPct: 50,
+      mac: {
+        disk: `/dev/disk${diskNumber}`,
+        plan,
+        windows: { iso, driver: { query: WIFI_DRIVER_QUERY }, wimlib: wimlibImagex },
+      },
+      job,
+      kind: "usb-write",
+      label,
+      disk: { number: target.disk.number, name: target.disk.name, sizeGb: target.disk.sizeGb },
+      cleanup: [],
+    });
+    cancel = run.cancel;
+    registerWriteCancel(job, run.cancel);
+  } catch (error) {
+    return refuse(explain("usb-write", error));
+  }
+  return { started: true };
+}
+
+/** The ISO the Mac writer uses: the one chosen, one kept from an earlier write,
+ *  or Microsoft's, downloaded to where it is kept. */
+async function macIsoSource(
+  req: UsbWriteRequest,
+): Promise<NonNullable<MacWriterJob["windows"]>["iso"] | null> {
+  if (req.isoPath) return { path: req.isoPath };
+  const option = ISO_CATALOG.find((c) => c.id === req.isoId);
+  if (!option) return null;
+  const ref = { kind: "windows-iso", isoId: option.id } as const;
+  const kept = await findKept(downloadsDir(), ref);
+  if (kept) return { path: kept.path };
+  const choice = { rel: option.rel, ed: option.ed, lang: option.lang, arch: option.arch };
+  const keepAt = keptPath(downloadsDir(), ref);
+  if (!keepAt) return { choice };
+  try {
+    await mkdir(dirname(keepAt), { recursive: true });
+    return { choice, keepAt };
+  } catch {
+    // No folder to keep it in: the writer downloads to a temporary folder.
+    return { choice };
+  }
+}
+
 // ── in-app USB writer: disks + ISO source ───────────────────────────────────
 
 /** Run a PowerShell snippet and return stdout (non-elevated, no window). */
@@ -396,6 +515,14 @@ async function runPwsh(script: string, timeout = 30000): Promise<string> {
  *  matches what the user sees in Explorer (listing needs no admin). THROWS when
  *  the disks can't be read: a failed scan must never look like "no drives". */
 export async function listUsbDisks(): Promise<UsbDisk[]> {
+  if (onMac()) {
+    try {
+      return await listMacUsbDisks();
+    } catch (error) {
+      const mapped = explain("disk-list", error);
+      throw new Error(mapped.detail ? `${mapped.message} (${mapped.detail})` : mapped.message);
+    }
+  }
   const script = `Get-Disk | Where-Object BusType -eq 'USB' | ForEach-Object { $d = $_; $vols = Get-Partition -DiskNumber $d.Number -ErrorAction SilentlyContinue | Get-Volume -ErrorAction SilentlyContinue | Where-Object { $_.DriveLetter }; [pscustomobject]@{ Number = $d.Number; Model = $d.FriendlyName; Size = $d.Size; Letters = (($vols | ForEach-Object { "$($_.DriveLetter):" }) -join ' '); Label = (($vols | Where-Object { $_.FileSystemLabel } | Select-Object -First 1).FileSystemLabel) } } | ConvertTo-Json -Compress`;
   let out: string;
   try {

@@ -539,10 +539,15 @@ Left over:
       test matrix roadmap stage 1). Built; waiting on a real Ally stick and a real
       Deck stick from a staging build before merge.
 - [ ] macOS app, with notarization ([macos-stage-2.md](plans/macos-stage-2.md), test
-      matrix roadmap stage 2, in three pull requests). A: the Mac build, its CI
-      host job and the macOS writer tested on disk images. B: the app writing
-      sticks on a Mac. C: signing and notarisation, which needs an Apple
-      Developer ID and App Store Connect key from Gavin.
+      matrix roadmap stage 2, in four pull requests). A (merged): the Mac build,
+      its CI host job and the macOS writer tested on disk images. B1: the app
+      writing the Deck sticks on a Mac behind one password prompt; needs a real
+      Mac and a spare stick to finish. B2: the Windows installer on a Mac (the
+      ISO download without Fido, and `wimlib`, built from source and shipped with
+      its licence and source, to split the install image); needs a real Mac, a
+      spare stick and an Ally to finish. C: signing and notarisation, which needs
+      an Apple Developer ID and App Store Connect key from Gavin. C must also sign
+      the shipped `wimlib-imagex`.
 - [ ] Linux app, with packaging, so bootible can run on the handheld itself.
 - [ ] Controller navigation, 44px targets and the admin prompt with a controller
       (UI review findings 80–85), which arrive with the on-device build.

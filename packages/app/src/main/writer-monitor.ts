@@ -12,7 +12,7 @@ import {
   type UsbProgress,
   type UsbWriterKind,
 } from "@bootible/core";
-import { type ErrorContext, explain, UAC_DECLINED } from "./errors";
+import { type ErrorContext, explain, MAC_PASSWORD_DECLINED, UAC_DECLINED } from "./errors";
 import type { JobOutcome } from "./jobs";
 
 /** What a writer script throws when it sees the cancel flag (see resources/*.ps1). */
@@ -199,6 +199,8 @@ export interface WriterMonitorOptions {
   writer: UsbWriterKind;
   /** Picks the error copy. */
   context: ErrorContext;
+  /** Which system's permission prompt the user is answering. Windows by default. */
+  host?: WriterHost;
   /** The percentage at which the writer starts erasing the drive. */
   eraseFromPct: number;
   now(): number;
@@ -225,12 +227,37 @@ export interface WriterMonitor {
   readonly ended: boolean;
 }
 
+/** The system the writer runs on: Windows asks with UAC, macOS asks for a password. */
+export type WriterHost = "windows" | "mac";
+
+/** The words that name the permission prompt, per host. */
+const PROMPT_COPY: Record<
+  WriterHost,
+  { waiting: string; declined: string; noStart: string; stillOpen: string }
+> = {
+  windows: {
+    waiting:
+      "Still waiting for Windows permission. Look for a flashing shield on the taskbar and choose Yes.",
+    declined: UAC_DECLINED,
+    noStart:
+      "The USB writer couldn't start, so nothing was written. Press Write again. If it keeps happening, check that your antivirus isn't blocking PowerShell.",
+    stillOpen: "If a Windows permission prompt is still open, choose No.",
+  },
+  mac: {
+    waiting: "Still waiting for your Mac's password. Enter it in the macOS prompt and choose OK.",
+    declined: MAC_PASSWORD_DECLINED,
+    noStart: "The USB writer couldn't start, so nothing was written. Press Write again.",
+    stillOpen: "If the macOS password prompt is still open, choose Cancel.",
+  },
+};
+
 const STOP_BEFORE_ERASE = "Stopping. Nothing on the USB drive has been changed yet.";
 const STOP_AFTER_ERASE =
   "Stopping. The USB drive has already been erased, so it won't be usable until you write it again.";
 
 export function createWriterMonitor(o: WriterMonitorOptions): WriterMonitor {
   const promptWaitMs = o.promptWaitMs ?? PROMPT_WAIT_MS;
+  const copy = PROMPT_COPY[o.host ?? "windows"];
   const stallMs = o.stallMs ?? STALL_MS;
   let rest = "";
   let started = false;
@@ -293,8 +320,7 @@ export function createWriterMonitor(o: WriterMonitorOptions): WriterMonitor {
         emit({
           pct: lastPct,
           status: "stalled",
-          message:
-            "Still waiting for Windows permission. Look for a flashing shield on the taskbar and choose Yes.",
+          message: copy.waiting,
         });
       } else if (started && idle >= stallMs) {
         nagged = true;
@@ -311,13 +337,12 @@ export function createWriterMonitor(o: WriterMonitorOptions): WriterMonitor {
       if (cancelling) {
         end("cancelled", { pct: lastPct, status: "cancelled", message: "Stopped." });
       } else if (!started && code !== 0) {
-        end("failed", { pct: 0, status: "error", message: UAC_DECLINED, detail });
+        end("failed", { pct: 0, status: "error", message: copy.declined, detail });
       } else if (!started) {
         end("failed", {
           pct: 0,
           status: "error",
-          message:
-            "The USB writer couldn't start, so nothing was written. Press Write again. If it keeps happening, check that your antivirus isn't blocking PowerShell.",
+          message: copy.noStart,
           detail,
         });
       } else {
@@ -333,8 +358,7 @@ export function createWriterMonitor(o: WriterMonitorOptions): WriterMonitor {
     requestCancel() {
       if (ended) return { ok: false, message: "Nothing is being written." };
       if (!started) {
-        const message =
-          "Cancelled. Nothing was written. If a Windows permission prompt is still open, choose No.";
+        const message = `Cancelled. Nothing was written. ${copy.stillOpen}`;
         end("cancelled", { pct: 0, status: "cancelled", message });
         return { ok: true, message };
       }

@@ -1,6 +1,6 @@
 import type { UsbProgress } from "@bootible/core";
 import { describe, expect, it } from "vitest";
-import { UAC_DECLINED } from "./errors";
+import { MAC_PASSWORD_DECLINED, UAC_DECLINED } from "./errors";
 import type { JobOutcome } from "./jobs";
 import {
   buildFormatLauncher,
@@ -12,6 +12,7 @@ import {
   FORMAT_DECLINED_EXIT,
   parseProgressChunk,
   psQuote,
+  type WriterHost,
 } from "./writer-monitor";
 
 describe("format launcher", () => {
@@ -79,7 +80,7 @@ describe("format launcher", () => {
 const line = (pct: number, message: string, status = "running") =>
   `${JSON.stringify({ pct, message, status })}\r\n`;
 
-function harness() {
+function harness(host?: WriterHost) {
   const events: UsbProgress[] = [];
   const ends: { outcome: JobOutcome; message: string }[] = [];
   const pcts: number[] = [];
@@ -87,6 +88,7 @@ function harness() {
   const monitor = createWriterMonitor({
     writer: "windows-install",
     context: "usb-write",
+    host,
     eraseFromPct: 50,
     now: () => now,
     emit: (e) => events.push(e),
@@ -220,6 +222,21 @@ describe("writer monitor", () => {
     h.advance(60_000);
     h.monitor.tick();
     expect(h.events.filter((e) => e.status === "stalled")).toHaveLength(2);
+  });
+
+  it("names the Mac's password prompt on a Mac", () => {
+    const waiting = harness("mac");
+    waiting.advance(1000);
+    waiting.monitor.tick();
+    expect(waiting.last()?.message).toMatch(/waiting for your Mac's password/);
+
+    const declined = harness("mac");
+    declined.monitor.launcherExited(1, "execution error: User canceled. (-128)");
+    expect(declined.last()?.message).toBe(MAC_PASSWORD_DECLINED);
+
+    const cancelled = harness("mac");
+    cancelled.monitor.requestCancel();
+    expect(cancelled.last()?.message).toMatch(/macOS password prompt is still open, choose Cancel/);
   });
 
   it("cancel before the writer started ends at once and says nothing was written", () => {

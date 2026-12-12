@@ -7,6 +7,7 @@ import type {
   MediaWriteMethod,
 } from "../../components/MediaBuilder";
 import { el } from "../../lib/dom";
+import { onMac, permissionPrompt } from "../../lib/host";
 import { session } from "../../lib/session";
 import { deckState } from "./config";
 
@@ -41,22 +42,27 @@ function provisionUsb(): MediaWriteMethod {
       "Formats a USB drive and puts your setup on it. No download, and SteamOS and your games stay as they are: you run the setup on the Deck in Desktop Mode.",
     flow: {
       writer: "deck-provision",
-      // Formats and copies onto a mounted volume, so it is picked by drive LETTER.
-      mode: "letter",
+      // Windows formats and copies onto a mounted volume, so it is picked by drive
+      // LETTER. A Mac has no letters: it erases the whole disk, picked by NUMBER.
+      mode: onMac() ? "number" : "letter",
       fetchDisks,
-      startMessage: "Getting your setup ready",
+      startMessage: onMac() ? permissionPrompt() : "Getting your setup ready",
       start: async (disk, letter) => {
         noteIntent();
         return (
           (await window.bootible?.writeDeckProvisionUsb?.({
             driveLetter: letter,
+            ...(onMac() ? { diskNumber: disk.number } : {}),
             expect: { name: disk.name, sizeGb: disk.sizeGb },
             config: deckState,
           })) ?? NO_BRIDGE
         );
       },
       cancel: async () => window.bootible?.cancelWrite?.(),
-      eject: async (_disk, letter) => (await window.bootible?.ejectUsb?.(letter)) ?? { ok: false },
+      eject: async (disk, letter) =>
+        (await (onMac()
+          ? window.bootible?.ejectUsbDisk?.(disk.number)
+          : window.bootible?.ejectUsb?.(letter))) ?? { ok: false },
       nextSteps: () =>
         `Eject the drive and plug it into your ${device()} while it is awake. In Desktop Mode, open the BOOTIBLE drive and run bootible/provision.sh, then follow README.txt.`,
     },
@@ -114,7 +120,7 @@ function reimageUsb(): MediaWriteMethod {
       // payload partition's letter is only assigned by Windows after the flash.
       mode: "number",
       fetchDisks,
-      startMessage: "Waiting for Windows permission. Choose Yes on the prompt.",
+      startMessage: permissionPrompt(),
       start: async (disk) => {
         noteIntent();
         return (

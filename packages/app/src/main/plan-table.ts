@@ -13,6 +13,7 @@ import { randomBytes } from "node:crypto";
 import {
   closeSync,
   copyFileSync,
+  fstatSync,
   mkdirSync,
   openSync,
   readSync,
@@ -90,8 +91,9 @@ export function randomGuid(): Uint8Array {
 const CHUNK = 4 * 1024 * 1024;
 
 /** Write the base image raw from the first sector. A short last piece is padded to a whole sector. */
-function writeBase(base: string, disk: RawDisk): void {
+function writeBase(base: string, disk: RawDisk, onProgress?: WriteProgress): void {
   const src = openSync(base, "r");
+  const total = fstatSync(src).size;
   try {
     const buf = Buffer.alloc(CHUNK);
     let at = 0;
@@ -102,11 +104,15 @@ function writeBase(base: string, disk: RawDisk): void {
       buf.fill(0, n, whole);
       disk.write(at, buf.subarray(0, whole));
       at += n;
+      onProgress?.(at, total);
     }
   } finally {
     closeSync(src);
   }
 }
+
+/** Bytes of the base image written so far, and its size. */
+export type WriteProgress = (done: number, total: number) => void;
 
 export interface PlannedPartition {
   /** The partition's number in the table, from 1. */
@@ -132,6 +138,7 @@ export function writePlanTable(
   plan: MediaPlan,
   disk: RawDisk,
   baseImage?: string,
+  onProgress?: WriteProgress,
 ): PlannedPartition | null {
   if (plan.base && !baseImage) throw new Error(`The ${plan.media} plan needs its base image.`);
   if (plan.base && plan.base.sectorSize !== disk.sectorSize) {
@@ -163,7 +170,7 @@ export function writePlanTable(
       if (!plan.base || !baseImage) {
         throw new Error("A plan that extends the base image's GPT needs a base image.");
       }
-      writeBase(baseImage, disk);
+      writeBase(baseImage, disk, onProgress);
       const primaryHeader = disk.read(s, s);
       const entries = disk.read(2 * s, gptEntrySectors(primaryHeader, s) * s);
       const relocation = planGptRelocation({
@@ -195,10 +202,17 @@ export function copyPlanFiles(files: BundleFile[], into: string): void {
   }
 }
 
-/** What a plan names that only the Windows writer puts on a stick, in words. */
-export function notWrittenHere(plan: MediaPlan): string[] {
+/** What a writer put on the stick besides the plan's files. */
+export interface ExtraContents {
+  windowsInstaller?: boolean;
+  wifiDriver?: boolean;
+}
+
+/** What a plan names that the writer did not put on the stick, in words. */
+export function notWrittenHere(plan: MediaPlan, wrote: ExtraContents = {}): string[] {
   const notWritten: string[] = [];
-  if (plan.windowsInstaller) notWritten.push("the Windows installer files");
-  if (plan.wifiDriver) notWritten.push("the WiFi driver");
+  if (plan.windowsInstaller && !wrote.windowsInstaller)
+    notWritten.push("the Windows installer files");
+  if (plan.wifiDriver && !wrote.wifiDriver) notWritten.push("the WiFi driver");
   return notWritten;
 }

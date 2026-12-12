@@ -1,5 +1,7 @@
 /**
- * Runs a media-writer script elevated and watches it to the end. The glue between
+ * Runs a media writer elevated and watches it to the end: a PowerShell script
+ * behind UAC on Windows, mac-writer-runner.js behind the password prompt on a
+ * Mac (mac-launcher.ts). The glue between
  * the real world (a launcher process, a progress file, the clock) and the pure
  * state machine in writer-monitor.ts, shared by the Windows-install writer
  * (usb.ts) and the SteamOS reimage writer (deck-usb.ts).
@@ -17,6 +19,7 @@
  */
 import { type ChildProcess, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
+import { rmSync } from "node:fs";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
@@ -28,6 +31,8 @@ import {
 import { app, type WebContents } from "electron";
 import type { ErrorContext } from "./errors";
 import type { JobHandle, JobKind } from "./jobs";
+import { osascriptArgs, runnerCommand } from "./mac-launcher";
+import type { MacWriterJob } from "./mac-writer-job";
 import { serializeRunRecord } from "./run-record";
 import {
   buildLauncherCommand,
@@ -46,9 +51,11 @@ export interface ElevatedWriterOptions {
   context: ErrorContext;
   /** The percentage at which the script starts erasing the drive. */
   eraseFromPct: number;
-  /** The writer invocation, already PowerShell-quoted, without -ProgressFile or
-   *  -CancelFile (both are added here). */
-  call: string;
+  /** Windows: the writer invocation, already PowerShell-quoted, without
+   *  -ProgressFile or -CancelFile (both are added here). */
+  call?: string;
+  /** macOS: what the writer is to write. Given instead of `call`. */
+  mac?: Pick<MacWriterJob, "disk" | "plan" | "image" | "windows">;
   job: JobHandle;
   /** For the note that lets a later launch find this write still running. */
   kind: JobKind;
@@ -90,24 +97,52 @@ const POLL_MS = 500;
 /** After the launcher exits, give the last progress line time to land on disk. */
 const SETTLE_MS = 750;
 
+/** The macOS writer's script, built beside the main process (electron.vite.config.ts). */
+const macRunnerScript = (): string => join(__dirname, "mac-writer-runner.js");
+
 export async function runElevatedWriter(o: ElevatedWriterOptions): Promise<ElevatedRun> {
   const id = randomBytes(6).toString("hex");
   const base = join(app.getPath("temp"), `bootible-run-${id}`);
   const progressFile = `${base}.ndjson`;
   const cancelFile = `${base}.cancel`;
   const lockFile = `${base}.lock`;
-  const runnerPath = `${base}.ps1`;
+  // Windows runs a generated script; a Mac runs the bundled runner on a job file.
+  const runnerPath = o.mac ? `${base}.job.json` : `${base}.ps1`;
   const recordPath = join(runsDir(), `${id}.json`);
 
   await writeFile(progressFile, "");
-  const runner = buildRunnerScript({
-    call: `${o.call} -ProgressFile ${psQuote(progressFile)}`,
-    progressFile,
-    cancelFile,
-    lockFile,
-  });
-  // BOM so Windows PowerShell 5.1 reads the file as UTF-8 (paths can be non-ASCII).
-  await writeFile(runnerPath, `\uFEFF${runner}`, "utf8");
+  let launcher: { cmd: string; args: string[] };
+  if (o.mac) {
+    const job: MacWriterJob = {
+      ...o.mac,
+      ownerUid: process.getuid?.() ?? 0,
+      ownerGid: process.getgid?.() ?? 0,
+      progressFile,
+      cancelFile,
+      lockFile,
+      eraseFromPct: o.eraseFromPct,
+    };
+    // Only this user can read it: the plan holds the account password and the Wi-Fi key.
+    await writeFile(runnerPath, JSON.stringify(job), { mode: 0o600 });
+    launcher = {
+      cmd: "osascript",
+      args: osascriptArgs(runnerCommand(process.execPath, macRunnerScript(), runnerPath)),
+    };
+  } else {
+    if (!o.call) throw new Error("The Windows writer was started without its command.");
+    const runner = buildRunnerScript({
+      call: `${o.call} -ProgressFile ${psQuote(progressFile)}`,
+      progressFile,
+      cancelFile,
+      lockFile,
+    });
+    // BOM so Windows PowerShell 5.1 reads the file as UTF-8 (paths can be non-ASCII).
+    await writeFile(runnerPath, `\uFEFF${runner}`, "utf8");
+    launcher = {
+      cmd: "powershell",
+      args: ["-NoProfile", "-NonInteractive", "-Command", buildLauncherCommand(runnerPath)],
+    };
+  }
   // Left in place if the app closes before the write ends; removed when it ends.
   await mkdir(runsDir(), { recursive: true });
   await writeFile(
@@ -132,18 +167,26 @@ export async function runElevatedWriter(o: ElevatedWriterOptions): Promise<Eleva
   const monitor = createWriterMonitor({
     writer: o.writer,
     context: o.context,
+    host: o.mac ? "mac" : "windows",
     eraseFromPct: o.eraseFromPct,
     now: Date.now,
     emit: (event) => sendProgress(o.sender, event),
     onProgress: (pct) => o.job.progress(pct),
     onEnd: (outcome, message) => {
       if (timer) clearInterval(timer);
+      // The record goes before the job is reported ended: the window may close and
+      // the app quit at once, and the record should not outlive the write.
+      try {
+        rmSync(recordPath, { force: true });
+      } catch {
+        // The next launch finds its lock free and removes it.
+      }
       o.job.end(outcome, message);
       // Keep the cancel flag of a run that never started: if its admin prompt is
       // still open and gets a Yes later, the runner must find the flag and stop.
       const leftovers = monitor.started
-        ? [recordPath, runnerPath, progressFile, lockFile, cancelFile]
-        : [recordPath, runnerPath, progressFile];
+        ? [runnerPath, progressFile, lockFile, cancelFile]
+        : [runnerPath, progressFile];
       for (const file of leftovers) void rm(file, { force: true }).catch(() => {});
       for (const path of o.cleanup ?? []) {
         void rm(path, { recursive: true, force: true }).catch(() => {});
@@ -172,11 +215,10 @@ export async function runElevatedWriter(o: ElevatedWriterOptions): Promise<Eleva
   };
 
   let stderr = "";
-  child = spawn(
-    "powershell",
-    ["-NoProfile", "-NonInteractive", "-Command", buildLauncherCommand(runnerPath)],
-    { windowsHide: true, stdio: ["ignore", "ignore", "pipe"] },
-  );
+  child = spawn(launcher.cmd, launcher.args, {
+    windowsHide: true,
+    stdio: ["ignore", "ignore", "pipe"],
+  });
   child.stderr?.on("data", (chunk: Buffer) => {
     if (stderr.length < 8000) stderr += chunk.toString("utf8");
   });

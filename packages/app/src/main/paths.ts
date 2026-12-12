@@ -11,6 +11,11 @@ export const dataRoot = app.isPackaged ? process.resourcesPath : repoRoot;
 export const prepareUsbScript = app.isPackaged
   ? join(process.resourcesPath, "prepare-usb.ps1")
   : join(repoRoot, "packages/app/resources/prepare-usb.ps1");
+/** wimlib-imagex, which splits the Windows image on a Mac. Built by
+ *  scripts/build-wimlib.sh into vendor/, and shipped in the app's resources. */
+export const wimlibImagex = app.isPackaged
+  ? join(process.resourcesPath, "wimlib", "wimlib-imagex")
+  : join(repoRoot, `packages/app/vendor/wimlib/darwin-${process.arch}/wimlib-imagex`);
 export const prepareDeckUsbScript = app.isPackaged
   ? join(process.resourcesPath, "prepare-deck-usb.ps1")
   : join(repoRoot, "packages/app/resources/prepare-deck-usb.ps1");

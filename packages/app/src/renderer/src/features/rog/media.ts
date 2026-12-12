@@ -12,6 +12,7 @@ import type {
 } from "../../components/MediaBuilder";
 import type { MediaBlocker, MediaContext } from "../../lib/device-adapter";
 import { el } from "../../lib/dom";
+import { onMac, permissionPrompt } from "../../lib/host";
 import { rog } from "../../lib/rog-state";
 import { session } from "../../lib/session";
 import { gatherUsbRequest, isCleanInstall } from "./request";
@@ -210,7 +211,7 @@ function installUsb(ctx: MediaContext): MediaWriteMethod {
         if (missing) return missing.message;
         return rog.usbState.isoId || rog.usbState.isoPath ? "" : "Choose a Windows language first.";
       },
-      startMessage: "Waiting for Windows permission. Choose Yes on the prompt.",
+      startMessage: permissionPrompt(),
       start: async (disk) => {
         const api = window.bootible;
         if (!api?.writeUsb) {
@@ -274,6 +275,10 @@ function kitUsb(ctx: MediaContext): MediaWriteMethod {
       mode: "letter",
       erase: "optional",
       fetchDisks,
+      blocked: () =>
+        onMac()
+          ? "Copying the kit to a USB drive from a Mac isn't ready yet. Use Save kit, then copy the folder onto the drive in Finder."
+          : "",
       confirm: async (disk, erase) =>
         !erase ||
         confirmErase({
@@ -434,7 +439,9 @@ function runOnDevice(): MediaActionMethod {
 }
 
 export function rogMedia(ctx: MediaContext): MediaMethod[] {
+  // Run on device applies the setup to the Windows the app runs on, so a Mac never offers it.
+  const onDevice = onMac() ? [] : [runOnDevice()];
   return isCleanInstall()
-    ? [installUsb(ctx), exportConfig(), runOnDevice()]
-    : [kitUsb(ctx), kitFolder(ctx), runOnDevice()];
+    ? [installUsb(ctx), exportConfig(), ...onDevice]
+    : [kitUsb(ctx), kitFolder(ctx), ...onDevice];
 }

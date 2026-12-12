@@ -1,3 +1,4 @@
+import { resolve } from "node:path";
 import { defineConfig, externalizeDepsPlugin } from "electron-vite";
 
 // @bootible/core exports raw TypeScript (exports -> ./src/index.ts), so it must
@@ -16,7 +17,22 @@ const apiDefine = apiBase
   : undefined;
 
 export default defineConfig({
-  main: { plugins: [bundleCore], define: apiDefine },
+  main: {
+    plugins: [bundleCore],
+    define: apiDefine,
+    build: {
+      rollupOptions: {
+        // The macOS writer runs as its own root process in Node mode
+        // (mac-writer-runner.ts), so it is a second entry beside the main process.
+        // It shares chunks with the main process; none of them may import
+        // Electron, which the Mac host smoke test checks by starting it.
+        input: {
+          index: resolve(__dirname, "src/main/index.ts"),
+          "mac-writer-runner": resolve(__dirname, "src/main/mac-writer-runner.ts"),
+        },
+      },
+    },
+  },
   preload: { plugins: [bundleCore] },
   renderer: {},
 });

@@ -1,0 +1,98 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it } from "vitest";
+import type { MediaMethod, MediaWriteMethod } from "../components/MediaBuilder";
+import { rog } from "../lib/rog-state";
+import { deckMedia } from "./deck/media";
+import { rogMedia } from "./rog/media";
+
+const ctx = { report: () => {} };
+/** The factory-image base (request.ts), whose media is the setup kit. */
+const FACTORY_IMAGE_BASE = "full-rog";
+const disk = { number: 4, name: "SanDisk Ultra", sizeGb: 28.7, letters: "", label: "" };
+
+function host(hostOs: "windows" | "mac", api: Record<string, unknown> = {}): void {
+  window.bootible = { hostOs, ...api } as unknown as typeof window.bootible;
+}
+
+const write = (methods: MediaMethod[], id: string): MediaWriteMethod => {
+  const method = methods.find((m) => m.id === id && m.kind === "write");
+  if (method?.kind !== "write") throw new Error(`No ${id} write method.`);
+  return method;
+};
+
+afterEach(() => {
+  rog.selectedBaseId = "";
+  rog.usbState.isoId = "";
+});
+
+describe("the Deck sticks on a Mac", () => {
+  it("picks the setup-only stick by disk, since a Mac has no drive letters", async () => {
+    const sent: unknown[] = [];
+    host("mac", {
+      writeDeckProvisionUsb: async (req: unknown) => {
+        sent.push(req);
+        return { started: true };
+      },
+    });
+    const flow = write(deckMedia(), "usb").flow;
+    expect(flow.mode).toBe("number");
+    expect(flow.startMessage).toMatch(/your Mac's password/);
+    await flow.start(disk, "4", false);
+    expect(sent[0]).toMatchObject({ diskNumber: 4 });
+  });
+
+  it("keeps picking by drive letter on Windows", async () => {
+    const sent: Array<Record<string, unknown>> = [];
+    host("windows", {
+      writeDeckProvisionUsb: async (req: Record<string, unknown>) => {
+        sent.push(req);
+        return { started: true };
+      },
+    });
+    const flow = write(deckMedia(), "usb").flow;
+    expect(flow.mode).toBe("letter");
+    await flow.start({ ...disk, letters: "E:" }, "E", false);
+    expect(sent[0]?.driveLetter).toBe("E");
+    expect(sent[0]).not.toHaveProperty("diskNumber");
+  });
+
+  it("names the Mac's password prompt for the reimage", () => {
+    host("mac");
+    expect(write(deckMedia(), "reimage").flow.startMessage).toMatch(/your Mac's password/);
+  });
+});
+
+describe("the Windows handheld on a Mac", () => {
+  it("leaves out Run on device, which applies the setup to the Windows the app runs on", () => {
+    host("mac");
+    expect(rogMedia(ctx).map((m) => m.id)).not.toContain("device");
+    host("windows");
+    expect(rogMedia(ctx).map((m) => m.id)).toContain("device");
+  });
+
+  it("writes the Windows install USB as on Windows, behind the Mac's password", async () => {
+    const sent: Array<Record<string, unknown>> = [];
+    const writeUsb = async (req: Record<string, unknown>) => {
+      sent.push(req);
+      return { started: true };
+    };
+    rog.usbState.isoId = "win11-latest-en-gb";
+    host("windows", { writeUsb });
+    const onWindows = write(rogMedia(ctx), "usb").flow.blocked?.();
+    host("mac", { writeUsb });
+    const flow = write(rogMedia(ctx), "usb").flow;
+    expect(flow.blocked?.()).toBe(onWindows);
+    expect(flow.mode).toBe("number");
+    expect(flow.startMessage).toMatch(/your Mac's password/);
+    await flow.start(disk, "4", true);
+    expect(sent[0]).toMatchObject({ diskNumber: 4, isoId: "win11-latest-en-gb" });
+  });
+
+  it("points the factory-image kit at Save kit, since the USB copy needs a drive letter", () => {
+    rog.selectedBaseId = FACTORY_IMAGE_BASE;
+    host("mac");
+    expect(write(rogMedia(ctx), "usb").flow.blocked?.()).toMatch(/Use Save kit/);
+    host("windows");
+    expect(write(rogMedia(ctx), "usb").flow.blocked?.()).toBe("");
+  });
+});

@@ -167,6 +167,28 @@ describe("writePlanToDisk", () => {
     expect(report.notWritten).toEqual(["the Windows installer files", "the WiFi driver"]);
   });
 
+  it("fills the stick before the plan's files and reports what it put there", () => {
+    const calls: string[][] = [];
+    const copied: string[] = [];
+    const stick = image(256 * MiB);
+    const plan = { ...allyPlan(), files: [{ path: "autounattend.xml", content: "<x/>" }] };
+    let filledBeforeFiles = false;
+    const report = writePlanToDisk({
+      plan,
+      disk: "/dev/disk9",
+      run: fakeRunner(calls, 256 * MiB, copied),
+      io: imageIo(stick),
+      fill: (mnt) => {
+        filledBeforeFiles = readdirSync(mnt).length === 0;
+        writeFileSync(join(mnt, "setup.exe"), "");
+        return { windowsInstaller: true };
+      },
+    });
+    expect(filledBeforeFiles).toBe(true);
+    expect(copied).toEqual(expect.arrayContaining(["setup.exe", "autounattend.xml"]));
+    expect(report.notWritten).toEqual(["the WiFi driver"]);
+  });
+
   it("formats exFAT and leaves the table alone for a setup-only stick", () => {
     const calls: string[][] = [];
     const stick = image(64 * MiB);

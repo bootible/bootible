@@ -40,6 +40,14 @@ mac:
   # -c.mac.identity=null and are unsigned.
   hardenedRuntime: true
   notarize: false
+  # wimlib-imagex splits the Windows image onto the stick (windows-media.ts).
+  # scripts/build-wimlib.sh builds it into vendor/ first; it is GPLv3, so its
+  # licence and source ship beside it.
+  extraResources:
+    - from: vendor/wimlib/darwin-${arch}
+      to: wimlib
+    - from: vendor/wimlib/source
+      to: wimlib
 win:
   # bootible mark, multi-res (16–256) — exe, taskbar, and window icon.
   icon: build/icon.ico

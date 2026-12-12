@@ -1,5 +1,12 @@
 // The macOS writer's check, on a Mac runner, for every L1 payload.
-//   sudo -E env "PATH=$PATH" npx tsx test/matrix/hosts/mac-writer.mts [target...]
+//   sudo -E env "PATH=$PATH" npx tsx test/matrix/hosts/mac-writer.mts [--app <bootible.app>] [target...]
+//
+// With --app, each stick is written the way the app writes it: the packaged
+// app's own binary runs mac-writer-runner.js in Node mode on a job file, as the
+// password prompt does, and the result is read from its progress lines. A
+// Windows installer stick is written from a small stand-in Windows ISO (made
+// with the app's own wimlib-imagex and hdiutil) and a stand-in driver, with the
+// image split into small parts, and the parts are verified as one image.
 //
 // For each target: builds its media plan with core, attaches a blank image file
 // as a disk with hdiutil, writes the plan to that disk with the macOS writer
@@ -7,7 +14,9 @@
 // system, label and files against the plan, as L1 does on Linux. Needs root (the
 // writer opens the raw disk) and sgdisk (brew install gptfdisk). It only ever
 // writes to disks it attached itself.
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, statSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { MediaPlan } from "@bootible/core";
@@ -34,6 +43,22 @@ function attach(image: string): string {
   return disk;
 }
 
+/** Detach a disk image. macOS can hold a volume it just saw mounted (Spotlight,
+ *  say) for a moment, so a "Resource busy" is tried again before it counts. */
+function detach(disk: string): void {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      run("hdiutil", ["detach", disk, "-force"]);
+      return;
+    } catch (error) {
+      const said = `${(error as Error).message} ${(error as { stderr?: string }).stderr ?? ""}`;
+      if (attempt >= 5 || !/Resource busy/.test(said)) throw error;
+      console.log(`${disk} is busy; detaching again (attempt ${attempt + 1} of 5)`);
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 2000);
+    }
+  }
+}
+
 /** Check the disk's table and the BOOTIBLE partition's file system, label and files against the plan. */
 function checkDisk(
   plan: MediaPlan,
@@ -41,6 +66,7 @@ function checkDisk(
   report: PlanWriteReport,
   work: string,
   check: (ok: boolean, message: string) => void,
+  windowsFrom?: string,
 ): void {
   const { partition } = plan;
   if (plan.table !== "keep") {
@@ -84,12 +110,121 @@ function checkDisk(
       const problem = fatPathProblem(f.path);
       check(problem === null, `${f.path}: ${problem}`);
     }
+    if (windowsFrom) checkWindowsMedia(plan, at, windowsFrom, check);
   } finally {
     run("diskutil", ["unmount", at]);
   }
 }
 
-function writeAndCheck(target: string, plan: MediaPlan): { failures: string[]; report?: PlanWriteReport } {
+/** The parts the stand-in install image is split into, in MB: small, so there are several. */
+const STAND_IN_SPLIT_MB = 8;
+const STAND_IN_DRIVER = "mtkwlan.inf";
+
+const wimlibIn = (app: string) => join(app, "Contents/Resources/wimlib/wimlib-imagex");
+
+/** A small Windows ISO's layout, as hdiutil makes a UDF image of it, with an
+ *  install.wim of incompressible data that splits into several parts. */
+function standInWindowsIso(work: string, wimlib: string): string {
+  const tree = join(work, "iso-tree");
+  mkdirSync(join(tree, "sources"), { recursive: true });
+  mkdirSync(join(tree, "efi", "boot"), { recursive: true });
+  writeFileSync(join(tree, "setup.exe"), "stand-in setup");
+  writeFileSync(join(tree, "efi", "boot", "bootx64.efi"), "stand-in loader");
+  writeFileSync(join(tree, "sources", "boot.wim"), "stand-in boot image");
+  const content = join(work, "image-content");
+  mkdirSync(join(content, "Windows"), { recursive: true });
+  // Many files, as a real image has: wimlib (like DISM) never splits one file
+  // across parts, so each must be smaller than a part.
+  for (let i = 0; i < 12; i++) writeFileSync(join(content, "Windows", `data${i}.bin`), randomBytes(2 * MiB));
+  run(wimlib, ["capture", content, join(tree, "sources", "install.wim"), "Windows 11 Home"]);
+  const iso = join(work, "windows.iso");
+  run("hdiutil", ["makehybrid", "-udf", "-udf-volume-name", "CCCOMA_X64FRE", "-o", iso, tree]);
+  return iso;
+}
+
+/** Check Windows Setup's files on the mounted stick: the ISO's files, the image
+ *  split into parts that verify as one image, and the driver. */
+function checkWindowsMedia(plan: MediaPlan, at: string, wimlib: string, check: (ok: boolean, message: string) => void): void {
+  for (const f of ["setup.exe", "efi/boot/bootx64.efi", "sources/boot.wim"]) {
+    check(existsSync(join(at, f)), `missing on the stick: ${f} from the ISO`);
+  }
+  check(!existsSync(join(at, "sources", "install.wim")), "install.wim was copied whole instead of split");
+  const parts = readdirSync(join(at, "sources")).filter((f) => /^install\d*\.swm$/.test(f));
+  check(parts.length >= 2, `the image is in ${parts.length} part(s), expected several`);
+  for (const part of parts) {
+    const size = statSync(join(at, "sources", part)).size;
+    check(size <= (STAND_IN_SPLIT_MB + 1) * MiB, `${part} is ${size} bytes, over the ${STAND_IN_SPLIT_MB} MB parts asked for`);
+  }
+  const verified = spawnSync(
+    wimlib,
+    ["verify", join(at, "sources", "install.swm"), `--ref=${join(at, "sources", "install*.swm")}`],
+    { encoding: "utf8" },
+  );
+  check(verified.status === 0, `the split image does not verify: ${verified.stderr.trim()}`);
+  if (plan.wifiDriver) {
+    check(existsSync(join(at, plan.wifiDriver.into, STAND_IN_DRIVER)), `the driver is not in ${plan.wifiDriver.into}`);
+  }
+}
+
+/** Write through the packaged app's runner, as the password prompt runs it, and
+ *  return the report read back from the disk. */
+function writeViaApp(
+  app: string,
+  plan: MediaPlan,
+  disk: string,
+  work: string,
+  baseImage: string | undefined,
+  check: (ok: boolean, message: string) => void,
+): PlanWriteReport {
+  let windows: object | undefined;
+  if (plan.windowsInstaller) {
+    const driver = join(work, "driver");
+    mkdirSync(driver, { recursive: true });
+    writeFileSync(join(driver, STAND_IN_DRIVER), "; stand-in driver");
+    windows = {
+      iso: { path: standInWindowsIso(work, wimlibIn(app)) },
+      driver: { path: driver },
+      wimlib: wimlibIn(app),
+    };
+  }
+  const job = {
+    disk,
+    plan,
+    ...(baseImage ? { image: { path: baseImage } } : {}),
+    ...(windows ? { windows } : {}),
+    ownerUid: 0,
+    ownerGid: 0,
+    progressFile: join(work, "run.ndjson"),
+    cancelFile: join(work, "run.cancel"),
+    lockFile: join(work, "run.lock"),
+    eraseFromPct: 47,
+  };
+  writeFileSync(join(work, "job.json"), JSON.stringify(job), { mode: 0o600 });
+  writeFileSync(job.progressFile, "");
+  const runner = join(app, "Contents/Resources/app.asar/out/main/mac-writer-runner.js");
+  const ran = spawnSync(join(app, "Contents/MacOS/bootible"), [runner, join(work, "job.json")], {
+    env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
+    encoding: "utf8",
+  });
+  const lines = readFileSync(job.progressFile, "utf8")
+    .split("\n")
+    .filter(Boolean)
+    .map((l) => JSON.parse(l) as { pct: number; message: string; status: string });
+  const last = lines.at(-1);
+  check(!existsSync(job.lockFile), "the runner left its lock file behind");
+  check(last?.status === "done", `the runner did not finish: ${last?.message ?? `exit ${ran.status} ${ran.stderr}`}`);
+  const pcts = lines.map((l) => l.pct);
+  check(pcts.every((p, i) => i === 0 || p >= (pcts[i - 1] ?? 0)), `progress went backwards: ${pcts.join(", ")}`);
+  const bootible = gptParts(disk).find((p) => p.name === plan.partition.label);
+  if (!bootible) throw new Error(`no ${plan.partition.label} partition after the runner wrote the disk`);
+  return { partition: { index: bootible.index, firstLba: bootible.first, lastLba: bootible.last }, notWritten: [] };
+}
+
+function writeAndCheck(
+  target: string,
+  plan: MediaPlan,
+  app?: string,
+): { failures: string[]; report?: PlanWriteReport } {
   const failures: string[] = [];
   const check = (ok: boolean, message: string) => {
     if (!ok) failures.push(message);
@@ -111,11 +246,16 @@ function writeAndCheck(target: string, plan: MediaPlan): { failures: string[]; r
   const disk = attach(image);
   let report: PlanWriteReport | undefined;
   try {
-    console.log(`${target}: writing ${plan.media} to ${disk}`);
-    report = writePlanToDisk({ plan, disk, baseImage: recovery });
-    checkDisk(plan, disk, report, work, check);
+    console.log(`${target}: writing ${plan.media} to ${disk}${app ? " through the packaged app" : ""}`);
+    if (app) {
+      report = writeViaApp(app, plan, disk, work, recovery, check);
+    } else {
+      report = writePlanToDisk({ plan, disk, baseImage: recovery });
+    }
+    const windowsFrom = app && plan.windowsInstaller ? wimlibIn(app) : undefined;
+    checkDisk(plan, disk, report, work, check, windowsFrom);
   } finally {
-    run("hdiutil", ["detach", disk, "-force"]);
+    detach(disk);
   }
   if (report && plan.base) {
     baseParts.forEach((p, i) => {
@@ -130,8 +270,18 @@ if (process.getuid?.() !== 0) {
   console.error("Run this as root: the macOS writer opens the raw disk.");
   process.exit(2);
 }
-const targets = process.argv.length > 2 ? process.argv.slice(2) : Object.keys(L1_PAYLOADS);
-const summary = ["### macOS writer on disk images", ""];
+const args = process.argv.slice(2);
+const appAt = args.indexOf("--app");
+const app = appAt >= 0 ? args.splice(appAt, 2)[1] : undefined;
+if (appAt >= 0 && !app) {
+  console.error("--app needs the path of bootible.app");
+  process.exit(2);
+}
+const targets = args.length > 0 ? args : Object.keys(L1_PAYLOADS);
+const summary = [
+  app ? "### macOS writer on disk images, through the packaged app" : "### macOS writer on disk images",
+  "",
+];
 let failed = 0;
 for (const target of targets) {
   const build = L1_PAYLOADS[target];
@@ -139,23 +289,27 @@ for (const target of targets) {
     console.error(`no payload for "${target}". Known: ${Object.keys(L1_PAYLOADS).join(", ")}`);
     process.exit(2);
   }
-  const plan = build();
+  const built = build();
+  // Through the app, the stand-in image is split into small parts.
+  const plan = app && built.windowsInstaller ? { ...built, windowsInstaller: { splitMb: STAND_IN_SPLIT_MB } } : built;
   let result: ReturnType<typeof writeAndCheck>;
   try {
-    result = writeAndCheck(target, plan);
+    result = writeAndCheck(target, plan, app);
   } catch (e) {
     result = { failures: [`the write stopped: ${(e as Error).message}`] };
   }
-  const notChecked = result.report?.notWritten ?? [];
+  // Through the app, everything is written; on its own the writer leaves the Windows files out.
+  const notChecked = app ? [] : (result.report?.notWritten ?? []);
   if (result.failures.length > 0) {
     failed++;
     console.error(`${target} failed:\n  ${result.failures.join("\n  ")}`);
   } else {
     console.log(`${target} passed${notChecked.length ? `; not written here, so not checked: ${notChecked.join(", ")}` : ""}`);
   }
-  summary.push(`- ${target} (${plan.media}): ${result.failures.length === 0 ? "passed" : "failed"}`);
+  const windowsNote = app && plan.windowsInstaller ? " (Windows files from a stand-in ISO, split and verified)" : "";
+  summary.push(`- ${target} (${plan.media}): ${result.failures.length === 0 ? "passed" : "failed"}${windowsNote}`);
   for (const f of result.failures) summary.push(`  - ${f}`);
-  for (const what of notChecked) summary.push(`  - not checked: ${what}, which only the Windows writer puts on a stick`);
+  for (const what of notChecked) summary.push(`  - not checked: ${what}, which the app's run fills in (checked through the packaged app)`);
 }
 if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${summary.join("\n")}\n`);
 process.exit(failed > 0 ? 1 : 0);
