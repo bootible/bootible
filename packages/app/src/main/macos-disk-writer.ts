@@ -8,7 +8,8 @@
  * appears as /dev/diskNsM. Then newfs makes the file system the plan names and
  * the files are copied on. diskutil is used only to read the disk's details,
  * unmount and mount: its own partitioning adds an EFI partition to every GPT,
- * which the sticks do not have.
+ * which the sticks do not have. Where the Mac's management refuses diskutil's
+ * mount, the file system's own mount command is used instead.
  *
  * Opening the raw device needs root. The app runs this in a child process it
  * starts with an administrator prompt; CI runs it under sudo. It refuses the
@@ -37,6 +38,12 @@ const NEWFS: Readonly<
 > = {
   fat32: (label, raw) => ["newfs_msdos", ["-F", "32", "-v", label, raw]],
   exfat: (label, raw) => ["newfs_exfat", ["-v", label, raw]],
+};
+
+/** Mounts a partition without Disk Arbitration, for Macs whose management refuses it. */
+const MOUNT: Readonly<Record<MediaPlan["partition"]["filesystem"], string>> = {
+  fat32: "/sbin/mount_msdos",
+  exfat: "/sbin/mount_exfat",
 };
 
 export interface DiskInfo {
@@ -159,13 +166,23 @@ export function writePlanToDisk(opts: DiskWriteOptions): PlanWriteReport {
   const mnt = mkdtempSync(join(tmpdir(), "bootible-mnt-"));
   let wrote: ExtraContents = {};
   try {
-    run("diskutil", ["mount", "-mountPoint", mnt, slice], true);
+    // A managed Mac may refuse mounts of removable disks through Disk
+    // Arbitration ("premount dissented"); as root the file system's own mount
+    // command still works, and is what such a Mac's owner types themselves.
+    let direct = false;
+    try {
+      run("diskutil", ["mount", "-mountPoint", mnt, slice], true);
+    } catch {
+      run(MOUNT[plan.partition.filesystem], [slice, mnt], true);
+      direct = true;
+    }
     try {
       if (opts.fill) wrote = opts.fill(mnt);
       copyPlanFiles(plan.files, mnt);
       run("sync", []);
     } finally {
-      run("diskutil", ["unmountDisk", disk], true);
+      if (direct) run("umount", [mnt], true);
+      else run("diskutil", ["unmountDisk", disk], true);
     }
   } finally {
     rmSync(mnt, { recursive: true, force: true });

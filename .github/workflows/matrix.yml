@@ -257,6 +257,17 @@ jobs:
       - name: Smoke test the packaged app
         shell: bash
         run: npx tsx test/matrix/hosts/smoke.mts "$APP_DIR"
+      - name: Keep the Mac app
+        # Zipped with ditto so the bundle keeps its links and modes, for trying
+        # the build on a real Mac. Unsigned, so it is never handed to anyone else.
+        if: matrix.host.host == 'mac-arm64'
+        run: ditto -c -k --keepParent "$APP_DIR" bootible-mac-arm64.zip
+      - if: matrix.host.host == 'mac-arm64'
+        uses: actions/upload-artifact@v4
+        with:
+          name: bootible-mac-arm64
+          path: bootible-mac-arm64.zip
+          retention-days: 7
       - name: Write every L1 payload to a disk image
         # The macOS writer opens the raw disk, so it runs as root. It writes only
         # to disk images it attached itself.

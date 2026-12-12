@@ -114,4 +114,23 @@ function apply(p: Profile): string | undefined {
   return base.note;
 }
 
-export const rogProfile: ProfileBinding = { capture, apply, state: rog.profile };
+/** A profile keeps the image paths of the computer that saved it. Clear any
+ *  that are not on this one, so the stick is never written without them. */
+async function afterApply(): Promise<string | undefined> {
+  const chosen = [rog.wallpaperPath, rog.lockscreenPath].filter(Boolean);
+  if (chosen.length === 0) return undefined;
+  const missing = new Set((await window.bootible?.missingImages?.(chosen)) ?? []);
+  const gone: string[] = [];
+  if (missing.has(rog.wallpaperPath)) {
+    gone.push("wallpaper");
+    rog.wallpaperPath = "";
+  }
+  if (missing.has(rog.lockscreenPath)) {
+    gone.push("lock screen");
+    rog.lockscreenPath = "";
+  }
+  if (gone.length === 0) return undefined;
+  return `its ${gone.join(" and ")} ${gone.length > 1 ? "are" : "is"} not on this computer, so choose ${gone.length > 1 ? "them" : "it"} again`;
+}
+
+export const rogProfile: ProfileBinding = { capture, apply, afterApply, state: rog.profile };

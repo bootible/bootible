@@ -83,6 +83,8 @@ export interface BootibleApi {
     moonlight?: boolean;
   }): Promise<HostInstallResult>;
   browseImage(): Promise<string | null>;
+  /** Which of these image paths are not a file on this computer. */
+  missingImages(paths: string[]): Promise<string[]>;
   getLanguages(): Promise<LanguageOption[]>;
   getRegions(): Promise<RegionOption[]>;
   /** Save the whole setup as a config file on this computer. */

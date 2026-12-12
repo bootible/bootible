@@ -138,7 +138,8 @@ function profileSection(mode: "load" | "save") {
           void (async () => {
             const profile = await window.bootible?.loadProfile?.(name);
             if (!profile) return;
-            const note = binding.apply(profile);
+            const notes = [binding.apply(profile), await binding.afterApply?.()].filter(Boolean);
+            const note = notes.join("; ");
             state.loadedName = name;
             state.statusKind = "success";
             state.status = note ? `Loaded “${name}” (${note}).` : `Loaded “${name}”.`;
@@ -759,6 +760,11 @@ function imagesSection(binding: ImagesBinding, ctx: ScreenContext): SectionHandl
     const btn = el("button", "img-btn", item.label);
     btn.type = "button";
     const name = el("span", "img-name", item.path ? fileName(item.path) : "");
+    // Shown only while an image is chosen: clearing it leaves the device's own.
+    const remove = el("button", "link-button", "Remove");
+    remove.type = "button";
+    remove.hidden = !item.path;
+    remove.setAttribute("aria-label", `Remove ${item.label.replace(/^Choose |…$/g, "")}`);
     btn.addEventListener("click", () => {
       void (async () => {
         name.removeAttribute("role");
@@ -774,10 +780,18 @@ function imagesSection(binding: ImagesBinding, ctx: ScreenContext): SectionHandl
         if (!path) return;
         item.set(path);
         name.textContent = fileName(path);
+        remove.hidden = false;
         ctx.changed();
       })();
     });
-    row.append(btn, name);
+    remove.addEventListener("click", () => {
+      item.set("");
+      name.textContent = "";
+      remove.hidden = true;
+      btn.focus();
+      ctx.changed();
+    });
+    row.append(btn, name, remove);
     wrap.append(row);
   }
   if (binding.note) wrap.append(el("p", "form-hint", binding.note));
