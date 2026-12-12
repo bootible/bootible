@@ -165,11 +165,23 @@ export function handheld() {
   const out = [];
   const { reachable, nearest } = window.__controller;
   const name = (e) => {
-    const text = (e.getAttribute("aria-label") ?? e.textContent ?? "")
+    // A field's name is its label's words; a button's is its own.
+    const text = (
+      e.getAttribute("aria-label") ||
+      e.labels?.[0]?.textContent ||
+      e.textContent ||
+      e.getAttribute("placeholder") ||
+      ""
+    )
       .replace(/\s+/g, " ")
       .trim()
       .slice(0, 40);
-    return `${e.tagName.toLowerCase()}${e.id ? `#${e.id}` : ""} "${text}"`;
+    const type = e.getAttribute("type");
+    return `${e.tagName.toLowerCase()}${type ? `[${type}]` : ""}${e.id ? `#${e.id}` : ""} "${text}"`;
+  };
+  const place = (e) => {
+    const r = e.getBoundingClientRect();
+    return `${Math.round(r.width)} by ${Math.round(r.height)}px at ${Math.round(r.left)}, ${Math.round(r.top)}`;
   };
   const controls = reachable(document);
   for (const e of controls) {
@@ -198,7 +210,7 @@ export function handheld() {
     }
   }
   for (const e of controls) {
-    if (!seen.has(e)) out.push(`the D-pad never reaches ${name(e)}`);
+    if (!seen.has(e)) out.push(`the D-pad never reaches ${name(e)} (${place(e)})`);
   }
   return [...new Set(out)];
 }
