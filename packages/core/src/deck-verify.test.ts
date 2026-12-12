@@ -373,6 +373,27 @@ describe.skipIf(!PYTHON)("Decky plugin check (real python3)", () => {
       expect(music("1.9.0", log)?.status).toBe("pass");
     });
 
+    // Decky's own wording, from its plugin-loader.tsx (read 12 Dec 2026).
+    it("passes on Decky's real load line, which carries the version and the time", () => {
+      const log = `${said("Error loading plugin Game Theme Music (v1.9.0) Boom")}${said("Loaded Game Theme Music (v1.9.0) in 41.5ms")}`;
+      expect(music("1.9.0", log)?.status).toBe("pass");
+    });
+
+    it("passes on the load line of a plugin with no version", () => {
+      const log = `${said("Error loading plugin Game Theme Music (v1.9.0) Boom")}${said("Loaded Game Theme Music in 41.5ms")}`;
+      expect(music("1.9.0", log)?.status).toBe("pass");
+    });
+
+    it("does not take Decky's count of loaded plugins for a load", () => {
+      const log = `${said("Error loading plugin Game Theme Music (v1.9.0) Boom")}${said("Loaded 12 plugins in 800ms")}`;
+      expect(music("1.9.0", log)?.status).toBe("fail");
+    });
+
+    it("does not take another plugin's real load line for this one's", () => {
+      const log = `${said("Error loading plugin Game Theme Music (v1.9.0) Boom")}${said("Loaded Game Theme Music Extra (v2.0.0) in 12ms")}`;
+      expect(music("1.9.0", log)?.status).toBe("fail");
+    });
+
     it("does not take another plugin's lines for this one's", () => {
       const log = `${said("Error loading plugin Game Theme Music Extra (v1.9.0) Boom")}${said("Error loading plugin Game Theme Music (v1.9.0) Boom")}${said("Loaded Game Theme Music Extra")}`;
       expect(music("1.9.0", log)?.status).toBe("fail");
