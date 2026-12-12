@@ -105,6 +105,8 @@ const fakes = {
         step("module:power", "Power & thermals", "failed", "powercfg /setactive x\nexit code 1");
         step("module:ssh-key", "SSH access", "skipped", "no SSH public key provided");
         send({ type: "log", lines: ["[stand-in] winget ready", "[stand-in] exit code 1"] });
+        send({ type: "end" });
+        // As in main, the result can reach the renderer before the events.
         resolve({ status: "done", logPath });
       }, 200);
     }),

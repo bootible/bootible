@@ -17,7 +17,7 @@ const PLAN: ApplyProgress = {
 };
 
 /** A stand-in for main: events are sent by the test, and the run ends when the
- *  test says so. */
+ *  test says so. Like main, a run with a log sends "end" after its result. */
 function fakeApi() {
   let listener: ((e: ApplyProgress) => void) | null = null;
   let end: ((r: ApplyDeviceResult) => void) | null = null;
@@ -42,7 +42,11 @@ function fakeApi() {
     finish: async (r: ApplyDeviceResult) => {
       end?.(r);
       await flush();
+      if (r.logPath) listener?.({ type: "end" });
+      await flush();
     },
+    /** Only the result: main's last events never arrive. */
+    result: (r: ApplyDeviceResult) => end?.(r),
     get listening() {
       return listener !== null;
     },
@@ -209,6 +213,39 @@ describe("ApplyFlow", () => {
       "Setup finished, 1 step didn't work",
     );
     expect(complete.textContent).toContain("show the full log");
+  });
+
+  it("counts steps that arrive after the result: it waits for the run's end", async () => {
+    const m = mount();
+    await m.press();
+    m.fake.send(PLAN);
+    m.fake.result({ status: "done", logPath: PLAN.logPath });
+    await flush();
+    expect(m.$<HTMLElement>(".media-complete")?.hidden).toBe(true);
+    m.fake.send({
+      type: "step",
+      step: { id: "module:power", label: "Power & thermals", status: "failed", detail: "x" },
+    });
+    m.fake.send({ type: "end" });
+    await flush();
+    expect(m.$(".media-complete-title")?.textContent).toBe("Setup finished, 1 step didn't work");
+    expect(m.fake.listening).toBe(false);
+  });
+
+  it("does not wait for ever when the run's end never arrives", async () => {
+    const m = mount();
+    await m.press();
+    m.fake.send(PLAN);
+    vi.useFakeTimers();
+    try {
+      m.fake.result({ status: "done", logPath: PLAN.logPath });
+      await vi.advanceTimersByTimeAsync(2000);
+    } finally {
+      vi.useRealTimers();
+    }
+    await flush();
+    expect(m.$(".media-complete-title")?.textContent).toBe("Your ROG Ally is set up");
+    expect(m.onRunningChange).toHaveBeenLastCalledWith(false);
   });
 
   it("a setup that stopped part-way: a failure with the reason, the step it was in marked, Try again", async () => {

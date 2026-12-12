@@ -344,7 +344,11 @@ export type ApplyProgress =
   | { type: "started" }
   | { type: "step"; step: SetupStepEvent }
   /** New lines of the setup's own output, for the log panel. */
-  | { type: "log"; lines: string[] };
+  | { type: "log"; lines: string[] }
+  /** The last event of a run that sent a plan. The run's result can reach the
+   *  renderer before the events sent ahead of it, so the renderer waits for
+   *  this before it reads the steps. */
+  | { type: "end" };
 
 /** How a setup on this device ended (device:apply). */
 export interface ApplyDeviceResult {
@@ -357,7 +361,8 @@ export interface ApplyDeviceResult {
   message?: string;
   /** The raw text behind a failure, for "Show details". */
   detail?: string;
-  /** The full log of the run, kept on this computer for support. */
+  /** The full log of the run, kept on this computer for support. Set only
+   *  for a run that sent a plan, whose events end with {type: "end"}. */
   logPath?: string;
 }
 

@@ -43,6 +43,10 @@ const UNEXPECTED =
   "bootible lost track of the setup. It may still be running: show the full log to see how far it got.";
 /** How many lines of the log the panel keeps on screen. The file keeps them all. */
 const LOG_LINES = 500;
+/** How long to wait, after the result, for the run's last events. */
+const END_WAIT_MS = 2000;
+
+const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
 const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
 
@@ -153,6 +157,8 @@ export function ApplyFlow(o: ApplyFlowOptions): ApplyFlowHandle {
         return;
       case "log":
         addLines(event.lines);
+        return;
+      case "end":
         return;
       case "step": {
         steps.update(stepEventRow(event.step));
@@ -266,13 +272,22 @@ export function ApplyFlow(o: ApplyFlowOptions): ApplyFlowHandle {
     runningIds.clear();
     labels.clear();
     showLog("");
+    let ended = (): void => {};
+    const end = new Promise<void>((resolve) => {
+      ended = resolve;
+    });
     const off = api.onProgress((event) => {
       track(event);
       onProgress(event);
+      if (event.type === "end") ended();
     });
     let result: ApplyDeviceResult;
     try {
       result = await api.apply();
+      // The result can arrive before the last steps: a run with a log sends
+      // "end" after them, so wait for it (not forever: a lost event mustn't
+      // leave the screen running).
+      if (result.logPath) await Promise.race([end, sleep(END_WAIT_MS)]);
     } catch {
       result = { status: "failed", message: UNEXPECTED };
     } finally {

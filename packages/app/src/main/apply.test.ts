@@ -140,7 +140,7 @@ describe("applyDevice", () => {
       label: "Restore point after changes",
     });
     expect(plan.logPath).toBe(result.logPath);
-    expect(sent.slice(1).map((e) => e.type)).toEqual(["started", "step", "step", "log"]);
+    expect(sent.slice(1).map((e) => e.type)).toEqual(["started", "step", "step", "log", "end"]);
     expect(sent).toContainEqual({ type: "log", lines: ["[2026-12-13T09:00:00] winget ready"] });
     // The setup the launcher ran is the one with progress lines in it.
     expect(world.bootstrap).toContain("Start-BootibleStep 'prepare' 'Get ready'");
@@ -164,7 +164,7 @@ describe("applyDevice", () => {
     expect(result.status).toBe("declined");
     expect(result.message).toContain("Windows permission was declined");
     expect(result.detail).toContain("canceled by the user");
-    expect(sent.map((e) => e.type)).toEqual(["plan"]);
+    expect(sent.map((e) => e.type)).toEqual(["plan", "end"]);
   });
 
   it("a setup that stopped part-way is a failure, not done", async () => {

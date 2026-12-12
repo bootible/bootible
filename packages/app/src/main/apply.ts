@@ -169,6 +169,7 @@ async function run(
 
   const monitor = createApplyMonitor({ emit: (event) => sendApply(sender, event), logPath });
   const result = await watch(runnerPath, logPath, monitor);
+  sendApply(sender, { type: "end" });
   job?.end(result.status === "done" ? "done" : "failed", result.message);
   // The setup holds the choices it applied (a Sunshine password among them).
   for (const file of [runnerPath, bootstrapPath]) void rm(file, { force: true }).catch(() => {});
