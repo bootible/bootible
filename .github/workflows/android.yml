@@ -1,0 +1,114 @@
+name: Android app
+
+on:
+  push:
+    paths:
+      - "android/**"
+      - "scripts/export-android-catalog.ts"
+      - "packages/core/src/android-*.ts"
+      - "packages/core/src/catalog.ts"
+      - "packages/core/src/registry.ts"
+      - "registry/devices/**"
+      - ".github/workflows/android.yml"
+  pull_request:
+    paths:
+      - "android/**"
+      - "scripts/export-android-catalog.ts"
+      - "packages/core/src/android-*.ts"
+      - "packages/core/src/catalog.ts"
+      - "packages/core/src/registry.ts"
+      - "registry/devices/**"
+      - ".github/workflows/android.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+# Versions read from each action's GitHub releases on 2026-12-12.
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: "npm"
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: "9.9.4"
+      - run: npm ci
+      - name: Export the catalog from @bootible/core
+        run: npm run export:android
+      - name: The committed catalog is the exported one
+        run: git diff --exit-code -- android/app/src/main/assets/catalog.json
+      - name: Unit tests
+        working-directory: android
+        run: gradle testDebugUnitTest
+      - name: Build the debug APK
+        working-directory: android
+        run: gradle assembleDebug
+      - uses: actions/upload-artifact@v7
+        with:
+          name: bootible-android-debug
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: android-unit-test-reports
+          path: android/app/build/reports/tests/
+          if-no-files-found: ignore
+
+  emulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: "npm"
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: "9.9.4"
+      - run: npm ci
+      - name: Export the catalog from @bootible/core
+        run: npm run export:android
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Build the app and its tests before the emulator starts
+        working-directory: android
+        run: gradle assembleDebug assembleDebugAndroidTest
+      - name: Emulator tests, Android 13, one display then two
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          arch: x86_64
+          target: default
+          profile: pixel_6
+          disable-animations: true
+          working-directory: android
+          script: bash ci/emulator-tests.sh
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: android-emulator-test-reports
+          path: |
+            android/build-reports/
+            android/app/build/reports/androidTests/
+            android/app/build/outputs/androidTest-results/
+          if-no-files-found: ignore

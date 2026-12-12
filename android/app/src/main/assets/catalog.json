@@ -1,0 +1,823 @@
+{
+  "schema": 1,
+  "groups": [
+    {
+      "id": "utilities",
+      "label": "Desktop utilities",
+      "notes": [],
+      "apps": [
+        {
+          "id": "obtainium",
+          "name": "Obtainium",
+          "desc": "Keeps apps installed from GitHub up to date",
+          "recommended": true,
+          "dualScreen": false,
+          "android": {
+            "package": "dev.imranr.obtainium",
+            "source": {
+              "kind": "github",
+              "repo": "ImranR98/Obtainium",
+              "assetPattern": "^app-{abi}-release\\.apk$"
+            }
+          }
+        },
+        {
+          "id": "fdroid",
+          "name": "F-Droid",
+          "desc": "Open-source app store",
+          "recommended": false,
+          "dualScreen": false,
+          "android": {
+            "package": "org.fdroid.fdroid",
+            "source": {
+              "kind": "fdroid"
+            }
+          }
+        },
+        {
+          "id": "aurorastore",
+          "name": "Aurora Store",
+          "desc": "Play Store client without a Google account",
+          "recommended": false,
+          "dualScreen": false,
+          "android": {
+            "package": "com.aurora.store",
+            "source": {
+              "kind": "fdroid"
+            }
+          }
+        },
+        {
+          "id": "shizuku",
+          "name": "Shizuku",
+          "desc": "Lets apps use system APIs without root",
+          "recommended": false,
+          "dualScreen": false,
+          "android": {
+            "package": "moe.shizuku.privileged.api",
+            "source": {
+              "kind": "github",
+              "repo": "RikkaApps/Shizuku",
+              "assetPattern": "^shizuku-v[\\d.]+.*-release\\.apk$"
+            }
+          }
+        },
+        {
+          "id": "mjolnir",
+          "name": "Mjolnir",
+          "desc": "Home-button app from the Thor setup guides",
+          "recommended": false,
+          "dualScreen": false,
+          "android": {
+            "package": "xyz.blacksheep.mjolnir",
+            "source": {
+              "kind": "github",
+              "repo": "blacksheepmvp/mjolnir",
+              "assetPattern": "^Mjolnir-v.*\\.apk$"
+            }
+          }
+        },
+        {
+          "id": "clustertune",
+          "name": "ClusterTune",
+          "desc": "Per-cluster CPU limits (underclocking)",
+          "recommended": false,
+          "dualScreen": false,
+          "android": {
+            "package": "com.aure.clustertune",
+            "source": {
+              "kind": "github",
+              "repo": "AurelioB/cluster-tune",
+              "assetPattern": "^ClusterTune-v[\\d.]+\\.apk$"
+            }
+          }
+        },
+        {
+          "id": "chdroid",
+          "name": "CHDroid",
+          "desc": "Converts disc images to CHD on the device",
+          "recommended": false,
+          "dualScreen": false,
+          "android": {
+            "package": "it.ottaviomiele.chd",
+            "source": {
+              "kind": "github",
+              "repo": "Ottavio97/CHDroid",
+              "assetPattern": "^app-{abi}-release\\.apk$"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "browsers",
+      "label": "Browsers",
+      "notes": [],
+      "apps": [
+        {
+          "id": "firefox",
+          "name": "Firefox",
+          "recommended": false,
+          "dualScreen": false,
+          "android": {
+            "package": "org.mozilla.firefox",
+            "source": {
+              "kind": "play"
+            }
+          }
+        },
+        {
+          "id": "chrome",
+          "name": "Chrome",
+          "recommended": false,
+          "dualScreen": false,
+          "android": {
+            "package": "com.android.chrome",
+            "source": {
+              "kind": "play"
+            }
+          }
+        },
+        {
+          "id": "opera",
+          "name": "Opera",
+          "recommended": false,
+          "dualScreen": false,
+          "android": {
+            "package": "com.opera.browser",
+            "source": {
+              "kind": "play"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "comms",
+      "label": "Communication",
+      "notes": [],
+      "apps": [
+        {
+          "id": "discord",
+          "name": "Discord",
+          "recommended": false,
+          "dualScreen": false,
+          "android": {
+            "package": "com.discord",
+            "source": {
+              "kind": "play"
+            }
+          }
+        },
+        {
+          "id": "signal",
+          "name": "Signal",
+          "recommended": false,
+          "dualScreen": false,
+          "android": {
+            "package": "org.thoughtcrime.securesms",
+            "source": {
+              "kind": "play"
+            }
+          }
+        },
+        {
+          "id": "telegram",
+          "name": "Telegram",
+          "recommended": false,
+          "dualScreen": false,
+          "android": {
+            "package": "org.telegram.messenger",
+            "source": {
+              "kind": "play"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "media",
+      "label": "Media",
+      "notes": [],
+      "apps": [
+        {
+          "id": "vlc",
+          "name": "VLC",
+          "recommended": false,
+          "dualScreen": false,
+          "android": {
+            "package": "org.videolan.vlc",
+            "source": {
+              "kind": "play"
+            }
+          }
+        },
+        {
+          "id": "spotify",
+          "name": "Spotify",
+          "recommended": false,
+          "dualScreen": false,
+          "android": {
+            "package": "com.spotify.music",
+            "source": {
+              "kind": "play"
+            }
+          }
+        },
+        {
+          "id": "plex",
+          "name": "Plex",
+          "recommended": false,
+          "dualScreen": false,
+          "android": {
+            "package": "com.plexapp.android",
+            "source": {
+              "kind": "play"
+            }
+          }
+        },
+        {
+          "id": "jellyfin",
+          "name": "Jellyfin",
+          "recommended": false,
+          "dualScreen": false,
+          "android": {
+            "package": "org.jellyfin.mobile",
+            "source": {
+              "kind": "play"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "ai",
+      "label": "AI tools",
+      "notes": [],
+      "apps": [
+        {
+          "id": "claude",
+          "name": "Claude",
+          "recommended": false,
+          "dualScreen": false,
+          "android": {
+            "package": "com.anthropic.claude",
+            "source": {
+              "kind": "play"
+            }
+          }
+        },
+        {
+          "id": "chatgpt",
+          "name": "ChatGPT",
+          "recommended": false,
+          "dualScreen": false,
+          "android": {
+            "package": "com.openai.chatgpt",
+            "source": {
+              "kind": "play"
+            }
+          }
+        },
+        {
+          "id": "gemini",
+          "name": "Gemini",
+          "recommended": false,
+          "dualScreen": false,
+          "android": {
+            "package": "com.google.android.apps.bard",
+            "source": {
+              "kind": "play"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "launchers",
+      "label": "Game launchers",
+      "notes": [],
+      "apps": [
+        {
+          "id": "droiddeck",
+          "name": "DroidDeck",
+          "desc": "SteamOS-style Steam, Proton and desktop on Android (needs ~4 GB)",
+          "recommended": false,
+          "dualScreen": false,
+          "android": {
+            "package": "com.droiddeck.launcher",
+            "source": {
+              "kind": "github",
+              "repo": "Droid-Deck/DroidDeck",
+              "assetPattern": "^DroidDeck-[\\d.]+\\.apk$"
+            }
+          }
+        },
+        {
+          "id": "gamenative",
+          "name": "GameNative",
+          "desc": "Runs your Steam library on Android",
+          "recommended": false,
+          "dualScreen": false,
+          "android": {
+            "package": "app.gamenative",
+            "source": {
+              "kind": "github",
+              "repo": "utkarshdalal/GameNative",
+              "assetPattern": "^gamenative-v[\\d.]+\\.apk$"
+            }
+          }
+        },
+        {
+          "id": "gamehublite",
+          "name": "GameHub Lite",
+          "desc": "Windows / Steam games on Android",
+          "recommended": false,
+          "dualScreen": false,
+          "android": {
+            "package": "gamehub.lite",
+            "source": {
+              "kind": "github",
+              "repo": "Producdevity/gamehub-lite",
+              "assetPattern": "^GameHub-Lite-v[\\d.]+\\.apk$"
+            }
+          }
+        },
+        {
+          "id": "cocoon",
+          "name": "Cocoon",
+          "desc": "Frontend built for dual-screen handhelds (beta)",
+          "recommended": false,
+          "dualScreen": false,
+          "android": {
+            "package": "rip.moth.cocoonshell",
+            "source": {
+              "kind": "github",
+              "repo": "inssekt/CocoonFE",
+              "assetPattern": "^cocoo?n-\\d+\\.apk$",
+              "prerelease": true
+            }
+          }
+        },
+        {
+          "id": "daijisho",
+          "name": "Daijishō",
+          "desc": "Emulation frontend",
+          "recommended": false,
+          "dualScreen": false,
+          "android": {
+            "package": "com.magneticchen.daijishou",
+            "source": {
+              "kind": "github",
+              "repo": "TapiocaFox/Daijishou",
+              "assetPattern": "^\\d+\\.apk$"
+            }
+          }
+        },
+        {
+          "id": "neostation",
+          "name": "NeoStation",
+          "desc": "Open-source emulation frontend with a setup wizard",
+          "recommended": false,
+          "dualScreen": false,
+          "android": {
+            "package": "com.neogamelab.neostation",
+            "source": {
+              "kind": "github",
+              "repo": "misobadev/neostation-frontend",
+              "assetPattern": "^neostation-android-{abi}-[\\w.+-]+\\.apk$"
+            }
+          }
+        },
+        {
+          "id": "jump",
+          "name": "Jump",
+          "desc": "Box-art frontend by Ryan Retro, with dual-screen support",
+          "recommended": false,
+          "dualScreen": false,
+          "android": {
+            "package": "com.ryanretro.jump",
+            "source": {
+              "kind": "byo",
+              "page": "https://www.patreon.com/c/RyanRetro"
+            }
+          }
+        },
+        {
+          "id": "consolelauncher",
+          "name": "Console Launcher",
+          "desc": "Frontend with dual-screen support (beta)",
+          "recommended": false,
+          "dualScreen": false,
+          "android": {
+            "package": "com.k2.consolelauncher",
+            "source": {
+              "kind": "github",
+              "repo": "likeich/console-launcher",
+              "assetPattern": "^ConsoleLauncher-v[\\w.\\-]+\\.apk$",
+              "prerelease": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "streaming",
+      "label": "Game streaming",
+      "notes": [],
+      "apps": [
+        {
+          "id": "moonlight",
+          "name": "Moonlight (client)",
+          "recommended": false,
+          "dualScreen": false,
+          "android": {
+            "package": "com.limelight",
+            "source": {
+              "kind": "github",
+              "repo": "moonlight-stream/moonlight-android",
+              "assetPattern": "^app-nonRoot-release\\.apk$"
+            }
+          }
+        },
+        {
+          "id": "artemis",
+          "name": "Artemis (Moonlight fork)",
+          "desc": "Moonlight fork with extra features for Apollo hosts",
+          "recommended": false,
+          "dualScreen": false,
+          "android": {
+            "package": "com.limelight.noir",
+            "source": {
+              "kind": "github",
+              "repo": "ClassicOldSong/moonlight-android",
+              "assetPattern": "^artemis-nonRoot_game-release\\.apk$",
+              "prerelease": true
+            }
+          }
+        },
+        {
+          "id": "steamlink",
+          "name": "Steam Link",
+          "recommended": false,
+          "dualScreen": false,
+          "android": {
+            "package": "com.valvesoftware.steamlink",
+            "source": {
+              "kind": "play"
+            }
+          }
+        },
+        {
+          "id": "geforcenow",
+          "name": "GeForce NOW",
+          "recommended": false,
+          "dualScreen": false,
+          "android": {
+            "package": "com.nvidia.geforcenow",
+            "source": {
+              "kind": "play"
+            }
+          }
+        },
+        {
+          "id": "xbox",
+          "name": "Xbox (Game Pass / cloud)",
+          "recommended": false,
+          "dualScreen": false,
+          "android": {
+            "package": "com.microsoft.xboxone.smartglass",
+            "source": {
+              "kind": "play"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "emulators",
+      "label": "Emulators",
+      "notes": [
+        "Emulators only — bring your own legally-owned, first-party backups.",
+        "EmuDeck for Android is Patreon early access: install it from the Android tab of EmuDeck on a Windows PC."
+      ],
+      "apps": [
+        {
+          "id": "retroarch",
+          "name": "RetroArch",
+          "desc": "Multi-system frontend + cores",
+          "recommended": false,
+          "dualScreen": false,
+          "android": {
+            "package": "com.retroarch.aarch64",
+            "abiPackages": {
+              "arm64-v8a": "com.retroarch.aarch64",
+              "armeabi-v7a": "com.retroarch.ra32"
+            },
+            "source": {
+              "kind": "vendor",
+              "page": "https://buildbot.libretro.com/stable/"
+            }
+          }
+        },
+        {
+          "id": "dolphin",
+          "name": "Dolphin (GameCube / Wii)",
+          "recommended": false,
+          "dualScreen": false,
+          "android": {
+            "package": "org.dolphinemu.dolphinemu",
+            "source": {
+              "kind": "play"
+            }
+          }
+        },
+        {
+          "id": "armsx2",
+          "name": "ARMSX2 (PS2)",
+          "desc": "PCSX2 port for Android",
+          "recommended": false,
+          "dualScreen": false,
+          "android": {
+            "package": "com.armsx2",
+            "source": {
+              "kind": "github",
+              "repo": "ARMSX2/ARMSX2",
+              "assetPattern": "^ARMSX2-[\\d.]+-a13-armv8\\.2-sdk33\\.apk$"
+            }
+          }
+        },
+        {
+          "id": "ppsspp",
+          "name": "PPSSPP (PSP)",
+          "recommended": false,
+          "dualScreen": false,
+          "android": {
+            "package": "org.ppsspp.ppsspp",
+            "source": {
+              "kind": "vendor",
+              "page": "https://www.ppsspp.org/download/"
+            }
+          }
+        },
+        {
+          "id": "duckstation",
+          "name": "DuckStation (PS1)",
+          "recommended": false,
+          "dualScreen": false,
+          "android": {
+            "package": "com.github.stenzek.duckstation",
+            "source": {
+              "kind": "play"
+            }
+          }
+        },
+        {
+          "id": "cemu",
+          "name": "Cemu (Wii U)",
+          "recommended": false,
+          "dualScreen": true,
+          "android": {
+            "package": "info.cemu.cemu",
+            "source": {
+              "kind": "github",
+              "repo": "sapphirerhodonite/cemu",
+              "assetPattern": "^Cemu\\.DualScreen\\.[\\d.]+\\.apk$"
+            }
+          }
+        },
+        {
+          "id": "azahar",
+          "name": "Azahar (3DS)",
+          "desc": "Citra successor; uses both screens on dual-screen devices",
+          "recommended": false,
+          "dualScreen": true,
+          "android": {
+            "package": "org.azahar_emu.azahar",
+            "source": {
+              "kind": "github",
+              "repo": "azahar-emu/azahar",
+              "assetPattern": "^azahar-android-vanilla-[\\d.]+\\.apk$"
+            }
+          }
+        },
+        {
+          "id": "eden",
+          "name": "Eden (Switch)",
+          "recommended": false,
+          "dualScreen": false,
+          "android": {
+            "package": "dev.eden.eden_emulator",
+            "source": {
+              "kind": "vendor",
+              "page": "https://stable.eden-emu.dev/latest/release.json"
+            }
+          }
+        },
+        {
+          "id": "vita3k",
+          "name": "Vita3K (PS Vita)",
+          "recommended": false,
+          "dualScreen": false,
+          "android": {
+            "package": "org.vita3k.emulator",
+            "source": {
+              "kind": "github",
+              "repo": "Vita3K/Vita3K-builds",
+              "assetPattern": "^vita3k-\\d+-[0-9a-f]+-android\\.apk$"
+            }
+          }
+        },
+        {
+          "id": "winlator",
+          "name": "Winlator (Windows games)",
+          "desc": "Runs Windows PC games through Wine + Box64",
+          "recommended": false,
+          "dualScreen": false,
+          "android": {
+            "package": "com.winlator",
+            "source": {
+              "kind": "github",
+              "repo": "brunodev85/winlator",
+              "assetPattern": "^Winlator_[\\d.]+\\.apk$"
+            }
+          }
+        },
+        {
+          "id": "melonds",
+          "name": "melonDS (Nintendo DS)",
+          "recommended": false,
+          "dualScreen": true,
+          "android": {
+            "package": "me.magnum.melonds",
+            "source": {
+              "kind": "github",
+              "repo": "rafaelvcaetano/melonDS-android",
+              "assetPattern": "^app-gitHub-prod-release\\.apk$"
+            }
+          }
+        },
+        {
+          "id": "watermelonds",
+          "name": "WatermelonDS (DS, dual screen)",
+          "desc": "melonDS fork that puts the bottom screen on a second display",
+          "recommended": false,
+          "dualScreen": true,
+          "android": {
+            "package": "me.magnum.melondualds",
+            "source": {
+              "kind": "github",
+              "repo": "SapphireRhodonite/WatermelonDS",
+              "assetPattern": "^WatermelonDS-[\\d.]+\\.apk$"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "network",
+      "label": "Network & VPN",
+      "notes": [],
+      "apps": [
+        {
+          "id": "tailscale",
+          "name": "Tailscale",
+          "recommended": false,
+          "dualScreen": false,
+          "android": {
+            "package": "com.tailscale.ipn",
+            "source": {
+              "kind": "play"
+            }
+          }
+        },
+        {
+          "id": "expressvpn",
+          "name": "ExpressVPN",
+          "recommended": false,
+          "dualScreen": false,
+          "android": {
+            "package": "com.expressvpn.vpn",
+            "source": {
+              "kind": "play"
+            }
+          }
+        },
+        {
+          "id": "surfshark",
+          "name": "Surfshark",
+          "recommended": false,
+          "dualScreen": false,
+          "android": {
+            "package": "com.surfshark.vpnclient.android",
+            "source": {
+              "kind": "play"
+            }
+          }
+        },
+        {
+          "id": "cyberghost",
+          "name": "CyberGhost",
+          "recommended": false,
+          "dualScreen": false,
+          "android": {
+            "package": "de.mobileconcepts.cyberghost",
+            "source": {
+              "kind": "play"
+            }
+          }
+        },
+        {
+          "id": "tunnelbear",
+          "name": "TunnelBear",
+          "recommended": false,
+          "dualScreen": false,
+          "android": {
+            "package": "com.tunnelbear.android",
+            "source": {
+              "kind": "play"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "passwords",
+      "label": "Password managers",
+      "notes": [],
+      "apps": [
+        {
+          "id": "1password",
+          "name": "1Password",
+          "recommended": false,
+          "dualScreen": false,
+          "android": {
+            "package": "com.onepassword.android",
+            "source": {
+              "kind": "play"
+            }
+          }
+        },
+        {
+          "id": "bitwarden",
+          "name": "Bitwarden",
+          "recommended": false,
+          "dualScreen": false,
+          "android": {
+            "package": "com.x8bit.bitwarden",
+            "source": {
+              "kind": "play"
+            }
+          }
+        },
+        {
+          "id": "keepassdx",
+          "name": "KeePassDX",
+          "desc": "Opens KeePass / KeePassXC databases on Android",
+          "recommended": false,
+          "dualScreen": false,
+          "android": {
+            "package": "com.kunzisoft.keepass.libre",
+            "source": {
+              "kind": "fdroid"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "defaultApps": [
+    "obtainium"
+  ],
+  "devices": [
+    {
+      "id": "ayn-thor",
+      "name": "AYN Thor",
+      "adbDetect": {
+        "models": [
+          "AYN Thor",
+          "Thor"
+        ],
+        "vendor": "ayn",
+        "resolutions": [
+          "1920x1080"
+        ]
+      }
+    }
+  ],
+  "vendors": {
+    "ayn": {
+      "name": "AYN",
+      "settingsPackage": "com.odin.settings"
+    },
+    "retroid": {
+      "name": "Retroid",
+      "settingsPackage": "com.rp.settings"
+    }
+  },
+  "vendorPageHosts": [
+    "buildbot.libretro.com",
+    "www.ppsspp.org",
+    "stable.eden-emu.dev"
+  ]
+}

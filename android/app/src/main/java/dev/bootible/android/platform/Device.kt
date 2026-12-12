@@ -1,0 +1,233 @@
+package dev.bootible.android.platform
+
+import android.content.ActivityNotFoundException
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageInstaller
+import android.content.pm.PackageManager
+import android.hardware.display.DisplayManager
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import android.view.Display
+import dev.bootible.android.core.AppInstaller
+import dev.bootible.android.core.Catalog
+import dev.bootible.android.core.DeviceFacts
+import dev.bootible.android.core.InstallResult
+import dev.bootible.android.core.InstalledApps
+import dev.bootible.android.core.InstalledVersion
+import dev.bootible.android.core.StoreOpener
+import dev.bootible.android.core.vendorOf
+import java.io.File
+import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.withContext
+
+/** Installed apps and their versions, from PackageManager (QUERY_ALL_PACKAGES
+ *  lets bootible see every app, as `pm list packages` does over the cable). */
+class PackageManagerApps(private val context: Context) : InstalledApps {
+    override fun versionOf(pkg: String): InstalledVersion? = try {
+        val info = context.packageManager.getPackageInfo(pkg, 0)
+        InstalledVersion(info.longVersionCode, info.versionName)
+    } catch (ignored: PackageManager.NameNotFoundException) {
+        null
+    }
+}
+
+/** What this device says about itself. */
+fun readDeviceFacts(context: Context, catalog: Catalog, apps: InstalledApps): DeviceFacts {
+    val dm = context.getSystemService(DisplayManager::class.java)
+    val main = dm.getDisplay(Display.DEFAULT_DISPLAY)
+    val mode = main?.mode
+    return DeviceFacts(
+        model = Build.MODEL.orEmpty(),
+        manufacturer = Build.MANUFACTURER.orEmpty(),
+        resolution = mode?.let { "${it.physicalWidth}x${it.physicalHeight}" },
+        abis = Build.SUPPORTED_ABIS.toList(),
+        vendor = vendorOf(catalog.vendors) { apps.versionOf(it) != null },
+    )
+}
+
+/** Whether Android lets bootible install apps ("Install unknown apps"). */
+interface InstallPermission {
+    fun granted(): Boolean
+
+    /** The Settings screen where the person allows it. */
+    fun settingsIntent(): Intent
+}
+
+class SystemInstallPermission(private val context: Context) : InstallPermission {
+    override fun granted(): Boolean = context.packageManager.canRequestPackageInstalls()
+
+    override fun settingsIntent(): Intent =
+        Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))
+}
+
+/**
+ * Signals that the person is back in bootible after leaving it (a Play Store
+ * page), or pressed Continue because the store opened beside bootible on the
+ * other screen and bootible never left the front.
+ */
+class ReturnSignal {
+    private val channel = Channel<Unit>(Channel.CONFLATED)
+    @Volatile private var away = false
+
+    fun paused() {
+        away = true
+    }
+
+    fun resumed() {
+        if (away) {
+            away = false
+            channel.trySend(Unit)
+        }
+    }
+
+    fun continuePressed() {
+        channel.trySend(Unit)
+    }
+
+    /** Forget a return from before the wait began. */
+    fun reset() {
+        channel.tryReceive()
+    }
+
+    suspend fun await() {
+        channel.receive()
+    }
+}
+
+/** Opens Play Store pages, then waits for the person to come back. */
+class PlayStoreOpener(private val context: Context, private val back: ReturnSignal) : StoreOpener {
+    override suspend fun openAndWait(pkg: String): Boolean {
+        back.reset()
+        val opened = withContext(Dispatchers.Main) {
+            listOf("market://details?id=$pkg", "https://play.google.com/store/apps/details?id=$pkg").any { uri ->
+                try {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(uri)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    true
+                } catch (ignored: ActivityNotFoundException) {
+                    false
+                }
+            }
+        }
+        if (opened) back.await()
+        return opened
+    }
+}
+
+/** Outcomes of committed installer sessions, by session id. */
+object InstallResults {
+    private val waiting = ConcurrentHashMap<Int, CompletableDeferred<Intent>>()
+
+    fun register(sessionId: Int): CompletableDeferred<Intent> =
+        CompletableDeferred<Intent>().also { waiting[sessionId] = it }
+
+    fun complete(sessionId: Int, intent: Intent) {
+        waiting.remove(sessionId)?.complete(intent)
+    }
+}
+
+/** Gets each session's status from PackageInstaller. A session that needs the
+ *  person to confirm sends its confirm screen first: bootible shows it. */
+class InstallResultReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val sessionId = intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1)
+        val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
+        if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+            val confirm = if (Build.VERSION.SDK_INT >= 33) {
+                intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
+            } else {
+                intent.extras?.get(Intent.EXTRA_INTENT) as? Intent
+            }
+            if (confirm == null) {
+                InstallResults.complete(sessionId, intent)
+                return
+            }
+            context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            return
+        }
+        InstallResults.complete(sessionId, intent)
+    }
+}
+
+/** Installs an APK with a PackageInstaller session. Android asks the person to
+ *  confirm each one. */
+class SessionInstaller(private val context: Context) : AppInstaller {
+    override suspend fun install(file: File, pkg: String): InstallResult {
+        val installer = context.packageManager.packageInstaller
+        val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
+            setAppPackageName(pkg)
+            setSize(file.length())
+            if (Build.VERSION.SDK_INT >= 31) {
+                // Updates of apps bootible installed can go through without asking.
+                setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+            }
+        }
+        val sessionId = withContext(Dispatchers.IO) { installer.createSession(params) }
+        val result = InstallResults.register(sessionId)
+        try {
+            withContext(Dispatchers.IO) {
+                installer.openSession(sessionId).use { session ->
+                    session.openWrite("base.apk", 0, file.length()).use { out ->
+                        file.inputStream().use { it.copyTo(out) }
+                        session.fsync(out)
+                    }
+                    val intent = Intent(context, InstallResultReceiver::class.java).setPackage(context.packageName)
+                    val pending = android.app.PendingIntent.getBroadcast(
+                        context,
+                        sessionId,
+                        intent,
+                        android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_MUTABLE,
+                    )
+                    session.commit(pending.intentSender)
+                }
+            }
+        } catch (e: Exception) {
+            InstallResults.complete(sessionId, Intent())
+            installer.abandonSessionQuietly(sessionId)
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            return InstallResult.Skip("bootible couldn't hand the app to Android (${e.message ?: e.javaClass.simpleName})")
+        }
+        return statusToResult(result.await())
+    }
+
+    private fun PackageInstaller.abandonSessionQuietly(id: Int) {
+        try {
+            abandonSession(id)
+        } catch (ignored: SecurityException) {
+            // Already gone.
+        }
+    }
+}
+
+/** STATUS_FAILURE_TIMEOUT, added in API 34. */
+private const val STATUS_FAILURE_TIMEOUT = 8
+
+/** What a session's final status means. The person saying no, an app that
+ *  doesn't fit this device, and a clash with what's installed are skips; a bad
+ *  download or a full device are failures. */
+fun statusToResult(intent: Intent): InstallResult = installResultFor(
+    intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE),
+    intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE),
+)
+
+fun installResultFor(status: Int, message: String?): InstallResult {
+    val detail = message?.let { " ($it)" }.orEmpty()
+    return when (status) {
+        PackageInstaller.STATUS_SUCCESS -> InstallResult.Success
+        PackageInstaller.STATUS_FAILURE_ABORTED -> InstallResult.Skip("Not installed: the install was cancelled")
+        PackageInstaller.STATUS_FAILURE_BLOCKED -> InstallResult.Skip("This device blocked the install$detail")
+        PackageInstaller.STATUS_FAILURE_CONFLICT ->
+            InstallResult.Skip("A copy from a different maker is installed; uninstall it to switch$detail")
+        PackageInstaller.STATUS_FAILURE_INCOMPATIBLE ->
+            InstallResult.Skip("This app doesn't run on this device$detail")
+        STATUS_FAILURE_TIMEOUT -> InstallResult.Skip("The install timed out waiting for a confirm")
+        PackageInstaller.STATUS_FAILURE_INVALID -> InstallResult.Fail("The download isn't a valid app$detail")
+        PackageInstaller.STATUS_FAILURE_STORAGE -> InstallResult.Fail("Not enough space on this device$detail")
+        else -> InstallResult.Fail("Android refused the install$detail")
+    }
+}
