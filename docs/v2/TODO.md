@@ -370,10 +370,13 @@ Left over:
       version counts, a later "Loaded <name>" clears it, and no log is not a
       failure. Tested against the line a real Deck wrote for Game Theme Music.
 - [ ] The "Loaded <name>" line that clears a load error has not been seen in a
-      real Deck's log: its wording is from Decky's source as remembered, not from
-      a capture. If Decky words it differently, a plugin that failed once and
-      then loaded in the same Steam session would still fail Verify until Steam
-      restarts.
+      real Deck's log. Its wording was wrong as first written and was corrected
+      on 12 Dec 2026 from Decky's source (`frontend/src/plugin-loader.tsx`, read
+      that day): Decky writes "Loaded <name> (v<version>) in <n>ms", and the
+      check looked for the name followed by the end of the message, so a plugin
+      that failed once and then loaded in the same Steam session kept failing
+      Verify. The check now takes Decky's line with or without a version. Still
+      not seen in a capture from a Deck.
 - [ ] Take the Emuchievements pin out once the Decky store offers a build newer
       than 2.0.5. The script already goes back to the store by itself then; the
       pin is only dead weight. The fix is merged upstream (EmuDeck/Emuchievements,
