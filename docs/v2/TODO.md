@@ -681,9 +681,19 @@ Left over:
 - [x] Set `RESEND_API_KEY` on the production API. Set by Gavin on 12 Dec 2026 and
       listed among production's secrets. Not proven by a sent email: the first
       sign-up on production is the check.
-- [ ] Passkeys, as the last build step: the account system (better-auth has a passkey
-      plugin; check its docs when planning), a way to register one in the app, and a
-      button on the phone sign-in page.
+- [ ] Passkeys, as the last build step. Gavin, 13 Dec 2026: a passkey belongs to
+      `bootible.dev`, and the phone page is built before passkeys inside the apps.
+  - [x] The account system and the phone pages: **Use a passkey** to sign in and
+        **Add a passkey** after allowing a device. Built 13 Dec 2026, tested against
+        the real account system with a software passkey; see "Passkeys on the phone
+        pages" in [design-web-signin.md](design-web-signin.md).
+  - [ ] Migration `0007` and the API on staging, then one run on a real phone.
+  - [ ] Migration `0007` and the API on production (Gavin's go-ahead).
+  - [ ] A place to see and remove the account's passkeys. There is none yet.
+  - [ ] Passkeys inside the apps: Android (Credential Manager and a Digital Asset
+        Links file on `bootible.dev`), Windows (a native call from the app), Mac
+        (Associated Domains, after Apple signing). Linux has no system passkeys,
+        so it keeps the phone.
 - [ ] Close what is left of the 12 gaps in [personas.md](personas.md) ("What the
       current site and app get wrong"). Checked against the code on 12 Dec 2026:
       4 are closed, 7 partly and 1 is open, listed in

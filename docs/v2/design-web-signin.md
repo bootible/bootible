@@ -27,7 +27,7 @@ Today this does not exist. The app saves profiles to the account, but the app on
 - Saving or editing profiles on the web. The app stays the place profiles are made.
 - Android profiles. The setup page makes no script for Android; they are listed, disabled, with a line pointing to the app.
 - Replacing the short code ("Send to my handheld" in [`design-web-builder.md`](design-web-builder.md)). That is for people with no account and is still not built.
-- Passkeys. The account system does not have them yet (`packages/api/src/auth.ts` notes them as a follow-up). They would suit the phone sign-in, and are their own change, not part of this one. *(Gavin, 7 Dec 2026: passkeys are the last thing built before bootible goes live.)*
+- Passkeys. The account system does not have them yet (`packages/api/src/auth.ts` notes them as a follow-up). They would suit the phone sign-in, and are their own change, not part of this one. *(Gavin, 7 Dec 2026: passkeys are the last thing built before bootible goes live. Built for the phone pages on 13 Dec 2026; see [Passkeys on the phone pages](#passkeys-on-the-phone-pages).)*
 - A bootible app for the Deck. That is the platform roadmap, not this.
 
 ## Anti-goals
@@ -183,6 +183,38 @@ Different from the build plan:
 - The plan line reads "Sunshine sign-in, with your saved password".
 
 Before the API is deployed anywhere, migration `0006` has to be on that environment's database.
+
+### Passkeys on the phone pages
+
+Built 13 Dec 2026. Gavin decided that day that a passkey belongs to `bootible.dev`, and that the phone page comes before passkeys inside the apps. Not yet deployed anywhere, and not tried on a real phone.
+
+A passkey is tied for good to the name it was made under. Changing that name later strands every passkey made so far, so the name is a setting with a warning beside it, not something worked out per request.
+
+| Part | Where |
+|---|---|
+| The plugin (`@better-auth/passkey`, held at the account system's version) and its settings | `packages/api/src/auth.ts` |
+| The name passkeys belong to, `PASSKEY_RP_ID`: `bootible.dev` in production, `staging.bootible.dev` on staging | `packages/api/wrangler.jsonc`, `packages/api/src/env.ts` |
+| Table `passkey` | `packages/api/migrations/0007_passkey.sql` |
+| **Use a passkey** on the sign-in page; **Add a passkey** on the approve page | `packages/api/src/link/pages.ts` |
+| Whether the approve page offers one | `packages/api/src/index.ts` (`PASSKEY_OFFER_MS`) |
+
+How it goes:
+
+1. A person signs in on the phone the usual way and allows the device. Under the last line the page then asks **Skip the password next time?** with **Add a passkey**. The phone asks for its fingerprint, face or screen lock and the passkey is saved to the account.
+2. Next time, the sign-in page's first button is **Use a passkey**. The phone asks the same way and the approve page opens. No email, password or authenticator code is typed.
+
+What limits it:
+
+- The server takes a passkey only from its own pages (`origin` is the API's own address), so another page under `bootible.dev` cannot use one.
+- Adding one needs a sign-in under a day old; that is the plugin's rule. The approve page leaves the offer out after 23 hours, so the offer never ends in a refusal.
+- Staging has its own name. A passkey made while testing is never offered on production, where it would fail.
+- A passkey sign-in does not ask for the authenticator code. The phone has already asked for its fingerprint, face or screen lock.
+- The buttons use the browser's own helpers (`PublicKeyCredential.parseRequestOptionsFromJSON` and `parseCreationOptionsFromJSON`, and `toJSON()` on the result). A phone whose browser lacks them is not shown the buttons. Which phone browsers have them was not checked against a list.
+- The offer is not shown to a person who just signed in with a passkey, or after **No**.
+
+Not built: passkeys inside the Windows, Mac and Android apps, a list of the account's passkeys, and removing one. The plugin has the calls for listing and removing; no page uses them, so there is no way yet to take a passkey off an account.
+
+Before the API is deployed anywhere, migration `0007` has to be on that environment's database.
 
 ## Verified and not
 

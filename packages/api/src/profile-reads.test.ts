@@ -1,34 +1,11 @@
-import type { D1Database } from "@cloudflare/workers-types";
 import { describe, expect, it } from "vitest";
-import { type D1Like, type D1StmtLike, upsertProfile } from "./db";
+import { upsertProfile } from "./db";
 import type { Bindings } from "./env";
 import app from "./index";
 import { collectLink, decideLink, startLink } from "./link/db";
-import { freshDb } from "./test-d1";
+import { freshDb, withAuthShape } from "./test-d1";
 
 const SETUP = "https://bootible.dev";
-
-/**
- * better-auth only starts on a database that has batch, exec and prepare, and its
- * queries read `meta` off every result. This adds those to the in-memory database.
- * Transactions (batch, exec) are never reached by a read, so they fail loudly.
- */
-function withAuthShape(db: D1Like): D1Database {
-  const unsupported = async () => {
-    throw new Error("better-auth used a D1 call this fake does not have");
-  };
-  const wrap = (stmt: D1StmtLike): unknown => ({
-    bind: (...values: unknown[]) => wrap(stmt.bind(...values)),
-    all: async () => ({ ...(await stmt.all()), meta: { changes: 0 } }),
-    first: () => stmt.first(),
-    run: () => stmt.run(),
-  });
-  return {
-    prepare: (q: string) => wrap(db.prepare(q)),
-    batch: unsupported,
-    exec: unsupported,
-  } as unknown as D1Database;
-}
 
 async function setup() {
   const db = freshDb(

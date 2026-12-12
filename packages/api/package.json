@@ -28,6 +28,8 @@
     "wrangler": "^4.105.0"
   },
   "dependencies": {
+    "@better-auth/core": "1.6.22",
+    "@better-auth/passkey": "1.6.22",
     "@bootible/core": "*",
     "better-auth": "^1.6.22",
     "better-auth-cloudflare": "^0.3.0",

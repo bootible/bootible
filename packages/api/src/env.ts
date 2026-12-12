@@ -21,6 +21,8 @@ export interface Bindings {
   RESEND_API_KEY?: string;
   /** From address for transactional email, e.g. "bootible <noreply@send.bootible.dev>". */
   EMAIL_FROM?: string;
+  /** The name passkeys belong to: "bootible.dev" in production. Changing it strands every passkey made so far. */
+  PASSKEY_RP_ID?: string;
   /** Comma-separated origins allowed to start and collect a link request; a host may start with "*." */
   ALLOWED_ORIGINS?: string;
   /** Rate limit for link requests. Unbound in local dev and tests, where requests are allowed. */

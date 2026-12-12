@@ -23,6 +23,12 @@ import { originAllowed } from "./sightings/worker";
 type Ctx = Context<Env>;
 const app = new Hono<Env>();
 
+/**
+ * The account system adds a passkey only from a sign-in under a day old. The approve
+ * page offers one a little inside that, so the offer never leads to a refusal.
+ */
+const PASSKEY_OFFER_MS = 23 * 60 * 60 * 1000;
+
 // better-auth instance, cached per origin per isolate. Re-creating it on every
 // request (plugins + D1 dialect setup) is a big slice of the auth latency; geolocation
 // is off so no per-request cf context is needed.
@@ -72,11 +78,12 @@ app.get("/link/:id", async (c) => {
   if (!/^[a-f0-9]{32}$/.test(id)) return send(goneLinkPage(), 404);
   const link = await peekLink(c.env.DATABASE, id, Date.now());
   if (link?.status !== "waiting") return send(goneLinkPage(), 410);
-  const user = await signedInUser(c);
-  if (!user) {
+  const session = await c.get("auth").api.getSession({ headers: c.req.raw.headers });
+  if (!session?.user) {
     return send(signInPage(id, Object.keys(socialProviders(c.env)) as Provider[], nonce), 200);
   }
-  return send(approvePage(id, link.code, nonce, user.email ?? ""), 200, true);
+  const recent = Date.now() - new Date(session.session.createdAt).getTime() < PASSKEY_OFFER_MS;
+  return send(approvePage(id, link.code, nonce, session.user.email ?? "", recent), 200, true);
 });
 
 // A link token read comes from the setup page on an allowed origin, so it gets that

@@ -41,7 +41,9 @@
       ],
       "vars": {
         "EMAIL_FROM": "bootible <noreply@updates.bootible.dev>",
-        "ALLOWED_ORIGINS": "https://bootible-a2h.pages.dev,https://*.bootible-a2h.pages.dev,http://localhost:8788"
+        "ALLOWED_ORIGINS": "https://bootible-a2h.pages.dev,https://*.bootible-a2h.pages.dev,http://localhost:8788",
+        // Staging passkeys get their own name, so a phone never offers one on production.
+        "PASSKEY_RP_ID": "staging.bootible.dev"
       }
     },
 
@@ -67,7 +69,9 @@
       ],
       "vars": {
         "EMAIL_FROM": "bootible <noreply@updates.bootible.dev>",
-        "ALLOWED_ORIGINS": "https://bootible.dev"
+        "ALLOWED_ORIGINS": "https://bootible.dev",
+        // Decided by Gavin, 13 Dec 2026. Changing it strands every passkey made so far.
+        "PASSKEY_RP_ID": "bootible.dev"
       }
     }
   }
