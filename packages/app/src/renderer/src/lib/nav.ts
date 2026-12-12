@@ -1,6 +1,6 @@
 /** The only screens that make sense before a device is chosen: the account
- *  screens, the two pickers, and the web page's list of saved profiles (a
- *  profile names its own device). Every other screen reads the selected device
+ *  screens, the two pickers, and the web page's list of saved profiles and its code
+ *  pad (a profile or a code names its own device). Every other screen reads the selected device
  *  (its capabilities, its choices, its device-tagged profiles), so the rule is
  *  "everything except these", not a hand-kept list that a new screen can be
  *  left off. */
@@ -13,6 +13,7 @@ export const NO_DEVICE_VIEWS: ReadonlySet<string> = new Set([
   "platform",
   "devices",
   "saved",
+  "code",
 ]);
 
 /**

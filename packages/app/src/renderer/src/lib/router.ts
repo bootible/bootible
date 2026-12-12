@@ -26,7 +26,7 @@ export const VIEWS = [
 
 /** Screens only the page on bootible.dev has. The app's own markup has none of
  *  them (web/html adds them), so in the desktop app their names stay unknown. */
-export const WEB_VIEWS = ["saved"] as const;
+export const WEB_VIEWS = ["saved", "code"] as const;
 
 export type View = (typeof VIEWS)[number] | (typeof WEB_VIEWS)[number];
 

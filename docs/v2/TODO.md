@@ -429,8 +429,17 @@ Left over:
       [design-web-signin.md](design-web-signin.md)), so the script stops asking for the
       Sunshine password on the handheld.
 - [ ] The "Send to my handheld" short code (slice two in
-      [design-web-builder.md](design-web-builder.md)), with a rate limit and logging rule
-      like the device check endpoint's.
+      [design-web-builder.md](design-web-builder.md)). Built 12 Dec 2026, as
+      six taps and no typed command (Gavin, 12 Dec 2026): the last step's
+      **Send to my handheld** saves the choices for 7 days and shows a
+      6-character code; **Enter a code** on the first screen is a pad of big
+      buttons that loads them. bootible's server keeps choices only and never
+      makes a script. Passwords are refused by the server and never sent by the
+      page. Reads and saves are limited per address, and the code travels in
+      the request body so it is not in the request log. Tested with stand-ins
+      for the server's store and the browser. Not ticked: the API is not
+      deployed to staging or production, so the two buttons answer "Something
+      went wrong" on the live page until it is; not seen on a handheld.
 - [x] Keep the choices on the browser setup page across a reload. Built 12 Dec
       2026 (`web/keep.ts`), on the close-out plan's default: a reload returns to
       the same step with every choice as it was. The choices are kept in that

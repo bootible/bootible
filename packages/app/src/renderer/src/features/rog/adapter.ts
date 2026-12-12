@@ -2,6 +2,7 @@ import { suggestWindowsAccountName, windowsComputerName } from "@bootible/core/b
 import { type DeviceAdapter, registerAdapter } from "../../lib/device-adapter";
 import { rog } from "../../lib/rog-state";
 import { surface } from "../../lib/surface";
+import { sendToHandheld } from "../../web/code";
 import { windowsDownload } from "../../web/download";
 import { prepareRogAccess, rogAccess, rogAccessSummary } from "./access";
 import {
@@ -52,7 +53,7 @@ const windowsAdapter: DeviceAdapter = {
   configureIncomplete: rogConfigureIncomplete,
   prepareAccess: prepareRogAccess,
   access: rogAccess,
-  media: (ctx) => (surface.web ? [windowsDownload()] : rogMedia(ctx)),
+  media: (ctx) => (surface.web ? [windowsDownload(), sendToHandheld()] : rogMedia(ctx)),
   mediaBlockers: rogMediaBlockers,
   pickers: () => rogPickers,
   summary: (step) =>

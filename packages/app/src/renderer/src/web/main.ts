@@ -21,8 +21,9 @@ import { hydrateDevices, hydratePlatforms } from "../features/rog/device";
 import { enterAccess, enterApps, enterConfigure } from "../features/wizard/screens";
 import { registerRoute, syncFromHash } from "../lib/router";
 import { wireShell } from "../lib/shell-events";
+import { enterCode } from "./code";
 import { keepChoices, restoreChoices } from "./keep";
-import { enterLastStep, enterSaved } from "./saved";
+import { clearLoadedProfile, enterLastStep, enterSaved } from "./saved";
 
 const markImg = document.querySelector<HTMLImageElement>("#brand-mark");
 if (markImg) markImg.src = appIconSmall;
@@ -40,6 +41,7 @@ document.querySelector<HTMLButtonElement>("#brand-home")?.addEventListener("clic
 
 registerRoute("platform", () => void hydratePlatforms());
 registerRoute("saved", () => void enterSaved());
+registerRoute("code", () => enterCode(clearLoadedProfile));
 registerRoute("devices", () => void hydrateDevices());
 registerRoute("configure", () => void enterConfigure());
 registerRoute("apps", () => void enterApps());
