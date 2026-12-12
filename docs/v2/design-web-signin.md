@@ -124,8 +124,8 @@ B is the one that meets the project's rule. It is also the larger piece: the pho
 
 ## Release order
 
-1. Link request, phone pages, profile list, download without passwords (A).
-2. Unlock on the phone (B).
+1. Link request, phone pages, profile list, download without passwords (A). Built 7 Dec 2026.
+2. Unlock on the phone (B). Built 12 Dec 2026; see "Second slice" under As built.
 
 ## As built
 
@@ -147,6 +147,42 @@ Different from the design above:
 - The handheld gives up on a request after 10 seconds and on the GitHub key lookup after 5.
 - Starts are limited per address and collects per request, 30 a minute each.
 - A token read never returns `secrets_enc`.
+
+### Second slice: saved passwords unlocked on the phone
+
+Built 12 Dec 2026 on Gavin's three choices: the Sunshine password rides inside the downloaded script and the script takes it out of its own file once it has used it; every profile's Sunshine password is sent in one bundle; the phone takes the sync passphrase only, not the recovery code. Not yet run against a deployed API or on a real phone and handheld.
+
+| Part | Where |
+|---|---|
+| Sealing for a one-time key: ECDH P-256, HKDF-SHA-256 (salt: the request id; info `bootible-link-secrets-v1`), AES-256-GCM | `packages/core/src/link-secrets.ts` |
+| Table `link_secret` | `packages/api/migrations/0006_link_secrets.sql` |
+| `POST /api/link/<id>/secrets` (the phone, signed in, same origin), `GET /api/link/<id>/secrets` (the handheld, header `X-Link-Secret`) | `packages/api/src/link/routes.ts`, `db.ts` |
+| The phone's second step, **Send your saved passwords too?** | `packages/api/src/link/pages.ts`, `packages/api/src/link/unlock/` |
+| The phone's script, built from `unlock/` and committed; served at `GET /link/unlock.js` | `packages/api/scripts/build-unlock.mjs`, `packages/api/src/link/unlock.bundle.ts` |
+| Handheld: the key, the QR address, collecting | `packages/app/src/renderer/src/web/link.ts` |
+| Handheld: the line on the list, the note on the last step, the password for the script | `packages/app/src/renderer/src/web/saved.ts`, `saved-password.ts`, `download.ts` |
+| The scripts: set the carried password, then take it out of the file | `packages/core/src/carried-password.ts`, `deck-provision.ts`, `strip.ts`, `web-setup.ts` |
+
+How it goes:
+
+1. The handheld makes a key pair for each request. The private half cannot be exported and never leaves the page's memory. The public half goes after the `#` of the QR address (`bootible.dev/l/<id>#k=<key>`). A browser does not send that part, so neither bootible.dev nor the API sees it. The sign-in page keeps it in the tab (`sessionStorage`, `bootible-link-key:<id>`) while a provider's sign-in takes the page away, and the approve page takes it back out.
+2. After **Yes, allow**, the phone reads the account's key material. With none, or with no key in the address, it tells the API nothing is coming and shows the usual last line. Otherwise it asks **Send your saved passwords too?**, with **Sync passphrase**, **Send passwords** and **Not now**.
+3. The passphrase opens the sync key on the phone (Argon2id, as in the app). Each live profile's `sunshinePass` is opened and all of them are locked again for the handheld's key, as one bundle of at most 16,384 characters. The passphrase, the sync key and the opened passwords stay in the phone's page.
+4. The API keeps the bundle for at most 10 minutes from the approval and hands it over once. It cannot open it.
+5. The handheld asks for the bundle every 3 seconds from the moment the list shows, and goes on asking after a profile is picked, because the phone takes longer over a passphrase than a person takes to press a card. When it opens, the list says "Your saved passwords arrived. The script won't ask for them." and the last step's note changes to "Your saved Sunshine password is included. The script won't ask for it."
+6. The password is held in the link client's memory, beside the token, and goes when the token does. It is never in the page's choices, so it is not in what the page keeps for a reload or sends for a short code.
+7. The script holds it on one line, as base64. Straight after setting it, the Steam Deck script rewrites that line in its own file to hold nothing. On Windows there are two copies: the first window empties the line in the downloaded `.cmd` once Windows has let the second window start, and the second window empties it in the temp copy it is running from once the password is set. Each says "Removed the Sunshine password from this script." or, if it could not, "Couldn't remove the Sunshine password from this script. Delete the file when you're done." A script run a second time finds the line empty and asks.
+
+Different from the build plan:
+
+- `link_secret` is made when the phone allows the request, and holds the account and the hash of the request's secret. The handheld's collect deletes the request row, so by the time the phone sends there is nothing else to check against.
+- The phone can say "nothing is coming" (`{"none":true}`), so the handheld stops asking at once on **Not now**, no sync key, or no saved passwords.
+- The password does not go into the profile's `secrets` on the handheld. It is kept apart and asked for when the script is made.
+- A password typed on the page is still never carried. Only one that came through the phone is.
+- The plan's 30-second limit on opening the key was not built: the work cannot be stopped part-way from the page. A phone that runs out of memory gets "This phone couldn't open your passwords, so your handheld's script will ask for them."
+- The plan line reads "Sunshine sign-in, with your saved password".
+
+Before the API is deployed anywhere, migration `0006` has to be on that environment's database.
 
 ## Verified and not
 

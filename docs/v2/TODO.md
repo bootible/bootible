@@ -429,7 +429,12 @@ Left over:
 
 - [ ] Saved passwords unlocked on the phone (the second slice in
       [design-web-signin.md](design-web-signin.md)), so the script stops asking for the
-      Sunshine password on the handheld.
+      Sunshine password on the handheld. Built 12 Dec 2026 and tested in the repository
+      only. Still to do, in order: migration `0006` then the API on staging; one run with
+      a real phone and a handheld (scan, allow, type the sync passphrase, pick a profile,
+      download, run, and see the script set the password and take it out of its file);
+      the same on production; then delete
+      [plans/phone-unlock-passwords.md](plans/phone-unlock-passwords.md).
 - [x] The "Send to my handheld" short code (slice two in
       [design-web-builder.md](design-web-builder.md)). Built 12 Dec 2026, as
       six taps and no typed command (Gavin, 12 Dec 2026): the last step's

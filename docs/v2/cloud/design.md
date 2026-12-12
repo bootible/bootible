@@ -98,6 +98,7 @@ A `CloudClient` module + IPCs (`cloud:status|signIn|signOut|setupKey|unlock|sync
   - cloud-only → add; locally-newer → keep + upload; cloud-newer & local unchanged → replace.
   - **both changed since lastSynced → keep both** (`"<name> (conflict — <device>)"`).
 - **Delete** → tombstone locally + `DELETE`; apply incoming tombstones on pull.
+- A handheld signed in by phone never reads `secrets_enc`. Its Sunshine passwords are opened on the phone and sent locked for the handheld's one-time key ([design-web-signin.md](../design-web-signin.md), second slice); the server holds that bundle for at most 10 minutes and cannot open it.
 - Profiles whose `secrets_enc` can't be decrypted (DEK not unlocked here) appear with secrets gated behind "unlock"; non-secret build still works.
 
 ### Cross-cutting concerns
