@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { httpPort, type PortWindow } from "./http-port";
+import { httpPort, type PortWindow, providerReturn } from "./http-port";
 import { AccountError } from "./port";
 
 type Answer = { status: number; body?: unknown } | "down";
@@ -7,7 +7,33 @@ type Prompt = { gives: unknown } | { stops: string } | "none";
 
 function browser(answers: Answer[], prompt: Prompt = { gives: { id: "cred-1" } }) {
   const calls: { url: string; method: string; body: unknown; credentials: unknown }[] = [];
+  /** The addresses the page was sent to, and what it kept for the way back. */
+  const went: string[] = [];
+  const kept = new Map<string, string>();
   const win: PortWindow = {
+    location: {
+      pathname: "/account",
+      search: "",
+      hash: "",
+      assign: (url) => {
+        went.push(url);
+      },
+    },
+    history: {
+      replaceState: (_data, _unused, url) => {
+        const to = new URL(url, "http://page.test");
+        Object.assign(win.location, { pathname: to.pathname, search: to.search, hash: to.hash });
+      },
+    },
+    sessionStorage: {
+      getItem: (key) => kept.get(key) ?? null,
+      setItem: (key, value) => {
+        kept.set(key, value);
+      },
+      removeItem: (key) => {
+        kept.delete(key);
+      },
+    },
     fetch: (async (url: string, init: RequestInit = {}) => {
       calls.push({
         url,
@@ -34,7 +60,7 @@ function browser(answers: Answer[], prompt: Prompt = { gives: { id: "cred-1" } }
       },
     };
   }
-  return { port: httpPort(win), calls };
+  return { port: httpPort(win), calls, win, went, kept };
 }
 
 const kind = async (work: Promise<unknown>) =>
@@ -240,6 +266,73 @@ describe("asking for a new email address from a page", () => {
     expect(calls[0]).toMatchObject({
       url: "/api/account/email/change",
       body: { newEmail: "new@example.com", password: "pw" },
+    });
+  });
+});
+
+describe("linking and unlinking a provider from a page", () => {
+  it("remembers which provider, then goes to the address the server gave", async () => {
+    const { port, calls, win, went, kept } = browser([
+      { status: 200, body: { url: "https://github.com/login/oauth/authorize?state=s" } },
+    ]);
+    expect(await port.linkProvider("github", "pw")).toBe("leaving");
+    expect(calls[0]).toMatchObject({
+      url: "/api/account/providers/link",
+      body: { provider: "github", password: "pw" },
+    });
+    expect(went).toEqual(["https://github.com/login/oauth/authorize?state=s"]);
+    expect(kept.get("bootible.account.linking")).toBe("github");
+
+    // Back on the page with the provider's answer in the address.
+    win.location.search = "?error=email_doesn%27t_match";
+    win.location.hash = "#providers";
+    expect(providerReturn(win)).toEqual({ provider: "github", error: "email_doesn't_match" });
+    expect(win.location.search).toBe("");
+    expect(kept.size).toBe(0);
+    // Read once: a reload says nothing.
+    expect(providerReturn(win)).toBeNull();
+  });
+
+  it("says nothing for an address this browser did not make the trip for", () => {
+    const { win } = browser([]);
+    win.location.search = "?error=email_doesn%27t_match";
+    expect(providerReturn(win)).toBeNull();
+    expect(win.location.search).toBe("?error=email_doesn%27t_match");
+  });
+
+  it("comes back with no error when the provider gave none", async () => {
+    const { port, win } = browser([{ status: 200, body: { url: "https://example.test/go" } }]);
+    await port.linkProvider("google", "");
+    expect(providerReturn(win)).toEqual({ provider: "google", error: null });
+  });
+
+  it.each([
+    [{ status: 403, body: { error: "wrong_password" } }, "wrong"],
+    [{ status: 403, body: { error: "stale" } }, "stale"],
+  ] as const)("stays put when linking answers %o", async (answer, expected) => {
+    const { port, went, kept } = browser([answer]);
+    expect(await port.linkProvider("github", "pw")).toBe(expected);
+    expect(went).toEqual([]);
+    expect(kept.size).toBe(0);
+  });
+
+  it("is a failure when the server gives no address to go to", async () => {
+    const { port, went } = browser([{ status: 200, body: {} }]);
+    expect(await kind(port.linkProvider("github", ""))).toBe("offline");
+    expect(went).toEqual([]);
+  });
+
+  it.each([
+    [{ status: 200, body: { ok: true } }, "unlinked"],
+    [{ status: 403, body: { error: "wrong_password" } }, "wrong"],
+    [{ status: 403, body: { error: "stale" } }, "stale"],
+    [{ status: 409, body: { error: "last_way_in" } }, "last"],
+  ] as const)("unlinking: %o is %s", async (answer, expected) => {
+    const { port, calls } = browser([answer]);
+    expect(await port.unlinkProvider("google", "pw")).toBe(expected);
+    expect(calls[0]).toMatchObject({
+      url: "/api/account/providers/unlink",
+      body: { provider: "google", password: "pw" },
     });
   });
 });

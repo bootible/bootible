@@ -9,6 +9,7 @@ import {
   type Overview,
   type RemovePasskeyResult,
   type TwoFactorSetup,
+  type UnlinkProviderResult,
 } from "./port";
 import { day } from "./sections";
 
@@ -45,6 +46,7 @@ const OVERVIEW: Overview = {
   twoFactor: false,
   canAddPasskey: true,
   passkeys: [{ id: "pk-1", name: null, synced: true, createdAt: "2026-12-12T12:00:00.000Z" }],
+  providers: [],
   signIns: [
     {
       id: "s-here",
@@ -88,6 +90,8 @@ interface Fake {
     confirmTwoFactor: "on" | "wrong";
     stopTwoFactor: "off" | "wrong";
     newBackupCodes: string[] | "wrong";
+    linkProvider: "leaving" | "wrong" | "stale";
+    unlinkProvider: UnlinkProviderResult;
   };
 }
 
@@ -107,6 +111,8 @@ function fake(first: Overview | AccountError = OVERVIEW): Fake {
       confirmTwoFactor: "on",
       stopTwoFactor: "off",
       newBackupCodes: [],
+      linkProvider: "leaving",
+      unlinkProvider: "unlinked",
     },
     port: {} as AccountPort,
   };
@@ -143,6 +149,8 @@ function fake(first: Overview | AccountError = OVERVIEW): Fake {
     confirmTwoFactor: answering("confirmTwoFactor"),
     stopTwoFactor: answering("stopTwoFactor"),
     newBackupCodes: answering("newBackupCodes"),
+    linkProvider: answering("linkProvider"),
+    unlinkProvider: answering("unlinkProvider"),
     endSignIn: (id) => change(`endSignIn ${id}`)(),
     endOtherSignIns: change("endOtherSignIns"),
     signOut: change("signOut"),
@@ -193,6 +201,7 @@ describe("the account space", () => {
       ["Passkeys", "#passkeys"],
       ["Password", "#password"],
       ["Two-factor sign-in", "#two-factor"],
+      ["Other ways to sign in", "#providers"],
       ["Where you're signed in", "#sign-ins"],
     ]);
     for (const link of links) {
@@ -215,7 +224,7 @@ describe("the account space", () => {
     f.next = [OVERVIEW];
     buttonNamed(host, "Try again")?.click();
     await settle();
-    expect(host.querySelectorAll(".account-panel")).toHaveLength(5);
+    expect(host.querySelectorAll(".account-panel")).toHaveLength(6);
   });
 
   it("goes back to signing in when the sign-in has ended", async () => {
@@ -822,5 +831,165 @@ describe("Email", () => {
     expect(text(inSection("email", ".account-panel-status"))).toBe(
       "Sign in again to change your email.",
     );
+  });
+});
+
+describe("Other ways to sign in", () => {
+  const PROVIDERS = [
+    { id: "google", linked: true },
+    { id: "github", linked: false },
+  ];
+  const rows = () =>
+    [...document.querySelectorAll<HTMLElement>("#providers .account-row")].map((r) => [
+      text(r.querySelector(".account-row-name")),
+      text(r.querySelector(".account-row-about")),
+      r.querySelector("button")?.getAttribute("aria-label"),
+    ]);
+  const press = async (label: string) => {
+    document.querySelector<HTMLButtonElement>(`#providers button[aria-label="${label}"]`)?.click();
+    await settle();
+  };
+  const says = () => text(inSection("providers", ".account-panel-status"));
+
+  it("says in words which are linked, and names each button for its provider", async () => {
+    await mount(fake({ ...OVERVIEW, providers: PROVIDERS }));
+    expect(rows()).toEqual([
+      ["Google", "Linked. You can sign in to bootible with it.", "Unlink Google"],
+      ["GitHub", "Not linked.", "Link GitHub"],
+    ]);
+    expect(text(inSection("providers", ".account-panel-intro"))).toContain("u@example.com");
+  });
+
+  it("says so when the server offers none", async () => {
+    await mount(fake());
+    expect(text(inSection("providers", ".account-empty"))).toBe(
+      "No other ways to sign in are set up here.",
+    );
+  });
+
+  it("asks for the password, then goes to the provider", async () => {
+    const f = fake({ ...WITH_PASSWORD, providers: PROVIDERS });
+    await mount(f);
+    await press("Link GitHub");
+    expect(text(document.querySelector("dialog h2"))).toBe("Link GitHub");
+    type("Your password", "correct horse");
+    await submit();
+    expect(f.calls).toEqual(["overview", "linkProvider github correct horse"]);
+    expect(says()).toBe("Taking you to GitHub…");
+    expect(document.querySelector("dialog")).toBeNull();
+  });
+
+  it("stays open on a wrong password", async () => {
+    const f = fake({ ...WITH_PASSWORD, providers: PROVIDERS });
+    f.answers.linkProvider = "wrong";
+    await mount(f);
+    await press("Link GitHub");
+    type("Your password", "x");
+    await submit();
+    expect(dialogSays()).toBe("That password isn't right.");
+  });
+
+  it("goes straight to the provider with no password, and asks an old sign-in to sign in again", async () => {
+    const f = fake({ ...OVERVIEW, providers: PROVIDERS });
+    await mount(f);
+    await press("Link GitHub");
+    expect(document.querySelector("dialog")).toBeNull();
+    expect(f.calls).toEqual(["overview", "linkProvider github"]);
+    expect(says()).toBe("Taking you to GitHub…");
+
+    const old = fake({ ...OVERVIEW, providers: PROVIDERS });
+    old.answers.linkProvider = "stale";
+    document.body.replaceChildren();
+    await mount(old);
+    await press("Link GitHub");
+    expect(says()).toBe("Sign in again to link GitHub.");
+  });
+
+  it("unlinks with the password, and says so", async () => {
+    const f = fake({ ...WITH_PASSWORD, providers: PROVIDERS });
+    await mount(f);
+    await press("Unlink Google");
+    expect(text(document.querySelector("dialog h2"))).toBe("Unlink Google?");
+    type("Your password", "correct horse");
+    await submit();
+    expect(f.calls).toEqual(["overview", "unlinkProvider google correct horse", "overview"]);
+    expect(says()).toBe("Google unlinked.");
+  });
+
+  it.each([
+    ["wrong", "That password isn't right."],
+    ["last", "Google is the only way in to your account. Set a password or add a passkey first."],
+  ] as const)("keeps the dialog open when unlinking answers %s", async (result, message) => {
+    const f = fake({ ...WITH_PASSWORD, providers: PROVIDERS });
+    f.answers.unlinkProvider = result;
+    await mount(f);
+    await press("Unlink Google");
+    type("Your password", "x");
+    await submit();
+    expect(dialogSays()).toBe(message);
+  });
+
+  it("asks once with no password, and says what to add when it is the only way in", async () => {
+    const f = fake({ ...OVERVIEW, providers: PROVIDERS });
+    f.answers.unlinkProvider = "last";
+    await mount(f);
+    await press("Unlink Google");
+    expect(f.calls).toEqual(["overview"]);
+    answer("confirm");
+    await settle();
+    expect(f.calls).toEqual(["overview", "unlinkProvider google"]);
+    expect(says()).toBe(
+      "Google is the only way in to your account. Set a password or add a passkey first.",
+    );
+  });
+
+  it("does nothing when the person keeps it", async () => {
+    const f = fake({ ...OVERVIEW, providers: PROVIDERS });
+    await mount(f);
+    await press("Unlink Google");
+    answer("cancel");
+    await settle();
+    expect(f.calls).toEqual(["overview"]);
+  });
+
+  describe("coming back from the provider", () => {
+    const back = async (overview: Overview, error: string | null) => {
+      const host = document.createElement("main");
+      document.body.append(host);
+      mountAccountSpace(host, fake(overview).port, {
+        onSignedOut: () => {},
+        cameBack: { provider: "github", error },
+      });
+      await settle();
+      return inSection("providers", ".account-panel-status .status-msg");
+    };
+    const linked = { ...OVERVIEW, providers: [{ id: "github", linked: true }] };
+    const notLinked = { ...OVERVIEW, providers: [{ id: "github", linked: false }] };
+
+    it("says it is linked only when the account says so", async () => {
+      const line = await back(linked, null);
+      expect(text(line)).toBe("GitHub linked.");
+      expect(line?.classList.contains("status-success")).toBe(true);
+    });
+
+    it.each([
+      [
+        "email_doesn't_match",
+        "That GitHub account uses a different email address from your bootible account, so it wasn't linked.",
+        "status-warning",
+      ],
+      [
+        "account_already_linked_to_different_user",
+        "That GitHub account is already linked to another bootible account.",
+        "status-warning",
+      ],
+      ["access_denied", "GitHub wasn't linked.", "status-info"],
+      [null, "GitHub wasn't linked.", "status-info"],
+      ["invalid_code", "Couldn't link GitHub. Try again.", "status-error"],
+    ] as const)("explains %s", async (error, message, kind) => {
+      const line = await back(notLinked, error);
+      expect(text(line)).toBe(message);
+      expect(line?.classList.contains(kind)).toBe(true);
+    });
   });
 });

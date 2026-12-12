@@ -3,14 +3,22 @@
 // through the port, so the same screen serves the web page and the app.
 import { StatusMessage, statusLine } from "../../components/StatusMessage";
 import { el } from "../../lib/dom";
-import { AccountError, type AccountPort, failureText, type Overview } from "./port";
-import { SECTIONS, type SectionContext, type SectionId } from "./sections";
+import {
+  AccountError,
+  type AccountPort,
+  failureText,
+  type Overview,
+  type ProviderReturn,
+} from "./port";
+import { providerReturnNote, SECTIONS, type SectionContext, type SectionNote } from "./sections";
 
 export interface AccountSpaceOptions {
   /** Called when the sign-in has ended, or the person signed out. */
   onSignedOut(): void;
   /** The section the address names (the text after #), shown first. */
   startAt?: string;
+  /** The person has just come back from a provider they asked to link. */
+  cameBack?: ProviderReturn | null;
 }
 
 export interface AccountSpace {
@@ -70,21 +78,23 @@ export function mountAccountSpace(
 
   let first = true;
 
-  function draw(overview: Overview, note?: { section: SectionId; message: string }): void {
+  function draw(overview: Overview, given?: SectionNote): void {
+    const note =
+      given ?? (first && options.cameBack ? providerReturnNote(options.cameBack, overview) : null);
     who.textContent = overview.email ? `Signed in as ${overview.email}` : "";
     nav.hidden = false;
     main.replaceChildren(...SECTIONS.map((section) => section.build(overview, ctx)));
     if (note) {
       const line = main.querySelector<HTMLElement>(`#${note.section} .account-panel-status`);
-      if (line) statusLine(line).set({ kind: "success", message: note.message });
+      if (line) statusLine(line).set({ kind: note.kind ?? "success", message: note.message });
     }
-    if (first && options.startAt) {
-      main.querySelector(`#${CSS.escape(options.startAt)}`)?.scrollIntoView?.();
-    }
+    const startAt = first && (options.cameBack ? "providers" : options.startAt);
+    const target = startAt ? document.getElementById(startAt) : null;
+    if (target && main.contains(target)) target.scrollIntoView?.();
     first = false;
   }
 
-  async function reload(note?: { section: SectionId; message: string }): Promise<void> {
+  async function reload(note?: SectionNote): Promise<void> {
     if (first) {
       nav.hidden = true;
       main.replaceChildren(StatusMessage({ kind: "loading", message: "Reading your account…" }));

@@ -1,6 +1,6 @@
 # Design: the account space
 
-Status: approved by Gavin, 13 Dec 2026 ("Yes, build it"). Steps 1 to 3 of the build order are built; the rest is not. See "What is built" at the end.
+Status: approved by Gavin, 13 Dec 2026 ("Yes, build it"). Steps 1 to 4 of the build order are built; the rest is not. See "What is built" at the end.
 
 ## Why
 
@@ -133,7 +133,24 @@ Step 3, 13 Dec 2026: **Email**.
 - **An address another account already has** gets the same answer as a free one, and no link. The page cannot be used to find out who has an account. The old address is still told.
 - **Not built:** a way to see or cancel a change that is waiting to be confirmed. The link lasts an hour and then nothing happens.
 
-Not run on a real account yet: steps 1 to 3 on staging in a browser, signed in.
+Step 4, 13 Dec 2026: **Other ways to sign in**.
+
+| Part | Where |
+|---|---|
+| The section, and what it says when the person comes back from a provider | `features/account/sections.ts` (`providersSection`, `providerReturnNote`) |
+| Going to the provider and reading the way back | `features/account/http-port.ts` (`linkProvider`, `providerReturn`) |
+| Linking and unlinking, with proof | `packages/api/src/index.ts` (`/api/account/providers/link`, `/api/account/providers/unlink`) |
+
+- **What is listed.** Every provider the server has keys for, and any the account is already linked to, as Google, GitHub, Discord, Twitch in that order. Each row says **Linked** or **Not linked** in words.
+- **Linking** asks for proof (rule 1), then the page goes to the provider. The provider sends the person back to the section, which says whether it was linked. It reads that from the account, not from the address.
+- **The provider account has to use the account's email address.** The account system refuses any other, and the section says so. This is what stops someone with a borrowed sign-in from linking their own provider account.
+- **Only a trip this browser began is spoken about.** The page keeps the provider's name for the trip and reads the provider's answer once. An address somebody else wrote puts no words on the page.
+- **Unlinking** asks for proof, and the API refuses the last way in (rule 2): no password, no passkey and no other provider.
+- The account system's own link and unlink calls ask for less, so the API no longer answers them.
+
+Not run against a real provider: the tests stand in for GitHub. Staging has to have a provider's keys for this section to list anything.
+
+Not run on a real account yet: steps 1 to 4 on staging in a browser, signed in.
 
 ## Not in this design
 

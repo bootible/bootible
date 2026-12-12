@@ -492,6 +492,7 @@ interface OverviewBody {
   hasPassword: boolean;
   twoFactor: boolean;
   canAddPasskey: boolean;
+  providers: { id: string; linked: boolean }[];
   passkeys: { id: string; name: string | null; synced: boolean; createdAt: string | null }[];
   signIns: {
     id: string;
@@ -999,5 +1000,203 @@ describe("changing the account's email address", () => {
     );
     expect(raw.status).toBe(404);
     expect(sent).toEqual([]);
+  });
+});
+
+describe("other ways to sign in", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  /** An account on a server that offers GitHub. Set before the first request. */
+  async function withGitHub(sessionAgeMs = 0) {
+    const made = await setup(sessionAgeMs);
+    Object.assign(made.env, { GITHUB_CLIENT_ID: "gh-id", GITHUB_CLIENT_SECRET: "gh-secret" });
+    return made;
+  }
+
+  /** Stands in for GitHub: any code is good, and the account has this email. */
+  function gitHubSays(email: string) {
+    vi.stubGlobal("fetch", async (url: string | URL | Request) => {
+      const to = String(url instanceof Request ? url.url : url);
+      const json = (body: unknown) =>
+        new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } });
+      if (to.startsWith("https://github.com/login/oauth/access_token")) {
+        return json({ access_token: "gh-token", token_type: "bearer", scope: "user:email" });
+      }
+      if (to === "https://api.github.com/user") return json({ id: 4242, login: "u", email });
+      if (to === "https://api.github.com/user/emails") {
+        return json([{ email, primary: true, verified: true }]);
+      }
+      return new Response("not stubbed", { status: 500 });
+    });
+  }
+
+  const linkedTo = async (db: Awaited<ReturnType<typeof setup>>["db"]) =>
+    (
+      await db
+        .prepare(`SELECT "providerId" FROM "account" WHERE "userId" = 'u1' ORDER BY "providerId"`)
+        .all<{ providerId: string }>()
+    ).results.map((r) => r.providerId);
+
+  it("lists what the server offers and what the account is linked to, in one order", async () => {
+    const { overview, giveProvider } = await withGitHub();
+    await giveProvider("twitch");
+    expect((await overview()).providers).toEqual([
+      { id: "github", linked: false },
+      { id: "twitch", linked: true },
+    ]);
+    expect((await (await setup()).overview()).providers).toEqual([]);
+  });
+
+  it("sends the page to the provider, and links the account when it comes back", async () => {
+    const { db, host, env, account, signedIn } = await withGitHub();
+    gitHubSays("U@Example.com");
+    const res = await account("providers/link", { provider: "github" });
+    expect(res.status).toBe(200);
+    const { url } = (await res.json()) as { url: string };
+    const to = new URL(url);
+    expect(`${to.origin}${to.pathname}`).toBe("https://github.com/login/oauth/authorize");
+    expect(to.searchParams.get("redirect_uri")).toBe(`http://${host}/api/auth/callback/github`);
+    expect(await linkedTo(db)).toEqual([]);
+
+    const back = await app.request(
+      `http://${host}/api/auth/callback/github?code=abc&state=${to.searchParams.get("state")}`,
+      { headers: { ...signedIn, Cookie: cookies(res) } },
+      env,
+    );
+    expect(back.status).toBe(302);
+    expect(back.headers.get("Location")).toBe("/account#providers");
+    expect(await linkedTo(db)).toEqual(["github"]);
+  });
+
+  it("does not link a provider account under another email address, and says why", async () => {
+    const { db, host, env, account, signedIn } = await withGitHub();
+    gitHubSays("someone-else@example.com");
+    const res = await account("providers/link", { provider: "github" });
+    const state = new URL(((await res.json()) as { url: string }).url).searchParams.get("state");
+    const back = await app.request(
+      `http://${host}/api/auth/callback/github?code=abc&state=${state}`,
+      { headers: { ...signedIn, Cookie: cookies(res) } },
+      env,
+    );
+    expect(back.status).toBe(302);
+    const where = new URL(back.headers.get("Location") ?? "", `http://${host}`);
+    expect(where.pathname).toBe("/account");
+    expect(where.searchParams.get("error")).toBe("email_doesn't_match");
+    expect(await linkedTo(db)).toEqual([]);
+  });
+
+  it("asks for the password before going anywhere", async () => {
+    const { account, givePassword } = await withGitHub();
+    await givePassword("correct horse");
+    for (const password of ["not it", ""]) {
+      const res = await account("providers/link", { provider: "github", password });
+      expect(res.status).toBe(403);
+      expect(await res.json()).toEqual({ error: "wrong_password" });
+      expect(res.headers.getSetCookie()).toEqual([]);
+    }
+    const ok = await account("providers/link", { provider: "github", password: "correct horse" });
+    expect(ok.status).toBe(200);
+  });
+
+  it("refuses a provider the server does not offer, one already linked, and an old sign-in", async () => {
+    const { account, giveProvider } = await withGitHub();
+    expect((await account("providers/link", { provider: "google" })).status).toBe(404);
+    expect((await account("providers/link", { provider: "gitlab" })).status).toBe(404);
+    expect((await account("providers/link", {})).status).toBe(404);
+    await giveProvider("github");
+    const again = await account("providers/link", { provider: "github" });
+    expect(again.status).toBe(409);
+    expect(await again.json()).toEqual({ error: "already_linked" });
+
+    const old = await withGitHub(25 * 3_600_000);
+    const stale = await old.account("providers/link", { provider: "github" });
+    expect(stale.status).toBe(403);
+    expect(await stale.json()).toEqual({ error: "stale" });
+  });
+
+  it("unlinks a provider with the password, and leaves the password to sign in with", async () => {
+    const { db, account, givePassword, giveProvider } = await setup();
+    await givePassword("correct horse");
+    await giveProvider("google");
+    const wrong = await account("providers/unlink", { provider: "google", password: "not it" });
+    expect(wrong.status).toBe(403);
+    expect(await wrong.json()).toEqual({ error: "wrong_password" });
+    expect(await linkedTo(db)).toEqual(["credential", "google"]);
+
+    const res = await account("providers/unlink", {
+      provider: "google",
+      password: "correct horse",
+    });
+    expect(res.status).toBe(200);
+    expect(await linkedTo(db)).toEqual(["credential"]);
+  });
+
+  it("refuses to unlink the only way in, and unlinks once there is another", async () => {
+    const { db, device, register, account, giveProvider } = await setup();
+    await giveProvider("google");
+    const only = await account("providers/unlink", { provider: "google" });
+    expect(only.status).toBe(409);
+    expect(await only.json()).toEqual({ error: "last_way_in" });
+    expect(await linkedTo(db)).toEqual(["google"]);
+
+    expect((await register(device)).status).toBe(200);
+    expect((await account("providers/unlink", { provider: "google" })).status).toBe(200);
+    expect(await linkedTo(db)).toEqual([]);
+  });
+
+  it("unlinks one of two providers on an account with nothing else", async () => {
+    const { db, account, giveProvider } = await setup();
+    await giveProvider("google");
+    await giveProvider("discord");
+    expect((await account("providers/unlink", { provider: "google" })).status).toBe(200);
+    expect(await linkedTo(db)).toEqual(["discord"]);
+    expect((await account("providers/unlink", { provider: "discord" })).status).toBe(409);
+  });
+
+  it("refuses to unlink one that is not linked, with an old sign-in, or the password itself", async () => {
+    const { account, givePassword, giveProvider } = await setup();
+    await givePassword("correct horse");
+    await giveProvider("google");
+    const body = { password: "correct horse" };
+    expect((await account("providers/unlink", { ...body, provider: "github" })).status).toBe(404);
+    expect((await account("providers/unlink", { ...body, provider: "credential" })).status).toBe(
+      404,
+    );
+
+    const old = await setup(25 * 3_600_000);
+    await old.giveProvider("google");
+    await old.giveProvider("discord");
+    const stale = await old.account("providers/unlink", { provider: "google" });
+    expect(stale.status).toBe(403);
+    expect(await stale.json()).toEqual({ error: "stale" });
+  });
+
+  it("refuses a page on another site, nobody, and the account system's own calls", async () => {
+    const { db, host, env, account, signedIn, giveProvider } = await withGitHub();
+    await giveProvider("google");
+    await giveProvider("discord");
+    for (const [what, body] of [
+      ["providers/link", { provider: "github" }],
+      ["providers/unlink", { provider: "google" }],
+    ] as const) {
+      expect((await account(what, body, "https://evil.example")).status).toBe(403);
+      expect((await account(what, body, undefined, false)).status).toBe(401);
+    }
+    for (const [path, body] of [
+      ["link-social", { provider: "github" }],
+      ["unlink-account", { providerId: "google" }],
+    ] as const) {
+      const raw = await app.request(
+        `http://${host}/api/auth/${path}`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json", Origin: `http://${host}`, ...signedIn },
+          body: JSON.stringify(body),
+        },
+        env,
+      );
+      expect(raw.status).toBe(404);
+    }
+    expect(await linkedTo(db)).toEqual(["discord", "google"]);
   });
 });

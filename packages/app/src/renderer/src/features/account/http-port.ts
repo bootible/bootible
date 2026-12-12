@@ -6,8 +6,10 @@ import {
   type AddPasskeyResult,
   type ChangeEmailResult,
   type Overview,
+  type ProviderReturn,
   type RemovePasskeyResult,
   type TwoFactorSetup,
+  type UnlinkProviderResult,
 } from "./port";
 
 /** The parts of the browser this reads; a test hands in its own. */
@@ -21,6 +23,36 @@ export interface PortWindow {
       create(options: { publicKey: unknown }): Promise<{ toJSON(): unknown } | null>;
     };
   };
+  location: { pathname: string; search: string; hash: string; assign(url: string): void };
+  history: { replaceState(data: unknown, unused: string, url: string): void };
+  sessionStorage: Pick<Storage, "getItem" | "setItem" | "removeItem">;
+}
+
+/** Remembers, across the trip to a provider, which one the person asked to link. */
+const LINKING = "bootible.account.linking";
+
+/**
+ * What the person came back from a provider with, or null when this page was
+ * not opened by coming back. Only a trip this browser began counts, so an
+ * address somebody else wrote cannot put words on the page. Reads once: the
+ * reminder is dropped and the provider's answer is taken off the address.
+ */
+export function providerReturn(
+  win: PortWindow = window as unknown as PortWindow,
+): ProviderReturn | null {
+  let provider: string | null = null;
+  try {
+    provider = win.sessionStorage.getItem(LINKING);
+    win.sessionStorage.removeItem(LINKING);
+  } catch {
+    // Storage is switched off; the section still shows whether it is linked.
+  }
+  if (!provider) return null;
+  const error = new URLSearchParams(win.location.search).get("error");
+  if (win.location.search) {
+    win.history.replaceState(null, "", `${win.location.pathname}${win.location.hash}`);
+  }
+  return { provider, error };
 }
 
 function failure(status: number): AccountError {
@@ -176,6 +208,31 @@ export function httpPort(win: PortWindow = window as unknown as PortWindow): Acc
     async newBackupCodes(password) {
       const data = await guarded("/api/auth/two-factor/generate-backup-codes", password);
       return data === "wrong" ? "wrong" : strings(data.backupCodes);
+    },
+    async linkProvider(id, password) {
+      const { reason, data } = await attempt("/api/account/providers/link", {
+        provider: id,
+        password,
+      });
+      if (reason === "wrong_password") return "wrong";
+      if (reason === "stale") return "stale";
+      if (typeof data.url !== "string" || !data.url) throw new AccountError("offline");
+      try {
+        win.sessionStorage.setItem(LINKING, id);
+      } catch {
+        // Without the reminder the page says nothing on the way back.
+      }
+      win.location.assign(data.url);
+      return "leaving";
+    },
+    async unlinkProvider(id, password): Promise<UnlinkProviderResult> {
+      const { reason } = await attempt("/api/account/providers/unlink", {
+        provider: id,
+        password,
+      });
+      if (reason === "wrong_password") return "wrong";
+      if (reason === "stale") return "stale";
+      return reason === "last_way_in" ? "last" : "unlinked";
     },
     endSignIn: (id) => done("/api/account/sign-ins/end", { id }),
     endOtherSignIns: () => done("/api/account/sign-ins/end-others", {}),

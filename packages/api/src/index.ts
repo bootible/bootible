@@ -179,6 +179,11 @@ async function waysIn(
   };
 }
 
+/** The providers an account can be linked to, in the order they are shown. */
+const PROVIDERS: readonly Provider[] = ["google", "github", "discord", "twitch"];
+/** Where a provider sends the person back to. */
+const ACCOUNT_PROVIDERS = `${ACCOUNT_PATH}#providers`;
+
 /**
  * Proof that the person asking is the account's owner, for a change that could
  * lock them out or let someone else in. An account with a password gives it.
@@ -213,8 +218,69 @@ app.get("/api/account/overview", async (c) => {
     twoFactor: !!(session.user as { twoFactorEnabled?: boolean | null }).twoFactorEnabled,
     canAddPasskey: recentSignIn(session.session.createdAt),
     passkeys,
+    providers: PROVIDERS.filter(
+      (id) => id in socialProviders(c.env) || ways.providers.includes(id),
+    ).map((id) => ({ id, linked: ways.providers.includes(id) })),
     signIns: await signInRows(stored, session.session.token, Date.now()),
   });
+});
+
+// Begin linking a provider, with proof. Answers the provider's address for the
+// page to go to; the provider sends the person back to the account space. The
+// account system refuses a provider account under another email address.
+app.post("/api/account/providers/link", async (c) => {
+  if (!fromOwnPage(c)) return c.json({ error: "forbidden" }, 403);
+  const session = await c.get("auth").api.getSession({ headers: c.req.raw.headers });
+  if (!session?.user) return c.json({ error: "unauthorized" }, 401);
+  const body = (await c.req.json().catch(() => ({}))) as { provider?: unknown; password?: unknown };
+  const provider = PROVIDERS.find((id) => id === body.provider && id in socialProviders(c.env));
+  if (!provider) return c.json({ error: "not_found" }, 404);
+  const ways = await waysIn(c, session.user.id);
+  if (ways.providers.includes(provider)) return c.json({ error: "already_linked" }, 409);
+  const proved = await proof(c, ways.passwordHash, str(body.password), session.session.createdAt);
+  if (proved !== "ok") return c.json({ error: proved }, 403);
+  const started = await c.get("auth").api.linkSocialAccount({
+    body: {
+      provider,
+      callbackURL: ACCOUNT_PROVIDERS,
+      errorCallbackURL: ACCOUNT_PATH,
+      disableRedirect: true,
+    },
+    headers: c.req.raw.headers,
+    asResponse: true,
+  });
+  const { url } = (await started.json().catch(() => ({}))) as { url?: unknown };
+  if (!started.ok || typeof url !== "string" || !url) return c.json({ error: "failed" }, 502);
+  // The account system matches the provider's answer to this browser by a cookie.
+  for (const cookie of started.headers.getSetCookie()) {
+    c.header("Set-Cookie", cookie, { append: true });
+  }
+  return c.json({ url });
+});
+
+// Unlink a provider, with proof. Never the last way in to the account.
+app.post("/api/account/providers/unlink", async (c) => {
+  if (!fromOwnPage(c)) return c.json({ error: "forbidden" }, 403);
+  const session = await c.get("auth").api.getSession({ headers: c.req.raw.headers });
+  if (!session?.user) return c.json({ error: "unauthorized" }, 401);
+  const body = (await c.req.json().catch(() => ({}))) as { provider?: unknown; password?: unknown };
+  const { internalAdapter } = await c.get("auth").$context;
+  const [accounts, passkeys, ways] = await Promise.all([
+    internalAdapter.findAccounts(session.user.id),
+    listPasskeys(c.env.DATABASE, session.user.id),
+    waysIn(c, session.user.id),
+  ]);
+  const provider = PROVIDERS.find((id) => id === body.provider);
+  const linked = accounts.filter((a) => a.providerId === provider);
+  if (!provider || linked.length === 0) return c.json({ error: "not_found" }, 404);
+  const proved = await proof(c, ways.passwordHash, str(body.password), session.session.createdAt);
+  if (proved !== "ok") return c.json({ error: proved }, 403);
+  const others = ways.providers.filter((id) => id !== provider);
+  if (!ways.passwordHash && passkeys.length === 0 && others.length === 0) {
+    return c.json({ error: "last_way_in" }, 409);
+  }
+  for (const account of linked) await internalAdapter.deleteAccount(account.id);
+  return c.json({ ok: true });
 });
 
 // Remove a passkey, with proof. Never the last way in to the account.
@@ -323,6 +389,9 @@ app.use("/api/profiles/:id", linkReadCors);
 app.all("/api/auth/passkey/delete-passkey", (c) => c.json({ error: "not_found" }, 404));
 // The same goes for a change of email address (/api/account/email/change).
 app.all("/api/auth/change-email", (c) => c.json({ error: "not_found" }, 404));
+// And for linking and unlinking a provider (/api/account/providers/...).
+app.all("/api/auth/link-social", (c) => c.json({ error: "not_found" }, 404));
+app.all("/api/auth/unlink-account", (c) => c.json({ error: "not_found" }, 404));
 
 // All better-auth endpoints (sign-in, callbacks, session).
 app.all("/api/auth/*", (c) => c.get("auth").handler(c.req.raw));

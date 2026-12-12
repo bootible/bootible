@@ -21,6 +21,12 @@ const madeUpAccount = () => ({
   email: "you@example.com",
   hasPassword: true,
   twoFactor: false,
+  providers: [
+    { id: "google", linked: true },
+    { id: "github", linked: false },
+    { id: "discord", linked: false },
+    { id: "twitch", linked: false },
+  ],
   canAddPasskey: true,
   passkeys: [
     { id: "pk-1", name: null, synced: true, createdAt: daysAgo(1) },
