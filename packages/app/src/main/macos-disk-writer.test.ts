@@ -69,11 +69,20 @@ function imageIo(path: string, appears = true): DiskIo {
   };
 }
 
-/** Records each command and answers diskutil info; on sync it notes the files copied to the mount. */
-function fakeRunner(calls: string[][], size: number, copied: string[] = []): Runner {
+/** Records each command and answers diskutil info; on sync it notes the files copied to the mount.
+ *  With refuseMount, diskutil's mount fails as on a Mac whose management dissents. */
+function fakeRunner(
+  calls: string[][],
+  size: number,
+  copied: string[] = [],
+  refuseMount = false,
+): Runner {
   let mountPoint = "";
   return (cmd, args) => {
     calls.push([cmd, ...args]);
+    if (refuseMount && cmd === "diskutil" && args[0] === "mount")
+      throw new Error('Volume on disk9s1 failed to mount: "SUIS premount dissented"');
+    if (cmd === "/sbin/mount_msdos") mountPoint = args[1] ?? "";
     if (cmd === "diskutil" && args[0] === "info") {
       if (args[2] === "/")
         return "<plist><dict><key>ParentWholeDisk</key><string>disk3</string></dict></plist>";
@@ -165,6 +174,22 @@ describe("writePlanToDisk", () => {
     expect(copied).toContain(join("a", "b.txt"));
     expect(calls.at(-1)).toEqual(["diskutil", "unmountDisk", "/dev/disk9"]);
     expect(report.notWritten).toEqual(["the Windows installer files", "the WiFi driver"]);
+  });
+
+  it("mounts with mount_msdos when the Mac's management refuses diskutil's mount", () => {
+    const calls: string[][] = [];
+    const copied: string[] = [];
+    const plan = { ...allyPlan(), files: [{ path: "a/b.txt", content: "hello" }] };
+    writePlanToDisk({
+      plan,
+      disk: "/dev/disk9",
+      run: fakeRunner(calls, 256 * MiB, copied, true),
+      io: imageIo(image(256 * MiB)),
+    });
+    const direct = calls.find((c) => c[0] === "/sbin/mount_msdos");
+    expect(direct?.[1]).toBe("/dev/disk9s1");
+    expect(copied).toContain(join("a", "b.txt"));
+    expect(calls.at(-1)).toEqual(["umount", direct?.[2]]);
   });
 
   it("fills the stick before the plan's files and reports what it put there", () => {
