@@ -11,7 +11,7 @@ export interface AskField {
   key: string;
   label: string;
   /** What the browser and a password manager should offer for it. */
-  kind: "current-password" | "new-password" | "code";
+  kind: "current-password" | "new-password" | "code" | "email";
   help?: string;
 }
 
@@ -75,11 +75,11 @@ export function ask<T>(o: AskOptions<T>): Promise<T | null> {
       if (!input) continue;
       input.name = f.key;
       input.required = true;
-      if (f.kind === "code") {
-        // A code is not a secret from the person typing it.
-        input.type = "text";
-        input.inputMode = "numeric";
-        input.autocomplete = "one-time-code";
+      if (f.kind === "code" || f.kind === "email") {
+        // Neither is a secret from the person typing it.
+        input.type = f.kind === "email" ? "email" : "text";
+        input.inputMode = f.kind === "email" ? "email" : "numeric";
+        input.autocomplete = f.kind === "email" ? "email" : "one-time-code";
         field.querySelector(".password-reveal")?.remove();
       } else {
         input.autocomplete = f.kind;
@@ -123,7 +123,7 @@ export function ask<T>(o: AskOptions<T>): Promise<T | null> {
       const values: Record<string, string> = {};
       for (const f of o.fields) {
         const typed = inputs.get(f.key)?.value ?? "";
-        values[f.key] = f.kind === "code" ? typed.trim() : typed;
+        values[f.key] = f.kind === "code" || f.kind === "email" ? typed.trim() : typed;
         if (!values[f.key]) {
           complain(`Enter ${f.label.charAt(0).toLowerCase()}${f.label.slice(1)}.`, f.key);
           return;

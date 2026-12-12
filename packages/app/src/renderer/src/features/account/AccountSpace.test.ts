@@ -5,6 +5,7 @@ import {
   AccountError,
   type AccountPort,
   type AddPasskeyResult,
+  type ChangeEmailResult,
   type Overview,
   type RemovePasskeyResult,
   type TwoFactorSetup,
@@ -81,6 +82,7 @@ interface Fake {
   answers: {
     removePasskey: RemovePasskeyResult;
     changePassword: "changed" | "wrong" | "weak";
+    changeEmail: ChangeEmailResult;
     setPassword: "set" | "weak" | "stale";
     startTwoFactor: TwoFactorSetup | "wrong";
     confirmTwoFactor: "on" | "wrong";
@@ -99,6 +101,7 @@ function fake(first: Overview | AccountError = OVERVIEW): Fake {
     answers: {
       removePasskey: "removed",
       changePassword: "changed",
+      changeEmail: "sent",
       setPassword: "set",
       startTwoFactor: "wrong",
       confirmTwoFactor: "on",
@@ -134,6 +137,7 @@ function fake(first: Overview | AccountError = OVERVIEW): Fake {
     },
     removePasskey: answering("removePasskey"),
     changePassword: answering("changePassword"),
+    changeEmail: answering("changeEmail"),
     setPassword: answering("setPassword"),
     startTwoFactor: answering("startTwoFactor"),
     confirmTwoFactor: answering("confirmTwoFactor"),
@@ -185,6 +189,7 @@ describe("the account space", () => {
     expect(text(host.querySelector(".account-who"))).toBe("Signed in as u@example.com");
     const links = [...host.querySelectorAll<HTMLAnchorElement>(".account-nav a")];
     expect(links.map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
+      ["Email", "#email"],
       ["Passkeys", "#passkeys"],
       ["Password", "#password"],
       ["Two-factor sign-in", "#two-factor"],
@@ -210,7 +215,7 @@ describe("the account space", () => {
     f.next = [OVERVIEW];
     buttonNamed(host, "Try again")?.click();
     await settle();
-    expect(host.querySelectorAll(".account-panel")).toHaveLength(4);
+    expect(host.querySelectorAll(".account-panel")).toHaveLength(5);
   });
 
   it("goes back to signing in when the sign-in has ended", async () => {
@@ -757,6 +762,65 @@ describe("Two-factor sign-in", () => {
     expect(f.calls).toEqual(["overview", "stopTwoFactor correct horse", "overview"]);
     expect(text(inSection("two-factor", ".account-panel-status"))).toBe(
       "Two-factor sign-in is off.",
+    );
+  });
+});
+
+describe("Email", () => {
+  const press = async () => {
+    buttonNamed(inSection("email", ".account-actions") as HTMLElement, "Change email")?.click();
+    await settle();
+  };
+
+  it("names the address the account has", async () => {
+    await mount(fake());
+    expect(text(inSection("email", ".account-state"))).toBe("Your email is u@example.com.");
+  });
+
+  it("asks for the new address and the password, and says where the link went", async () => {
+    const f = fake(WITH_PASSWORD);
+    await mount(f);
+    await press();
+    expect(box("New email address")?.type).toBe("email");
+    expect(box("New email address")?.autocomplete).toBe("email");
+    type("New email address", " new@example.com ");
+    type("Your password", "correct horse");
+    await submit();
+    expect(f.calls).toEqual(["overview", "changeEmail new@example.com correct horse"]);
+    expect(text(inSection("email", ".account-panel-status"))).toBe(
+      "Link sent to new@example.com. Your email changes when you open it. We've told u@example.com too.",
+    );
+    // Nothing has changed yet, so the address shown is still the old one.
+    expect(text(inSection("email", ".account-state"))).toBe("Your email is u@example.com.");
+  });
+
+  it.each([
+    ["wrong", "That password isn't right.", "Your password"],
+    ["invalid", "That doesn't look like an email address.", "New email address"],
+    ["same", "That is already your email address.", "New email address"],
+  ] as const)("stays open when the answer is %s, and points at the box", async (result, message, label) => {
+    const f = fake(WITH_PASSWORD);
+    f.answers.changeEmail = result;
+    await mount(f);
+    await press();
+    type("New email address", "new@example.com");
+    type("Your password", "x");
+    await submit();
+    expect(dialogSays()).toBe(message);
+    expect(box(label)?.getAttribute("aria-invalid")).toBe("true");
+  });
+
+  it("asks an account with no password for the address alone, and an old sign-in to sign in again", async () => {
+    const f = fake();
+    f.answers.changeEmail = "stale";
+    await mount(f);
+    await press();
+    expect(box("Your password")).toBeNull();
+    type("New email address", "new@example.com");
+    await submit();
+    expect(f.calls).toEqual(["overview", "changeEmail new@example.com"]);
+    expect(text(inSection("email", ".account-panel-status"))).toBe(
+      "Sign in again to change your email.",
     );
   });
 });

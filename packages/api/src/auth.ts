@@ -3,7 +3,7 @@ import type { IncomingRequestCfProperties } from "@cloudflare/workers-types";
 import { betterAuth } from "better-auth";
 import { bearer, twoFactor } from "better-auth/plugins";
 import { withCloudflare } from "better-auth-cloudflare";
-import { resetPasswordEmail, sendEmail, verificationEmail } from "./email";
+import { changeEmailEmail, resetPasswordEmail, sendEmail, verificationEmail } from "./email";
 import type { Bindings } from "./env";
 
 const pair = (id?: string, secret?: string) =>
@@ -23,6 +23,21 @@ export function socialProviders(env: Bindings) {
     ...(discord ? { discord } : {}),
     ...(twitch ? { twitch } : {}),
   };
+}
+
+/**
+ * Whether a verification link is the one that moves an account to a new email
+ * address, read from the link's own token. The token is signed; nothing is
+ * trusted from this beyond which words the email uses.
+ */
+export function isEmailChange(token: string): boolean {
+  try {
+    const payload = token.split(".")[1] ?? "";
+    const json = atob(payload.replace(/-/g, "+").replace(/_/g, "/"));
+    return typeof (JSON.parse(json) as { updateTo?: unknown }).updateTo === "string";
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -75,12 +90,21 @@ export function createAuth(env?: Bindings, cf?: IncomingRequestCfProperties, bas
                 sendVerificationEmail: async ({
                   user,
                   url,
+                  token,
                 }: {
                   user: { email: string };
                   url: string;
+                  token: string;
                 }) => {
-                  // Land on a branded /verified page instead of the API root.
                   const u = new URL(url);
+                  // A change of address goes to the new address and lands back on
+                  // the account space. A new account lands on the /verified page.
+                  if (isEmailChange(token)) {
+                    u.searchParams.set("callbackURL", "/account");
+                    const { subject, html } = changeEmailEmail(u.toString());
+                    await sendEmail(env, user.email, subject, html);
+                    return;
+                  }
                   u.searchParams.set("callbackURL", "/verified");
                   const { subject, html } = verificationEmail(u.toString());
                   await sendEmail(env, user.email, subject, html);
@@ -88,6 +112,9 @@ export function createAuth(env?: Bindings, cf?: IncomingRequestCfProperties, bas
               },
             }
           : {}),
+        // Changing the address is asked for through /api/account/email/change,
+        // which wants proof first. It takes effect when the new address confirms.
+        user: { changeEmail: { enabled: true } },
         socialProviders: env ? socialProviders(env) : {},
         // Auto-link a social sign-in to an existing same-email account. All four
         // providers return a verified email, so this is safe (and avoids

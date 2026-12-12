@@ -25,7 +25,7 @@ export interface SectionContext {
   signedOut(): void;
 }
 
-export type SectionId = "passkeys" | "password" | "two-factor" | "sign-ins";
+export type SectionId = "email" | "passkeys" | "password" | "two-factor" | "sign-ins";
 
 export interface SectionDef {
   id: SectionId;
@@ -105,6 +105,69 @@ const PASSWORD_HELP = "At least 8 characters.";
 const WEAK_PASSWORD = {
   problem: "Use a password of 8 to 128 characters.",
   field: "next",
+};
+
+export const emailSection: SectionDef = {
+  id: "email",
+  title: "Email",
+  build(overview, ctx) {
+    const { root, body, status } = panel(this);
+    const state = el("p", "account-state", "Your email is ");
+    state.append(el("strong", "", overview.email), ".");
+    body.append(
+      state,
+      el(
+        "p",
+        "account-panel-intro muted",
+        "It is where bootible sends sign-in links and password resets. A new address takes over once you open the link we send to it.",
+      ),
+    );
+    const change = button("btn-ghost", "Change email");
+    const refused = "Couldn't ask for that change. Try again.";
+    change.addEventListener("click", () =>
+      act(ctx, change, status, refused, async () => {
+        const sent = await ask<{ to: string } | "stale">({
+          title: "Change your email",
+          body: overview.hasPassword
+            ? "We'll send a link to the new address. Your email changes when you open it. Enter your password to ask."
+            : "We'll send a link to the new address. Your email changes when you open it.",
+          fields: [
+            { key: "email", label: "New email address", kind: "email" },
+            ...(overview.hasPassword
+              ? [{ key: "password", label: "Your password", kind: "current-password" } as const]
+              : []),
+          ],
+          submitLabel: "Send the link",
+          refused,
+          async submit(values) {
+            const to = values.email ?? "";
+            const result = await ctx.port.changeEmail(to, values.password ?? "");
+            if (result === "wrong") return WRONG_PASSWORD;
+            if (result === "invalid") {
+              return { problem: "That doesn't look like an email address.", field: "email" };
+            }
+            if (result === "same") {
+              return { problem: "That is already your email address.", field: "email" };
+            }
+            return { done: result === "stale" ? "stale" : { to } };
+          },
+        });
+        change.disabled = false;
+        if (sent === "stale") {
+          status.set({ kind: "warning", message: "Sign in again to change your email." });
+        } else if (sent) {
+          status.set({
+            kind: "success",
+            message: `Link sent to ${sent.to}. Your email changes when you open it. We've told ${overview.email} too.`,
+          });
+        }
+      }),
+    );
+    const actions = el("div", "account-actions");
+    actions.append(change);
+    body.append(actions);
+    return root;
+  },
 };
 
 const PASSKEY_ABOUT =
@@ -541,6 +604,7 @@ export const signInsSection: SectionDef = {
 
 /** The sections, in the order the page and its list of links show them. */
 export const SECTIONS: readonly SectionDef[] = [
+  emailSection,
   passkeysSection,
   passwordSection,
   twoFactorSection,

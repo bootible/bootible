@@ -1,6 +1,6 @@
 # Design: the account space
 
-Status: approved by Gavin, 13 Dec 2026 ("Yes, build it"). Steps 1 and 2 of the build order are built; the rest is not. See "What is built" at the end.
+Status: approved by Gavin, 13 Dec 2026 ("Yes, build it"). Steps 1 to 3 of the build order are built; the rest is not. See "What is built" at the end.
 
 ## Why
 
@@ -119,7 +119,21 @@ Two things found on the way:
 
 `npm run dev:account -w @bootible/app` shows the page with a made-up account and no API.
 
-Not run on a real account yet: steps 1 and 2 on staging in a browser, signed in.
+Step 3, 13 Dec 2026: **Email**.
+
+| Part | Where |
+|---|---|
+| The section | `features/account/sections.ts` (`emailSection`) |
+| Asking for the change, with proof | `packages/api/src/index.ts` (`/api/account/email/change`) |
+| Changing email switched on; the confirm email's words chosen from the link's token | `packages/api/src/auth.ts` (`user.changeEmail`, `isEmailChange`) |
+| The two emails | `packages/api/src/email.ts` (`changeEmailEmail`, `emailChangeNotice`) |
+
+- **Rule 4.** A link goes to the new address and the account's email changes only when it is opened. The old address is sent a notice that names the new one and says what to do if it was not them.
+- **Rule 1.** The API asks for the password (or a sign-in made today, with no password) before it sends anything. The account system's own call asks for no proof, so the API no longer answers it.
+- **An address another account already has** gets the same answer as a free one, and no link. The page cannot be used to find out who has an account. The old address is still told.
+- **Not built:** a way to see or cancel a change that is waiting to be confirmed. The link lasts an hour and then nothing happens.
+
+Not run on a real account yet: steps 1 to 3 on staging in a browser, signed in.
 
 ## Not in this design
 
