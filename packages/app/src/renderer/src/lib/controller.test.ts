@@ -5,6 +5,7 @@ import {
   type Box,
   type ControllerWindow,
   createController,
+  nearest,
   type PadLike,
   type PadState,
   REPEAT_AFTER_MS,
@@ -898,5 +899,76 @@ describe("watching for a controller", () => {
     expect(fake.win.cancelAnimationFrame).toHaveBeenCalled();
     expect(fake.listeners.has("gamepadconnected")).toBe(false);
     expect(fake.waiting()).toBe(0);
+  });
+});
+
+// Where a control is when the page is asked itself (no stand-in places): the
+// Windows Access screen's "Local account" card could not be reached, because
+// its radio button is a 24px box in the card's corner and a wide field above
+// the cards looked nearer than the card beside it (found by the screen walk).
+describe("a tick box or radio button is where its label is", () => {
+  /** Give an element a place the page itself reports. */
+  function drawn<T extends HTMLElement>(el: T, [left, top, width, height]: number[]): T {
+    const box = {
+      left: left ?? 0,
+      top: top ?? 0,
+      right: (left ?? 0) + (width ?? 0),
+      bottom: (top ?? 0) + (height ?? 0),
+    };
+    el.getBoundingClientRect = () => ({
+      ...box,
+      x: box.left,
+      y: box.top,
+      width: width ?? 0,
+      height: height ?? 0,
+      toJSON: () => box,
+    });
+    return el;
+  }
+
+  function card(at: number[], radioAt: number[]): HTMLInputElement {
+    const label = drawn(document.createElement("label"), at);
+    const radio = drawn(document.createElement("input"), radioAt);
+    radio.type = "radio";
+    label.append(radio, "A choice");
+    document.body.append(label);
+    return radio;
+  }
+
+  it("goes left to the card beside it, not to a wide field above", () => {
+    const field = drawn(document.createElement("input"), [78, 380, 640, 44]);
+    document.body.append(field);
+    const local = card([78, 460, 310, 90], [91, 479, 24, 24]);
+    const online = card([400, 460, 310, 90], [413, 479, 24, 24]);
+    const controls = reachable(document);
+    expect(controls).toEqual([field, local, online]);
+    const from = online.closest("label")?.getBoundingClientRect();
+    expect(from && nearest(from, [field, local], "left")).toBe(local);
+  });
+
+  it("moves between the cards with the real controller", () => {
+    const local = card([78, 460, 310, 90], [91, 479, 24, 24]);
+    const online = card([400, 460, 310, 90], [413, 479, 24, 24]);
+    const made = createController({});
+    made.update(REST, 0);
+    online.focus();
+    made.update(pad({ direction: "left" }), 16);
+    expect(document.activeElement).toBe(local);
+  });
+
+  it("keeps a tick box's own place when its label holds another control", () => {
+    const label = drawn(document.createElement("label"), [0, 0, 600, 44]);
+    const tick = drawn(document.createElement("input"), [10, 10, 24, 24]);
+    tick.type = "checkbox";
+    const more = drawn(document.createElement("button"), [500, 0, 90, 44]);
+    label.append(tick, more);
+    document.body.append(label);
+    // Were both given the label's place, neither would lie any way from the other.
+    expect(nearest(tick.getBoundingClientRect(), [more], "right")).toBe(more);
+    const made = createController({});
+    made.update(REST, 0);
+    tick.focus();
+    made.update(pad({ direction: "right" }), 16);
+    expect(document.activeElement).toBe(more);
   });
 });

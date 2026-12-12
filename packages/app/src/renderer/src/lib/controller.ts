@@ -103,7 +103,19 @@ export function readPad(pad: PadLike): PadState {
   };
 }
 
-const boxOf = (el: Element): Box => el.getBoundingClientRect();
+const TICKS = "input[type='checkbox'], input[type='radio']";
+
+/**
+ * Where a control is. A tick box or radio button that is its label's only
+ * control is pressed anywhere on the label (a row, a card), so the label is
+ * where it is: its own small box sits in one corner and other controls would
+ * look nearer than the card beside it.
+ */
+function boxOf(el: Element): Box {
+  const label = el.matches(TICKS) ? el.closest("label") : null;
+  const whole = label && label.querySelectorAll(FOCUSABLE).length === 1 ? label : el;
+  return whole.getBoundingClientRect();
+}
 const hasArea = (box: Box): boolean => box.right - box.left > 0 && box.bottom - box.top > 0;
 
 /** The part of the page a controller can reach: the open dialog, or everything. */
