@@ -48,6 +48,10 @@ mac:
       to: wimlib
     - from: vendor/wimlib/source
       to: wimlib
+# The static AppImage runtime (toolset 1.0.3) mounts itself and needs no
+# libfuse.so.2, which CachyOS Handheld and other newer systems don't ship.
+toolsets:
+  appimage: "1.0.3"
 linux:
   icon: build/icon-512.png
   category: Utility
