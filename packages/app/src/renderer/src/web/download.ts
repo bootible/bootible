@@ -16,6 +16,7 @@ import { el } from "../lib/dom";
 import { rog } from "../lib/rog-state";
 import { session } from "../lib/session";
 import { webDevice } from "./registry";
+import { webWallpaper } from "./wallpaper";
 
 // The one way a setup leaves bootible.dev: a script to download and run on the
 // device. It is made in the page, from the choices as they stand; nothing is
@@ -47,7 +48,7 @@ function windowsFile(entry: DeviceEntry): SetupFile {
 }
 
 function deckFile(entry: DeviceEntry): SetupFile {
-  return buildDeckSetup(deckState, entry, today());
+  return buildDeckSetup(deckState, entry, today(), webWallpaper()?.base64);
 }
 
 async function sha256(text: string): Promise<string> {

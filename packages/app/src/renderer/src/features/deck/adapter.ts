@@ -5,6 +5,7 @@ import { session } from "../../lib/session";
 import { surface } from "../../lib/surface";
 import { sendToHandheld } from "../../web/code";
 import { deckDownload } from "../../web/download";
+import { webWallpaper } from "../../web/wallpaper";
 import { deckProfile, deckState } from "./config";
 import { deckMedia } from "./media";
 import { deckPickers, loadDeckApps } from "./pickers";
@@ -166,10 +167,21 @@ function access(): Partial<Capabilities> {
       placeholder: "steamdeck",
       help: "Its name on your network, and the name you SSH to. Blank keeps the name it has (steamdeck on a fresh install).",
     },
-    // A single downloaded file carries no image. Gaming Mode has no wallpaper,
-    // so this is the Desktop Mode one.
+    // Gaming Mode has no wallpaper, so this is the Desktop Mode one. On the web
+    // the picture is kept by the page (web/wallpaper.ts) and carried inside
+    // the script; the app keeps a path and copies the file onto the stick.
     images: surface.web
-      ? undefined
+      ? {
+          title: "Personalise",
+          note: "The picture is shrunk to fit and carried inside your script. Downloading the script uploads nothing.",
+          items: [
+            {
+              label: "Choose Desktop Mode wallpaper…",
+              path: webWallpaper()?.name ?? "",
+              set: () => {},
+            },
+          ],
+        }
       : {
           title: "Personalise",
           items: [

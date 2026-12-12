@@ -145,6 +145,7 @@ export function describeDeckPlan(input: Partial<DeckConfig>): PlanSection[] {
   if (cfg.createSnapshot) plan.add("Set up", "A rollback snapshot, taken before anything else");
   if (cfg.keyboardFit)
     plan.add("Set up", "The Steam keyboard fitted to the screen in Desktop Mode");
+  if (cfg.wallpaperPath) plan.add("Set up", "Your Desktop Mode wallpaper");
   if (cfg.ssh.enabled) {
     const port = cfg.ssh.port === 22 ? "" : ` on port ${cfg.ssh.port}`;
     plan.add(
