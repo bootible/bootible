@@ -542,9 +542,23 @@ Left over:
       place is left to Steam. The keyboard's Move key is overridden by the rule.
       The stick's README still has the person lower the scale before the first
       run, since the fix is not there until setup has run.
-- [ ] The Deck wallpaper for a script made on the browser page: one downloaded
-      file carries no image. It needs a file picker on the Deck or an image
-      saved with the profile.
+- [ ] The Deck wallpaper for a script made on the browser page. Built 12 Dec
+      2026 (Gavin: carried in the script for a download, kept for 7 days for a
+      short code). **Choose Desktop Mode wallpaper…** is on the page's second
+      step. The picture is redrawn in the browser as a JPEG no longer than
+      3,840 pixels on a side and no heavier than 3 MB, which also drops where
+      and when a photo was taken, and it is carried inside the downloaded
+      script. **Send to my handheld** uploads it beside the choices and says so
+      first; it is kept in the API's key-value store under the same code and
+      goes when the code does.
+      Seen in Chrome on a PC, on the pull request's preview page: an 8 MB,
+      5,000 by 3,000 picture became a 373 KB, 3,840 by 2,304 JPEG inside a
+      528,000-character script; a text file was refused with a message; the
+      list on the last step named the wallpaper. Tests run the script's
+      wallpaper step under bash and get the same bytes back.
+      Not ticked: the script has not run on a Deck; the upload has not run
+      against a real API (it is not deployed); a Windows handheld's wallpaper
+      and lock screen are still not offered on the page.
 - [ ] Answer yes or no with the controller (Gavin, 7 Dec 2026). Wherever a setup script
       running on the handheld asks a yes or no question, A means yes and B means no,
       beside the keyboard. Windows: controller A and B. Linux and the Deck: evtest
