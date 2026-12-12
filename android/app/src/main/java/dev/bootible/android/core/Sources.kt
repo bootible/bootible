@@ -1,0 +1,159 @@
+package dev.bootible.android.core
+
+import java.net.URI
+import java.net.URLDecoder
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.longOrNull
+
+/**
+ * The parsing half of finding an APK's download, ported from core's
+ * android-sources.ts (keep the two in step; the tests carry the same cases).
+ * The network half is platform/HttpApkResolver.kt.
+ */
+
+data class GithubAsset(val name: String, val url: String)
+
+data class GithubRelease(
+    val tag: String,
+    val draft: Boolean = false,
+    val prerelease: Boolean = false,
+    val assets: List<GithubAsset>,
+)
+
+data class AssetHit(val tag: String, val name: String, val url: String)
+
+/** The build taken when no build fits the device: the one most handhelds run. */
+const val DEFAULT_ABI = "arm64-v8a"
+
+private val REGEX_SPECIAL = Regex("""[.*+?^${'$'}{}()|\[\]\\]""")
+
+/** The asset patterns to try, best first: `{abi}` filled with each of the
+ *  device's processor types in its own order, then the default. */
+fun assetPatternsFor(pattern: String, abis: List<String>): List<String> {
+    if (!pattern.contains("{abi}")) return listOf(pattern)
+    return (abis + DEFAULT_ABI).distinct().map { abi ->
+        pattern.replace("{abi}", abi.replace(REGEX_SPECIAL) { "\\" + it.value })
+    }
+}
+
+/** The newest release's asset matching `pattern` (a find, as JavaScript's
+ *  RegExp.test). Pre-releases count only when `allowPrerelease`. A build for the
+ *  device (`abis`, preferred first) wins over a newer release without one. */
+fun pickGithubAsset(
+    releases: List<GithubRelease>,
+    pattern: String,
+    allowPrerelease: Boolean = false,
+    abis: List<String> = emptyList(),
+): AssetHit? {
+    val usable = releases.filter { !it.draft && (!it.prerelease || allowPrerelease) }
+    for (p in assetPatternsFor(pattern, abis)) {
+        val re = Regex(p)
+        for (r in usable) {
+            val asset = r.assets.firstOrNull { re.containsMatchIn(it.name) }
+            if (asset != null) return AssetHit(r.tag, asset.name, asset.url)
+        }
+    }
+    return null
+}
+
+private val lenientJson = Json { ignoreUnknownKeys = true }
+
+/** GitHub's `GET /repos/{repo}/releases` answer (newest first). */
+fun parseGithubReleases(text: String): List<GithubRelease> {
+    val root = lenientJson.parseToJsonElement(text)
+    if (root !is JsonArray) return emptyList()
+    return root.mapNotNull { parseGithubRelease(it as? JsonObject ?: return@mapNotNull null) }
+}
+
+private fun JsonObject.string(key: String): String? =
+    (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
+
+private fun parseGithubRelease(o: JsonObject): GithubRelease? {
+    val tag = o.string("tag_name") ?: return null
+    val assets = (o["assets"] as? JsonArray).orEmpty().mapNotNull { a ->
+        val obj = a as? JsonObject ?: return@mapNotNull null
+        val name = obj.string("name") ?: return@mapNotNull null
+        val url = obj.string("browser_download_url") ?: return@mapNotNull null
+        GithubAsset(name, url)
+    }
+    return GithubRelease(
+        tag = tag,
+        draft = (o["draft"] as? JsonPrimitive)?.booleanOrNull ?: false,
+        prerelease = (o["prerelease"] as? JsonPrimitive)?.booleanOrNull ?: false,
+        assets = assets,
+    )
+}
+
+private val ASSET_LINK = Regex("""href="(/[^"]+/releases/download/[^"]+)"""")
+
+/** Asset links on GitHub's `releases/expanded_assets/<tag>` page, for when the
+ *  API refuses (60 calls an hour per address). */
+fun parseGithubAssetLinks(html: String): List<GithubAsset> =
+    ASSET_LINK.findAll(html).mapNotNull { m ->
+        val path = m.groupValues[1]
+        val name = path.substringAfterLast('/')
+        if (name.isEmpty()) null else GithubAsset(decodeUriComponent(name), "https://github.com$path")
+    }.toList()
+
+/** decodeURIComponent: percent escapes only ("+" stays a plus). */
+private fun decodeUriComponent(s: String): String =
+    URLDecoder.decode(s.replace("+", "%2B"), "UTF-8")
+
+/** f-droid.org's suggested build of `pkg`, from /api/v1/packages/<pkg>. */
+data class FdroidBuild(val url: String, val versionCode: Long)
+
+fun fdroidBuild(pkg: String, apiJson: String): FdroidBuild? {
+    val root = runCatching { lenientJson.parseToJsonElement(apiJson) }.getOrNull() as? JsonObject
+        ?: return null
+    val code = (root["suggestedVersionCode"] as? JsonPrimitive)
+        ?.takeIf { !it.isString }?.longOrNull ?: return null
+    return FdroidBuild("https://f-droid.org/repo/${pkg}_$code.apk", code)
+}
+
+/** Dotted versions compared number by number ("1.22.2" > "1.9.9"). */
+private fun compareVersions(a: String, b: String): Int {
+    val pa = a.split('.').map { it.toLong() }
+    val pb = b.split('.').map { it.toLong() }
+    for (i in 0 until maxOf(pa.size, pb.size)) {
+        val d = (pa.getOrElse(i) { 0 }).compareTo(pb.getOrElse(i) { 0 })
+        if (d != 0) return d
+    }
+    return 0
+}
+
+private val LIBRETRO_VERSION = Regex("""href="/stable/(\d+(?:\.\d+)+)/"""")
+private val PPSSPP_APK = Regex("""href="(https://www\.ppsspp\.org/files/[\w.]+/ppsspp\.apk)"""")
+
+/**
+ * Candidate APK URLs from a vendor's download page, newest first; empty for a
+ * page bootible doesn't know how to read. `pkg`: the package wanted, for a vendor
+ * whose per-processor builds are separate apps.
+ */
+fun vendorApkCandidates(page: String, html: String, pkg: String = ""): List<String> {
+    val host = runCatching { URI(page).host }.getOrNull() ?: return emptyList()
+    return when (host) {
+        "buildbot.libretro.com" -> {
+            val build = if (pkg == "com.retroarch.ra32") "ra32" else "aarch64"
+            LIBRETRO_VERSION.findAll(html).map { it.groupValues[1] }.distinct().toList()
+                .sortedWith { a, b -> compareVersions(b, a) }
+                .take(3)
+                .map { "https://buildbot.libretro.com/stable/$it/android/RetroArch_$build.apk" }
+        }
+        "www.ppsspp.org" ->
+            PPSSPP_APK.findAll(html).map { it.groupValues[1] }.distinct().take(3).toList()
+        "stable.eden-emu.dev" -> {
+            val root = runCatching { lenientJson.parseToJsonElement(html) }.getOrNull() as? JsonObject
+                ?: return emptyList()
+            val release = parseGithubRelease(root) ?: return emptyList()
+            listOfNotNull(
+                pickGithubAsset(listOf(release), """^Eden-Android-v[\d.]+-standard\.apk$""")?.url,
+            )
+        }
+        else -> emptyList()
+    }
+}

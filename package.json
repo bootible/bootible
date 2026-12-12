@@ -4,7 +4,7 @@
   "license": "MIT",
   "private": true,
   "type": "module",
-  "description": "bootible v2 — TypeScript monorepo (core, cli, app, site). See docs/v2/.",
+  "description": "bootible v2 \u00e2\u20ac\u201d TypeScript monorepo (core, cli, app, site). See docs/v2/.",
   "engines": {
     "node": ">=22"
   },
@@ -19,6 +19,7 @@
     "lint": "biome check .",
     "format": "biome format --write .",
     "validate:schemas": "bun run scripts/validate-schemas.ts",
+    "export:android": "tsx scripts/export-android-catalog.ts",
     "test:e2e": "tsx test/e2e/run.mts",
     "test:a11y": "node test/a11y/run.mjs",
     "test:sr": "node test/sr/run.mjs"

@@ -1,0 +1,368 @@
+package dev.bootible.android.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.bootible.android.core.AppStatus
+import dev.bootible.android.core.CatalogApp
+import dev.bootible.android.core.Phase
+import dev.bootible.android.core.Source
+
+private val RowShape = RoundedCornerShape(8.dp)
+private val PanelShape = RoundedCornerShape(12.dp)
+
+/** The controls screen: choosing apps, then their progress. `companion`: a
+ *  second screen shows the full list, so this one keeps to the controls. */
+@Composable
+fun MainScreen(model: SetupModel, companion: Boolean, onAllowInstalls: () -> Unit) {
+    val t = LocalTokens.current
+    BackHandler(enabled = model.phase == Phase.Done) { model.backToChoosing() }
+    // While installing, B does nothing: Stop is a button, so it can't happen by accident.
+    BackHandler(enabled = model.phase == Phase.Running) {}
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(t.bg)
+            .safeDrawingPadding()
+            .padding(horizontal = 24.dp, vertical = 16.dp),
+    ) {
+        when (model.phase) {
+            Phase.Choosing -> ChooseScreen(model, onAllowInstalls)
+            Phase.Running, Phase.Done -> ProgressScreen(model, compact = companion)
+        }
+    }
+}
+
+@Composable
+private fun Header(model: SetupModel) {
+    val t = LocalTokens.current
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("bootible", color = t.ink, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+        Spacer(Modifier.width(16.dp))
+        Text("THIS DEVICE", color = t.muted, fontFamily = Mono, fontSize = 12.sp)
+        Spacer(Modifier.width(8.dp))
+        val device = model.device
+        Text(
+            device?.name ?: "${model.facts.manufacturer} ${model.facts.model}".trim(),
+            color = t.ink,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.testTag("device-name"),
+        )
+    }
+    if (model.device == null) {
+        Text(
+            "Not a device bootible knows. Installing apps still works.",
+            color = t.dim,
+            fontSize = 13.sp,
+            modifier = Modifier.testTag("device-unknown"),
+        )
+    }
+    if (model.isAyn) {
+        Text(
+            "Performance and fan modes are set from the bootible app on a PC, over the cable.",
+            color = t.dim,
+            fontSize = 13.sp,
+            modifier = Modifier.testTag("ayn-modes-note"),
+        )
+    }
+}
+
+@Composable
+private fun ColumnScope.ChooseScreen(model: SetupModel, onAllowInstalls: () -> Unit) {
+    val t = LocalTokens.current
+    val first = remember { FocusRequester() }
+    val firstId = model.catalog.apps.firstOrNull()?.id
+    Header(model)
+    Spacer(Modifier.padding(top = 8.dp))
+    LazyColumn(
+        modifier = Modifier.weight(1f).fillMaxWidth().testTag("app-list"),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        for (group in model.catalog.groups) {
+            item(key = "group:${group.id}") {
+                Column(Modifier.padding(top = 16.dp, bottom = 4.dp)) {
+                    Text(group.label.uppercase(), color = t.muted, fontFamily = Mono, fontSize = 12.sp)
+                    for (note in group.notes) Text(note, color = t.dim, fontSize = 12.sp)
+                }
+            }
+            items(group.apps, key = { "app:${it.id}" }) { app ->
+                AppRow(
+                    app = app,
+                    checked = app.id in model.selected,
+                    onToggle = { model.toggle(app.id) },
+                    modifier = if (app.id == firstId) Modifier.focusRequester(first) else Modifier,
+                )
+            }
+        }
+    }
+    LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+    val n = model.selected.size
+    if (model.needsInstallPermission) {
+        Text(
+            "Android needs your OK before bootible can install apps. Allow installs opens the setting: turn it on, then come back.",
+            color = t.dim,
+            fontSize = 13.sp,
+            modifier = Modifier.padding(top = 8.dp),
+        )
+    }
+    Row(
+        Modifier.fillMaxWidth().padding(top = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        SecondaryButton("Recommended", "choose-recommended") { model.chooseRecommended() }
+        SecondaryButton("Clear", "choose-none") { model.chooseNone() }
+        Spacer(Modifier.weight(1f))
+        Text("$n chosen", color = t.dim, fontFamily = Mono, fontSize = 13.sp, modifier = Modifier.testTag("chosen-count"))
+        if (model.needsInstallPermission) {
+            PrimaryButton("Allow installs", "allow-installs", onClick = onAllowInstalls)
+        } else {
+            PrimaryButton(
+                if (n == 1) "Install 1 app" else "Install $n apps",
+                "install",
+                enabled = n > 0,
+            ) { model.start() }
+        }
+    }
+}
+
+@Composable
+private fun AppRow(app: CatalogApp, checked: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier) {
+    val t = LocalTokens.current
+    Row(
+        modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .focusRing(RowShape)
+            .onButtonA(onToggle)
+            .toggleable(value = checked, role = Role.Checkbox, onValueChange = { onToggle() })
+            .then(if (checked) Modifier.background(t.raised, RowShape) else Modifier)
+            .padding(horizontal = 8.dp, vertical = 6.dp)
+            .testTag("app:${app.id}"),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Checkbox(
+            checked = checked,
+            onCheckedChange = null,
+            colors = CheckboxDefaults.colors(
+                checkedColor = t.brand,
+                checkmarkColor = t.onBrand,
+                uncheckedColor = t.lineStrong,
+            ),
+        )
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(app.name, color = t.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                if (app.recommended) Tag("Recommended")
+                if (app.dualScreen) Tag("Uses both screens")
+                if (app.android.source is Source.Play) Tag("Play Store")
+            }
+            app.desc?.let { Text(it, color = t.dim, fontSize = 13.sp) }
+        }
+    }
+}
+
+@Composable
+private fun Tag(text: String) {
+    val t = LocalTokens.current
+    Spacer(Modifier.width(8.dp))
+    Text(
+        text.uppercase(),
+        color = t.dim,
+        fontFamily = Mono,
+        fontSize = 10.sp,
+        modifier = Modifier
+            .border(1.dp, t.line, RoundedCornerShape(6.dp))
+            .padding(horizontal = 6.dp, vertical = 2.dp),
+    )
+}
+
+@Composable
+private fun PrimaryButton(
+    text: String,
+    tag: String,
+    enabled: Boolean = true,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val t = LocalTokens.current
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        shape = RowShape,
+        colors = ButtonDefaults.buttonColors(containerColor = t.brand, contentColor = t.onBrand),
+        modifier = modifier
+            .heightIn(min = 48.dp)
+            .focusRing(RowShape)
+            .onButtonA { if (enabled) onClick() }
+            .testTag(tag),
+    ) { Text(text, fontWeight = FontWeight.SemiBold) }
+}
+
+@Composable
+private fun SecondaryButton(text: String, tag: String, onClick: () -> Unit) {
+    val t = LocalTokens.current
+    OutlinedButton(
+        onClick = onClick,
+        shape = RowShape,
+        modifier = Modifier
+            .heightIn(min = 48.dp)
+            .focusRing(RowShape)
+            .onButtonA(onClick)
+            .testTag(tag),
+    ) { Text(text, color = t.ink) }
+}
+
+@Composable
+private fun ColumnScope.ProgressScreen(model: SetupModel, compact: Boolean) {
+    val t = LocalTokens.current
+    val running = model.phase == Phase.Running
+    Text(
+        if (running) "Installing your apps" else "Finished",
+        color = t.ink,
+        fontSize = 22.sp,
+        fontWeight = FontWeight.ExtraBold,
+        modifier = Modifier.testTag("progress-title"),
+    )
+    Summary(model)
+    val inStore = model.runOrder.any { model.statuses[it.id] == AppStatus.InStore }
+    if (inStore) {
+        Text(
+            "Tap Install in the Play Store, then come back to bootible.",
+            color = t.dim,
+            fontSize = 13.sp,
+            modifier = Modifier.padding(top = 8.dp),
+        )
+    }
+    if (compact) {
+        val current = model.runOrder.firstOrNull { model.statuses[it.id]?.finished == false && model.statuses[it.id] != AppStatus.Waiting }
+        Column(Modifier.weight(1f).padding(top = 16.dp)) {
+            Text(
+                "The full list is on the other screen.",
+                color = t.dim,
+                fontSize = 13.sp,
+                modifier = Modifier.testTag("list-on-companion"),
+            )
+            if (current != null) {
+                StatusRow(current, model.statuses[current.id] ?: AppStatus.Waiting)
+            }
+        }
+    } else {
+        StatusList(model, Modifier.weight(1f).padding(top = 12.dp).testTag("status-list"))
+    }
+    Row(
+        Modifier.fillMaxWidth().padding(top = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (running) {
+            if (inStore) SecondaryButton("Continue", "continue") { model.continueFromStore() }
+            SecondaryButton("Stop", "stop") { model.stop() }
+        } else {
+            val first = remember { FocusRequester() }
+            Spacer(Modifier.weight(1f))
+            PrimaryButton("Back to apps", "back-to-apps", modifier = Modifier.focusRequester(first)) {
+                model.backToChoosing()
+            }
+            LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+        }
+    }
+}
+
+@Composable
+fun Summary(model: SetupModel) {
+    val t = LocalTokens.current
+    val c = model.counts()
+    Text(
+        "${c.installed} installed · ${c.skipped} skipped · ${c.failed} failed · ${c.left} to go",
+        color = t.dim,
+        fontFamily = Mono,
+        fontSize = 13.sp,
+        modifier = Modifier.testTag("summary"),
+    )
+}
+
+@Composable
+fun StatusList(model: SetupModel, modifier: Modifier = Modifier) {
+    LazyColumn(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        items(model.runOrder, key = { it.id }) { app ->
+            StatusRow(app, model.statuses[app.id] ?: AppStatus.Waiting)
+        }
+    }
+}
+
+/** One app's state as a word (never colour alone) and the reason under it. */
+@Composable
+fun StatusRow(app: CatalogApp, status: AppStatus) {
+    val t = LocalTokens.current
+    val (word, colour, detail) = describe(status, t)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .border(1.dp, t.line, PanelShape)
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .testTag("status:${app.id}"),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(app.name, color = t.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            detail?.let { Text(it, color = t.dim, fontSize = 13.sp) }
+        }
+        Spacer(Modifier.width(12.dp))
+        Text(word, color = colour, fontFamily = Mono, fontSize = 13.sp, modifier = Modifier.testTag("status-word:${app.id}"))
+    }
+}
+
+private data class Described(val word: String, val colour: Color, val detail: String?)
+
+private fun describe(status: AppStatus, t: Tokens): Described = when (status) {
+    AppStatus.Waiting -> Described("Waiting", t.muted, null)
+    AppStatus.Checking -> Described("Checking", t.info, "Finding the download")
+    is AppStatus.Downloading -> Described(
+        status.fraction?.let { "Downloading ${(it * 100).toInt()}%" } ?: "Downloading",
+        t.info,
+        null,
+    )
+    AppStatus.Installing -> Described("Installing", t.info, "Confirm the install on screen")
+    AppStatus.InStore -> Described("Play Store", t.info, "Tap Install in the Play Store")
+    is AppStatus.Installed -> Described("Installed", t.success, status.detail)
+    is AppStatus.Skipped -> Described("Skipped", t.warning, status.reason)
+    is AppStatus.Failed -> Described("Failed", t.danger, status.reason)
+}

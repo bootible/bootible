@@ -1,0 +1,169 @@
+package dev.bootible.android.core
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+/** The cases from core's android-sources.test.ts, so the two ports agree. */
+class SourcesTest {
+    private val releases = listOf(
+        GithubRelease("v2.0-beta", prerelease = true, assets = listOf(GithubAsset("app-2.0.apk", "https://x/2.0"))),
+        GithubRelease("v1.9", assets = listOf(GithubAsset("notes.txt", "https://x/n"))),
+        GithubRelease("v1.8", assets = listOf(GithubAsset("app-1.8.apk", "https://x/1.8"))),
+    )
+
+    @Test
+    fun takesTheNewestStableReleaseWithAMatchingAsset() {
+        assertEquals(AssetHit("v1.8", "app-1.8.apk", "https://x/1.8"), pickGithubAsset(releases, """^app-[\d.]+\.apk$"""))
+    }
+
+    @Test
+    fun considersPreReleasesWhenTheProjectShipsThatWay() {
+        assertEquals("v2.0-beta", pickGithubAsset(releases, """^app-[\d.]+\.apk$""", true)?.tag)
+    }
+
+    @Test
+    fun returnsNullWhenNothingMatches() {
+        assertNull(pickGithubAsset(releases, """\.zip$"""))
+    }
+
+    @Test
+    fun skipsDrafts() {
+        val withDraft = listOf(GithubRelease("v3", draft = true, assets = listOf(GithubAsset("app-3.apk", "https://x/3")))) + releases
+        assertEquals("v1.8", pickGithubAsset(withDraft, """^app-[\d.]+\.apk$""")?.tag)
+    }
+
+    private val perAbi = listOf(
+        GithubRelease(
+            "v1.7.5",
+            assets = listOf("arm64-v8a", "armeabi-v7a", "x86_64").map { GithubAsset("app-$it-release.apk", "https://x/$it") },
+        ),
+    )
+    private val pattern = """^app-{abi}-release\.apk$"""
+
+    @Test
+    fun takesTheBuildForTheDevicesPreferredProcessor() {
+        assertEquals("app-armeabi-v7a-release.apk", pickGithubAsset(perAbi, pattern, false, listOf("armeabi-v7a", "armeabi"))?.name)
+        assertEquals("app-x86_64-release.apk", pickGithubAsset(perAbi, pattern, false, listOf("x86_64", "arm64-v8a"))?.name)
+    }
+
+    @Test
+    fun takesThe64BitArmBuildWhenTheDeviceIsUnknown() {
+        assertEquals("app-arm64-v8a-release.apk", pickGithubAsset(perAbi, pattern)?.name)
+    }
+
+    @Test
+    fun fallsBackTo64BitArmWhenNoneFits() {
+        assertEquals("app-arm64-v8a-release.apk", pickGithubAsset(perAbi, pattern, false, listOf("mips"))?.name)
+    }
+
+    @Test
+    fun prefersAFittingBuildInAnOlderRelease() {
+        val mixed = listOf(
+            GithubRelease("v2", assets = listOf(GithubAsset("app-arm64-v8a-release.apk", "https://x/v2"))),
+            GithubRelease("v1", assets = listOf(GithubAsset("app-armeabi-v7a-release.apk", "https://x/v1"))),
+        )
+        assertEquals("v1", pickGithubAsset(mixed, pattern, false, listOf("armeabi-v7a"))?.tag)
+    }
+
+    @Test
+    fun leavesAPatternWithNoAbiAlone() {
+        assertEquals(listOf("""^a\.apk$"""), assetPatternsFor("""^a\.apk$""", listOf("armeabi-v7a")))
+    }
+
+    @Test
+    fun triesEachDeviceTypeThen64BitArmWithoutRepeats() {
+        assertEquals(
+            listOf("""^a-arm64-v8a\.apk$""", """^a-armeabi-v7a\.apk$"""),
+            assetPatternsFor("""^a-{abi}\.apk$""", listOf("arm64-v8a", "armeabi-v7a")),
+        )
+    }
+
+    @Test
+    fun escapesRegexCharactersInAProcessorName() {
+        assertEquals(listOf("""^a-x\.y\.apk$""", """^a-arm64-v8a\.apk$"""), assetPatternsFor("""^a-{abi}\.apk$""", listOf("x.y")))
+    }
+
+    @Test
+    fun readsGithubsReleasesAnswer() {
+        val json = """[
+          {"tag_name":"v2","draft":false,"prerelease":true,"assets":[{"name":"a.apk","browser_download_url":"https://x/a","size":1}]},
+          {"tag_name":"v1","assets":[]},
+          {"no_tag":true}
+        ]"""
+        val parsed = parseGithubReleases(json)
+        assertEquals(2, parsed.size)
+        assertEquals(GithubRelease("v2", draft = false, prerelease = true, assets = listOf(GithubAsset("a.apk", "https://x/a"))), parsed[0])
+        assertEquals(emptyList<GithubRelease>(), parseGithubReleases("""{"message":"API rate limit exceeded"}"""))
+    }
+
+    @Test
+    fun readsDownloadLinksFromTheExpandedAssetsPage() {
+        val html = """<a href="/o/r/releases/download/v1/app%201.apk">x</a><a href="/o/r/archive/v1.zip">src</a>"""
+        assertEquals(
+            listOf(GithubAsset("app 1.apk", "https://github.com/o/r/releases/download/v1/app%201.apk")),
+            parseGithubAssetLinks(html),
+        )
+        assertEquals("a+b.apk", parseGithubAssetLinks("""href="/o/r/releases/download/v1/a+b.apk"""").single().name)
+    }
+
+    @Test
+    fun buildsTheFdroidUrlFromTheSuggestedVersionCode() {
+        assertEquals(
+            FdroidBuild("https://f-droid.org/repo/org.fdroid.fdroid_2000053.apk", 2000053),
+            fdroidBuild("org.fdroid.fdroid", """{"suggestedVersionCode":2000053}"""),
+        )
+        assertNull(fdroidBuild("x", "{}"))
+        assertNull(fdroidBuild("x", "not json"))
+    }
+
+    @Test
+    fun listsRetroArchsNewestStableVersionsFirst() {
+        val html = """<a href="/stable/1.9.9/">1.9.9</a><a href="/stable/1.22.2/">1.22.2</a><a href="/stable/1.22.1/">1.22.1</a>"""
+        assertEquals(
+            listOf(
+                "https://buildbot.libretro.com/stable/1.22.2/android/RetroArch_aarch64.apk",
+                "https://buildbot.libretro.com/stable/1.22.1/android/RetroArch_aarch64.apk",
+                "https://buildbot.libretro.com/stable/1.9.9/android/RetroArch_aarch64.apk",
+            ),
+            vendorApkCandidates("https://buildbot.libretro.com/stable/", html),
+        )
+    }
+
+    @Test
+    fun takesRetroArchs32BitBuildForIts32BitPackage() {
+        val html = """<a href="/stable/1.22.2/">1.22.2</a>"""
+        val page = "https://buildbot.libretro.com/stable/"
+        assertEquals(
+            listOf("https://buildbot.libretro.com/stable/1.22.2/android/RetroArch_ra32.apk"),
+            vendorApkCandidates(page, html, "com.retroarch.ra32"),
+        )
+        assertEquals(
+            listOf("https://buildbot.libretro.com/stable/1.22.2/android/RetroArch_aarch64.apk"),
+            vendorApkCandidates(page, html, "com.retroarch.aarch64"),
+        )
+    }
+
+    @Test
+    fun listsPpssppsApksWithoutTheVrBuild() {
+        val html = """href="https://www.ppsspp.org/files/1_20_4/ppsspp.apk" href="https://www.ppsspp.org/files/1_20_4/ppsspp_vr.apk" href="https://www.ppsspp.org/files/1_20_3/ppsspp.apk""""
+        assertEquals(
+            listOf("https://www.ppsspp.org/files/1_20_4/ppsspp.apk", "https://www.ppsspp.org/files/1_20_3/ppsspp.apk"),
+            vendorApkCandidates("https://www.ppsspp.org/download/", html),
+        )
+    }
+
+    @Test
+    fun takesEdensStandardBuildFromItsReleaseFeed() {
+        val feed = """{"tag_name":"v0.2.1","assets":[
+          {"name":"Eden-Android-v0.2.1-legacy.apk","browser_download_url":"https://e/legacy"},
+          {"name":"Eden-Android-v0.2.1-standard.apk","browser_download_url":"https://e/standard"}]}"""
+        assertEquals(listOf("https://e/standard"), vendorApkCandidates("https://stable.eden-emu.dev/latest/release.json", feed))
+        assertEquals(emptyList<String>(), vendorApkCandidates("https://stable.eden-emu.dev/latest/release.json", "<html>"))
+    }
+
+    @Test
+    fun returnsNothingForAnUnknownPage() {
+        assertEquals(emptyList<String>(), vendorApkCandidates("https://example.org/", "x"))
+    }
+}

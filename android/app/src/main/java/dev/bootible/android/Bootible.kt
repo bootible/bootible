@@ -1,0 +1,70 @@
+package dev.bootible.android
+
+import android.content.Context
+import dev.bootible.android.core.ApkResolver
+import dev.bootible.android.core.AppInstaller
+import dev.bootible.android.core.Catalog
+import dev.bootible.android.core.DeviceFacts
+import dev.bootible.android.core.Downloader
+import dev.bootible.android.core.InstallRunner
+import dev.bootible.android.core.InstalledApps
+import dev.bootible.android.core.StoreOpener
+import dev.bootible.android.core.parseCatalog
+import dev.bootible.android.platform.HttpApkResolver
+import dev.bootible.android.platform.HttpDownloader
+import dev.bootible.android.platform.InstallPermission
+import dev.bootible.android.platform.PackageManagerApps
+import dev.bootible.android.platform.PlayStoreOpener
+import dev.bootible.android.platform.ReturnSignal
+import dev.bootible.android.platform.SessionInstaller
+import dev.bootible.android.platform.SystemInstallPermission
+import dev.bootible.android.platform.readDeviceFacts
+
+/** Everything the screens need from the device and the network, in one place so
+ *  the UI tests can swap in fakes (no real network or installs in tests). */
+class Graph(
+    val catalog: Catalog,
+    val installed: InstalledApps,
+    val resolver: ApkResolver,
+    val downloader: Downloader,
+    val installer: AppInstaller,
+    val store: StoreOpener,
+    val permission: InstallPermission,
+    val returnSignal: ReturnSignal,
+    val deviceFacts: () -> DeviceFacts,
+) {
+    fun runner(): InstallRunner = InstallRunner(installed, resolver, downloader, installer, store)
+}
+
+object Bootible {
+    /** Set by instrumented tests before the activity starts. */
+    @Volatile
+    var testGraph: Graph? = null
+
+    @Volatile
+    private var real: Graph? = null
+
+    fun graph(context: Context): Graph = testGraph ?: real ?: synchronized(this) {
+        real ?: build(context.applicationContext).also { real = it }
+    }
+
+    fun loadCatalog(context: Context): Catalog =
+        context.assets.open("catalog.json").bufferedReader().use { parseCatalog(it.readText()) }
+
+    private fun build(context: Context): Graph {
+        val catalog = loadCatalog(context)
+        val installed = PackageManagerApps(context)
+        val back = ReturnSignal()
+        return Graph(
+            catalog = catalog,
+            installed = installed,
+            resolver = HttpApkResolver(),
+            downloader = HttpDownloader(context),
+            installer = SessionInstaller(context),
+            store = PlayStoreOpener(context, back),
+            permission = SystemInstallPermission(context),
+            returnSignal = back,
+            deviceFacts = { readDeviceFacts(context, catalog, installed) },
+        )
+    }
+}
