@@ -206,7 +206,19 @@ Step 7, 13 Dec 2026: **the app's Account screen**.
 
 Not run in the app's window: the rule is that the app is never launched on Gavin's PC, so this is checked by tests and CI only. Not built in the app: adding a passkey, linking a provider, a new recovery code.
 
-Not run on a real account yet: steps 1 to 7 on staging, signed in.
+Run on staging on 13 Dec 2026, signed in, in a real browser, with a test account made for it and deleted at the end:
+
+- **Sign-up:** verify by the emailed link, then sign in.
+- **Sync passphrase:** a wrong passphrase turned down in place, then changed. A new recovery code made; the old code refused and the new one used to set a passphrase. The key was made at the app's real cost.
+- **Two-factor:** on with a wrong then a right code, new backup codes, off. A wrong password was turned down each time.
+- **Where you're signed in:** a second sign-in signed out.
+- **Password:** changed; the old one no longer signs in.
+- **Email:** changed; both addresses got their mail and the account moved when the link was opened.
+- **Delete account:** a wrong password turned down, then deleted. Signing in fails and the database holds no rows for it.
+
+Gavin linked and tried Google, GitHub, Twitch and Discord on his own staging account the same day. Not run: adding a passkey from the account space in this pass, and the app's screen in a window.
+
+On production since 13 Dec 2026, on Gavin's go-ahead: migrations `0006` and `0007`, then the API. Checked there without a sign-in: the page is served, changes answer 401 with no sign-in and 403 from another origin. Nothing there has been used with a real account yet.
 
 ## Not in this design
 
