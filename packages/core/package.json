@@ -8,7 +8,9 @@
     ".": "./src/index.ts",
     "./android-device": "./src/android-device.ts",
     "./browser": "./src/browser.ts",
+    "./cloud-crypto": "./src/cloud-crypto.ts",
     "./known-handhelds": "./src/known-handhelds.ts",
+    "./link-secrets": "./src/link-secrets.ts",
     "./sighting": "./src/sighting.ts"
   },
   "scripts": {
