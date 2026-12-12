@@ -36,7 +36,7 @@ Everything below this section is the review as written, before any fixes. This s
 
 | Item | Why |
 |---|---|
-| Findings 80 to 85 (on-device: controller, 44px targets, UAC with a controller) | Decided: Windows desktop first; on-device comes with the Linux and Android builds. |
+| Findings 80 to 85 (on-device: controller, 44px targets, UAC with a controller) | Decided: Windows desktop first; on-device comes with the Linux and Android builds. Built on 12 Dec 2026: 80, 81 and 85 in the renderer (controller navigation, 44px targets, a heavier ring), and the first half of 84 (the app says to tap Yes). 82 (the first window fits a handheld's screen) is in pull request 125. Open: 83, and the second half of 84 (on-device apply shows a PowerShell console). None of it has been used with a real controller on a handheld. |
 | Landing page logos and palette in `cloudflare/` (part of finding 66) | It is the live bootible.dev site; only its favicon file was replaced. Needs Gavin's decision. |
 | Wi-Fi ADB pairing (finding 9) | Not built. The copy no longer promises it. |
 | Android dual-screen toggle still only yields a skipped step | Same kind of placeholder as finding 42; left in because it was not listed. |

@@ -5,7 +5,8 @@
 /**
  * Break the screen on show in the ways the checks look for (run.mjs --plant):
  * no focus ring on buttons, something too wide, something that moves, a field
- * that refuses a paste, and a failure mark with no icon, words or announcement.
+ * that refuses a paste, a failure mark with no icon, words or announcement, and
+ * a button too small for a finger.
  */
 export function plantFaults() {
   const view = document.querySelector(`.view[data-view="${document.body.dataset.view}"]`);
@@ -25,7 +26,10 @@ export function plantFaults() {
   const flag = document.createElement("span");
   flag.className = "status-error";
   flag.style.cssText = "display:inline-block;width:8px;height:8px";
-  view?.append(wide, moving, field, flag);
+  const small = document.createElement("button");
+  small.setAttribute("aria-label", "planted small");
+  small.style.cssText = "width:20px;height:20px;min-width:0;min-height:0;padding:0";
+  view?.append(wide, moving, field, flag, small);
 }
 
 /** The screen on show: its name, heading, window title and where focus is. */
@@ -147,6 +151,54 @@ export function overflow() {
         out.push(`${name(e)} is cut off`);
       }
     }
+  }
+  return [...new Set(out)];
+}
+
+/**
+ * In the hand, with the page marked for a finger or a controller: every control
+ * is at least 44px each way, and the D-pad gets to every one of them from the
+ * screen's first. It asks the app's own controller code, which run.mjs puts on
+ * the page as window.__controller.
+ */
+export function handheld() {
+  const out = [];
+  const { reachable, nearest } = window.__controller;
+  const name = (e) => {
+    const text = (e.getAttribute("aria-label") ?? e.textContent ?? "")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 40);
+    return `${e.tagName.toLowerCase()}${e.id ? `#${e.id}` : ""} "${text}"`;
+  };
+  const controls = reachable(document);
+  for (const e of controls) {
+    // A control inside a label is pressed through the label, which is the target.
+    const own = e.getBoundingClientRect();
+    const label = e.closest("label")?.getBoundingClientRect();
+    const width = Math.max(own.width, label?.width ?? 0);
+    const height = Math.max(own.height, label?.height ?? 0);
+    if (width < 43.5 || height < 43.5) {
+      out.push(`${name(e)} is ${Math.round(width)} by ${Math.round(height)}px, under 44`);
+    }
+  }
+  // Every direction from every control reached so far, starting in the screen.
+  const start = controls.find((e) => e.closest("main, dialog")) ?? controls[0];
+  const seen = new Set(start ? [start] : []);
+  const queue = start ? [start] : [];
+  while (queue.length > 0) {
+    const from = queue.shift();
+    const others = controls.filter((e) => e !== from);
+    for (const direction of ["up", "down", "left", "right"]) {
+      const next = nearest(from.getBoundingClientRect(), others, direction);
+      if (next && !seen.has(next)) {
+        seen.add(next);
+        queue.push(next);
+      }
+    }
+  }
+  for (const e of controls) {
+    if (!seen.has(e)) out.push(`the D-pad never reaches ${name(e)}`);
   }
   return [...new Set(out)];
 }

@@ -117,6 +117,14 @@ These resolve the specific divergences the review found.
 9. **Shared CSS classes alone do not satisfy consistency** — behavior must come from the shared component (§2). Matching `.cz-*` styling with re-implemented behavior is a finding, not parity.
 10. **Accessibility is part of component parity.** Shared controls carry consistent labels, focus order, `aria` state, and error association. A control isn't "done" on a second device until its a11y matches the first.
 
+## 6. Mouse, finger and controller
+
+11. **Every screen works with a mouse, a finger and a game controller, with no code of its own for any of them.** `lib/input-mode` marks the page for a finger or a controller and `lib/controller` moves focus between whatever can take focus. A screen that needs its own controller handling is a finding.
+12. **A control is 44px or more with a finger or a controller.** It gets there by taking its size from the control-height tokens. A control with its own pixel size, or a tick box outside a label, stays small.
+13. **Every control can be reached with the D-pad**, from the screen's first control, in the layout as drawn. Controls inside something closed or hidden are not reachable and must not be.
+14. **A screen has one primary button** (`.btn-primary`), which is where Menu goes, and its way back is marked `data-back`, which is what B presses.
+15. **What the system shows outside the app (the Windows permission prompt) cannot be driven by the app's controller.** Say so before it appears, in words that fit what the person is holding.
+
 ---
 
 ## Definition of done — the cross-device UX check
@@ -129,6 +137,7 @@ A user-facing change is not complete until:
 - [ ] The feature was **reviewed side-by-side on ROG and Deck** (the same task, both devices) — including a profile round-trip and, for media, a completion panel.
 - [ ] All four async states exist; destructive actions confirm and name the target.
 - [ ] No new device-prefixed route/view for a shared task.
+- [ ] With the page marked for a finger (`data-targets="large"`), no control is under 44px and every control is reachable with the D-pad. `npm run test:a11y` checks this on every screen it walks.
 
 > "A feature is not complete until cross-device UX is reviewed side by side." If you can't put the two devices' screens next to each other and see the same experience, it isn't done.
 

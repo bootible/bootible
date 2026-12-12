@@ -35,6 +35,7 @@ see that it can still fail.
 | 200% scaling | At 960 by 540 nothing is cut off and nothing needs sideways scrolling |
 | Reduced motion | No animation or transition is left running |
 | Copy and paste | No field blocks copy, cut or paste |
+| In the hand | At 1280 by 800 with the page marked for a finger or a controller, no control is under 44px and the D-pad reaches every control. The reach is worked out by the app's own controller code |
 
 ## Screens covered
 

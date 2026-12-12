@@ -7,11 +7,13 @@
 // what is left to a person.
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import ts from "typescript";
 import { launch } from "./app.mjs";
 import {
   arrival,
   clipboard,
   focusNow,
+  handheld,
   motion,
   overflow,
   plantFaults,
@@ -25,6 +27,19 @@ const AXE = readFileSync(require.resolve("axe-core/axe.min.js"), "utf8");
 
 // A 1080p handheld at 200% display scaling leaves this much room for a window.
 const SCALED = { width: 960, height: 540, deviceScaleFactor: 2, mobile: false };
+// A Steam Deck's own screen, where the app is used with a finger or a controller.
+const HANDHELD = { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false };
+
+// The app's own controller code: what the D-pad can reach and where it goes
+// next. The handheld check is given it as written, so it judges what the app
+// would do and not a second copy of the rules. The file imports nothing.
+const CONTROLLER = ts.transpileModule(
+  readFileSync(
+    new URL("../../packages/app/src/renderer/src/lib/controller.ts", import.meta.url),
+    "utf8",
+  ),
+  { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } },
+).outputText;
 
 /** The walk: how each screen is reached from the one before. */
 const WALK = [
@@ -281,6 +296,27 @@ try {
     await app.send("Emulation.setDeviceMetricsOverride", SCALED);
     await app.sleep(400);
     findings.push(...(await inPage(overflow)).map((f) => `200% scaling: ${f}`));
+    await app.send("Emulation.clearDeviceMetricsOverride");
+    await app.sleep(300);
+
+    // In the hand: a Steam Deck's screen, with the page marked the way the app
+    // marks it for a finger or a controller.
+    await app.send("Emulation.setDeviceMetricsOverride", HANDHELD);
+    await app.evaluate(`(() => {
+      const exports = {};
+      ${CONTROLLER}
+      window.__controller = exports;
+      const root = document.documentElement;
+      window.__targetsWere = root.dataset.targets;
+      root.dataset.targets = "large";
+    })()`);
+    await app.sleep(400);
+    findings.push(...(await inPage(handheld)).map((f) => `in the hand: ${f}`));
+    await app.evaluate(`(() => {
+      const root = document.documentElement;
+      if (window.__targetsWere === undefined) delete root.dataset.targets;
+      else root.dataset.targets = window.__targetsWere;
+    })()`);
     await app.send("Emulation.clearDeviceMetricsOverride");
     await app.sleep(300);
 
