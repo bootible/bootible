@@ -1,0 +1,190 @@
+name: Linux app on handheld systems
+
+# Starts the packaged Linux app inside the userland of each Linux system people
+# run on gaming handhelds: their glibc, their libraries, their fonts. Where each
+# system comes from is in test/matrix/distros/systems.mts:
+#   SteamOS     the VM bake.yml made from Valve's repair image (R2), its root filesystem
+#   Bazzite     ghcr.io/ublue-os/bazzite-deck at the tag test/matrix/os-versions.yaml pins
+#   CachyOS     docker.io/cachyos/cachyos-v3 plus the Handheld installer's default packages
+#   ChimeraOS   ghcr.io/chimeraos/chimeraos:stable, the frzr image its stable channel installs
+# A system that can't be downloaded is skipped with the reason; a red check
+# means the app is wrong on that system.
+
+on:
+  pull_request:
+    paths:
+      - packages/app/**
+      - packages/core/**
+      - test/matrix/distros/**
+      - test/matrix/hosts/smoke.mts
+      - test/a11y/app.mjs
+      - test/a11y/service.mjs
+      - .github/workflows/linux-distros.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linux-distros-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  package:
+    name: Package the Linux app
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+      - run: npm ci
+      - run: npm run build:app -w @bootible/app
+      - name: Package the app
+        working-directory: packages/app
+        run: npx electron-builder --linux AppImage --x64 --publish never
+      - name: Bundle it
+        # A tar keeps the unpacked app's file modes, which an artifact drops.
+        run: tar -C packages/app/dist -cf linux-app.tar linux-unpacked bootible-x86_64.AppImage
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-app
+          path: linux-app.tar
+          retention-days: 3
+          if-no-files-found: error
+
+  system:
+    name: ${{ matrix.name }}
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash # with pipefail, so a test piped through tee still fails the step
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: steamos-stable, name: SteamOS }
+          - { target: bazzite-deck, name: Bazzite }
+          - { target: cachyos-handheld, name: CachyOS Handheld }
+          - { target: chimeraos, name: ChimeraOS }
+    env:
+      TARGET: ${{ matrix.target }}
+      APP_DIR: ${{ github.workspace }}/packages/app/dist/linux-unpacked
+      APPIMAGE: ${{ github.workspace }}/packages/app/dist/bootible-x86_64.AppImage
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-app
+      - name: Unpack the app
+        run: |
+          mkdir -p packages/app/dist
+          tar -C packages/app/dist -xf linux-app.tar
+          rm linux-app.tar
+      - name: Make room
+        # Bazzite's image is about 7 GB compressed. Docker and the work folder go
+        # on whichever disk has the most space, after removing toolchains this
+        # job never uses.
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          big=/
+          if [ -d /mnt ] && [ "$(df --output=avail /mnt | tail -1)" -gt "$(df --output=avail / | tail -1)" ]; then big=/mnt; fi
+          if [ "$big" = /mnt ]; then
+            sudo systemctl stop docker docker.socket
+            echo '{"data-root": "/mnt/docker"}' | sudo tee /etc/docker/daemon.json
+            sudo systemctl start docker
+          fi
+          work=${big%/}/bootible-system
+          sudo mkdir -p "$work" && sudo chown "$(id -u):$(id -g)" "$work"
+          echo "WORK=$work" >> "$GITHUB_ENV"
+          df -h / /mnt 2> /dev/null || df -h /
+      - name: Install tools
+        run: |
+          pkgs=(xvfb xauth)
+          case "$TARGET" in
+            steamos-stable) pkgs+=(qemu-utils) ;;
+            chimeraos) pkgs+=(btrfs-progs xz-utils) ;;
+          esac
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends "${pkgs[@]}"
+      - name: Get ${{ matrix.name }}
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+        run: bash test/matrix/distros/fetch.sh "$TARGET" "$WORK"
+
+      - name: Libraries and fonts
+        id: libs
+        if: env.SKIP_REASON == ''
+        env:
+          BOOTIBLE_SYSTEM_IMAGE: ${{ env.SYSTEM_IMAGE }}
+          BOOTIBLE_SYSTEM_APP: ${{ env.APP_DIR }}
+        run: |
+          bash test/matrix/distros/in-system.sh sh -c "$(cat test/matrix/distros/check.sh)" check "$APP_DIR" \
+            | tee "$WORK/check.txt"
+      - name: Smoke test the app in ${{ matrix.name }}
+        id: smoke
+        if: env.SKIP_REASON == '' && !cancelled()
+        env:
+          BOOTIBLE_SYSTEM_IMAGE: ${{ env.SYSTEM_IMAGE }}
+          BOOTIBLE_SYSTEM_APP: ${{ env.APP_DIR }}
+          BOOTIBLE_SMOKE_WRAP: ${{ github.workspace }}/test/matrix/distros/in-system.sh
+          TMPDIR: /tmp
+        run: |
+          chmod +x "$BOOTIBLE_SMOKE_WRAP"
+          xvfb-run -a npx tsx test/matrix/hosts/smoke.mts "$APP_DIR" | tee "$WORK/smoke.txt"
+      - name: Start the AppImage in ${{ matrix.name }}
+        id: appimage
+        if: env.SKIP_REASON == '' && !cancelled()
+        run: |
+          rc=0
+          bash test/matrix/distros/appimage.sh "$SYSTEM_IMAGE" "$APPIMAGE" > "$WORK/appimage.txt" 2>&1 || rc=$?
+          cat "$WORK/appimage.txt"
+          if [ "$rc" = 3 ]; then echo "::warning title=AppImage not tested::$(tail -n 1 "$WORK/appimage.txt")"; exit 0; fi
+          exit "$rc"
+      - name: Stop anything left running
+        if: always()
+        run: docker ps -q | xargs -r docker rm -f > /dev/null
+
+      - name: Summary
+        if: always()
+        env:
+          NAME: ${{ matrix.name }}
+          LIBS: ${{ steps.libs.outcome }}
+          SMOKE: ${{ steps.smoke.outcome }}
+          APPIMAGE_RESULT: ${{ steps.appimage.outcome }}
+        run: |
+          {
+            echo "### $NAME"
+            if [ -n "${SKIP_REASON:-}" ]; then
+              echo "Skipped: $SKIP_REASON"
+              exit 0
+            fi
+            echo "From: \`${SYSTEM_FROM:-not made}\`"
+            echo
+            echo "| Check | Result |"
+            echo "|---|---|"
+            echo "| Libraries and fonts | $LIBS |"
+            echo "| App starts and renders its first screen | $SMOKE |"
+            echo "| AppImage mounts and starts | $APPIMAGE_RESULT |"
+            echo
+            for f in check smoke appimage; do
+              [ -f "$WORK/$f.txt" ] || continue
+              echo '```'
+              grep -E '^(system|glibc|ok|FAIL|SKIP|info|  )' "$WORK/$f.txt" || true
+              echo '```'
+            done
+          } >> "$GITHUB_STEP_SUMMARY"

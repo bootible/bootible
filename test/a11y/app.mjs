@@ -17,8 +17,11 @@ const require = createRequire(import.meta.url);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** Launch the app at a screen and connect to its window.
- *  `exe` starts a packaged build instead of the built sources. */
-export async function launch({ view = "platform", port = 9412, inFront = false, exe } = {}) {
+ *  `exe` starts a packaged build instead of the built sources. `wrap` is a
+ *  program that runs `exe` for us, given the exe and its flags: the Linux
+ *  systems check (test/matrix/distros/in-system.sh) uses it to start the build
+ *  inside another distribution's userland. */
+export async function launch({ view = "platform", port = 9412, inFront = false, exe, wrap } = {}) {
   const work = await mkdtemp(join(tmpdir(), "bootible-a11y-"));
   const temp = join(work, "temp");
   await mkdir(temp, { recursive: true });
@@ -29,9 +32,10 @@ export async function launch({ view = "platform", port = 9412, inFront = false, 
   const flags = [`--user-data-dir=${join(work, "profile")}`, `--remote-debugging-port=${port}`];
   // CI's Linux runners refuse the user namespaces Chromium's sandbox needs.
   if (process.platform === "linux") flags.push("--no-sandbox");
+  if (wrap && !exe) throw new Error("launch: `wrap` needs a packaged `exe`.");
   const child = spawn(
-    exe ?? require("electron"),
-    exe ? flags : ["-r", join(here, "main-stub.cjs"), appDir, ...flags],
+    wrap ?? exe ?? require("electron"),
+    wrap ? [exe, ...flags] : exe ? flags : ["-r", join(here, "main-stub.cjs"), appDir, ...flags],
     {
       env: {
         ...process.env,
