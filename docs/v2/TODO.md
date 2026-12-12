@@ -431,15 +431,17 @@ Left over:
 - [ ] The "Send to my handheld" short code (slice two in
       [design-web-builder.md](design-web-builder.md)), with a rate limit and logging rule
       like the device check endpoint's.
-- [ ] Keep the choices on the browser setup page across a reload. Built 12 Dec
+- [x] Keep the choices on the browser setup page across a reload. Built 12 Dec
       2026 (`web/keep.ts`), on the close-out plan's default: a reload returns to
       the same step with every choice as it was. The choices are kept in that
       browser tab only and go when it closes. Passwords are never written down
-      and never read back; after a reload the password boxes are empty. Tested
-      on the page's state with a stand-in browser. Not ticked: it has not been
-      seen in a real browser, on a PC or a handheld, and with a GitHub name in
-      the choices the first screen after a reload waits up to five seconds for
-      GitHub.
+      and never read back. Seen in Chrome on a PC, on the pull request's preview
+      page, for the Steam Deck: two ticks changed on **Choose what gets set up**
+      and a device name and Sunshine user name typed on the next step all came
+      back after a real reload, on the same step, and what the tab kept held no
+      password. Not seen: the Windows handheld route in a real browser, and any
+      browser on a handheld. With a GitHub name in the choices the first screen
+      after a reload waits up to five seconds for GitHub.
 
 - [x] A desktop wallpaper choice for the Deck, in the app. Gaming Mode has no
       wallpaper, so this is the Desktop Mode one. The Deck's **Personalise**
@@ -594,14 +596,25 @@ Left over:
 - [ ] Passkeys, as the last build step: the account system (better-auth has a passkey
       plugin; check its docs when planning), a way to register one in the app, and a
       button on the phone sign-in page.
-- [ ] Check the 12 gaps in [personas.md](personas.md) ("What the current site and app
-      get wrong") against the site and app, and close what is left.
+- [ ] Close what is left of the 12 gaps in [personas.md](personas.md) ("What the
+      current site and app get wrong"). Checked against the code on 12 Dec 2026:
+      4 are closed, 7 partly and 1 is open, listed in
+      [findings-launch-claims.md](findings-launch-claims.md). The open one and
+      most of the part-closed ones need the Linux and Android apps. Two are one
+      sentence each (choose now for a device still on its way; back up before
+      an erasing install) and wait for the launch copy.
 - [ ] Production, in this order: migrate the database, deploy the API, confirm
       `POST https://api.bootible.dev/api/link` with `Origin: https://bootible.dev`
       answers 200; deploy the device check endpoint (`bootible-sightings`).
-- [ ] Check every claim on `/preview` against what shipped. It is written for launch:
-      "On the Deck itself" and "On the Thor itself" need the Linux and Android apps, and
-      "macOS is on the way" stops being true.
+- [x] Check every claim on `/preview` against what shipped. Done from source on
+      12 Dec 2026: 31 claims, 8 lines not true yet, each with what would make it
+      true, in [findings-launch-claims.md](findings-launch-claims.md). The page
+      is not changed. Two lines need the network and were not judged (what is
+      on GitHub Releases, what the docs site says).
+- [ ] Before `/preview` is promoted, make its 8 untrue lines true or reword
+      them: the Linux and Android apps, the Thor over Wi-Fi, the Thor Lite, the
+      Ally stick that erases nothing, and "everything is a tick box". Check the
+      list again on the day, since "macOS is on the way" stops being true.
 - [ ] Promote `/preview` to the home page.
 - [ ] One listen-through of the app with Narrator.
 - [ ] Renew the signing certificate if launch is near 2027-04-16.
@@ -623,9 +636,15 @@ Shipped 5 Dec 2026, not in hand. Slots in whenever it lands. Research:
 - [ ] Wireless pairing (`adb pair`) in the app; USB and an already-connected Wi-Fi device
       work now.
 - [ ] Verify for Android.
-- [ ] Performance and fan modes (how to write them is unknown; reading OdinTools' source
-      needs no device) and dual-screen emulator layouts (each emulator's settings file
-      has to be read first). Both are listed as skipped when applying, never as done.
+- [ ] Performance and fan modes. How they are written is now known from source
+      (12 Dec 2026): two numbers in Android's `system` settings,
+      `performance_mode` and `fan_mode`, which one Thor project writes over the
+      cable with no root. Keys, values, order and what is not confirmed are in
+      [research-ayn-thor-setup.md](research-ayn-thor-setup.md). Not built: it
+      waits for a real Thor to show that a write over the cable moves the fan,
+      and the five read-only commands there go into the capture session.
+- [ ] Dual-screen emulator layouts (each emulator's settings file has to be read
+      first). Listed as skipped when applying, never as done.
 
 ## Parked
 
