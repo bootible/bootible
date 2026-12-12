@@ -56,6 +56,9 @@ export interface ElevatedWriterOptions {
   call?: string;
   /** macOS and Linux: what the writer is to write. Given instead of `call`. */
   mac?: Pick<MacWriterJob, "disk" | "diskseq" | "plan" | "image" | "windows">;
+  /** Which system runs `mac`: the Mac's runner behind its password prompt, or
+   *  the Linux runner, which asks for the password itself. A Mac unless given. */
+  unix?: "mac" | "linux";
   job: JobHandle;
   /** For the note that lets a later launch find this write still running. */
   kind: JobKind;
@@ -100,7 +103,6 @@ const SETTLE_MS = 750;
 /** The macOS and Linux writers' scripts, built beside the main process (electron.vite.config.ts). */
 const macRunnerScript = (): string => join(__dirname, "mac-writer-runner.js");
 const linuxRunnerScript = (): string => join(__dirname, "linux-writer-runner.js");
-const onLinux = process.platform === "linux";
 
 export async function runElevatedWriter(o: ElevatedWriterOptions): Promise<ElevatedRun> {
   const id = randomBytes(6).toString("hex");
@@ -128,16 +130,17 @@ export async function runElevatedWriter(o: ElevatedWriterOptions): Promise<Eleva
     await writeFile(runnerPath, JSON.stringify(job), { mode: 0o600 });
     // Linux runs its runner as the person, in Node mode; it asks for the password
     // itself, for the one script that writes the disk (linux-disk-writer.ts).
-    launcher = onLinux
-      ? {
-          cmd: process.execPath,
-          args: [linuxRunnerScript(), runnerPath],
-          env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
-        }
-      : {
-          cmd: "osascript",
-          args: osascriptArgs(runnerCommand(process.execPath, macRunnerScript(), runnerPath)),
-        };
+    launcher =
+      o.unix === "linux"
+        ? {
+            cmd: process.execPath,
+            args: [linuxRunnerScript(), runnerPath],
+            env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
+          }
+        : {
+            cmd: "osascript",
+            args: osascriptArgs(runnerCommand(process.execPath, macRunnerScript(), runnerPath)),
+          };
   } else {
     if (!o.call) throw new Error("The Windows writer was started without its command.");
     const runner = buildRunnerScript({
@@ -177,7 +180,7 @@ export async function runElevatedWriter(o: ElevatedWriterOptions): Promise<Eleva
   const monitor = createWriterMonitor({
     writer: o.writer,
     context: o.context,
-    host: o.mac ? (onLinux ? "linux" : "mac") : "windows",
+    host: o.mac ? (o.unix ?? "mac") : "windows",
     eraseFromPct: o.eraseFromPct,
     now: Date.now,
     emit: (event) => sendProgress(o.sender, event),

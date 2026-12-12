@@ -258,6 +258,7 @@ async function writeDeckProvisionUsbOnMac(
       context: "deck-write",
       eraseFromPct: 47,
       mac: { ...whole, plan },
+      unix: onLinux() ? "linux" : "mac",
       job,
       kind: "deck-provision",
       label,
@@ -393,6 +394,7 @@ export async function writeDeckReimageUsb(
           plan,
           image: kept ? { path: kept.path } : { url: img.url, ...(keepAt ? { keepAt } : {}) },
         },
+        unix: onLinux() ? ("linux" as const) : ("mac" as const),
       };
 
   try {

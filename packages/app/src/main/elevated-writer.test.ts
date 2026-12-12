@@ -44,6 +44,12 @@ const world = vi.hoisted(() => ({
   dialogs: [] as { message: string; detail: string; buttons: string[] }[],
   /** What a Mac write handed to osascript, and the job file it pointed at. */
   macLaunch: null as { args: string[]; job: Record<string, unknown>; mode: number } | null,
+  linuxLaunch: null as {
+    command: string;
+    args: string[];
+    env: Record<string, string | undefined>;
+    job: Record<string, unknown>;
+  } | null,
 }));
 
 const pause = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
@@ -89,11 +95,27 @@ async function slowWriter(base: string, exit: (code: number) => void): Promise<v
 }
 
 vi.mock("node:child_process", () => ({
-  spawn: (command: string, args: string[]) => {
+  spawn: (
+    command: string,
+    args: string[],
+    options?: { env?: Record<string, string | undefined> },
+  ) => {
+    // A Linux write: the app's own binary runs the runner on a job file, as the user.
+    const linuxJob = /linux-writer-runner\.js$/.test(args[0] ?? "")
+      ? /^(.+)\.job\.json$/.exec(args[1] ?? "")
+      : null;
+    if (linuxJob?.[1]) {
+      world.linuxLaunch = {
+        command,
+        args,
+        env: options?.env ?? {},
+        job: JSON.parse(readFileSync(`${linuxJob[1]}.job.json`, "utf8")),
+      };
+    }
     // A Mac write: osascript runs the runner on a job file, named in the command.
     const jobFile =
-      command === "osascript" ? /'([^']+)\.job\.json'$/.exec(args.at(-2) ?? "") : null;
-    if (jobFile?.[1]) {
+      command === "osascript" ? /'([^']+)\.job\.json'$/.exec(args.at(-2) ?? "") : linuxJob;
+    if (command === "osascript" && jobFile?.[1]) {
       const path = `${jobFile[1]}.job.json`;
       world.macLaunch = {
         args,
@@ -186,7 +208,7 @@ function fakeWindow(): Window {
 
 /** Start a write the way usb.ts does: a job in the list, cancellable from the
  *  window's close guard and from the renderer's Cancel button. */
-async function startWrite(host: "windows" | "mac" = "windows") {
+async function startWrite(host: "windows" | "mac" | "linux" = "windows") {
   const registry = createJobRegistry();
   const events: UsbProgress[] = [];
   const win = fakeWindow();
@@ -220,7 +242,16 @@ async function startWrite(host: "windows" | "mac" = "windows") {
     eraseFromPct: ERASE_FROM,
     ...(host === "mac"
       ? { mac: { disk: "/dev/disk9", plan: deckProvisionMediaPlan({ hostname: "deck" }) } }
-      : { call: "'prepare-usb.ps1' -DiskNumber 9" }),
+      : host === "linux"
+        ? {
+            mac: {
+              disk: "/dev/sdb",
+              diskseq: 14,
+              plan: deckProvisionMediaPlan({ hostname: "deck" }),
+            },
+            unix: "linux" as const,
+          }
+        : { call: "'prepare-usb.ps1' -DiskNumber 9" }),
     job: begun.job,
     kind: "usb-write",
     label: "Writing the USB drive",
@@ -253,6 +284,7 @@ beforeEach(async () => {
   world.dialogAnswers = [];
   world.dialogs = [];
   world.macLaunch = null;
+  world.linuxLaunch = null;
 });
 
 describe("a write on a Mac", () => {
@@ -283,6 +315,28 @@ describe("a write on a Mac", () => {
     await until("the job and progress files being removed", () =>
       readdirSync(join(world.root, "temp")).every((f) => !f.startsWith("bootible-run-")),
     );
+  });
+});
+
+describe("a write on Linux", () => {
+  it("starts the Linux runner as the user in Node mode, never through the Mac's prompt", async () => {
+    const write = await startWrite("linux");
+    await write.over();
+
+    expect(write.ended).toEqual([{ outcome: "done", summary: "Done. The USB drive is ready." }]);
+    expect(world.macLaunch).toBeNull();
+    const launch = world.linuxLaunch;
+    if (!launch) throw new Error("The Linux write never started its runner.");
+    expect(launch.command).toBe(process.execPath);
+    expect(launch.args[0]).toMatch(/linux-writer-runner\.js$/);
+    expect(launch.env.ELECTRON_RUN_AS_NODE).toBe("1");
+    expect(launch.job).toMatchObject({
+      disk: "/dev/sdb",
+      diskseq: 14,
+      eraseFromPct: ERASE_FROM,
+      plan: { media: "deck-provision-usb" },
+    });
+    await until("the run's files being removed", () => readdirSync(runsDir()).length === 0);
   });
 });
 
