@@ -1,4 +1,4 @@
-import type { D1Database, KVNamespace } from "@cloudflare/workers-types";
+import type { D1Database, Fetcher, KVNamespace } from "@cloudflare/workers-types";
 import type { createAuth } from "./auth";
 
 /** Worker bindings + secrets. OAuth secrets are optional — a provider only turns
@@ -23,6 +23,8 @@ export interface Bindings {
   EMAIL_FROM?: string;
   /** The name passkeys belong to: "bootible.dev" in production. Changing it strands every passkey made so far. */
   PASSKEY_RP_ID?: string;
+  /** The account space's built page and its files (`npm run build:account`). Unbound in tests. */
+  ASSETS?: Fetcher;
   /** Comma-separated origins allowed to start and collect a link request; a host may start with "*." */
   ALLOWED_ORIGINS?: string;
   /** Rate limit for link requests. Unbound in local dev and tests, where requests are allowed. */

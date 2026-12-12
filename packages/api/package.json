@@ -8,6 +8,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "build:unlock": "node scripts/build-unlock.mjs",
+    "build:account": "vite build --config ../app/vite.account.config.ts",
     "db:generate": "better-auth generate --config ./scripts/auth.cli.ts --output ./migrations/0000_better_auth.sql -y",
     "dev": "wrangler dev",
     "migrate:local": "wrangler d1 migrations apply bootible-local --local",

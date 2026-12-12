@@ -684,6 +684,15 @@ export default {
       });
     }
 
+    // The account space lives with the API, where the sign-in cookie and passkeys work.
+    if (path === '/account') {
+      const api = url.hostname === 'bootible.dev' ? 'https://api.bootible.dev' : 'https://api.staging.bootible.dev';
+      return new Response(null, {
+        status: 302,
+        headers: { Location: `${api}/account`, 'Cache-Control': 'no-store' },
+      });
+    }
+
     // Redirect old /docs to new docs site
     if (path === '/docs') {
       return Response.redirect('https://docs.bootible.dev', 301);

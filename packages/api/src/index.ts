@@ -1,4 +1,5 @@
 import { type Context, Hono } from "hono";
+import { findSignIn, type StoredSignIn, signInRows } from "./account";
 import { createAuth, socialProviders } from "./auth";
 import {
   deleteAccountData,
@@ -15,11 +16,11 @@ import {
 import type { Env } from "./env";
 import { peekLink } from "./link/db";
 import {
+  ACCOUNT_PASSKEYS,
+  ACCOUNT_PATH,
   approvePage,
   goneLinkPage,
-  PASSKEYS_PATH,
   type Provider,
-  passkeysPage,
   signInPage,
   UNLOCK_PATH,
 } from "./link/pages";
@@ -109,18 +110,103 @@ app.get("/link/:id", async (c) => {
   return send(approvePage(id, link.code, nonce, session.user.email ?? "", offer), 200, true);
 });
 
-// The account's passkeys: see them, add one, remove one. Signed out, it is the
-// sign-in page, which comes back here.
-app.get(PASSKEYS_PATH, async (c) => {
-  const nonce = newNonce();
+// ── The account space ───────────────────────────────────────────────────────
+// One page, built from the app's own screens (packages/app, features/account)
+// and bound here as ASSETS. Signed out, the address is the sign-in page, which
+// comes back.
+
+/** The built page loads its own files and nothing else; it has no inline script. */
+const ACCOUNT_CSP =
+  "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self'; form-action 'none'; base-uri 'none'";
+
+app.get(ACCOUNT_PATH, async (c) => {
   const session = await c.get("auth").api.getSession({ headers: c.req.raw.headers });
   if (!session?.user) {
+    const nonce = newNonce();
     const providers = Object.keys(socialProviders(c.env)) as Provider[];
-    return sendPage(c, signInPage("", providers, nonce, PASSKEYS_PATH), 200, nonce);
+    return sendPage(c, signInPage("", providers, nonce, ACCOUNT_PATH), 200, nonce);
   }
-  const passkeys = await listPasskeys(c.env.DATABASE, session.user.id);
-  const recent = recentSignIn(session.session.createdAt);
-  return sendPage(c, passkeysPage(session.user.email ?? "", passkeys, recent, nonce), 200, nonce);
+  const page = await c.env.ASSETS?.fetch(new URL(`${ACCOUNT_PATH}/account.html`, c.req.url).href);
+  if (!page?.ok) return c.text("The account page is not part of this build.", 503);
+  c.header("Cache-Control", "no-store");
+  c.header("Referrer-Policy", "no-referrer");
+  c.header("X-Frame-Options", "DENY");
+  c.header("X-Content-Type-Options", "nosniff");
+  c.header("Content-Security-Policy", ACCOUNT_CSP);
+  return c.html(await page.text());
+});
+
+// The page's scripts, styles and fonts. Their names carry a hash of what is in them.
+app.get(`${ACCOUNT_PATH}/assets/*`, async (c) => {
+  const file = await c.env.ASSETS?.fetch(c.req.url);
+  if (!file?.ok) return c.notFound();
+  c.header("Content-Type", file.headers.get("Content-Type") ?? "application/octet-stream");
+  c.header("Cache-Control", "public, max-age=31536000, immutable");
+  c.header("X-Content-Type-Options", "nosniff");
+  return c.body(await file.arrayBuffer());
+});
+
+// The first passkeys page lived here.
+app.get("/passkeys", (c) => c.redirect(ACCOUNT_PASSKEYS, 302));
+
+/**
+ * A change to the account, asked for with the sign-in cookie, has to come from
+ * this server's own pages. The desktop app sends no Origin and no cookie.
+ */
+const fromOwnPage = (c: Ctx): boolean => {
+  const origin = c.req.header("Origin");
+  return !origin || origin === new URL(c.req.url).origin;
+};
+
+/** Every sign-in the account system holds for a user, wherever it keeps them. */
+async function storedSignIns(c: Ctx, userId: string): Promise<StoredSignIn[]> {
+  const { internalAdapter } = await c.get("auth").$context;
+  return internalAdapter.listSessions(userId);
+}
+
+// What the account space shows. The account system's own list of sign-ins refuses
+// a sign-in over a day old, and hands the page every token; this does neither.
+app.get("/api/account/overview", async (c) => {
+  const session = await c.get("auth").api.getSession({ headers: c.req.raw.headers });
+  if (!session?.user) return c.json({ error: "unauthorized" }, 401);
+  const [passkeys, stored] = await Promise.all([
+    listPasskeys(c.env.DATABASE, session.user.id),
+    storedSignIns(c, session.user.id),
+  ]);
+  c.header("Cache-Control", "no-store");
+  return c.json({
+    email: session.user.email ?? "",
+    canAddPasskey: recentSignIn(session.session.createdAt),
+    passkeys,
+    signIns: await signInRows(stored, session.session.token, Date.now()),
+  });
+});
+
+// End one other sign-in. The asking one ends with Sign out, not here.
+app.post("/api/account/sign-ins/end", async (c) => {
+  if (!fromOwnPage(c)) return c.json({ error: "forbidden" }, 403);
+  const session = await c.get("auth").api.getSession({ headers: c.req.raw.headers });
+  if (!session?.user) return c.json({ error: "unauthorized" }, 401);
+  const body = (await c.req.json().catch(() => ({}))) as { id?: unknown };
+  const found = await findSignIn(await storedSignIns(c, session.user.id), str(body.id));
+  if (!found) return c.json({ error: "not_found" }, 404);
+  if (found.token === session.session.token) return c.json({ error: "current" }, 409);
+  const { internalAdapter } = await c.get("auth").$context;
+  await internalAdapter.deleteSession(found.token);
+  return c.json({ ok: true });
+});
+
+// End every sign-in but the asking one.
+app.post("/api/account/sign-ins/end-others", async (c) => {
+  if (!fromOwnPage(c)) return c.json({ error: "forbidden" }, 403);
+  const session = await c.get("auth").api.getSession({ headers: c.req.raw.headers });
+  if (!session?.user) return c.json({ error: "unauthorized" }, 401);
+  const others = (await storedSignIns(c, session.user.id)).filter(
+    (s) => s.token !== session.session.token,
+  );
+  const { internalAdapter } = await c.get("auth").$context;
+  await Promise.all(others.map((s) => internalAdapter.deleteSession(s.token)));
+  return c.json({ ok: true, ended: others.length });
 });
 
 // A link token read comes from the setup page on an allowed origin, so it gets that

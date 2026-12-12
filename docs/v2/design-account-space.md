@@ -1,6 +1,6 @@
 # Design: the account space
 
-Status: proposed, 13 Dec 2026. Not built. Waiting on Gavin's approval.
+Status: approved by Gavin, 13 Dec 2026 ("Yes, build it"). Step 1 of the build order is built; the rest is not. See "What is built" at the end.
 
 ## Why
 
@@ -74,6 +74,30 @@ Each step is its own pull request and is usable when it lands.
 7. **The app's Account screen**, section by section, reusing the same screens. This touches the app's main process, which the platforms session owns; it is agreed with that session before it starts.
 
 Steps 1 to 6 need no new database tables. Each deploys to staging first. Production waits for Gavin, as everything else does.
+
+## What is built
+
+Step 1, 13 Dec 2026: the web shell, **Passkeys** and **Where you're signed in**.
+
+| Part | Where |
+|---|---|
+| The screens: the page head, the list of section links, the two sections | `packages/app/src/renderer/src/features/account/` (`AccountSpace.ts`, `sections.ts`, `account.css`) |
+| The interface the screens reach the account through | `features/account/port.ts` |
+| The web's way to the account (same-address calls with the cookie) | `features/account/http-port.ts` |
+| The page built from them | `packages/app/vite.account.config.ts`, `src/renderer/account.html`, `features/account/web.ts` |
+| Serving the page, signed in only | `packages/api/src/index.ts` (`/account`, `/account/assets/*`), bound as `ASSETS` in `packages/api/wrangler.jsonc` |
+| What the page reads, and ending a sign-in | `packages/api/src/index.ts` (`/api/account/overview`, `/api/account/sign-ins/end`, `/api/account/sign-ins/end-others`), `packages/api/src/account.ts` |
+
+How it differs from the plan above, and why:
+
+- **The page is built with Vite from the app's renderer, not bundled into a script string.** That way it uses the app's real components (the confirm dialog, the status line), styles and fonts, and nothing is drawn twice. wrangler runs the build before every deploy, so the output is not committed.
+- **Sign-ins are read by the API's own call, not the account system's `list-sessions`.** That call refuses any sign-in over a day old, and it hands the page the token of every sign-in. The API's call answers at any age and gives each sign-in a short id made from its token; the token stays on the server.
+- **Removing a passkey asks once, with no password.** Rule 1 says it should ask for proof. That arrives with step 2, which builds the password prompt.
+- **A sign-in is named from what its browser said it was** ("Chrome on Windows"). The desktop app says only "node", which is shown as "The bootible app".
+
+`npm run dev:account -w @bootible/app` shows the page with a made-up account and no API.
+
+Not run on a real account yet: the page on staging in a browser, and ending a real sign-in.
 
 ## Not in this design
 

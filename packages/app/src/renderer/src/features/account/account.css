@@ -1,0 +1,230 @@
+/* The account space. Colour, type, space and control sizes come from the
+   tokens in styles.css; the only sizes of its own are the layout's widths. */
+
+:root {
+  --account-width: 1040px;
+  --account-nav: 220px;
+  --account-bar: 56px;
+}
+
+/* The page, where the account space is the whole page (the web). The window
+   itself never scrolls (styles.css), so this is the one scroller. */
+.account-page {
+  height: 100%;
+  overflow-y: auto;
+}
+
+.account-bar {
+  display: flex;
+  align-items: center;
+  min-height: var(--account-bar);
+  padding: 0 var(--page-pad);
+  border-bottom: 1px solid var(--line);
+}
+
+.account-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--control-md);
+  color: var(--ink);
+  text-decoration: none;
+  font-size: var(--text-xl);
+  font-weight: var(--weight-bold);
+  letter-spacing: var(--tracking-tight);
+  border-radius: var(--radius-sm);
+}
+
+.account-brand:focus-visible,
+.account-nav-link:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.account-space {
+  max-width: var(--account-width);
+  margin: 0 auto;
+  padding: var(--page-pad-y) var(--page-pad) var(--space-14);
+}
+
+.account-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-4);
+  /* The status line below keeps its own height (styles.css). */
+  margin-bottom: var(--space-4);
+}
+
+.account-title {
+  font-size: var(--text-title);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-tight);
+  letter-spacing: var(--tracking-tight);
+}
+
+.account-who {
+  margin-top: var(--space-3);
+  overflow-wrap: anywhere;
+}
+
+.account-head-status:not(:empty) {
+  margin-bottom: var(--space-6);
+}
+
+.account-layout {
+  display: grid;
+  grid-template-columns: var(--account-nav) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-10);
+}
+
+.account-nav {
+  position: sticky;
+  top: var(--space-6);
+}
+
+.account-nav-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.account-nav-link {
+  display: flex;
+  align-items: center;
+  min-height: var(--control-md);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-md);
+  color: var(--dim);
+  text-decoration: none;
+  font-weight: var(--weight-medium);
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .account-nav-link:hover {
+    background: var(--raised);
+    color: var(--ink);
+  }
+}
+
+.account-sections {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-10);
+  min-width: 0;
+}
+
+/* The panel with its label set into the top border. */
+.account-panel {
+  position: relative;
+  /* The status line under the body keeps its own height (styles.css). */
+  padding: var(--space-8) var(--space-6) var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  scroll-margin-top: var(--space-6);
+}
+
+.account-panel-title {
+  position: absolute;
+  top: 0;
+  left: var(--space-4);
+  transform: translateY(-50%);
+  padding: 0 var(--space-2);
+  background: var(--bg);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-regular);
+  text-transform: uppercase;
+  letter-spacing: var(--tracking-label);
+  color: var(--dim);
+}
+
+.account-panel-intro {
+  max-width: 62ch;
+}
+
+.account-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: var(--space-5) 0;
+}
+
+.account-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+}
+
+.account-row-text {
+  min-width: 0;
+}
+
+.account-row-name {
+  font-weight: var(--weight-medium);
+  overflow-wrap: anywhere;
+}
+
+.account-row-about {
+  font-size: var(--text-md);
+}
+
+.account-row .btn-ghost {
+  flex: none;
+  min-height: var(--control-md);
+}
+
+.account-empty {
+  margin: var(--space-5) 0;
+  color: var(--dim);
+}
+
+.account-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.account-panel-status:not(:empty) {
+  margin-top: var(--space-4);
+}
+
+/* A phone, or a narrow window: the links run across the top, and a row's
+   button drops under its text. */
+@media (max-width: 760px) {
+  .account-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-8);
+  }
+
+  .account-nav {
+    position: static;
+  }
+
+  .account-nav-list {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+
+  .account-panel {
+    padding: var(--space-6) var(--space-4) var(--space-2);
+  }
+
+  .account-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}

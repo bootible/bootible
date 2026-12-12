@@ -1,0 +1,383 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { mountAccountSpace } from "./AccountSpace";
+import { AccountError, type AccountPort, type AddPasskeyResult, type Overview } from "./port";
+import { day } from "./sections";
+
+// jsdom has the dialog element but not its modal methods (see ConfirmDialog.test.ts).
+const proto = HTMLDialogElement.prototype as unknown as Record<string, unknown>;
+let hadShowModal: unknown;
+let hadClose: unknown;
+beforeEach(() => {
+  hadShowModal = proto.showModal;
+  hadClose = proto.close;
+  proto.showModal = function (this: HTMLDialogElement) {
+    this.setAttribute("open", "");
+  };
+  proto.close = function (this: HTMLDialogElement) {
+    this.removeAttribute("open");
+    this.dispatchEvent(new Event("close"));
+  };
+});
+afterEach(() => {
+  proto.showModal = hadShowModal;
+  proto.close = hadClose;
+  document.body.replaceChildren();
+});
+
+const OVERVIEW: Overview = {
+  email: "u@example.com",
+  canAddPasskey: true,
+  passkeys: [{ id: "pk-1", name: null, synced: true, createdAt: "2026-12-12T12:00:00.000Z" }],
+  signIns: [
+    {
+      id: "s-here",
+      device: "Chrome on Windows",
+      startedAt: "2026-12-13T12:00:00.000Z",
+      lastUsedAt: "2026-12-13T12:00:00.000Z",
+      current: true,
+    },
+    {
+      id: "s-phone",
+      device: "Safari on iPhone",
+      startedAt: "2026-12-01T12:00:00.000Z",
+      lastUsedAt: "2026-12-10T12:00:00.000Z",
+      current: false,
+    },
+    {
+      id: "s-app",
+      device: "The bootible app",
+      startedAt: "2026-11-20T12:00:00.000Z",
+      lastUsedAt: "2026-12-09T12:00:00.000Z",
+      current: false,
+    },
+  ],
+};
+
+interface Fake {
+  port: AccountPort;
+  calls: string[];
+  /** What the next overview() gives; an AccountError is thrown. */
+  next: (Overview | AccountError)[];
+  add: AddPasskeyResult | AccountError;
+  fail: AccountError | null;
+  canMake: boolean;
+}
+
+function fake(first: Overview | AccountError = OVERVIEW): Fake {
+  const f: Fake = {
+    calls: [],
+    next: [first],
+    add: "added",
+    fail: null,
+    canMake: true,
+    port: {} as AccountPort,
+  };
+  const change = (name: string) => async () => {
+    f.calls.push(name);
+    if (f.fail) throw f.fail;
+  };
+  f.port = {
+    async overview() {
+      f.calls.push("overview");
+      const answer = f.next.length > 1 ? f.next.shift() : f.next[0];
+      if (answer instanceof AccountError) throw answer;
+      return answer as Overview;
+    },
+    canMakePasskeys: () => f.canMake,
+    async addPasskey() {
+      f.calls.push("addPasskey");
+      if (f.add instanceof AccountError) throw f.add;
+      return f.add;
+    },
+    removePasskey: (id) => change(`removePasskey ${id}`)(),
+    endSignIn: (id) => change(`endSignIn ${id}`)(),
+    endOtherSignIns: change("endOtherSignIns"),
+    signOut: change("signOut"),
+  };
+  return f;
+}
+
+const settle = async () => {
+  for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0));
+};
+
+async function mount(f: Fake, startAt?: string) {
+  const host = document.createElement("main");
+  document.body.append(host);
+  const onSignedOut = vi.fn();
+  mountAccountSpace(host, f.port, { onSignedOut, startAt });
+  await settle();
+  return { host, onSignedOut };
+}
+
+const text = (node: Element | null | undefined) => node?.textContent ?? "";
+const inSection = (id: string, selector: string) =>
+  document.querySelector<HTMLElement>(`#${id} ${selector}`);
+const buttonNamed = (scope: ParentNode, label: string) =>
+  [...scope.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === label);
+const answer = (action: "confirm" | "cancel") =>
+  document.querySelector<HTMLButtonElement>(`dialog [data-action="${action}"]`)?.click();
+
+describe("the account space", () => {
+  it("says it is reading the account until the account arrives", async () => {
+    const f = fake();
+    const host = document.createElement("main");
+    document.body.append(host);
+    mountAccountSpace(host, f.port, { onSignedOut: () => {} });
+    expect(text(host.querySelector(".status-loading"))).toContain("Reading your account");
+    expect(host.querySelector<HTMLElement>(".account-nav")?.hidden).toBe(true);
+    await settle();
+    expect(host.querySelector(".status-loading")).toBeNull();
+  });
+
+  it("names the account and links to each section by its title", async () => {
+    const { host } = await mount(fake());
+    expect(text(host.querySelector("h1"))).toBe("Your account");
+    expect(text(host.querySelector(".account-who"))).toBe("Signed in as u@example.com");
+    const links = [...host.querySelectorAll<HTMLAnchorElement>(".account-nav a")];
+    expect(links.map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
+      ["Passkeys", "#passkeys"],
+      ["Where you're signed in", "#sign-ins"],
+    ]);
+    for (const link of links) {
+      const section = host.querySelector(link.getAttribute("href") ?? "");
+      const title = document.getElementById(section?.getAttribute("aria-labelledby") ?? "");
+      expect(text(title)).toBe(link.textContent);
+    }
+  });
+
+  it("has one primary button", async () => {
+    const { host } = await mount(fake());
+    expect(host.querySelectorAll(".btn-primary")).toHaveLength(1);
+  });
+
+  it("says what went wrong when the account can't be read, and reads again on Try again", async () => {
+    const f = fake(new AccountError("offline"));
+    const { host } = await mount(f);
+    expect(text(host.querySelector('[role="alert"]'))).toContain("Couldn't reach bootible");
+    expect(host.querySelector(".account-panel")).toBeNull();
+    f.next = [OVERVIEW];
+    buttonNamed(host, "Try again")?.click();
+    await settle();
+    expect(host.querySelectorAll(".account-panel")).toHaveLength(2);
+  });
+
+  it("goes back to signing in when the sign-in has ended", async () => {
+    const { onSignedOut } = await mount(fake(new AccountError("signed-out")));
+    expect(onSignedOut).toHaveBeenCalledOnce();
+  });
+
+  it("signs out from the head of the page", async () => {
+    const f = fake();
+    const { host, onSignedOut } = await mount(f);
+    buttonNamed(host.querySelector(".account-head") as HTMLElement, "Sign out")?.click();
+    await settle();
+    expect(f.calls).toContain("signOut");
+    expect(onSignedOut).toHaveBeenCalledOnce();
+  });
+
+  it("says so, and stays, when signing out fails", async () => {
+    const f = fake();
+    f.fail = new AccountError("offline");
+    const { host, onSignedOut } = await mount(f);
+    const out = buttonNamed(host.querySelector(".account-head") as HTMLElement, "Sign out");
+    out?.click();
+    await settle();
+    expect(onSignedOut).not.toHaveBeenCalled();
+    expect(text(host.querySelector(".account-head-status"))).toContain("Couldn't reach bootible");
+    expect(out?.disabled).toBe(false);
+  });
+});
+
+describe("Passkeys", () => {
+  it("lists each passkey with the day it was added and where it is kept", async () => {
+    const f = fake({
+      ...OVERVIEW,
+      passkeys: [
+        ...OVERVIEW.passkeys,
+        { id: "pk-2", name: "Work laptop", synced: false, createdAt: null },
+      ],
+    });
+    await mount(f);
+    const rows = [...document.querySelectorAll("#passkeys .account-row")];
+    expect(text(rows[0]?.querySelector(".account-row-name"))).toBe("Passkey");
+    expect(text(rows[0]?.querySelector(".account-row-about"))).toBe(
+      `Added ${day("2026-12-12T12:00:00.000Z")}. Kept on your other devices too.`,
+    );
+    expect(text(rows[1]?.querySelector(".account-row-name"))).toBe("Work laptop");
+    expect(text(rows[1]?.querySelector(".account-row-about"))).toBe("On one device only.");
+  });
+
+  it("says there are none when there are none", async () => {
+    await mount(fake({ ...OVERVIEW, passkeys: [] }));
+    expect(text(inSection("passkeys", ".account-empty"))).toBe("No passkeys yet.");
+    expect(inSection("passkeys", ".account-list")).toBeNull();
+  });
+
+  it("asks before removing one, and removes nothing for Keep it", async () => {
+    const f = fake();
+    await mount(f);
+    buttonNamed(inSection("passkeys", ".account-list") as HTMLElement, "Remove")?.click();
+    await settle();
+    expect(text(document.querySelector("dialog h2"))).toBe("Remove this passkey?");
+    answer("cancel");
+    await settle();
+    expect(f.calls).toEqual(["overview"]);
+  });
+
+  it("removes it for Remove passkey, reads the account again and says so", async () => {
+    const f = fake();
+    f.next = [OVERVIEW, { ...OVERVIEW, passkeys: [] }];
+    await mount(f);
+    buttonNamed(inSection("passkeys", ".account-list") as HTMLElement, "Remove")?.click();
+    await settle();
+    answer("confirm");
+    await settle();
+    expect(f.calls).toEqual(["overview", "removePasskey pk-1", "overview"]);
+    expect(text(inSection("passkeys", ".account-empty"))).toBe("No passkeys yet.");
+    expect(text(inSection("passkeys", ".account-panel-status"))).toBe("Passkey removed.");
+  });
+
+  it("says it couldn't, and lets the person try again, when the server refuses", async () => {
+    const f = fake();
+    f.fail = new AccountError("refused");
+    await mount(f);
+    const remove = buttonNamed(inSection("passkeys", ".account-list") as HTMLElement, "Remove");
+    remove?.click();
+    await settle();
+    answer("confirm");
+    await settle();
+    expect(text(inSection("passkeys", ".account-panel-status"))).toBe(
+      "Couldn't remove that passkey. Try again.",
+    );
+    expect(remove?.disabled).toBe(false);
+  });
+
+  it("adds one, reads the account again and says so", async () => {
+    const f = fake();
+    await mount(f);
+    buttonNamed(document, "Add a passkey")?.click();
+    await settle();
+    expect(f.calls).toEqual(["overview", "addPasskey", "overview"]);
+    expect(text(inSection("passkeys", ".account-panel-status"))).toBe("Passkey added.");
+  });
+
+  it.each([
+    ["have", "This device already has a passkey for bootible."],
+    ["stopped", "No passkey was added."],
+    ["stale", "Sign in again to add a passkey."],
+  ] as const)("says what happened when adding ends as %s", async (result, message) => {
+    const f = fake();
+    f.add = result;
+    await mount(f);
+    const add = buttonNamed(document, "Add a passkey");
+    add?.click();
+    await settle();
+    expect(text(inSection("passkeys", ".account-panel-status"))).toBe(message);
+    expect(add?.disabled).toBe(false);
+    expect(f.calls).toEqual(["overview", "addPasskey"]);
+  });
+
+  it("offers Sign in again, not Add a passkey, when the sign-in is too old", async () => {
+    const f = fake({ ...OVERVIEW, canAddPasskey: false });
+    const { onSignedOut } = await mount(f);
+    expect(buttonNamed(document, "Add a passkey")).toBeUndefined();
+    expect(text(inSection("passkeys", ".account-actions"))).toContain(
+      "To add a passkey, sign in again first.",
+    );
+    buttonNamed(inSection("passkeys", ".account-actions") as HTMLElement, "Sign in again")?.click();
+    await settle();
+    expect(f.calls).toContain("signOut");
+    expect(onSignedOut).toHaveBeenCalledOnce();
+  });
+
+  it("says the browser can't make passkeys where it can't, and offers no button", async () => {
+    const f = fake();
+    f.canMake = false;
+    await mount(f);
+    expect(text(inSection("passkeys", ".account-actions"))).toContain(
+      "This browser can't make passkeys.",
+    );
+    expect(inSection("passkeys", ".account-actions button")).toBeNull();
+  });
+});
+
+describe("Where you're signed in", () => {
+  const rows = () => [...document.querySelectorAll<HTMLElement>("#sign-ins .account-row")];
+
+  it("marks this device in words and gives it no Sign out of its own", async () => {
+    await mount(fake());
+    const here = rows()[0];
+    expect(text(here?.querySelector(".account-row-name"))).toBe("Chrome on WindowsThis device");
+    expect(text(here?.querySelector(".row-tag"))).toBe("This device");
+    expect(here?.querySelector("button")).toBeNull();
+  });
+
+  it("says when each one signed in and was last used", async () => {
+    await mount(fake());
+    expect(text(rows()[1]?.querySelector(".account-row-about"))).toBe(
+      `Signed in ${day("2026-12-01T12:00:00.000Z")}. Last used ${day("2026-12-10T12:00:00.000Z")}.`,
+    );
+  });
+
+  it("names the device on each Sign out, for someone who cannot see the row", async () => {
+    await mount(fake());
+    expect(rows()[1]?.querySelector("button")?.getAttribute("aria-label")).toBe(
+      `Sign out Safari on iPhone, signed in ${day("2026-12-01T12:00:00.000Z")}`,
+    );
+  });
+
+  it("asks before signing a device out, naming it, and does nothing for Keep it signed in", async () => {
+    const f = fake();
+    await mount(f);
+    rows()[1]?.querySelector("button")?.click();
+    await settle();
+    expect(text(document.querySelector("dialog h2"))).toBe("Sign out Safari on iPhone?");
+    answer("cancel");
+    await settle();
+    expect(f.calls).toEqual(["overview"]);
+  });
+
+  it("signs that device out, reads the account again and says so", async () => {
+    const f = fake();
+    await mount(f);
+    rows()[1]?.querySelector("button")?.click();
+    await settle();
+    answer("confirm");
+    await settle();
+    expect(f.calls).toEqual(["overview", "endSignIn s-phone", "overview"]);
+    expect(text(inSection("sign-ins", ".account-panel-status"))).toBe(
+      "Signed out Safari on iPhone.",
+    );
+  });
+
+  it("signs out everywhere else after asking, and says how many will end", async () => {
+    const f = fake();
+    await mount(f);
+    buttonNamed(document, "Sign out everywhere else")?.click();
+    await settle();
+    expect(text(document.querySelector("dialog p"))).toBe(
+      "2 other sign-ins will end. This one stays.",
+    );
+    answer("confirm");
+    await settle();
+    expect(f.calls).toEqual(["overview", "endOtherSignIns", "overview"]);
+  });
+
+  it("offers Sign out everywhere else only when there is more than one other", async () => {
+    await mount(fake({ ...OVERVIEW, signIns: OVERVIEW.signIns.slice(0, 2) }));
+    expect(buttonNamed(document, "Sign out everywhere else")).toBeUndefined();
+  });
+
+  it("goes back to signing in when a change finds the sign-in ended", async () => {
+    const f = fake();
+    f.fail = new AccountError("signed-out");
+    const { onSignedOut } = await mount(f);
+    rows()[1]?.querySelector("button")?.click();
+    await settle();
+    answer("confirm");
+    await settle();
+    expect(onSignedOut).toHaveBeenCalledOnce();
+  });
+});

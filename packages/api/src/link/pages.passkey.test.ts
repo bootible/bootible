@@ -172,9 +172,9 @@ describe("Add a passkey on the approve page", () => {
     expect(page(false)).not.toContain("Add a passkey</button>");
   });
 
-  it("is a link to the passkeys page for a sign-in too old to add one here", async () => {
+  it("is a link to the account space's passkeys for a sign-in too old to add one here", async () => {
     const html = approvePage(ID, "7K3Q", "n1", "u@example.com", "page");
-    expect(html).toContain('<a class="button primary" href="/passkeys">Add a passkey</a>');
+    expect(html).toContain('<a class="button primary" href="/account#passkeys">Add a passkey</a>');
     expect(html).not.toContain('id="passkey-add"');
     load(html, [{ status: 200 }], { gives: {} });
     allow();

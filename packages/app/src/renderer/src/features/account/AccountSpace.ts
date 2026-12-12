@@ -1,0 +1,118 @@
+// The account space: who is signed in, a list of links to its sections, and the
+// sections. It draws into the element it is given and reaches the account only
+// through the port, so the same screen serves the web page and the app.
+import { StatusMessage, statusLine } from "../../components/StatusMessage";
+import { el } from "../../lib/dom";
+import { AccountError, type AccountPort, failureText, type Overview } from "./port";
+import { SECTIONS, type SectionContext, type SectionId } from "./sections";
+
+export interface AccountSpaceOptions {
+  /** Called when the sign-in has ended, or the person signed out. */
+  onSignedOut(): void;
+  /** The section the address names (the text after #), shown first. */
+  startAt?: string;
+}
+
+export interface AccountSpace {
+  /** Read the account again and redraw. */
+  reload(): Promise<void>;
+}
+
+export function mountAccountSpace(
+  host: HTMLElement,
+  port: AccountPort,
+  options: AccountSpaceOptions,
+): AccountSpace {
+  host.classList.add("account-space");
+
+  const head = el("header", "account-head");
+  const title = el("h1", "account-title", "Your account");
+  const who = el("p", "account-who muted");
+  const signOut = el("button", "btn-ghost", "Sign out");
+  signOut.type = "button";
+  const headLine = el("div", "account-head-status");
+  const headStatus = statusLine(headLine);
+  const titles = el("div", "account-head-text");
+  titles.append(title, who);
+  head.append(titles, signOut);
+
+  const nav = el("nav", "account-nav");
+  nav.setAttribute("aria-label", "Account sections");
+  const links = el("ul", "account-nav-list");
+  for (const section of SECTIONS) {
+    const item = el("li");
+    const link = el("a", "account-nav-link", section.title);
+    link.href = `#${section.id}`;
+    item.append(link);
+    links.append(item);
+  }
+  nav.append(links);
+
+  const main = el("div", "account-sections");
+  const layout = el("div", "account-layout");
+  layout.append(nav, main);
+  host.replaceChildren(head, headLine, layout);
+
+  signOut.addEventListener("click", async () => {
+    headStatus.clear();
+    signOut.disabled = true;
+    try {
+      await port.signOut();
+      options.onSignedOut();
+    } catch (error) {
+      signOut.disabled = false;
+      headStatus.set({
+        kind: "error",
+        message: failureText(error, "Couldn't sign you out. Try again."),
+      });
+    }
+  });
+
+  let first = true;
+
+  function draw(overview: Overview, note?: { section: SectionId; message: string }): void {
+    who.textContent = overview.email ? `Signed in as ${overview.email}` : "";
+    nav.hidden = false;
+    main.replaceChildren(...SECTIONS.map((section) => section.build(overview, ctx)));
+    if (note) {
+      const line = main.querySelector<HTMLElement>(`#${note.section} .account-panel-status`);
+      if (line) statusLine(line).set({ kind: "success", message: note.message });
+    }
+    if (first && options.startAt) {
+      main.querySelector(`#${CSS.escape(options.startAt)}`)?.scrollIntoView?.();
+    }
+    first = false;
+  }
+
+  async function reload(note?: { section: SectionId; message: string }): Promise<void> {
+    if (first) {
+      nav.hidden = true;
+      main.replaceChildren(StatusMessage({ kind: "loading", message: "Reading your account…" }));
+    }
+    try {
+      draw(await port.overview(), note);
+    } catch (error) {
+      if (error instanceof AccountError && error.kind === "signed-out") {
+        options.onSignedOut();
+        return;
+      }
+      nav.hidden = true;
+      main.replaceChildren(
+        StatusMessage({
+          kind: "error",
+          message: failureText(error, "Couldn't read your account."),
+          retryLabel: "Try again",
+          onRetry: () => {
+            first = true;
+            void reload();
+          },
+        }),
+      );
+    }
+  }
+
+  const ctx: SectionContext = { port, reload, signedOut: options.onSignedOut };
+
+  void reload();
+  return { reload: () => reload() };
+}

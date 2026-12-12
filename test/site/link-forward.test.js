@@ -43,3 +43,18 @@ describe("QR address forwarding", () => {
     expect(res.headers.get("Location")).toBeNull();
   });
 });
+
+describe("account space forwarding", () => {
+  it("sends the production host to the production API", async () => {
+    const res = await get("https://bootible.dev/account");
+    expect(res.status).toBe(302);
+    expect(res.headers.get("Location")).toBe("https://api.bootible.dev/account");
+    expect(res.headers.get("Cache-Control")).toBe("no-store");
+  });
+
+  it("sends a Pages preview host to the staging API, without its query string", async () => {
+    const res = await get("https://abc123.bootible-a2h.pages.dev/account?next=https://evil.example");
+    expect(res.status).toBe(302);
+    expect(res.headers.get("Location")).toBe("https://api.staging.bootible.dev/account");
+  });
+});
