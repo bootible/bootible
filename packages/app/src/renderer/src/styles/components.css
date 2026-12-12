@@ -628,6 +628,8 @@ textarea.form-control {
 .picker-detail-sum {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  min-width: var(--control-sm);
   min-height: var(--control-sm);
   font-size: var(--text-xs);
   color: var(--dim);

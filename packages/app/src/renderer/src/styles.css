@@ -56,7 +56,7 @@
   --text-lg: 15px;
   --text-xl: 17px;
   --text-2xl: 22px;
-  --text-title: clamp(30px, 4vw, 44px);
+  --text-title: clamp(var(--text-title-min), 4vw, 44px);
   --text-hero: clamp(48px, 7.5vw, 88px);
   --weight-regular: 400;
   --weight-medium: 600;
@@ -78,6 +78,8 @@
   --space-10: 40px;
   --space-14: 56px;
   --page-pad: 64px; /* drops to 24px under 760px, see the end of this file */
+  --page-pad-y: var(--space-10); /* drops to 24px on a short window, same place */
+  --text-title-min: 30px;
   /* The header and footer bars together: what the views region gives up of the
      window's height. Sizes anything that must fit in the visible region. */
   --shell-chrome: 136px;
@@ -92,6 +94,10 @@
   --control-sm: 32px;
   --control-md: 40px;
   --control-lg: 46px;
+  /* The smallest control a finger or a controller is given (see the end of this file). */
+  --target-min: 44px;
+  --target-lg: 48px;
+  --check-lg: 24px;
 
   /* Focus: a 2px gap in the background colour, then 2px of brand. The inset
      variant is for controls flush against an overflow-clipping container. */
@@ -540,7 +546,7 @@ body[data-view="done"] .view[data-view="done"] {
   width: 100%;
   max-width: 1080px;
   margin: 0 auto;
-  padding: var(--space-10) var(--page-pad);
+  padding: var(--page-pad-y) var(--page-pad);
   flex-direction: column;
   /* Top-aligned so adding a Back button doesn't re-centre the page (no jump
      between steps), and tall pages (base, app-picker) don't get pushed to scroll. */
@@ -582,7 +588,7 @@ body[data-view="done"] .view[data-view="done"] {
   width: 100%;
   align-items: center;
   justify-content: safe center;
-  padding: var(--space-10) var(--page-pad);
+  padding: var(--page-pad-y) var(--page-pad);
 }
 
 .done-inner {
@@ -1287,7 +1293,7 @@ body[data-view="done"] .view[data-view="done"] {
      max-content width (its text on one line) shifts the whole centred card. */
   grid-template-columns: min(900px, 100%);
   min-height: 100%;
-  padding: var(--space-10) var(--page-pad);
+  padding: var(--page-pad-y) var(--page-pad);
 }
 
 .welcome-card {
@@ -1466,7 +1472,7 @@ body[data-view="done"] .view[data-view="done"] {
   place-content: safe center;
   grid-template-columns: min(420px, 100%);
   min-height: 100%;
-  padding: var(--space-10) var(--page-pad);
+  padding: var(--page-pad-y) var(--page-pad);
 }
 
 .verify-addr {
@@ -1761,6 +1767,103 @@ body.booting .views {
   .welcome-email-actions {
     flex-wrap: wrap;
   }
+}
+
+/* ── Short windows ──
+   A handheld at its usual scaling leaves about 720px of height, less the task
+   bar. The bars and the page's own padding give that back to the content. */
+@media (max-height: 720px) {
+  :root {
+    --page-pad-y: var(--space-6);
+    --text-title: var(--text-title-min);
+    --shell-chrome: 92px;
+  }
+
+  :root[data-targets="large"] {
+    --shell-chrome: 104px;
+  }
+
+  .sysbar {
+    padding-block: var(--space-3);
+  }
+
+  .baseline {
+    padding-block: var(--space-2);
+  }
+}
+
+/* ── A finger or a controller ──
+   lib/input-mode marks the root element. Every control is sized from the three
+   control tokens, so raising them to 44px raises the whole app. */
+:root[data-targets="large"] {
+  --control-sm: var(--target-min);
+  --control-md: var(--target-min);
+  --control-lg: var(--target-lg);
+}
+
+:root[data-targets="large"] :where(input[type="checkbox"], input[type="radio"]) {
+  width: var(--check-lg);
+  height: var(--check-lg);
+}
+
+/* Held at arm's length the 2px ring is lost: a controller gets twice the line. */
+:root[data-input="controller"] {
+  --focus-ring: 0 0 0 3px var(--bg), 0 0 0 7px var(--brand-line);
+  --focus-ring-inset: inset 0 0 0 4px var(--brand-line), inset 0 0 0 6px var(--bg);
+}
+
+/* A controller moves focus from script, which a browser may not count as
+   keyboard focus. While one is in use the ring follows focus itself. */
+:root[data-input="controller"]
+  :where(a, button, input, select, textarea, summary, [tabindex], [role="tab"], [role="radio"]):focus {
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  box-shadow: var(--focus-ring);
+}
+
+:root[data-input="controller"] .btn-primary:focus {
+  box-shadow: var(--focus-ring);
+}
+
+:root[data-input="controller"]
+  .disk-card:is(.is-sel, [aria-pressed="true"], [aria-checked="true"], [aria-selected="true"]):focus {
+  box-shadow:
+    inset 0 0 0 1px var(--brand-line),
+    var(--focus-ring);
+}
+
+:root[data-input="controller"] :where(.app-group) :where(summary, button, [tabindex]):focus {
+  box-shadow: var(--focus-ring-inset);
+}
+
+/* A list or slider whose value the D-pad is changing (lib/controller). */
+:is(select, input)[data-adjusting] {
+  border-color: var(--brand-line);
+  background-color: var(--raised);
+}
+
+/* What the controller's buttons do, in the footer while one is in use. */
+.pad-hints {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text);
+}
+
+.pad-hints[hidden] {
+  display: none;
+}
+
+.pad-hints > kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: var(--space-6);
+  height: var(--space-6);
+  margin-left: var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-full);
+  font: inherit;
+  font-weight: var(--weight-bold);
 }
 
 /* ── Windows contrast themes ── */
