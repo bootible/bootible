@@ -4,6 +4,10 @@
 // packaged build can get wrong: the files shipped beside the exe, the registry
 // read through process.resourcesPath, and a first screen with no script errors.
 // It never offers or writes a drive.
+//
+// BOOTIBLE_SMOKE_WRAP names a program that runs the build's programs for the
+// test, given the program and its arguments. test/matrix/distros/in-system.sh
+// is one: it starts them inside another Linux distribution's own userland.
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -36,6 +40,10 @@ if (!dir || !layout) {
   process.exit(2);
 }
 const exe = resolve(dir, layout.exe);
+const wrap = process.env.BOOTIBLE_SMOKE_WRAP || undefined;
+/** Runs one of the build's programs, through the wrapper when there is one. */
+const runBuild = (program: string, args: string[], options: Parameters<typeof spawnSync>[2]) =>
+  wrap ? spawnSync(wrap, [program, ...args], options) : spawnSync(program, args, options);
 
 const problems: string[] = [];
 const check = (ok: boolean, problem: string): void => {
@@ -92,7 +100,7 @@ if (existsSync(exe) && process.platform === "linux") {
   // The Linux writer runs as the user in Node mode from inside app.asar. Started
   // with no job, it must load (no Electron import in its chunks) and say so.
   const runner = join(dir, layout.resources, "app.asar", "out", "main", "linux-writer-runner.js");
-  const run = spawnSync(exe, [runner], {
+  const run = runBuild(exe, [runner], {
     env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
     encoding: "utf8",
     timeout: 30_000,
@@ -105,7 +113,7 @@ if (existsSync(exe) && process.platform === "linux") {
 }
 
 if (existsSync(exe)) {
-  const app = await launch({ view: "platform", exe });
+  const app = await launch({ view: "platform", exe, wrap });
   try {
     // Reload with the runtime watched, so an error while the page loads is seen.
     await app.send("Runtime.enable");
