@@ -439,8 +439,9 @@ Left over:
       the Deck's saved choices gave 63 of 63, the wallpaper check among them.
       The same run left the fixed Emuchievements and Game Theme Music builds as
       they were ("already installed").
-- [ ] Verify from the app itself has not been run since the wallpaper check was
-      added; the 63 of 63 came from the same check script run over SSH.
+- [x] Verify from the app itself (**Verify over SSH**) with the wallpaper and
+      keyboard checks in it: Gavin ran it against his Deck on 12 Dec 2026, with
+      the exe built from main at b48f380, and it passed.
 - [x] The Desktop Mode keyboard was cut off at display scales above 100%
       (Gavin, 12 Dec 2026). Setup now installs "Fit the Steam keyboard", on by
       default: 96 dpi for X11 apps makes the keyboard the screen's width, a KWin
@@ -470,8 +471,7 @@ Left over:
       display scale" and "provision finished; 0 warning(s)". The Deck's saved
       choices now hold the keyboard fit, and the checks generated from them, run
       over SSH, gave 64 of 64, the keyboard and wallpaper checks among them.
-- [ ] The keyboard fit's switch has not been looked at in the running app, and
-      Verify from the app itself (**Verify over SSH**) has not been run with it.
+- [ ] The keyboard fit's switch has not been looked at in the running app.
 - [ ] A stick swapped while the Deck sleeps comes back unreadable (12 Dec 2026):
       the Deck slept with the stick mounted, the stick was rewritten on the PC
       and put back, and on waking the Deck wrote its remembered boot record over
@@ -492,8 +492,12 @@ Left over:
       already written are heard, and it is no longer an error when it is not.
       Tried on the PC with the game still holding 50474: the listener started
       and heard a test announcement on 24474.
-- [ ] The new port has not been through a device: no Deck or Ally has announced
-      itself on 24474 to the app yet.
+- [x] The new port through a device (Gavin's Deck, 12 Dec 2026, exe built from
+      main at b48f380): the stick's setup script and the Deck's announcer both
+      use 24474, the record shows 51 steps and "provision finished; 0
+      warning(s)", and on the PC bootible held both 24474 and 50474. Gavin then
+      ran **Verify over SSH** from the app and it passed.
+- [ ] No Ally has announced itself on 24474 yet.
 - [ ] The keyboard fit costs X11 apps their scaling: Steam's own windows draw at
       100% size while the desktop is scaled. With a second screen the keyboard's
       place is left to Steam. The keyboard's Move key is overridden by the rule.
