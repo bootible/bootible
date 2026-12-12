@@ -344,6 +344,26 @@ describe("closing", () => {
     expect(document.activeElement).not.toBe(field);
   });
 
+  it("is closed before the router moves focus to the new screen", () => {
+    // The router listens from the moment the app loads, before the keyboard does.
+    stop();
+    const heading = document.createElement("h1");
+    heading.tabIndex = -1;
+    document.querySelector("main")?.append(heading);
+    let openWhenRouted: boolean | undefined;
+    const route = (): void => {
+      openWhenRouted = keyboard()?.open === true;
+      heading.focus();
+    };
+    window.addEventListener("hashchange", route);
+    stop = watchKeyboard(window);
+    pressA(box('<input aria-label="Name" />'));
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+    window.removeEventListener("hashchange", route);
+    expect(openWhenRouted).toBe(false);
+    expect(document.activeElement).toBe(heading);
+  });
+
   it("opens afresh for the next box", () => {
     const first = box('<input aria-label="First" />');
     pressA(first);

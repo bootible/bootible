@@ -358,15 +358,17 @@ export function watchKeyboard(win: KeyboardWindow = window): () => void {
     if (isTextBox(event.target)) openKeyboard(event.target);
   };
   const onRoute = (): void => closeKeyboard(false);
+  // In the capture phase, so it closes before the router's own listener runs:
+  // the new screen's heading cannot take focus while this modal holds the page.
   doc.addEventListener("pointerdown", onPointer, true);
   doc.addEventListener("click", onTap);
   doc.addEventListener(TYPE_EVENT, onAsk);
-  win.addEventListener("hashchange", onRoute);
+  win.addEventListener("hashchange", onRoute, true);
   return () => {
     doc.removeEventListener("pointerdown", onPointer, true);
     doc.removeEventListener("click", onTap);
     doc.removeEventListener(TYPE_EVENT, onAsk);
-    win.removeEventListener("hashchange", onRoute);
+    win.removeEventListener("hashchange", onRoute, true);
     closeKeyboard(false);
   };
 }
