@@ -1,0 +1,82 @@
+---
+description: Every open task that needs a real device in someone's hands (Steam Deck, ROG Ally, AYN Thor, a Mac, a phone), gathered from TODO.md on 13 Dec 2026
+tags: [todo, hardware, handheld, deck, ally, thor, mac, manual-test, reimage]
+audience: { human: 80, agent: 20 }
+purpose: { plan: 70, reference: 30 }
+---
+
+# Hardware tasks
+
+What is still open because it needs a real device. Everything here has been built and tested without the device; what is missing is seeing it happen. [TODO.md](TODO.md) holds the full story of each item and is where an item is ticked. This file is the list to work from with the devices on the desk.
+
+Gathered on 13 Dec 2026. When an item here is done, tick it here and in TODO.md.
+
+For driving the app itself with a controller and by touch, use [the handheld test plan](test-matrix/handheld-test-plan.md); item 16 below is that plan.
+
+## Steam Deck
+
+Most of these are seen in one go by a clean reimage and a full setup run.
+
+1. [ ] **Clean reimage run.** Not covered by the earlier runs, because the Deck already had them or they were left alone:
+   - Decky installed from nothing.
+   - Tailscale installed from nothing.
+   - The Deck's name and a fixed address.
+   - The sudo password question.
+   - The Sunshine password question.
+   - The staged EmuDeck, Waydroid and StickDeck launchers run by hand.
+2. [ ] **Game Theme Music pin.** Its install has not run end to end from bootible; it needs the sudo password.
+3. [ ] **Emuchievements pin.** Its install has not run end to end; it needs the sudo password.
+4. [ ] **Decky's "Loaded" line.** The line that clears a plugin's load error has not been seen in a real Deck's log. Capture the log after a plugin fails once and then loads.
+5. [ ] **Proton-GE download.** Only the lookup and the "already installed" path have run. A Deck without the newest one is needed, which the reimage gives.
+6. [ ] **A and B for yes and no, in a whole setup script.** Only the prompt code was run. To see from Konsole: the Enter that Steam types for A does not reach the sudo password question that follows. Read on the Deck OLED only; the LCD Deck is assumed the same.
+7. [ ] **Desktop Mode wallpaper from the browser page.** The script carrying a wallpaper has not run on a Deck.
+8. [ ] **Fit the Steam keyboard.** Its known cost to see and judge: Steam's own windows draw at 100% size while the desktop is scaled.
+
+## ROG Ally
+
+9. [ ] **Clean reimage run.** Not covered by the earlier runs:
+   - The first window with A pressed, and the Windows permission prompt.
+   - The removals taking apps off (they were already gone).
+   - Razer's installer, which was finished by hand.
+   - The log line that still names runstrip.bat in a script made on bootible.dev.
+10. [ ] **A stick written by a build with the media plan.** A Deck stick from such a build ran clean; an Ally stick has not been run.
+11. [ ] **Sign-in install notice.** Seen on a Windows 11 PC. Not seen on a handheld, in a game or in the full-screen Xbox experience.
+12. [ ] **A and B for yes and no.** Not pressed on a real Ally. Two things to see: the Ally's own buttons reach the script when Armoury Crate is in its desktop control mode, and the script's window counts as "in front" in Windows Terminal.
+13. [ ] **Apollo.** Not run on an Ally: the install, the check that finds it afterwards, and Apollo beside Sunshine.
+14. [ ] **Announce on port 24474.** No Ally has announced itself yet.
+15. [ ] **Dolphin and 8BitDo with a separate administrator account.** They unpack into the programs folder of whoever approved the permission prompt. Only matters on a handheld with two accounts.
+
+## Deck and Ally together
+
+16. [ ] **The app with a real controller and by touch.** One run of [the handheld test plan](test-matrix/handheld-test-plan.md) on each. Built since and also unseen on hardware: the on-screen keyboard, the first window filling a handheld's screen, and the apply progress screen.
+17. [ ] **Saved passwords unlocked on the phone.** One run with a real phone and a handheld: scan, allow, type the sync passphrase, pick a profile, download, run, and see the script set the Sunshine password and take it out of its file. On staging first, then production. Then delete [plans/phone-unlock-passwords.md](plans/phone-unlock-passwords.md).
+18. [ ] **Kept downloads.** A real Windows download kept and then used for a second write.
+19. [ ] **Windows download speed.** One real run was very slow and Microsoft then refused a link. Measure the transfer the next time Microsoft gives a link.
+
+## AYN Thor
+
+Shipped 5 Dec 2026. The capture session comes first; the rest waits on it.
+
+20. [ ] **ADB capture session.** Confirm the model string, `wm size` and the button-layout keys, and run the five read-only commands in [research-ayn-thor-setup.md](research-ayn-thor-setup.md). Then correct `registry/devices/ayn-thor.yml` and lift the preview.
+21. [ ] **Device check page.** Record the real make, model and codename; find the command that reports both screens; extend the redaction list from the dump.
+22. [ ] **Performance and fan modes.** Show that a write over the cable moves the fan. Not built until then.
+23. [ ] **The Android app and the PC app's Android setup.** Both have run only against an emulator dressed as the Thor.
+24. [ ] **Dual-screen emulator layouts.** Each emulator's settings file has to be read from the device first.
+
+## Mac
+
+25. [ ] **Deck sticks written on a Mac.** Needs a real Mac and a spare stick.
+26. [ ] **The Windows installer written on a Mac.** Needs a real Mac, a spare stick and an Ally.
+27. [ ] **Signing and notarisation.** Needs an Apple Developer ID and App Store Connect key; blocked on Apple support.
+
+## Phone and accounts
+
+28. [ ] **The account page on production, signed in.** Nothing on production has been used with a real account. The password and any emailed link are typed and opened by the person, not by an agent.
+29. [ ] **A passkey on production.** Staging has its own passkey name, so one made there is not offered on production. Add one from a phone.
+30. [ ] **The device check endpoint on production.** Live since 13 Dec 2026 and not tried: open the device check page on a handheld and use **Add to the registry**.
+31. [ ] **The app's Account screen in a window.** Open **Manage account** from the account menu in a staging build. It has only run in tests and CI.
+
+## By ear
+
+32. [ ] **Narrator.** One listen-through of the app.
+33. [ ] **NVDA.** The five places where the test's speech log has less than the screen shows; `test/sr/README.md` lists them.

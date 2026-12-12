@@ -14,6 +14,8 @@ this file is the order of work, not those plans.
 ## Status snapshot (8 Dec 2026)
 
 - **Branch:** work lands on `main` by pull request.
+- **Needs a real device:** every open item that waits on a Deck, an Ally, the Thor, a Mac
+  or a phone is gathered in [hardware-tasks.md](hardware-tasks.md) (13 Dec 2026).
 - **Go-live gate:** bootible.dev stays on the coming-soon page, and nothing new goes to
   production, until the macOS and Linux apps are done (Gavin, 7 Dec 2026). Staging
   (`api.staging.bootible.dev`) and Pages branch previews are where things are tried.
