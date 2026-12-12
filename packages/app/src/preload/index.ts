@@ -98,6 +98,9 @@ const api = {
     moonlight?: boolean;
   }): Promise<HostInstallResult> => ipcRenderer.invoke(CHANNELS.hostInstallStreaming, which),
   browseImage: (): Promise<string | null> => ipcRenderer.invoke(CHANNELS.imageBrowse),
+  /** Which of these image paths are not a file on this computer. */
+  missingImages: (paths: string[]): Promise<string[]> =>
+    ipcRenderer.invoke(CHANNELS.imagesMissing, paths),
   onBeaconDevice: (cb: (device: DiscoveredDevice) => void): void => {
     ipcRenderer.on(CHANNELS.beaconDevice, (_e, device: DiscoveredDevice) => cb(device));
   },

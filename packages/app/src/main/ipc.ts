@@ -44,6 +44,7 @@ import { cancelActiveWrite } from "./elevated-writer";
 import { explain } from "./errors";
 import { fetchGithubKeys } from "./github-keys";
 import { installHostStreaming } from "./host";
+import { missingImages } from "./images";
 import { browseIso } from "./iso";
 import { jobs } from "./jobs";
 import { findKept, removeKept } from "./kept-downloads";
@@ -103,6 +104,9 @@ export function registerIpc(): void {
     });
     return r.canceled || !r.filePaths[0] ? null : r.filePaths[0];
   });
+  ipcMain.handle(CHANNELS.imagesMissing, (_event, paths: unknown) =>
+    missingImages(Array.isArray(paths) ? paths : []),
+  );
   ipcMain.handle(
     CHANNELS.hostInstallStreaming,
     (_event, which: { sunshine?: boolean; moonlight?: boolean }) =>

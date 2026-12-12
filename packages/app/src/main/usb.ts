@@ -29,6 +29,7 @@ import { lastBuild, rememberBuild } from "./build-state";
 import { checkTarget, diskLabel, type TargetCheck } from "./disk-target";
 import { registerWriteCancel, runElevatedWriter } from "./elevated-writer";
 import { explain } from "./errors";
+import { imageRefusal } from "./images";
 import { ISO_CATALOG } from "./iso";
 import { jobs } from "./jobs";
 import { findKept, keptPath } from "./kept-downloads";
@@ -288,6 +289,9 @@ export async function writeUsb(
   sender: WebContents,
   req: UsbWriteRequest,
 ): Promise<WriteStartResult> {
+  // Before either writer: the Mac copies the images only after erasing the stick.
+  const missing = imageRefusal(req);
+  if (missing) return { started: false, error: { message: missing } };
   if (onMac()) return writeUsbOnMac(sender, req);
   const diskNumber = validDiskNumber(req.diskNumber);
   if (diskNumber === null) {

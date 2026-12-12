@@ -123,6 +123,8 @@ export interface ProfileBinding {
   capture(name: string): Profile;
   /** Restore a loaded profile. May return a note to show with "Loaded". */
   apply(profile: Profile): string | undefined;
+  /** Checks what apply restored against this computer, after it. May return a note. */
+  afterApply?(): Promise<string | undefined>;
   state: ProfileState;
 }
 

@@ -77,6 +77,7 @@ export const CHANNELS = {
   downloadsShow: "downloads:show",
   hostInstallStreaming: "host:install-streaming",
   imageBrowse: "image:browse",
+  imagesMissing: "image:missing",
   isoBrowse: "iso:browse",
   jobsActive: "jobs:active",
   languagesGet: "languages:get",

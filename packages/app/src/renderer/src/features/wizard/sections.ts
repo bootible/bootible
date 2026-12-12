@@ -138,7 +138,8 @@ function profileSection(mode: "load" | "save") {
           void (async () => {
             const profile = await window.bootible?.loadProfile?.(name);
             if (!profile) return;
-            const note = binding.apply(profile);
+            const notes = [binding.apply(profile), await binding.afterApply?.()].filter(Boolean);
+            const note = notes.join("; ");
             state.loadedName = name;
             state.statusKind = "success";
             state.status = note ? `Loaded “${name}” (${note}).` : `Loaded “${name}”.`;
