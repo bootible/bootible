@@ -309,3 +309,13 @@ Slice two is built differently from the section above, on Gavin's decision of 12
 - **Kept** in the API's KV namespace for 7 days. Codes are 6 characters from 31 with no 0, O, 1, I or L.
 - **Limits and logs.** Saves and reads each count against the existing link limit, per address. The code travels in the request body, so the request log holds none, and nothing logs a body.
 - **Not deployed.** Until the API is deployed, both buttons on the live page answer "Something went wrong. Try again."
+
+## The Desktop Mode wallpaper (12 Dec 2026)
+
+A script made on the page is one file, so a Steam Deck's Desktop Mode wallpaper is carried inside it (Gavin, 12 Dec 2026). Where this differs from "nothing is uploaded" above, this section wins.
+
+- **In the browser.** The chosen picture is redrawn as a JPEG: no side longer than 3,840 pixels and no more than 3 MB. Redrawing also drops everything a photo carries besides the picture. The JPEG sits in the script as base64 text and is written to `~/.local/share/wallpapers/bootible-wallpaper.jpg` on the Deck.
+- **Download uploads nothing.** The picture goes from the page into the file and nowhere else.
+- **Send to my handheld uploads it.** The page says so before **Get a code**. The save is a form with the choices and the picture; the API takes only bytes that begin as a JPEG and fit the limit, keeps them in KV under `setup-image:<code>` with the code's own 7 days, and gives them back from `POST /api/setups/wallpaper` with the code in the body. A picture cannot be added to a code afterwards.
+- **Not kept across a reload.** The choices are; the picture is too big for the tab's storage, so it is chosen again.
+- **Windows handhelds.** Their wallpaper and lock screen are not offered on the page yet.

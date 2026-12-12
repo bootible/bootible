@@ -5,7 +5,7 @@
 import type { UsbBuildRequest } from "./app-ipc";
 import { buildConfig } from "./bootible-config";
 import type { DeckConfig } from "./deck-config";
-import { generateDeckProvision } from "./deck-provision";
+import { EMBEDDED_WALLPAPER_FILE, generateDeckProvision } from "./deck-provision";
 import { windowsComputerName } from "./hostname";
 import { describeDeckPlan, describeWindowsPlan, type PlanSection } from "./plan-description";
 import { buildSettings, resolveModules } from "./provisioning-plan";
@@ -112,8 +112,17 @@ const WINDOWS_STARTER = [
   POWERSHELL_MARK,
 ].join("\n");
 
-/** The setup script for a Steam Deck (or another SteamOS handheld). */
-export function buildDeckSetup(config: DeckConfig, device: DeviceEntry, madeOn: string): SetupFile {
+/**
+ * The setup script for a Steam Deck (or another SteamOS handheld).
+ * @param wallpaperBase64 A JPEG for the Desktop Mode wallpaper, as base64 text.
+ *   It is carried inside the script, so making the script uploads nothing.
+ */
+export function buildDeckSetup(
+  config: DeckConfig,
+  device: DeviceEntry,
+  madeOn: string,
+  wallpaperBase64?: string,
+): SetupFile {
   // The build id is how the desktop app recognises its own device; there is no app here.
   // A password typed on a web page would sit in the downloaded file in plain
   // text. The script asks for it on the device instead.
@@ -122,10 +131,20 @@ export function buildDeckSetup(config: DeckConfig, device: DeviceEntry, madeOn: 
     pass: undefined,
     promptPass: config.sunshine.enabled && !!config.sunshine.user,
   };
-  const input: DeckConfig = { ...config, buildId: undefined, sunshine };
+  const input: DeckConfig = {
+    ...config,
+    buildId: undefined,
+    sunshine,
+    // A path on the computer that made the choices means nothing on the Deck.
+    // The name is what the Deck's saved choices and Verify go by.
+    wallpaperPath: wallpaperBase64 ? EMBEDDED_WALLPAPER_FILE : undefined,
+  };
   return {
     filename: "bootible-setup.sh",
-    content: generateDeckProvision(input, standaloneFor(device, madeOn)).replace(/\r\n/g, "\n"),
+    content: generateDeckProvision(input, standaloneFor(device, madeOn), wallpaperBase64).replace(
+      /\r\n/g,
+      "\n",
+    ),
     plan: describeDeckPlan(input),
   };
 }

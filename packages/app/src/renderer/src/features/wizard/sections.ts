@@ -767,7 +767,16 @@ function imagesSection(binding: ImagesBinding, ctx: ScreenContext): SectionHandl
     remove.setAttribute("aria-label", `Remove ${item.label.replace(/^Choose |…$/g, "")}`);
     btn.addEventListener("click", () => {
       void (async () => {
-        const path = await window.bootible?.browseImage?.();
+        name.removeAttribute("role");
+        let path: string | null | undefined;
+        try {
+          path = await window.bootible?.browseImage?.();
+        } catch (error) {
+          // The picture could not be used; what was chosen before still stands.
+          name.setAttribute("role", "alert");
+          name.textContent = error instanceof Error ? error.message : "That picture can't be used.";
+          return;
+        }
         if (!path) return;
         item.set(path);
         name.textContent = fileName(path);
@@ -785,6 +794,7 @@ function imagesSection(binding: ImagesBinding, ctx: ScreenContext): SectionHandl
     row.append(btn, name, remove);
     wrap.append(row);
   }
+  if (binding.note) wrap.append(el("p", "form-hint", binding.note));
   return { root: Section(binding.title, [wrap]) };
 }
 

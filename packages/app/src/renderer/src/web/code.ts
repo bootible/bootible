@@ -5,6 +5,13 @@ import { el } from "../lib/dom";
 import { session } from "../lib/session";
 import { apiBase } from "./link";
 import { currentChoices, loadChoices } from "./saved-profiles";
+import {
+  isWallpaperBase64,
+  setWebWallpaper,
+  toBase64,
+  wallpaperBytes,
+  webWallpaper,
+} from "./wallpaper";
 
 // "Send to my handheld": choices made on one device, carried to the handheld
 // with six taps. The last step saves them on bootible for a week and shows a
@@ -14,12 +21,16 @@ import { currentChoices, loadChoices } from "./saved-profiles";
 // the browser, as it is for a download.
 //
 // The choices hold no passwords, and anyone who has the code can read them.
+// A Desktop Mode wallpaper chosen on the page goes with them: the one case
+// where a picture is uploaded, kept and deleted with the code.
 
 /** No 0, O, 1, I or L: the same alphabet the API makes codes from. */
 export const CODE_KEYS = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
 export const CODE_LENGTH = 6;
 
 const REQUEST_TIMEOUT_MS = 10_000;
+/** A picture is a few megabytes; a slow connection needs longer to carry it. */
+const PICTURE_TIMEOUT_MS = 60_000;
 
 /** Choices only the desktop app uses, or that name a file on one computer. */
 const LEFT_OUT = ["buildId", "wallpaperPath", "lockscreenPath"];
@@ -28,6 +39,8 @@ export interface KeptChoices {
   deviceId: string;
   pickerKind: string;
   profile: { ui: Record<string, unknown>; baseId?: string };
+  /** On a read: a Desktop Mode wallpaper is kept with the choices. */
+  wallpaper?: boolean;
 }
 
 /** Why a save or a read did not work, in words for the person. */
@@ -46,18 +59,30 @@ const UNREACHABLE = "Couldn't reach bootible. Check your connection and try agai
 const TOO_MANY = "Too many tries. Wait a minute, then try again.";
 const WENT_WRONG = "Something went wrong. Try again.";
 
-async function post(path: string, body: unknown, get: typeof fetch): Promise<Response> {
+async function post(
+  path: string,
+  body: unknown,
+  get: typeof fetch,
+  timeoutMs = REQUEST_TIMEOUT_MS,
+): Promise<Response> {
   try {
     return await get(`${apiBase(location.hostname)}${path}`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
+      // A form names its own content type, with the boundary between its parts.
+      ...(body instanceof FormData
+        ? { body }
+        : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
       credentials: "omit",
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeoutMs),
     });
   } catch {
     throw new CodeError(UNREACHABLE);
   }
+}
+
+/** The picture that goes with the choices: only a SteamOS handheld takes one. */
+function wallpaperToSend(): string | undefined {
+  return session.deviceOs === "windows" ? undefined : webWallpaper()?.base64;
 }
 
 /** The choices on screen, as they are sent: no passwords, no file paths. */
@@ -79,7 +104,23 @@ export async function sendChoices(
 ): Promise<{ code: string; expiresAt: number }> {
   const choices = choicesToSend();
   if (!choices) throw new CodeError("Choose a device first.");
-  const res = await post("/api/setups", choices, get);
+  const wallpaper = wallpaperToSend();
+  let body: KeptChoices | FormData = choices;
+  if (wallpaper) {
+    body = new FormData();
+    body.set("choices", JSON.stringify(choices));
+    body.set(
+      "wallpaper",
+      new Blob([wallpaperBytes(wallpaper)], { type: "image/jpeg" }),
+      "wallpaper.jpg",
+    );
+  }
+  const res = await post(
+    "/api/setups",
+    body,
+    get,
+    wallpaper ? PICTURE_TIMEOUT_MS : REQUEST_TIMEOUT_MS,
+  );
   if (res.status === 429) throw new CodeError(TOO_MANY);
   if (!res.ok) throw new CodeError(WENT_WRONG);
   const saved = (await res.json().catch(() => null)) as { code?: unknown; expiresAt?: unknown };
@@ -98,7 +139,18 @@ function asChoices(value: unknown): KeptChoices | null {
     deviceId: kept.deviceId,
     pickerKind: typeof kept.pickerKind === "string" ? kept.pickerKind : "",
     profile: { ui, baseId },
+    wallpaper: kept.wallpaper === true,
   };
+}
+
+/** The wallpaper kept with a code's choices, as base64 text. */
+async function readWallpaper(code: string, get: typeof fetch): Promise<string> {
+  const res = await post("/api/setups/wallpaper", { code }, get, PICTURE_TIMEOUT_MS);
+  if (res.status === 429) throw new CodeError(TOO_MANY);
+  if (!res.ok) throw new CodeError(WENT_WRONG);
+  const base64 = toBase64(new Uint8Array(await res.arrayBuffer().catch(() => new ArrayBuffer(0))));
+  if (!isWallpaperBase64(base64)) throw new CodeError(WENT_WRONG);
+  return base64;
 }
 
 /** Reads the choices kept under a code and loads them into the page. */
@@ -113,6 +165,9 @@ export async function useCode(code: string, get: typeof fetch = fetch): Promise<
   if (!res.ok) throw new CodeError(WENT_WRONG);
   const kept = asChoices(await res.json().catch(() => null));
   if (!kept) throw new CodeError(WENT_WRONG);
+  // Before anything is loaded, so a picture that does not arrive loads nothing
+  // and Try again starts from the same place.
+  const wallpaper = kept.wallpaper ? await readWallpaper(code, get) : undefined;
   const profile: Profile = {
     name: "",
     deviceModel: kept.deviceId,
@@ -127,6 +182,7 @@ export async function useCode(code: string, get: typeof fetch = fetch): Promise<
     throw new CodeError("That setup is for a device this page can't set up.", true);
   }
   session.pickerKind = kept.pickerKind;
+  setWebWallpaper(wallpaper ? { name: "wallpaper.jpg", base64: wallpaper } : undefined);
 }
 
 /** The code as it is read out and shown: two groups of three. */
@@ -140,8 +196,11 @@ export function sendToHandheld(get: typeof fetch = fetch): MediaActionMethod {
     kind: "action",
     id: "send",
     label: "Send to my handheld",
-    intro:
-      "For when you are choosing on a PC or a phone. Saves these choices on bootible for 7 days and gives you a 6-character code. On the handheld, open bootible.dev/setup, choose Enter a code and tap it in. Passwords are never sent. Anyone who has the code can read the choices.",
+    intro: `For when you are choosing on a PC or a phone. Saves these choices on bootible for 7 days and gives you a 6-character code. On the handheld, open bootible.dev/setup, choose Enter a code and tap it in. Passwords are never sent. ${
+      wallpaperToSend()
+        ? "Your wallpaper picture is uploaded with the choices and deleted with them after 7 days. Anyone who has the code can read the choices and see the picture."
+        : "Anyone who has the code can read the choices."
+    }`,
     actionLabel: "Get a code",
     run: async (): Promise<MediaActionResult> => {
       try {

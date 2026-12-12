@@ -212,6 +212,8 @@ export interface DefaultBrowserBinding {
 export interface ImagesBinding {
   title: string;
   items: readonly { label: string; path: string; set(path: string): void }[];
+  /** A line under the buttons, such as where the picture goes. */
+  note?: string;
 }
 
 /** Every capability a device can declare, with the binding its section needs. */
