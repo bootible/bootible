@@ -42,6 +42,11 @@
       "schedule": ["at any time"]
     },
     {
+      "description": "Bazzite's dated release tags only (45.20261207, 44.20261006.1), never stable-*, testing-* or signature tags",
+      "matchDepNames": ["ghcr.io/ublue-os/bazzite-deck"],
+      "allowedVersions": "/^\\d+\\.\\d{8}(\\.\\d+)?$/"
+    },
+    {
       "description": "Android API levels are bumped by hand when a new emulator image appears",
       "matchDatasources": ["custom.android"],
       "enabled": false
