@@ -428,9 +428,15 @@ Left over:
 - [ ] The "Send to my handheld" short code (slice two in
       [design-web-builder.md](design-web-builder.md)), with a rate limit and logging rule
       like the device check endpoint's.
-- [ ] Keep the choices on the browser setup page across a reload. Passwords must not be
-      kept, and it needs a decision on what a reload returns to, so it is a small
-      design of its own, not a quick fix.
+- [ ] Keep the choices on the browser setup page across a reload. Built 12 Dec
+      2026 (`web/keep.ts`), on the close-out plan's default: a reload returns to
+      the same step with every choice as it was. The choices are kept in that
+      browser tab only and go when it closes. Passwords are never written down
+      and never read back; after a reload the password boxes are empty. Tested
+      on the page's state with a stand-in browser. Not ticked: it has not been
+      seen in a real browser, on a PC or a handheld, and with a GitHub name in
+      the choices the first screen after a reload waits up to five seconds for
+      GitHub.
 
 - [x] A desktop wallpaper choice for the Deck, in the app. Gaming Mode has no
       wallpaper, so this is the Desktop Mode one. The Deck's **Personalise**
@@ -544,8 +550,15 @@ Left over:
 - [ ] A choice of streaming host and client (Gavin, 8 Dec 2026): Apollo beside
       Sunshine, and Artemis beside Moonlight. Artemis Qt
       (github.com/wjbeckett/artemis, GPL-3.0) has Windows, macOS, Linux, Flathub and
-      Steam Deck builds; Android is a separate project. Apollo's platforms and
-      install route are not checked yet.
+      Steam Deck builds; Android is a separate project.
+      Looked up on 12 Dec 2026, and it needs Gavin's decision before any build:
+      - Apollo is a Windows program only, so it could sit beside Sunshine on the
+        Ally and never on the Deck. winget has it (`ClassicOldSong.Apollo`,
+        0.4.6). Its last full release is July 2025.
+      - Artemis Qt has no full release, only development builds, the newest
+        from August 2025. It is not on Flathub or winget, so it would install
+        from a development file on GitHub.
+      - Artemis for Android is already in the app list.
 
 ## Stage 5 — macOS, then Linux (the go-live gate)
 
