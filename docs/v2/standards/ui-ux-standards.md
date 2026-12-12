@@ -85,6 +85,7 @@ These **are** the capability registry from "Adding a device" above — each capa
 | `StreamingSettings` | ROG `ra-*` rows + Deck streaming section | Sunshine host + credentials, Moonlight client, optional "also on this PC" host toggles |
 | `RemoteAccessSettings` | ROG RDP row + Deck VNC/Tailscale | capability-gated remote-access toggles (RDP/VNC/VPN), disabled-in-place with a reason |
 | `PasswordField` | ad-hoc password inputs | masked entry, reveal, "set on the device instead" defer, plaintext-on-media warning |
+| `OnScreenKeyboard` | nothing: a controller could not type | the in-app keyboard for any text box: keys for the box's type, the box's real `input` events, scrolling the box clear, focus back on close |
 | `DiskPicker` | the 3 disk renderers | enumerate, refresh, select, loading/empty/error |
 | `ProgressPanel` | the 3 progress UIs | phase, %, cancel, failure, completion |
 | `StatusMessage` | ad-hoc success/error text | consistent success / warning / error / retry |
@@ -123,7 +124,8 @@ These resolve the specific divergences the review found.
 12. **A control is 44px or more with a finger or a controller.** It gets there by taking its size from the control-height tokens. A control with its own pixel size, or a tick box outside a label, stays small.
 13. **Every control can be reached with the D-pad**, from the screen's first control, in the layout as drawn. Controls inside something closed or hidden are not reachable and must not be.
 14. **A screen has one primary button** (`.btn-primary`), which is where Menu goes, and its way back is marked `data-back`, which is what B presses.
-15. **What the system shows outside the app (the Windows permission prompt) cannot be driven by the app's controller.** Say so before it appears, in words that fit what the person is holding.
+15. **A text box needs nothing of its own to be typed in with a controller or a finger.** `components/OnScreenKeyboard` opens for any text box when A is pressed on it or a finger taps it, and picks its keys from the box's `type` and `inputmode`. A password box's Show button names the box in `aria-controls`, so the keyboard's Show key can work it.
+16. **What the system shows outside the app (the Windows permission prompt) cannot be driven by the app's controller.** Say so before it appears, in words that fit what the person is holding.
 
 ---
 

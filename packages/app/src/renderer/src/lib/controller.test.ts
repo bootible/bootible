@@ -14,6 +14,7 @@ import {
   readPad,
   SCROLL_SPEED,
   startController,
+  TYPE_EVENT,
 } from "./controller";
 
 // A controller drives the page by moving focus. jsdom lays nothing out, so each
@@ -52,6 +53,8 @@ const REST: PadState = {
   previousTab: false,
   nextTab: false,
   main: false,
+  x: false,
+  y: false,
   scroll: 0,
 };
 const pad = (over: Partial<PadState>): PadState => ({ ...REST, ...over });
@@ -141,6 +144,8 @@ describe("reading a controller", () => {
     expect(readPad(withButton(4)).previousTab).toBe(true);
     expect(readPad(withButton(5)).nextTab).toBe(true);
     expect(readPad(withButton(9)).main).toBe(true);
+    expect(readPad(withButton(2)).x).toBe(true);
+    expect(readPad(withButton(3)).y).toBe(true);
     expect(readPad(withAxes(0, 0, 0, 0.8)).scroll).toBe(0.8);
     expect(readPad(withAxes(0, 0, 0, 0.2)).scroll).toBe(0);
   });
@@ -442,6 +447,28 @@ describe("pressing A", () => {
     expect(click).not.toHaveBeenCalled();
     expect(submit).not.toHaveBeenCalled();
     expect(document.activeElement).toBe(name);
+  });
+
+  it("asks a text box for the on-screen keyboard", () => {
+    const name = add(main, "input", [0, 0, 300, 40]);
+    const asked = vi.fn();
+    document.addEventListener(TYPE_EVENT, asked);
+    name.focus();
+    controller().tap({ press: true });
+    document.removeEventListener(TYPE_EVENT, asked);
+    expect(asked).toHaveBeenCalledOnce();
+    expect(asked.mock.calls[0]?.[0].target).toBe(name);
+  });
+
+  it("asks for no keyboard on a text box that cannot be typed in", () => {
+    const shown = add(main, "input", [0, 0, 300, 40]);
+    shown.readOnly = true;
+    const asked = vi.fn();
+    document.addEventListener(TYPE_EVENT, asked);
+    shown.focus();
+    controller().tap({ press: true });
+    document.removeEventListener(TYPE_EVENT, asked);
+    expect(asked).not.toHaveBeenCalled();
   });
 
   it("does nothing behind an open dialog", () => {
@@ -938,5 +965,64 @@ describe("a control wholly above or below is never left or right", () => {
     const corner = add(main, "button", [300, 200, 100, 44]);
     expect(nearest(rectOf(here), [corner], "right", rectOf)).toBe(corner);
     expect(nearest(rectOf(here), [corner], "down", rectOf)).toBe(corner);
+  });
+});
+
+describe("buttons that press a marked control", () => {
+  function marked(button: string, at: number[]): ReturnType<typeof vi.fn> {
+    const control = add(main, "button", at);
+    control.dataset.pad = button;
+    const click = vi.fn();
+    control.addEventListener("click", click);
+    return click;
+  }
+
+  it("presses the control marked for X, Y, LB, RB or Menu without moving focus", () => {
+    const here = add(main, "button", [0, 0, 60, 44]);
+    const clicks = {
+      x: marked("x", [70, 0, 60, 44]),
+      y: marked("y", [140, 0, 60, 44]),
+      lb: marked("lb", [210, 0, 60, 44]),
+      rb: marked("rb", [280, 0, 60, 44]),
+      menu: marked("menu", [350, 0, 60, 44]),
+    };
+    here.focus();
+    const made = controller();
+    made.tap({ x: true });
+    made.tap({ y: true });
+    made.tap({ previousTab: true });
+    made.tap({ nextTab: true });
+    made.tap({ main: true });
+    for (const click of Object.values(clicks)) expect(click).toHaveBeenCalledOnce();
+    expect(document.activeElement).toBe(here);
+  });
+
+  it("presses a marked control once however long the button is held", () => {
+    const here = add(main, "button", [0, 0, 60, 44]);
+    const click = marked("x", [70, 0, 60, 44]);
+    here.focus();
+    controller().hold({ x: true }, 1000);
+    expect(click).toHaveBeenCalledOnce();
+  });
+
+  it("does not press a marked control behind an open dialog", () => {
+    const click = marked("x", [0, 0, 60, 44]);
+    const dialog = add(document.body, "dialog", [100, 100, 300, 200]);
+    dialog.setAttribute("open", "");
+    add(dialog, "button", [120, 120, 80, 44]).focus();
+    controller().tap({ x: true });
+    expect(click).not.toHaveBeenCalled();
+  });
+
+  it("leaves X and Y doing nothing where nothing is marked for them", () => {
+    const here = add(main, "button", [0, 0, 60, 44]);
+    const click = vi.fn();
+    here.addEventListener("click", click);
+    here.focus();
+    const made = controller();
+    made.tap({ x: true });
+    made.tap({ y: true });
+    expect(click).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(here);
   });
 });

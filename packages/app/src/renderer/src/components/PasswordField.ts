@@ -69,6 +69,8 @@ export function PasswordField(o: PasswordFieldOptions): HTMLElement {
     help: o.help,
     adornments: [reveal],
   });
+  // Names the box it shows, so the on-screen keyboard can work it too.
+  reveal.setAttribute("aria-controls", input.id);
   field.root.hidden = deferred;
   root.append(field.root);
 
