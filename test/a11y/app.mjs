@@ -27,6 +27,8 @@ export async function launch({ view = "platform", port = 9412, inFront = false, 
   // A packaged build takes no preload, so it gets the service only.
   const service = await startService();
   const flags = [`--user-data-dir=${join(work, "profile")}`, `--remote-debugging-port=${port}`];
+  // CI's Linux runners refuse the user namespaces Chromium's sandbox needs.
+  if (process.platform === "linux") flags.push("--no-sandbox");
   const child = spawn(
     exe ?? require("electron"),
     exe ? flags : ["-r", join(here, "main-stub.cjs"), appDir, ...flags],

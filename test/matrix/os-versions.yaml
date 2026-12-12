@@ -71,7 +71,7 @@ hosts:
   linux-x64:
     name: Linux x64
     priority: P2
-    status: planned
+    status: preview               # built and smoke-tested in CI; the app is not offered on Linux yet
     runner: ubuntu-latest
     cadence: pr
     supported: ["glibc>=2.35"]

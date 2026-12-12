@@ -48,6 +48,13 @@ mac:
       to: wimlib
     - from: vendor/wimlib/source
       to: wimlib
+linux:
+  icon: build/icon-512.png
+  category: Utility
+  # One file that runs from anywhere, including a Steam Deck in Desktop Mode.
+  target: AppImage
+  executableName: bootible
+  artifactName: ${productName}-${arch}.${ext}
 win:
   # bootible mark, multi-res (16–256) — exe, taskbar, and window icon.
   icon: build/icon.ico

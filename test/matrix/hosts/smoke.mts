@@ -15,6 +15,7 @@ import { launch } from "../../a11y/app.mjs";
 const LAYOUT: Record<string, { exe: string; resources: string }> = {
   win32: { exe: "bootible.exe", resources: "resources" },
   darwin: { exe: "Contents/MacOS/bootible", resources: "Contents/Resources" },
+  linux: { exe: "bootible", resources: "resources" },
 };
 
 /** Files electron-builder.yml ships as extraResources. */
@@ -31,7 +32,7 @@ const RESOURCES = [
 const dir = process.argv[2];
 const layout = LAYOUT[process.platform];
 if (!dir || !layout) {
-  console.error("usage: tsx test/matrix/hosts/smoke.mts <unpacked app folder> (Windows and macOS)");
+  console.error("usage: tsx test/matrix/hosts/smoke.mts <unpacked app folder> (Windows, macOS and Linux)");
   process.exit(2);
 }
 const exe = resolve(dir, layout.exe);
