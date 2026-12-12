@@ -11,7 +11,14 @@ export interface AskField {
   key: string;
   label: string;
   /** What the browser and a password manager should offer for it. */
-  kind: "current-password" | "new-password" | "code" | "email";
+  kind:
+    | "current-password"
+    | "new-password"
+    | "code"
+    | "email"
+    /** A sync passphrase. Hidden like a password, but it is not the account's. */
+    | "passphrase"
+    | "recovery-code";
   help?: string;
 }
 
@@ -31,6 +38,8 @@ export interface AskOptions<T> {
   cancelLabel?: string;
   /** The change destroys something: the submit button takes the danger style. */
   danger?: boolean;
+  /** Said while the change is being made, when it takes a moment. */
+  working?: string;
   /** Said when the server turns the change down without saying why. */
   refused: string;
   /** Make the change with what was typed. */
@@ -81,6 +90,15 @@ export function ask<T>(o: AskOptions<T>): Promise<T | null> {
         input.inputMode = f.kind === "email" ? "email" : "numeric";
         input.autocomplete = f.kind === "email" ? "email" : "one-time-code";
         field.querySelector(".password-reveal")?.remove();
+      } else if (f.kind === "recovery-code") {
+        input.type = "text";
+        input.autocomplete = "off";
+        input.autocapitalize = "characters";
+        input.spellcheck = false;
+        field.querySelector(".password-reveal")?.remove();
+      } else if (f.kind === "passphrase") {
+        // Not the account's password: a password manager should not fill or keep it.
+        input.autocomplete = "off";
       } else {
         input.autocomplete = f.kind;
       }
@@ -123,13 +141,14 @@ export function ask<T>(o: AskOptions<T>): Promise<T | null> {
       const values: Record<string, string> = {};
       for (const f of o.fields) {
         const typed = inputs.get(f.key)?.value ?? "";
-        values[f.key] = f.kind === "code" || f.kind === "email" ? typed.trim() : typed;
+        const trims = f.kind === "code" || f.kind === "email" || f.kind === "recovery-code";
+        values[f.key] = trims ? typed.trim() : typed;
         if (!values[f.key]) {
           complain(`Enter ${f.label.charAt(0).toLowerCase()}${f.label.slice(1)}.`, f.key);
           return;
         }
       }
-      status.set({ kind: "loading" });
+      status.set({ kind: "loading", message: o.working });
       setBusy(true);
       void o.submit(values).then(
         (result) => {
@@ -189,6 +208,9 @@ export interface CodesOptions {
   title: string;
   body: string;
   codes: string[];
+  /** The buttons' words, when there is one code and not several. */
+  copyLabel?: string;
+  savedLabel?: string;
 }
 
 /**
@@ -211,7 +233,7 @@ export function showCodes(o: CodesOptions): Promise<void> {
     const line = el("div", "account-dialog-status");
     const status = statusLine(line);
     const actions = el("div", "media-dialog-actions");
-    const copy = el("button", "btn-ghost", "Copy codes");
+    const copy = el("button", "btn-ghost", o.copyLabel ?? "Copy codes");
     copy.type = "button";
     copy.dataset.action = "copy";
     copy.addEventListener("click", () => {
@@ -220,11 +242,11 @@ export function showCodes(o: CodesOptions): Promise<void> {
         () =>
           status.set({
             kind: "error",
-            message: "Couldn't copy. Select the codes and copy them yourself.",
+            message: "Couldn't copy. Select and copy it yourself.",
           }),
       );
     });
-    const done = el("button", "btn-primary", "I've saved them");
+    const done = el("button", "btn-primary", o.savedLabel ?? "I've saved them");
     done.type = "button";
     done.dataset.action = "saved";
     done.addEventListener("click", () => dialog.close());

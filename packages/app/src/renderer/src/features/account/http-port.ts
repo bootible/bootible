@@ -11,6 +11,7 @@ import {
   type TwoFactorSetup,
   type UnlinkProviderResult,
 } from "./port";
+import { type SyncKeyDeps, syncKeyWork } from "./sync-key";
 
 /** The parts of the browser this reads; a test hands in its own. */
 export interface PortWindow {
@@ -77,7 +78,10 @@ const FIXABLE = new Set([
   "INVALID_CODE",
 ]);
 
-export function httpPort(win: PortWindow = window as unknown as PortWindow): AccountPort {
+export function httpPort(
+  win: PortWindow = window as unknown as PortWindow,
+  loadKeyWork?: SyncKeyDeps["load"],
+): AccountPort {
   async function call(path: string, body?: unknown, method = "POST"): Promise<Response> {
     try {
       return await win.fetch(path, {
@@ -126,6 +130,8 @@ export function httpPort(win: PortWindow = window as unknown as PortWindow): Acc
 
   const strings = (value: unknown): string[] =>
     Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : [];
+
+  const syncKey = syncKeyWork({ call, failure, load: loadKeyWork });
 
   const canMakePasskeys = (): boolean =>
     !!(win.PublicKeyCredential?.parseCreationOptionsFromJSON && win.navigator.credentials);
@@ -235,6 +241,8 @@ export function httpPort(win: PortWindow = window as unknown as PortWindow): Acc
       if (reason === "stale") return "stale";
       return reason === "last_way_in" ? "last" : "unlinked";
     },
+    changeSyncPassphrase: syncKey.changeSyncPassphrase,
+    newRecoveryCode: syncKey.newRecoveryCode,
     async deleteAccount(password) {
       const { reason } = await attempt("/api/account", { password }, "DELETE");
       if (reason === "wrong_password") return "wrong";

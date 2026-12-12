@@ -707,8 +707,11 @@ Left over:
           GitHub, Discord and Twitch (13 Dec 2026).
     - [x] Step 5: Delete account, which now removes everything held for
           it and asks for proof (13 Dec 2026).
-    - [ ] Steps 1 to 5 looked at on staging with a real account.
-    - [ ] Steps 6 and 7: sync passphrase, then the app's Account screen.
+    - [x] Step 6: Sync passphrase on the web: change it, set a new one
+          with the recovery code, get a new recovery code (13 Dec 2026).
+    - [ ] Steps 1 to 6 looked at on staging with a real account, the sync
+          passphrase against a real key.
+    - [ ] Step 7: the app's Account screen.
   - [ ] Passkeys inside the apps: Android (Credential Manager and a Digital Asset
         Links file on `bootible.dev`), Windows (a native call from the app), Mac
         (Associated Domains, after Apple signing). Linux has no system passkeys,

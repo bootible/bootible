@@ -1,5 +1,6 @@
 import { type Context, Hono } from "hono";
 import { findSignIn, type StoredSignIn, signInRows } from "./account";
+import { ACCOUNT_CSP } from "./account-csp";
 import { createAuth, socialProviders } from "./auth";
 import {
   deleteAccountData,
@@ -11,6 +12,7 @@ import {
   listProfiles,
   type ProfileRow,
   putKeys,
+  replaceKeys,
   tombstoneProfile,
   upsertProfile,
 } from "./db";
@@ -118,9 +120,6 @@ app.get("/link/:id", async (c) => {
 // comes back.
 
 /** The built page loads its own files and nothing else; it has no inline script. */
-const ACCOUNT_CSP =
-  "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self'; form-action 'none'; base-uri 'none'";
-
 app.get(ACCOUNT_PATH, async (c) => {
   const session = await c.get("auth").api.getSession({ headers: c.req.raw.headers });
   if (!session?.user) {
@@ -207,16 +206,18 @@ async function proof(
 app.get("/api/account/overview", async (c) => {
   const session = await c.get("auth").api.getSession({ headers: c.req.raw.headers });
   if (!session?.user) return c.json({ error: "unauthorized" }, 401);
-  const [passkeys, stored, ways] = await Promise.all([
+  const [passkeys, stored, ways, keys] = await Promise.all([
     listPasskeys(c.env.DATABASE, session.user.id),
     storedSignIns(c, session.user.id),
     waysIn(c, session.user.id),
+    getKeys(c.env.DATABASE, session.user.id),
   ]);
   c.header("Cache-Control", "no-store");
   return c.json({
     email: session.user.email ?? "",
     hasPassword: ways.passwordHash !== null,
     twoFactor: !!(session.user as { twoFactorEnabled?: boolean | null }).twoFactorEnabled,
+    syncPassphrase: keys !== null,
     canAddPasskey: recentSignIn(session.session.createdAt),
     passkeys,
     providers: PROVIDERS.filter(
@@ -629,9 +630,13 @@ app.get("/api/keys", async (c) => {
   return k ? c.json(k) : c.json({ error: "not-found" }, 404);
 });
 
+// The wrapped key is only ever written by the app or this server's own pages.
+// With `expect_updated_at` (the account space sends it) the write lands only if
+// the stored copy is still the one that was read, and the server sets the time.
 app.put("/api/keys", async (c) => {
   const acct = await accountId(c);
   if (!acct) return c.json({ error: "unauthorized" }, 401);
+  if (!fromOwnPage(c)) return c.json({ error: "forbidden" }, 403);
   const b = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
   const k: KeyRow = {
     kdf: str(b.kdf) || "argon2id",
@@ -642,6 +647,22 @@ app.put("/api/keys", async (c) => {
     wrapped_by_recovery: str(b.wrapped_by_recovery),
     updated_at: num(b.updated_at, Date.now()),
   };
+  // A key with a part missing opens nothing, and would replace one that does.
+  if (
+    !k.passphrase_salt ||
+    !k.recovery_salt ||
+    !k.wrapped_by_passphrase ||
+    !k.wrapped_by_recovery
+  ) {
+    return c.json({ error: "incomplete" }, 400);
+  }
+  if (typeof b.expect_updated_at === "number") {
+    k.updated_at = Math.max(Date.now(), b.expect_updated_at + 1);
+    const replaced = await replaceKeys(c.env.DATABASE, acct, k, b.expect_updated_at);
+    return replaced
+      ? c.json({ ok: true, updated_at: k.updated_at })
+      : c.json({ error: "changed" }, 409);
+  }
   await putKeys(c.env.DATABASE, acct, k);
   return c.json({ ok: true });
 });

@@ -8,6 +8,8 @@ import {
   type ChangeEmailResult,
   type Overview,
   type RemovePasskeyResult,
+  type SyncKeyBy,
+  type SyncKeyProblem,
   type TwoFactorSetup,
   type UnlinkProviderResult,
 } from "./port";
@@ -44,6 +46,7 @@ const OVERVIEW: Overview = {
   email: "u@example.com",
   hasPassword: false,
   twoFactor: false,
+  syncPassphrase: false,
   canAddPasskey: true,
   passkeys: [{ id: "pk-1", name: null, synced: true, createdAt: "2026-12-12T12:00:00.000Z" }],
   providers: [],
@@ -94,6 +97,12 @@ interface Fake {
     unlinkProvider: UnlinkProviderResult;
     deleteAccount: "deleted" | "wrong" | "stale";
   };
+  /** What the sync key's changes answer, and what each was given. */
+  sync: {
+    changeSyncPassphrase: "changed" | "weak" | SyncKeyProblem;
+    newRecoveryCode: { code: string } | SyncKeyProblem;
+  };
+  syncCalls: unknown[][];
 }
 
 function fake(first: Overview | AccountError = OVERVIEW): Fake {
@@ -116,6 +125,8 @@ function fake(first: Overview | AccountError = OVERVIEW): Fake {
       unlinkProvider: "unlinked",
       deleteAccount: "deleted",
     },
+    sync: { changeSyncPassphrase: "changed", newRecoveryCode: { code: "" } },
+    syncCalls: [],
     port: {} as AccountPort,
   };
   /** A change that answers: its name and what it was given, then its answer. */
@@ -154,6 +165,16 @@ function fake(first: Overview | AccountError = OVERVIEW): Fake {
     linkProvider: answering("linkProvider"),
     unlinkProvider: answering("unlinkProvider"),
     deleteAccount: answering("deleteAccount"),
+    async changeSyncPassphrase(by: SyncKeyBy, next: string) {
+      f.syncCalls.push(["changeSyncPassphrase", by, next]);
+      if (f.fail) throw f.fail;
+      return f.sync.changeSyncPassphrase;
+    },
+    async newRecoveryCode(passphrase: string) {
+      f.syncCalls.push(["newRecoveryCode", passphrase]);
+      if (f.fail) throw f.fail;
+      return f.sync.newRecoveryCode;
+    },
     endSignIn: (id) => change(`endSignIn ${id}`)(),
     endOtherSignIns: change("endOtherSignIns"),
     signOut: change("signOut"),
@@ -204,6 +225,7 @@ describe("the account space", () => {
       ["Passkeys", "#passkeys"],
       ["Password", "#password"],
       ["Two-factor sign-in", "#two-factor"],
+      ["Sync passphrase", "#sync"],
       ["Other ways to sign in", "#providers"],
       ["Where you're signed in", "#sign-ins"],
       ["Delete account", "#delete"],
@@ -228,7 +250,7 @@ describe("the account space", () => {
     f.next = [OVERVIEW];
     buttonNamed(host, "Try again")?.click();
     await settle();
-    expect(host.querySelectorAll(".account-panel")).toHaveLength(7);
+    expect(host.querySelectorAll(".account-panel")).toHaveLength(8);
   });
 
   it("goes back to signing in when the sign-in has ended", async () => {
@@ -1111,5 +1133,222 @@ describe("Delete account", () => {
     answer("confirm");
     await settle();
     expect(text(inSection("delete", ".account-panel-status"))).toContain("Couldn't reach bootible");
+  });
+});
+
+describe("Sync passphrase", () => {
+  const WITH_SYNC: Overview = { ...OVERVIEW, syncPassphrase: true };
+  const press = async (label: string) => {
+    buttonNamed(inSection("sync", ".account-actions") as HTMLElement, label)?.click();
+    await settle();
+  };
+  const status = () => text(inSection("sync", ".account-panel-status"));
+
+  it("says where a passphrase is set when the account has none, and offers no change", async () => {
+    await mount(fake());
+    expect(text(inSection("sync", ".account-state"))).toBe("No sync passphrase yet.");
+    expect(text(inSection("sync", ".account-panel-intro"))).toContain("in the bootible app");
+    expect(inSection("sync", "button")).toBeNull();
+  });
+
+  it("says what it is, that it is not the account password, and that it can't be reset", async () => {
+    await mount(fake(WITH_SYNC));
+    expect(text(inSection("sync", ".account-state"))).toBe("A sync passphrase is set.");
+    const about = text(inSection("sync", ".account-panel-intro"));
+    expect(about).toContain("It is not your account password.");
+    expect(about).toContain("can't be reset for you");
+    expect(
+      [...(inSection("sync", ".account-actions")?.querySelectorAll("button") ?? [])].map((b) => [
+        b.textContent,
+        b.className,
+      ]),
+    ).toEqual([
+      ["Change sync passphrase", "btn-ghost"],
+      ["Forgot it? Use your recovery code", "btn-ghost"],
+      ["Get a new recovery code", "btn-ghost"],
+    ]);
+  });
+
+  it("changes the passphrase with the current one", async () => {
+    const f = fake(WITH_SYNC);
+    await mount(f);
+    await press("Change sync passphrase");
+    expect(text(document.querySelector("dialog h2"))).toBe("Change your sync passphrase");
+    // Hidden as typed, and not offered to a password manager as the account's password.
+    expect(box("Your current sync passphrase")?.type).toBe("password");
+    expect(box("Your current sync passphrase")?.autocomplete).toBe("off");
+    expect(box("New sync passphrase")?.autocomplete).toBe("off");
+    type("Your current sync passphrase", " old one ");
+    type("New sync passphrase", "new one here");
+    await submit();
+    // Typed as it was: a passphrase's spaces are part of it.
+    expect(f.syncCalls).toEqual([
+      ["changeSyncPassphrase", { passphrase: " old one " }, "new one here"],
+    ]);
+    expect(document.querySelector("dialog")).toBeNull();
+    expect(status()).toBe("Sync passphrase changed. Your recovery code is the same as before.");
+    // Nothing on the page changed, so the account is not read again.
+    expect(f.calls).toEqual(["overview"]);
+  });
+
+  it.each([
+    ["wrong", "That passphrase isn't right.", "Your current sync passphrase"],
+    ["weak", "Use a passphrase of at least 8 characters.", "New sync passphrase"],
+    [
+      "moved",
+      "Your sync passphrase was changed somewhere else just now. Try again.",
+      "Your current sync passphrase",
+    ],
+    [
+      "cannot",
+      "This device couldn't do the key work. Try on a computer, or in the bootible app.",
+      "Your current sync passphrase",
+    ],
+  ] as const)("stays open on %s", async (result, message, goesTo) => {
+    const f = fake(WITH_SYNC);
+    f.sync.changeSyncPassphrase = result;
+    await mount(f);
+    await press("Change sync passphrase");
+    type("Your current sync passphrase", "old one here");
+    type("New sync passphrase", "new one here");
+    await submit();
+    expect(dialogSays()).toBe(message);
+    expect(document.activeElement).toBe(box(goesTo));
+    expect(status()).toBe("");
+  });
+
+  it("says the key is being worked out while it is", async () => {
+    const f = fake(WITH_SYNC);
+    let finish: (value: "changed") => void = () => {};
+    f.port.changeSyncPassphrase = () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      });
+    await mount(f);
+    await press("Change sync passphrase");
+    type("Your current sync passphrase", "old one here");
+    type("New sync passphrase", "new one here");
+    await submit();
+    expect(dialogSays()).toContain("Working out your key");
+    expect(
+      document.querySelector<HTMLButtonElement>('dialog [data-action="cancel"]')?.disabled,
+    ).toBe(true);
+    finish("changed");
+    await settle();
+    expect(document.querySelector("dialog")).toBeNull();
+  });
+
+  it("sets a new passphrase with the recovery code when the old one is forgotten", async () => {
+    const f = fake(WITH_SYNC);
+    await mount(f);
+    await press("Forgot it? Use your recovery code");
+    expect(text(document.querySelector("dialog h2"))).toBe("Set a new sync passphrase");
+    expect(box("Recovery code")?.type).toBe("text");
+    type("Recovery code", " abcd-efgh ");
+    type("New sync passphrase", "new one here");
+    await submit();
+    expect(f.syncCalls).toEqual([
+      ["changeSyncPassphrase", { recoveryCode: "abcd-efgh" }, "new one here"],
+    ]);
+    expect(status()).toBe("Sync passphrase changed.");
+  });
+
+  it("stays on a wrong recovery code", async () => {
+    const f = fake(WITH_SYNC);
+    f.sync.changeSyncPassphrase = "wrong";
+    await mount(f);
+    await press("Forgot it? Use your recovery code");
+    type("Recovery code", "abcd");
+    type("New sync passphrase", "new one here");
+    await submit();
+    expect(dialogSays()).toBe("That recovery code isn't right.");
+    expect(document.activeElement).toBe(box("Recovery code"));
+  });
+
+  it("shows a new recovery code once, and waits to be told it is saved", async () => {
+    const f = fake(WITH_SYNC);
+    f.sync.newRecoveryCode = { code: "AB12-CD34-EF56" };
+    await mount(f);
+    await press("Get a new recovery code");
+    expect(text(document.querySelector("dialog .media-dialog-body"))).toContain(
+      "Your current recovery code will stop working.",
+    );
+    type("Your sync passphrase", "old one here");
+    await submit();
+    expect(f.syncCalls).toEqual([["newRecoveryCode", "old one here"]]);
+
+    expect(text(document.querySelector("dialog h2"))).toBe("Save your recovery code");
+    expect([...document.querySelectorAll("dialog .account-code")].map(text)).toEqual([
+      "AB12-CD34-EF56",
+    ]);
+    expect(buttonNamed(document.querySelector("dialog") as HTMLElement, "Copy code")).toBeDefined();
+    const pressEscape = new Event("cancel", { cancelable: true });
+    document.querySelector("dialog")?.dispatchEvent(pressEscape);
+    expect(pressEscape.defaultPrevented).toBe(true);
+    expect(status()).toBe("");
+
+    buttonNamed(document.querySelector("dialog") as HTMLElement, "I've saved it")?.click();
+    await settle();
+    expect(document.querySelector("dialog")).toBeNull();
+    expect(status()).toBe("New recovery code made.");
+    expect(document.body.textContent).not.toContain("AB12-CD34-EF56");
+  });
+
+  it("makes no code on a wrong passphrase", async () => {
+    const f = fake(WITH_SYNC);
+    f.sync.newRecoveryCode = "wrong";
+    await mount(f);
+    await press("Get a new recovery code");
+    type("Your sync passphrase", "nope");
+    await submit();
+    expect(dialogSays()).toBe("That passphrase isn't right.");
+    expect(text(document.querySelector("dialog h2"))).toBe("Get a new recovery code");
+  });
+
+  it("closing a dialog changes nothing", async () => {
+    const f = fake(WITH_SYNC);
+    await mount(f);
+    for (const label of [
+      "Change sync passphrase",
+      "Forgot it? Use your recovery code",
+      "Get a new recovery code",
+    ]) {
+      await press(label);
+      document.querySelector<HTMLButtonElement>('dialog [data-action="cancel"]')?.click();
+      await settle();
+      expect(document.querySelector("dialog")).toBeNull();
+      expect(
+        buttonNamed(inSection("sync", ".account-actions") as HTMLElement, label)?.disabled,
+      ).toBe(false);
+    }
+    expect(f.syncCalls).toEqual([]);
+    expect(status()).toBe("");
+  });
+
+  it("shows the account as it is when the passphrase has gone in the meantime", async () => {
+    const f = fake(WITH_SYNC);
+    f.sync.changeSyncPassphrase = "none";
+    await mount(f);
+    f.next = [OVERVIEW];
+    await press("Change sync passphrase");
+    type("Your current sync passphrase", "old one here");
+    type("New sync passphrase", "new one here");
+    await submit();
+    expect(text(inSection("sync", ".account-state"))).toBe("No sync passphrase yet.");
+    expect(status()).toBe("This account has no sync passphrase any more.");
+  });
+
+  it("says so in the dialog when the server can't be reached, and goes back to signing in when signed out", async () => {
+    const f = fake(WITH_SYNC);
+    const { onSignedOut } = await mount(f);
+    f.fail = new AccountError("offline");
+    await press("Change sync passphrase");
+    type("Your current sync passphrase", "old one here");
+    type("New sync passphrase", "new one here");
+    await submit();
+    expect(dialogSays()).toContain("Couldn't reach bootible");
+    f.fail = new AccountError("signed-out");
+    await submit();
+    expect(onSignedOut).toHaveBeenCalled();
   });
 });

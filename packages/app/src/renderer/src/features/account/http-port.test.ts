@@ -360,3 +360,20 @@ describe("deleting the account from a page", () => {
     expect(await kind(port.deleteAccount("pw"))).toBe("offline");
   });
 });
+
+describe("the sync passphrase from a page", () => {
+  it("reads and writes the key at this address, with the sign-in cookie", async () => {
+    const { port, calls } = browser([{ status: 404 }]);
+    expect(await port.changeSyncPassphrase({ passphrase: "old one here" }, "new one here")).toBe(
+      "none",
+    );
+    expect(calls).toEqual([
+      { url: "/api/keys", method: "GET", body: undefined, credentials: "same-origin" },
+    ]);
+  });
+
+  it("is signed out when the sign-in has ended", async () => {
+    const { port } = browser([{ status: 401 }]);
+    expect(await kind(port.newRecoveryCode("old one here"))).toBe("signed-out");
+  });
+});
