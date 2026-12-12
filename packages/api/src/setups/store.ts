@@ -5,6 +5,9 @@
  *
  * The choices hold no passwords. Anyone who has the code can read them, so the
  * check below refuses anything that looks like one before it is stored.
+ *
+ * A Desktop Mode wallpaper may go with the choices: one JPEG, kept beside them
+ * under the same code for the same week, and read back only with the code.
  */
 import type { KVNamespace } from "@cloudflare/workers-types";
 
@@ -22,6 +25,22 @@ export const MAX_SETUP_CHARS = 16_384;
 const MAX_DEPTH = 6;
 const MAX_ENTRIES = 600;
 const KEY_PREFIX = "setup:";
+const IMAGE_PREFIX = "setup-image:";
+
+/** The most a wallpaper may weigh. The page shrinks a picture to fit this. */
+export const MAX_WALLPAPER_BYTES = 3 * 1024 * 1024;
+
+/** True for bytes that begin as a JPEG does and fit the limit. The page redraws
+ *  every picture as a JPEG before sending it, so nothing else is expected. */
+export function isWallpaper(bytes: Uint8Array): boolean {
+  return (
+    bytes.length > 3 &&
+    bytes.length <= MAX_WALLPAPER_BYTES &&
+    bytes[0] === 0xff &&
+    bytes[1] === 0xd8 &&
+    bytes[2] === 0xff
+  );
+}
 
 /** What the page sends and gets back. */
 export interface SetupChoices {
@@ -29,6 +48,9 @@ export interface SetupChoices {
   pickerKind: string;
   profile: { ui: Record<string, unknown>; baseId?: string };
 }
+
+/** What a read gives back: the choices, and whether a wallpaper is kept with them. */
+export type KeptSetup = SetupChoices & { wallpaper?: true };
 
 /** Key names that are choices about a password, not a password. */
 const NOT_SECRETS = new Set(["sunshinePromptPass", "promptPass", "passwordManagers"]);
@@ -99,11 +121,16 @@ export async function saveSetup(
   choices: SetupChoices,
   now: number,
   code: () => string = newCode,
+  wallpaper?: Uint8Array,
 ): Promise<{ code: string; expiresAt: number } | null> {
   for (let attempt = 0; attempt < 5; attempt += 1) {
     const candidate = code();
     if ((await kv.get(KEY_PREFIX + candidate)) !== null) continue;
-    await kv.put(KEY_PREFIX + candidate, JSON.stringify(choices), {
+    // The picture first: the choices only say there is one once it is kept.
+    if (wallpaper)
+      await kv.put(IMAGE_PREFIX + candidate, wallpaper, { expirationTtl: SETUP_TTL_SECONDS });
+    const kept: KeptSetup = wallpaper ? { ...choices, wallpaper: true } : choices;
+    await kv.put(KEY_PREFIX + candidate, JSON.stringify(kept), {
       expirationTtl: SETUP_TTL_SECONDS,
     });
     return { code: candidate, expiresAt: now + SETUP_TTL_SECONDS * 1000 };
@@ -113,13 +140,23 @@ export async function saveSetup(
 
 /** The choices kept under a code, or null when there are none (never made, or
  *  past their week). What was stored is checked again on the way out. */
-export async function readSetup(kv: KVNamespace, code: string): Promise<SetupChoices | null> {
+export async function readSetup(kv: KVNamespace, code: string): Promise<KeptSetup | null> {
   if (!CODE_PATTERN.test(code)) return null;
   const stored = await kv.get(KEY_PREFIX + code);
   if (stored === null) return null;
   try {
-    return parseSetup(JSON.parse(stored));
+    const { wallpaper, ...rest } = JSON.parse(stored) as Record<string, unknown>;
+    const choices = parseSetup(rest);
+    if (!choices) return null;
+    return wallpaper === true ? { ...choices, wallpaper: true } : choices;
   } catch {
     return null;
   }
+}
+
+/** The wallpaper kept under a code, or null when there is none. */
+export async function readWallpaper(kv: KVNamespace, code: string): Promise<ArrayBuffer | null> {
+  if (!CODE_PATTERN.test(code)) return null;
+  const stored = await kv.get(IMAGE_PREFIX + code, "arrayBuffer");
+  return stored && isWallpaper(new Uint8Array(stored)) ? stored : null;
 }

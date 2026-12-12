@@ -1026,9 +1026,37 @@ bootible_ask() {
   done
 }`;
 
+/** The name an image carried inside a script made on the web is given on the Deck. */
+export const EMBEDDED_WALLPAPER_FILE = "wallpaper.jpg";
+
+/** Desktop Mode wallpaper for a script made on the web, which is one file: the
+ *  image travels inside it as base64 text and is written out on the Deck. */
+function embeddedWallpaperBlock(base64: string): string {
+  // The text sits in a here-document, so anything but base64 could end it early.
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(base64)) throw new Error("wallpaper: not base64 text");
+  const lines = base64.match(/.{1,76}/g) ?? [];
+  return `say "Desktop wallpaper"
+WP="$HOME/.local/share/wallpapers/bootible-"${shq(EMBEDDED_WALLPAPER_FILE)}
+if ! mkdir -p "$(dirname -- "$WP")" || ! base64 -d > "$WP" <<'BOOTIBLE_WALLPAPER'
+${lines.join("\n")}
+BOOTIBLE_WALLPAPER
+then
+  warn "wallpaper: couldn't write the image onto the Deck"
+elif command -v plasma-apply-wallpaperimage >/dev/null 2>&1 && plasma-apply-wallpaperimage "$WP" >/dev/null 2>&1; then
+  ok "wallpaper set (Desktop Mode)"
+else
+  warn "wallpaper: the image is at $WP but couldn't be set; run this script from Desktop Mode"
+fi`;
+}
+
+/**
+ * @param wallpaperBase64 For a script made on the web: a JPEG as base64 text,
+ *   carried inside the script. The app's stick carries the image as a file instead.
+ */
 export function generateDeckProvision(
   input: Partial<DeckConfig>,
   standalone?: StandaloneOptions,
+  wallpaperBase64?: string,
 ): string {
   const cfg = normalizeDeckConfig(input);
   // Saved first so a verify can still compare against it if a later step aborts.
@@ -1063,8 +1091,12 @@ sudo hostnamectl set-hostname ${shq(cfg.hostname)}`);
     passwordManagerBlock(cfg),
     stickdeckBlock(cfg),
     waydroidBlock(cfg),
-    // A script made on the web is one file: it has no image to carry.
-    standalone ? "" : wallpaperBlock(cfg),
+    // A script made on the web is one file: it carries the image inside it, or none.
+    standalone
+      ? wallpaperBase64
+        ? embeddedWallpaperBlock(wallpaperBase64)
+        : ""
+      : wallpaperBlock(cfg),
     keyboardFitBlock(cfg.keyboardFit),
     // The beacon tells the desktop app the device is ready; a script made on
     // the web has no app listening.

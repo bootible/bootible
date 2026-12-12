@@ -23,6 +23,7 @@ import {
   usesDeckCarrier,
 } from "@bootible/core/browser";
 import type { BootibleApi } from "../lib/bootible-api";
+import { chooseWallpaper } from "./wallpaper";
 
 const LOOKUP_FAILED =
   "Couldn't reach GitHub to look up the keys. Check your connection, then try again.";
@@ -95,6 +96,8 @@ export function createWebBridge(
         extras: [],
       };
     },
+    // The one picture the page takes: the Desktop Mode wallpaper.
+    browseImage: () => chooseWallpaper(),
     getAppGroups: async () => APP_GROUPS,
     getRemovals: async () => REMOVAL_CATALOG,
     getDeckApps: async () => [...FLATPAK_APPS],
