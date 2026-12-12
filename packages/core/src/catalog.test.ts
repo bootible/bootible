@@ -94,3 +94,39 @@ describe("CATALOG", () => {
     }
   });
 });
+
+describe("Android release file patterns", () => {
+  // Real file names from each project's GitHub releases, read December 2026.
+  const released: [string, string[]][] = [
+    ["pulse", ["PULSE-v2.0.4.apk"]],
+    ["wayfinder", ["wayfinder-1.5.apk"]],
+    ["thorvolumelink", ["ThorVolumeLink-v0.2.4-standard.apk"]],
+    ["thortune", ["ThorTune_1.1.2_release.apk"]],
+    ["odintools", ["OdinTools-1.3.1.apk"]],
+    ["mimir", ["Mimir.v1.4.1.apk"]],
+    ["clustertune", ["ClusterTune-v1.5.0.apk"]],
+    ["cocoon", ["cocoon-beta-3-13.apk", "cocoon-312.apk", "cocon-311.apk"]],
+    ["argosy", ["argosy-v3.5.0.apk"]],
+  ];
+
+  for (const [id, files] of released) {
+    it(`${id} matches its release file`, () => {
+      const source = catalogApp(id)?.android?.source;
+      expect(source?.kind, `${id} source`).toBe("github");
+      const pattern = new RegExp(source?.kind === "github" ? source.assetPattern : "^$");
+      for (const f of files) expect(f, `${id}`).toMatch(pattern);
+    });
+  }
+
+  it("skips the files beside the one bootible installs", () => {
+    const pattern = (id: string) => {
+      const source = catalogApp(id)?.android?.source;
+      return new RegExp(source?.kind === "github" ? source.assetPattern : "^$");
+    };
+    // The Lite build is a different app; the per-processor Argosy builds are not needed.
+    expect("ThorVolumeLink-v0.2.4-lite.apk").not.toMatch(pattern("thorvolumelink"));
+    expect("SHA256SUMS.txt").not.toMatch(pattern("thorvolumelink"));
+    expect("argosy-v3.5.0-arm64.apk").not.toMatch(pattern("argosy"));
+    expect("ClusterTune-v1.5.0.apk.sha256").not.toMatch(pattern("clustertune"));
+  });
+});
