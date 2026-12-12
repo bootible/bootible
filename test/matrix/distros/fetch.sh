@@ -41,7 +41,14 @@ pull() { # <ref>: three tries, then a skip
   done
   skip "couldn't pull $ref"
 }
-digest_of() { docker image inspect --format '{{index .RepoDigests 0}}' "$1" 2>/dev/null || echo "$1"; }
+# digest_of <ref>: the registry digest <ref> was pulled at, as repo@sha256:...
+digest_of() {
+  local repo=${1%:*} d
+  repo=${repo#docker.io/}
+  d=$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$1" 2>/dev/null \
+    | grep -m 1 -E "^(docker\.io/)?$repo@" || true)
+  echo "${d:-$1}"
+}
 # import_tree <dir>: the directory, as root sees it, becomes $IMAGE.
 import_tree() {
   sudo tar -C "$1" --numeric-owner -cf - . | docker import - "$IMAGE" > /dev/null
