@@ -92,9 +92,55 @@ Also seen once: Lynx Launcher (bottom-screen launcher, reported to conflict with
 
 ## A finding for the capture session: AYN's built-in service
 
-ClusterTune says it first tries "PServer", a service built into AYN and Retroid devices, before falling back to root. Wayfinder says it uses the same system service that Thor Settings' "Run Script as Root" uses. This is probably how apps change performance and fan settings without root. No source documents it.
+ClusterTune says it first tries "PServer", a service built into AYN and Retroid devices, before falling back to root. Wayfinder says it uses the same system service that Thor Settings' "Run Script as Root" uses. This is how apps on the device change performance and fan settings without root: OdinTools' source confirms it (next section). bootible probably does not need the service: one Thor project writes the same settings over the cable.
 
-If it holds, it is the route to the two things bootible currently skips: performance and fan modes. Reading OdinTools' source, which sets those modes per app, is the cheapest next step and needs no device. On the Thor, capture the service list and the system packages alongside the settings diff.
+On the Thor, capture the service list and the system packages alongside the settings diff.
+
+## Performance and fan modes: how they are written
+
+Read from source on 12 December 2026. Nothing was run on a device.
+
+Both modes are whole numbers in Android's `system` settings table.
+
+| Mode | Key | Values |
+|---|---|---|
+| Performance | `performance_mode` | `0` Standard, `1` Performance, `2` High Performance |
+| Fan | `fan_mode` | `0` Off, `1` Quiet, `4` Smart, `5` Sport, `6` Custom |
+| Custom fan speed | `fan_speed` | a whole number; the units are unsettled (see below) |
+
+**Where this comes from.**
+
+- [OdinTools](https://github.com/langerhans/OdinTools) at tag 1.3.1, `models/PerfMode.kt` and `models/FanMode.kt`: the two keys and the values 0, 1, 2 and 0, 1, 4, 5. It writes them by running `settings put system <key> <value>` as root through AYN's `PServerBinder` service (`tools/ShellExecutor.kt`). It supports the Odin 2 only and does not name the Thor.
+- [command-panel](https://github.com/BrianJr03/command-panel), a Thor project: `docs/reference/STOCK_TEARDOWN.md` lists the same keys, plus fan value 6 and `fan_speed`, from AYN's own dual-screen app on Thor firmware 1.0.0.377. Its `docs/reference/probe-report.txt` shows an ordinary app reading both keys on a Thor.
+- The same project's `scripts/verify-fan-slider.sh` writes both keys from a PC with plain `adb shell settings put system …`, with no root and no granted permission.
+- [thor-wayfinder](https://github.com/Thor-Wayfinder/thor-wayfinder) (`PerfProfiles.kt`) and [megingiard](https://github.com/stormpanda/megingiard) (`docs/devices/AYN_THOR.md`) give the same keys and values for the Thor.
+
+**Rules the sources agree on.**
+
+- Write the performance mode first, wait a few seconds, then write the fan mode. Changing the performance mode makes the firmware reset the fan mode.
+- The fan choices depend on the performance mode: Performance does not allow Off, and High Performance allows neither Off nor Quiet.
+
+**What this means for bootible.** The two modes can very likely be set over the cable the app already uses, with two `settings put system` commands. That fits the Thor's route: nothing is installed and nothing is typed on the device.
+
+**Not confirmed.**
+
+- That a write over the cable moves the fan and the clocks, and does not only change the stored number. No source shows a reading taken after such a write.
+- That the values hold on firmware later than 1.0.0.377, and on the Thor Lite.
+- Whether the property `persist.vendor.debug.mode` also has to be set. Wayfinder sets both; the others set only the setting, and a cable connection probably cannot set that property.
+- The units of `fan_speed`: one source gives 25000 to 50000, another 35 to 100 percent. bootible should not offer Custom until this is read from a device.
+- Whether a restart or one of AYN's per-app profiles overwrites what bootible sets.
+
+**On a real Thor, read-only, this settles most of it:**
+
+```
+adb shell settings get system performance_mode
+adb shell settings get system fan_mode
+adb shell settings get system fan_speed
+adb shell getprop persist.vendor.debug.mode
+adb shell service list
+```
+
+Run the first four before and after changing each mode by hand in the Thor's settings. Whether a write over the cable takes effect needs one write, put back afterwards, with the device in hand.
 
 ## Settings people change by hand
 
