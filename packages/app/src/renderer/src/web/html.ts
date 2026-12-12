@@ -1,8 +1,8 @@
 // The page on bootible.dev is the desktop app's own markup with the parts only
 // the app has taken out: accounts, the two screens that reach a device over the
 // network, and the controls around them. One markup, so the wizard cannot drift.
-// It adds the one screen the app does not have: a saved profile, read after a
-// phone signs in.
+// It adds the two screens the app does not have: a saved profile, read after a
+// phone signs in, and the pad for a code made on another device.
 
 /** Screens that need the desktop app: sign-in, and reaching a device. */
 const APP_ONLY_VIEWS = [
@@ -34,7 +34,20 @@ const ANDROID_NOTE =
   '<p class="setup-note">Android handhelds are set up from the bootible desktop app, over a USB cable.</p>';
 
 const SAVED_ENTRY =
-  '<button class="btn-ghost saved-entry" type="button" data-go="saved">Use a saved profile</button>';
+  '<div class="saved-entries"><button class="btn-ghost saved-entry" type="button" data-go="saved">Use a saved profile</button><button class="btn-ghost saved-entry" type="button" data-go="code">Enter a code</button></div>';
+
+// The other screen only the page has: web/code fills it with a pad of big
+// buttons for the code "Send to my handheld" gave on another device.
+const CODE_VIEW = `<main class="view setup" data-view="code" data-title="Enter a code">
+          <div class="setup-head">
+            <p class="eyebrow">From another device</p>
+            <h1 class="setup-title">Enter your code</h1>
+          </div>
+          <div class="code-body"></div>
+          <div class="bundle-back">
+            <button class="btn-ghost" type="button" data-back>Back</button>
+          </div>
+        </main>`;
 
 // The screen only the page has: web/saved fills it with a QR code to scan, then
 // the account's saved profiles.
@@ -103,7 +116,7 @@ export function webHtml(appHtml: string, options: { csp: boolean }): string {
   html = swap(
     html,
     /(<main class="[^"]*" data-view="platform">[\s\S]*?<\/main>)/,
-    `$1\n\n        ${SAVED_VIEW}`,
+    `$1\n\n        ${SAVED_VIEW}\n\n        ${CODE_VIEW}`,
     "the platform screen",
   );
   const policy = options.csp

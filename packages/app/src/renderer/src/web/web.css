@@ -200,3 +200,112 @@ body[data-view="saved"] .view[data-view="saved"] {
   line-height: var(--leading-body);
   color: var(--dim);
 }
+
+/* ── Enter a code ────────────────────────────────────────────────────────────
+   Six taps on a pad of big buttons: no on-screen keyboard. Eight columns make
+   four even rows of the 31 characters and Delete. */
+body[data-view="code"] .view[data-view="code"] {
+  display: flex;
+}
+
+.saved-entries {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.view[data-view="code"] .btn-ghost {
+  min-height: var(--control-touch);
+}
+
+.code-body {
+  display: grid;
+  gap: var(--space-4);
+  width: 100%;
+  max-width: 640px;
+}
+
+.code-shown {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.code-slot {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 60px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  font-family: var(--font-mono);
+  font-size: var(--text-2xl);
+  font-weight: var(--weight-bold);
+  color: var(--ink);
+}
+
+.code-slot:nth-child(4) {
+  margin-left: var(--space-3);
+}
+
+.code-slot.is-filled {
+  border-color: var(--ink);
+}
+
+.code-status:empty {
+  display: none;
+}
+
+.code-pad {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.code-key {
+  min-height: 56px;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  font-family: var(--font-mono);
+  font-size: var(--text-xl);
+  font-weight: var(--weight-bold);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.code-key:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.code-key:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.code-delete {
+  font-family: inherit;
+  font-size: var(--text-xs);
+}
+
+@media (max-height: 660px) {
+  .view[data-view="code"] {
+    padding-block: var(--space-4);
+    gap: var(--space-3);
+  }
+
+  .view[data-view="code"] .setup-title,
+  .view[data-view="code"] .bundle-back {
+    margin-top: 0;
+  }
+
+  .code-slot {
+    height: 48px;
+  }
+
+  .code-key {
+    min-height: var(--control-touch);
+  }
+}

@@ -298,3 +298,14 @@ Slice one (Download) is built on branch `claude/zen-wing-02160e`. Slice two (Sen
 - Any run on a real Steam Deck: the Y, the installs, reading a keypress in Konsole. (The ROG Ally runs of 6–7 Dec 2026 are recorded in [`standards/test-run-2026-12-07.md`](standards/test-run-2026-12-07.md).)
 - The permission prompt answered by a different administrator account than the one signed in.
 - `npm test` fully green in one run: three bash-run tests (`deck-verify`, `deck-provision`) sit at their 5 second limit on this machine and pass when run alone, one of them not every time. Their files are untouched by this work.
+
+## As built (slice two, 12 Dec 2026)
+
+Slice two is built differently from the section above, on Gavin's decision of 12 Dec 2026. Where the two differ, this section wins.
+
+- **No typed command and no `/r/<code>` address.** A command typed on the handheld is what bootible exists to avoid. The handheld opens `bootible.dev/setup`, chooses **Enter a code**, and taps the six characters on a pad of big buttons. A real keyboard works too.
+- **The server never makes a script.** `POST /api/setups` stores the choices and returns the code; `POST /api/setups/read` returns the choices for a code. The page loads them into the same screens a saved profile loads into, and the script is made in the browser as it is for a download.
+- **What the server accepts.** Only `deviceId`, `pickerKind` and `profile` (`ui`, `baseId`); any other key is refused, as is any key in the choices that names a password, secret, token or credential, and anything over 16,384 characters. It does not check ids against the catalogue: the page that loads the choices does, through the bindings, and no script is made from them on the server.
+- **Kept** in the API's KV namespace for 7 days. Codes are 6 characters from 31 with no 0, O, 1, I or L.
+- **Limits and logs.** Saves and reads each count against the existing link limit, per address. The code travels in the request body, so the request log holds none, and nothing logs a body.
+- **Not deployed.** Until the API is deployed, both buttons on the live page answer "Something went wrong. Try again."

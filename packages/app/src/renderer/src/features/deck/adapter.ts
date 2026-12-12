@@ -3,6 +3,7 @@ import type { Capabilities, ToggleSpec } from "../../lib/capabilities";
 import { type DeviceAdapter, registerAdapter, type SummaryRow } from "../../lib/device-adapter";
 import { session } from "../../lib/session";
 import { surface } from "../../lib/surface";
+import { sendToHandheld } from "../../web/code";
 import { deckDownload } from "../../web/download";
 import { deckProfile, deckState } from "./config";
 import { deckMedia } from "./media";
@@ -330,7 +331,7 @@ const steamOsAdapter: DeviceAdapter = {
   configure,
   configureIncomplete: () => "",
   access,
-  media: () => (surface.web ? [deckDownload()] : deckMedia()),
+  media: () => (surface.web ? [deckDownload(), sendToHandheld()] : deckMedia()),
   pickers: () =>
     deckState.decky.enabled
       ? deckPickers

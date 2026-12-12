@@ -34,7 +34,7 @@
           </div>
           <div class="method-list platform-list"></div>
           <p class="setup-note">Android handhelds are set up from the bootible desktop app, over a USB cable.</p>
-          <button class="btn-ghost saved-entry" type="button" data-go="saved">Use a saved profile</button>
+          <div class="saved-entries"><button class="btn-ghost saved-entry" type="button" data-go="saved">Use a saved profile</button><button class="btn-ghost saved-entry" type="button" data-go="code">Enter a code</button></div>
         </main>
 
         <main class="view setup" data-view="saved" data-title="Use a saved profile">
@@ -43,6 +43,17 @@
             <h1 class="setup-title">Scan this with your phone</h1>
           </div>
           <div class="saved-body"></div>
+          <div class="bundle-back">
+            <button class="btn-ghost" type="button" data-back>Back</button>
+          </div>
+        </main>
+
+        <main class="view setup" data-view="code" data-title="Enter a code">
+          <div class="setup-head">
+            <p class="eyebrow">From another device</p>
+            <h1 class="setup-title">Enter your code</h1>
+          </div>
+          <div class="code-body"></div>
           <div class="bundle-back">
             <button class="btn-ghost" type="button" data-back>Back</button>
           </div>

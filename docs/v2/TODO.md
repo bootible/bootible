@@ -429,8 +429,21 @@ Left over:
       [design-web-signin.md](design-web-signin.md)), so the script stops asking for the
       Sunshine password on the handheld.
 - [ ] The "Send to my handheld" short code (slice two in
-      [design-web-builder.md](design-web-builder.md)), with a rate limit and logging rule
-      like the device check endpoint's.
+      [design-web-builder.md](design-web-builder.md)). Built 12 Dec 2026, as
+      six taps and no typed command (Gavin, 12 Dec 2026): the last step's
+      **Send to my handheld** saves the choices for 7 days and shows a
+      6-character code; **Enter a code** on the first screen is a pad of big
+      buttons that loads them. bootible's server keeps choices only and never
+      makes a script. Passwords are refused by the server and never sent by the
+      page. Reads and saves are limited per address, and the code travels in
+      the request body so it is not in the request log. Tested with stand-ins
+      for the server's store and the browser. Seen end to end on staging
+      (12 Dec 2026, Chrome on a PC, the pull request's preview page): Steam
+      Deck choices with two ticks changed and a device name typed, **Get a
+      code** gave a code, and in a fresh tab **Enter a code** refused a wrong
+      code and loaded the right one onto the last step with the same choices.
+      Not ticked: the production API is not deployed, so this is not merged;
+      not seen on a handheld or for a Windows handheld's choices.
 - [x] Keep the choices on the browser setup page across a reload. Built 12 Dec
       2026 (`web/keep.ts`), on the close-out plan's default: a reload returns to
       the same step with every choice as it was. The choices are kept in that

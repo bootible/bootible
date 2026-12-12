@@ -16,6 +16,7 @@ import { peekLink } from "./link/db";
 import { approvePage, goneLinkPage, type Provider, signInPage } from "./link/pages";
 import { forLinkReader, linkReadCors, linkReader } from "./link/reader";
 import { linkRoutes } from "./link/routes";
+import { setupRoutes } from "./setups/routes";
 import { originAllowed } from "./sightings/worker";
 
 type Ctx = Context<Env>;
@@ -39,6 +40,8 @@ app.use("*", async (c, next) => {
 // Link routes answer the origins they allow. No other route sends CORS headers: the
 // desktop app calls from its main process, which needs none.
 app.route("/", linkRoutes(accountId));
+// The short code a setup page saves choices under, and reads them back with.
+app.route("/", setupRoutes());
 
 // The page a phone opens after scanning the code on a handheld: sign in, then approve.
 app.get("/link/:id", async (c) => {

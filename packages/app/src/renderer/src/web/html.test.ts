@@ -17,6 +17,7 @@ describe("webHtml", () => {
     expect(views).toEqual([
       "platform",
       "saved",
+      "code",
       "devices",
       "home",
       "configure",
@@ -57,6 +58,17 @@ describe("webHtml", () => {
     expect(appHtml).not.toContain('data-view="saved"');
     expect(appHtml).not.toContain('data-go="saved"');
     expect(appHtml).not.toContain("Use a saved profile");
+  });
+
+  it("has the code pad view and the button to it; the desktop app has neither", () => {
+    expect(html).toContain('data-view="code"');
+    const platform =
+      html.match(/<main class="[^"]*" data-view="platform"[\s\S]*?<\/main>/)?.[0] ?? "";
+    expect(platform).toMatch(
+      /<button class="btn-ghost[^"]*" type="button" data-go="code">Enter a code<\/button>/,
+    );
+    expect(appHtml).not.toContain('data-view="code"');
+    expect(appHtml).not.toContain('data-go="code"');
   });
 
   it("refuses markup with no platform screen to add the saved-profile view after", () => {
