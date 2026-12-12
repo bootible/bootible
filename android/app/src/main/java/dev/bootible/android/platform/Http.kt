@@ -111,7 +111,7 @@ class HttpApkResolver : ApkResolver {
             val head = open(url, method = "HEAD")
             val ok = try {
                 head.responseCode in 200..299
-            } catch (_: IOException) {
+            } catch (ignored: IOException) {
                 false
             } finally {
                 head.disconnect()

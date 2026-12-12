@@ -9,7 +9,12 @@ val buildNumber = providers.environmentVariable("GITHUB_RUN_NUMBER").orNull?.toI
 
 android {
     namespace = "dev.bootible.android"
-    compileSdk = 37
+    // Compose 1.13 needs Android 17's minor SDK 37.1 to compile against.
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 1
+        }
+    }
 
     defaultConfig {
         applicationId = "dev.bootible.android"

@@ -32,7 +32,7 @@ class PackageManagerApps(private val context: Context) : InstalledApps {
     override fun versionOf(pkg: String): InstalledVersion? = try {
         val info = context.packageManager.getPackageInfo(pkg, 0)
         InstalledVersion(info.longVersionCode, info.versionName)
-    } catch (_: PackageManager.NameNotFoundException) {
+    } catch (ignored: PackageManager.NameNotFoundException) {
         null
     }
 }
@@ -109,7 +109,7 @@ class PlayStoreOpener(private val context: Context, private val back: ReturnSign
                 try {
                     context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(uri)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                     true
-                } catch (_: ActivityNotFoundException) {
+                } catch (ignored: ActivityNotFoundException) {
                     false
                 }
             }
@@ -198,7 +198,7 @@ class SessionInstaller(private val context: Context) : AppInstaller {
     private fun PackageInstaller.abandonSessionQuietly(id: Int) {
         try {
             abandonSession(id)
-        } catch (_: SecurityException) {
+        } catch (ignored: SecurityException) {
             // Already gone.
         }
     }

@@ -115,7 +115,7 @@ class MainActivity : ComponentActivity() {
                 try {
                     p.show()
                     p
-                } catch (_: WindowManager.InvalidDisplayException) {
+                } catch (ignored: WindowManager.InvalidDisplayException) {
                     null
                 }
             }
