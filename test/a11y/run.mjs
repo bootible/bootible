@@ -270,7 +270,13 @@ try {
     if (screen.see) {
       const text = await app.evaluate("document.body.innerText");
       if (!text.includes(screen.see)) {
-        throw new Error(`${screen.name}: the screen does not show "${screen.see}".`);
+        // What it shows instead, so a drifted walk can be read from the log.
+        const shown = await app.evaluate(
+          `document.querySelector(".view:not([hidden]) main, .view:not([hidden])")?.innerText ?? ""`,
+        );
+        throw new Error(
+          `${screen.name}: the screen does not show "${screen.see}". It shows:\n${shown.slice(0, 2000)}`,
+        );
       }
     }
     if (!here.heading) findings.push("the screen has no heading");
