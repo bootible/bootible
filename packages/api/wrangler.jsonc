@@ -41,7 +41,7 @@
       ],
       "vars": {
         "EMAIL_FROM": "bootible <noreply@updates.bootible.dev>",
-        "ALLOWED_ORIGINS": "https://*.bootible-a2h.pages.dev,http://localhost:8788"
+        "ALLOWED_ORIGINS": "https://bootible-a2h.pages.dev,https://*.bootible-a2h.pages.dev,http://localhost:8788"
       }
     },
 

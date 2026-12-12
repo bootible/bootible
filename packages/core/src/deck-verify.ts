@@ -159,8 +159,10 @@ if logs:
 # A clean start is still not working: Steam can refuse the plugin's page code,
 # and Decky then writes "Error loading plugin <name> (v<version>) <reason>" to
 # Steam's log for this session (Game Theme Music 1.7.1-1, real Deck, 11 Dec
-# 2026). Only the installed version's line counts, and a later "Loaded <name>"
-# clears it. No log, or one that can't be read, is no evidence either way.
+# 2026). Only the installed version's line counts, and a later load clears it:
+# "Loaded <name> (v<version>) in <n>ms", or "Loaded <name> in <n>ms" for a
+# plugin with no version (Decky's plugin-loader.tsx, read 12 Dec 2026). No log,
+# or one that can't be read, is no evidence either way.
 refused = None
 try:
     steam_log = open(os.path.expanduser("~/.local/share/Steam/logs/cef_log.txt"), errors="replace")
@@ -172,7 +174,7 @@ for line in steam_log:
         version, _, reason = line.split(error, 1)[1].partition(") ")
         mine = not pkg.get("version") or version == pkg.get("version")
         refused = reason.split('", source:', 1)[0].strip() if mine else None
-    elif "Loaded " + sys.argv[1] + '"' in line:
+    elif any("Loaded " + sys.argv[1] + end in line for end in (" (v", " in ", '"')):
         refused = None
 if refused is not None:
     print("Steam could not load it: " + (refused or "no reason given"))

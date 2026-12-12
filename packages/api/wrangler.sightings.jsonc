@@ -26,7 +26,7 @@
       "ratelimits": [
         { "name": "SIGHTINGS_LIMIT", "namespace_id": "1001", "simple": { "limit": 5, "period": 60 } }
       ],
-      "vars": { "ALLOWED_ORIGINS": "https://*.bootible-a2h.pages.dev,http://localhost:8788" }
+      "vars": { "ALLOWED_ORIGINS": "https://bootible-a2h.pages.dev,https://*.bootible-a2h.pages.dev,http://localhost:8788" }
     },
 
     "production": {

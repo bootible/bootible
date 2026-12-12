@@ -44,9 +44,9 @@ hosts:
   win-arm64:
     name: Windows 11 arm64
     priority: P2
-    status: planned
+    status: preview               # built and smoke-tested in CI; the app is not offered on Arm yet
     runner: windows-11-arm
-    cadence: nightly
+    cadence: pr
     supported: ["25H2", "24H2"]
     minimum: "24H2"
     writer: diskpart-vdisk
@@ -80,9 +80,9 @@ hosts:
   linux-arm64:
     name: Linux arm64
     priority: P3
-    status: planned
+    status: preview               # built and smoke-tested in CI; the app is not offered on Arm yet
     runner: ubuntu-24.04-arm
-    cadence: nightly
+    cadence: pr
     supported: ["glibc>=2.35"]
     minimum: "ubuntu-22.04"
     writer: losetup
