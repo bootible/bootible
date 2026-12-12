@@ -28,7 +28,8 @@ this file is the order of work, not those plans.
 - **Device check endpoint on production:** the device check page's "Add to the registry"
   endpoint (`bootible-sightings`) went to production on 13 Dec 2026, because
   `deploy:production` deploys both workers. That was outside the go-ahead given that
-  day, which was for the API. It has not been tried there; Gavin to say whether it stays.
+  day, which was for the API; told of it, Gavin said to keep it (13 Dec 2026). It has
+  not been tried there.
 - **Windows app:** pre-release
   [v2.0.0-alpha.1](https://github.com/bootible/bootible/releases/tag/v2.0.0-alpha.1).
 - **Hardware-validated:** Deck provision and full reimage, ROG clean install from a stick
