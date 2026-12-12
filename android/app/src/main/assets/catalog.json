@@ -87,8 +87,98 @@
             "package": "com.aure.clustertune",
             "source": {
               "kind": "github",
-              "repo": "AurelioB/cluster-tune",
+              "repo": "AurelioB/ClusterTune",
               "assetPattern": "^ClusterTune-v[\\d.]+\\.apk$"
+            }
+          }
+        },
+        {
+          "id": "pulse",
+          "name": "Pulse",
+          "desc": "CPU and GPU limits that hold a target frame rate, no root",
+          "recommended": false,
+          "dualScreen": false,
+          "android": {
+            "package": "com.kei.pulse",
+            "source": {
+              "kind": "github",
+              "repo": "keiretrogaming/pulse",
+              "assetPattern": "^PULSE-v[\\d.]+\\.apk$"
+            }
+          }
+        },
+        {
+          "id": "wayfinder",
+          "name": "Thor Wayfinder",
+          "desc": "Moves apps between the Thor's screens, per-game controls",
+          "recommended": false,
+          "dualScreen": false,
+          "android": {
+            "package": "app.wayfinder",
+            "source": {
+              "kind": "github",
+              "repo": "Thor-Wayfinder/thor-wayfinder",
+              "assetPattern": "^wayfinder-[\\d.]+\\.apk$"
+            }
+          }
+        },
+        {
+          "id": "thorvolumelink",
+          "name": "Thor Volume Link",
+          "desc": "One volume for both of the Thor's screens",
+          "recommended": false,
+          "dualScreen": false,
+          "android": {
+            "package": "io.github.thorvolume.control",
+            "source": {
+              "kind": "github",
+              "repo": "pth2000/ThorVolumeLink",
+              "assetPattern": "^ThorVolumeLink-v[\\d.]+-standard\\.apk$"
+            }
+          }
+        },
+        {
+          "id": "thortune",
+          "name": "ThorTune",
+          "desc": "Speaker equaliser for the Thor",
+          "recommended": false,
+          "dualScreen": false,
+          "android": {
+            "package": "com.androosio.thortune",
+            "source": {
+              "kind": "github",
+              "repo": "androosio/thortune",
+              "assetPattern": "^ThorTune_[\\d.]+_release\\.apk$"
+            }
+          }
+        },
+        {
+          "id": "odintools",
+          "name": "Odin Tools",
+          "desc": "Quick tiles and display saturation; made for the Odin 2",
+          "recommended": false,
+          "dualScreen": false,
+          "android": {
+            "package": "de.langerhans.odintools",
+            "source": {
+              "kind": "github",
+              "repo": "langerhans/OdinTools",
+              "assetPattern": "^OdinTools-[\\d.]+\\.apk$"
+            }
+          }
+        },
+        {
+          "id": "mimir",
+          "name": "Mimir",
+          "desc": "ROM library tools: converts files, makes frontend shortcuts",
+          "recommended": false,
+          "dualScreen": false,
+          "android": {
+            "package": "pup.app.mimir",
+            "source": {
+              "kind": "github",
+              "repo": "ItsRetroPup/Mimir",
+              "assetPattern": "^Mimir\\.v[\\d.]+\\.apk$"
             }
           }
         },
@@ -353,9 +443,24 @@
             "package": "rip.moth.cocoonshell",
             "source": {
               "kind": "github",
-              "repo": "inssekt/CocoonFE",
-              "assetPattern": "^cocoo?n-\\d+\\.apk$",
+              "repo": "KansoMirai/CocoonFE",
+              "assetPattern": "^coco?o?n-(?:beta-)?[\\d-]+\\.apk$",
               "prerelease": true
+            }
+          }
+        },
+        {
+          "id": "argosy",
+          "name": "Argosy (RomM)",
+          "desc": "RomM's Android app: syncs, installs and launches your RomM library",
+          "recommended": false,
+          "dualScreen": false,
+          "android": {
+            "package": "com.nendo.argosy",
+            "source": {
+              "kind": "github",
+              "repo": "rommapp/argosy-launcher",
+              "assetPattern": "^argosy-v[\\d.]+\\.apk$"
             }
           }
         },
