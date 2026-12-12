@@ -556,9 +556,13 @@ Left over:
       528,000-character script; a text file was refused with a message; the
       list on the last step named the wallpaper. Tests run the script's
       wallpaper step under bash and get the same bytes back.
-      Not ticked: the script has not run on a Deck; the upload has not run
-      against a real API (it is not deployed); a Windows handheld's wallpaper
-      and lock screen are still not offered on the page.
+      Seen on staging, 12 Dec 2026 (API deployed from the branch): **Get a
+      code** uploaded the picture and gave a code; a fresh page took the code
+      with six taps, read the choices and then the picture (373,039 bytes,
+      3,840 by 2,304), and the script it downloaded carried it.
+      Not ticked: the script has not run on a Deck; the production API does
+      not have the routes yet; a Windows handheld's wallpaper and lock screen
+      are still not offered on the page.
 - [ ] Answer yes or no with the controller (Gavin, 7 Dec 2026). Wherever a setup script
       running on the handheld asks a yes or no question, A means yes and B means no,
       beside the keyboard. Windows: controller A and B. Linux and the Deck: evtest
