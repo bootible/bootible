@@ -48,15 +48,18 @@ function beforeYes(script: string): string {
 
 describe("generateStripScript without the standalone option", () => {
   it("is unchanged by the standalone work", () => {
+    // On 12 December 2026 the port the device announces on moved from 50474 to
+    // 24474, on purpose: the first was inside the range Windows hands out.
     expect(sha(generateStripScript(bare))).toBe(
-      "2c6ce43221c5590622b2372bb246591562d7871b2ea25650299107aae466812b",
+      "665386c56c74239c8c3e30293da07b2649f6d8520a29ebe369dcbeb8e05b6256",
     );
     // Changed once on purpose, 7 December 2026: the kit's script also sets the
     // addresses Sunshine's web page is allowed from. `full` chooses Sunshine.
     // And on purpose again, 10 December 2026: the installs left for the
     // non-elevated run say per app how they went, in a log with one encoding.
+    // And on 12 December 2026, with the port above.
     expect(sha(generateStripScript(full))).toBe(
-      "ae809a1ed9f2d2d5705e75d2c255ae1318bcd47b1c1c9e803f2f7526d01cae1d",
+      "791c00b0c770a753b9c2975870928cdb40211001d7418f1f6af68a3b15f8f1bc",
     );
   });
 });

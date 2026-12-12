@@ -5,8 +5,15 @@
 
 import type { DiscoveredDevice } from "./app-ipc";
 
-/** The fixed UDP port the device broadcasts on and the desktop listens on. */
-export const BEACON_PORT = 50474;
+/** The fixed UDP port the device broadcasts on and the desktop listens on. It is
+ *  below the ranges Windows and macOS (49152 up) and Linux (32768 up) hand out to
+ *  any program asking for a free port, and no service is registered on it. */
+export const BEACON_PORT = 24474;
+
+/** Ports that sticks written by earlier builds announce on. The desktop listens
+ *  on these too when they are free. 50474 was the first port: it is inside the
+ *  range Windows hands out, and a game held it on a real PC (12 Dec 2026). */
+export const LEGACY_BEACON_PORTS: readonly number[] = [50474];
 
 export interface BeaconOptions {
   /** The build token baked into this USB; the desktop matches it to recognise
