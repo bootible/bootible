@@ -13,8 +13,7 @@ import { repoRoot } from "./paths";
 import { loadTheme, WINDOW_BACKGROUND } from "./theme";
 import {
   clampBounds,
-  DEFAULT_HEIGHT,
-  DEFAULT_WIDTH,
+  firstWindow,
   loadWindowState,
   MIN_HEIGHT,
   MIN_WIDTH,
@@ -66,13 +65,12 @@ function guardNavigation(win: BrowserWindow): void {
 }
 
 function createWindow(): void {
-  const saved = loadWindowState(windowStateFile());
-  const bounds = saved
-    ? clampBounds(
-        saved.bounds,
-        screen.getAllDisplays().map((d) => d.workArea),
-      )
-    : { width: DEFAULT_WIDTH, height: DEFAULT_HEIGHT };
+  const saved =
+    loadWindowState(windowStateFile()) ?? firstWindow(screen.getPrimaryDisplay().workArea);
+  const bounds = clampBounds(
+    saved.bounds,
+    screen.getAllDisplays().map((d) => d.workArea),
+  );
   const win = new BrowserWindow({
     ...bounds,
     minWidth: MIN_WIDTH,
@@ -91,7 +89,7 @@ function createWindow(): void {
     },
   });
 
-  if (saved?.maximized) win.maximize();
+  if (saved.maximized) win.maximize();
   win.on("ready-to-show", () => win.show());
   persistBounds(win);
   const followTheme = (): void => win.setBackgroundColor(windowBackground());
