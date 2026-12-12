@@ -699,9 +699,11 @@ Left over:
         (13 Dec 2026). It replaces the `/passkeys` page.
     - [x] Step 1: the web page at `/account`, with Passkeys and Where you're
           signed in (13 Dec 2026).
-    - [ ] Step 1 looked at on staging with a real account.
-    - [ ] Steps 2 to 7: password and two-factor, email, linked providers,
-          delete account, sync passphrase, then the app's Account screen.
+    - [x] Step 2: Password and Two-factor sign-in, and a password asked
+          for before a passkey is removed (13 Dec 2026).
+    - [ ] Steps 1 and 2 looked at on staging with a real account.
+    - [ ] Steps 3 to 7: email, linked providers, delete account, sync
+          passphrase, then the app's Account screen.
   - [ ] Passkeys inside the apps: Android (Credential Manager and a Digital Asset
         Links file on `bootible.dev`), Windows (a native call from the app), Mac
         (Associated Domains, after Apple signing). Linux has no system passkeys,

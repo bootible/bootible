@@ -1,8 +1,21 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mountAccountSpace } from "./AccountSpace";
-import { AccountError, type AccountPort, type AddPasskeyResult, type Overview } from "./port";
+import {
+  AccountError,
+  type AccountPort,
+  type AddPasskeyResult,
+  type Overview,
+  type RemovePasskeyResult,
+  type TwoFactorSetup,
+} from "./port";
 import { day } from "./sections";
+
+// The picture needs a canvas, which jsdom has not got.
+vi.mock("./two-factor", async (original) => ({
+  ...(await original<typeof import("./two-factor")>()),
+  twoFactorPicture: async () => "data:image/png;base64,AA==",
+}));
 
 // jsdom has the dialog element but not its modal methods (see ConfirmDialog.test.ts).
 const proto = HTMLDialogElement.prototype as unknown as Record<string, unknown>;
@@ -27,6 +40,8 @@ afterEach(() => {
 
 const OVERVIEW: Overview = {
   email: "u@example.com",
+  hasPassword: false,
+  twoFactor: false,
   canAddPasskey: true,
   passkeys: [{ id: "pk-1", name: null, synced: true, createdAt: "2026-12-12T12:00:00.000Z" }],
   signIns: [
@@ -62,6 +77,16 @@ interface Fake {
   add: AddPasskeyResult | AccountError;
   fail: AccountError | null;
   canMake: boolean;
+  /** What each change answers when it does not fail. */
+  answers: {
+    removePasskey: RemovePasskeyResult;
+    changePassword: "changed" | "wrong" | "weak";
+    setPassword: "set" | "weak" | "stale";
+    startTwoFactor: TwoFactorSetup | "wrong";
+    confirmTwoFactor: "on" | "wrong";
+    stopTwoFactor: "off" | "wrong";
+    newBackupCodes: string[] | "wrong";
+  };
 }
 
 function fake(first: Overview | AccountError = OVERVIEW): Fake {
@@ -71,8 +96,25 @@ function fake(first: Overview | AccountError = OVERVIEW): Fake {
     add: "added",
     fail: null,
     canMake: true,
+    answers: {
+      removePasskey: "removed",
+      changePassword: "changed",
+      setPassword: "set",
+      startTwoFactor: "wrong",
+      confirmTwoFactor: "on",
+      stopTwoFactor: "off",
+      newBackupCodes: [],
+    },
     port: {} as AccountPort,
   };
+  /** A change that answers: its name and what it was given, then its answer. */
+  const answering =
+    <K extends keyof Fake["answers"]>(name: K) =>
+    async (...given: string[]): Promise<Fake["answers"][K]> => {
+      f.calls.push([name, ...given.filter(Boolean)].join(" "));
+      if (f.fail) throw f.fail;
+      return f.answers[name];
+    };
   const change = (name: string) => async () => {
     f.calls.push(name);
     if (f.fail) throw f.fail;
@@ -90,7 +132,13 @@ function fake(first: Overview | AccountError = OVERVIEW): Fake {
       if (f.add instanceof AccountError) throw f.add;
       return f.add;
     },
-    removePasskey: (id) => change(`removePasskey ${id}`)(),
+    removePasskey: answering("removePasskey"),
+    changePassword: answering("changePassword"),
+    setPassword: answering("setPassword"),
+    startTwoFactor: answering("startTwoFactor"),
+    confirmTwoFactor: answering("confirmTwoFactor"),
+    stopTwoFactor: answering("stopTwoFactor"),
+    newBackupCodes: answering("newBackupCodes"),
     endSignIn: (id) => change(`endSignIn ${id}`)(),
     endOtherSignIns: change("endOtherSignIns"),
     signOut: change("signOut"),
@@ -138,6 +186,8 @@ describe("the account space", () => {
     const links = [...host.querySelectorAll<HTMLAnchorElement>(".account-nav a")];
     expect(links.map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
       ["Passkeys", "#passkeys"],
+      ["Password", "#password"],
+      ["Two-factor sign-in", "#two-factor"],
       ["Where you're signed in", "#sign-ins"],
     ]);
     for (const link of links) {
@@ -160,7 +210,7 @@ describe("the account space", () => {
     f.next = [OVERVIEW];
     buttonNamed(host, "Try again")?.click();
     await settle();
-    expect(host.querySelectorAll(".account-panel")).toHaveLength(2);
+    expect(host.querySelectorAll(".account-panel")).toHaveLength(4);
   });
 
   it("goes back to signing in when the sign-in has ended", async () => {
@@ -379,5 +429,334 @@ describe("Where you're signed in", () => {
     answer("confirm");
     await settle();
     expect(onSignedOut).toHaveBeenCalledOnce();
+  });
+});
+
+/** The box in the open dialog with this label. */
+const box = (label: string) => {
+  const found = [...document.querySelectorAll<HTMLLabelElement>("dialog label")].find(
+    (l) => l.textContent === label,
+  );
+  return document.getElementById(found?.htmlFor ?? "") as HTMLInputElement | null;
+};
+const type = (label: string, value: string) => {
+  const input = box(label);
+  if (input) input.value = value;
+};
+const submit = async () => {
+  document
+    .querySelector("dialog form")
+    ?.dispatchEvent(new Event("submit", { cancelable: true, bubbles: true }));
+  await settle();
+};
+const dialogSays = () => text(document.querySelector("dialog .account-dialog-status"));
+const WITH_PASSWORD: Overview = { ...OVERVIEW, hasPassword: true };
+
+describe("removing a passkey from an account with a password", () => {
+  const open = async (f: Fake) => {
+    await mount(f);
+    buttonNamed(inSection("passkeys", ".account-list") as HTMLElement, "Remove")?.click();
+    await settle();
+  };
+
+  it("asks for the password in the same dialog as the question", async () => {
+    const f = fake(WITH_PASSWORD);
+    await open(f);
+    expect(text(document.querySelector("dialog h2"))).toBe("Remove this passkey?");
+    expect(box("Your password")?.type).toBe("password");
+    expect(box("Your password")?.autocomplete).toBe("current-password");
+    expect(buttonNamed(document.querySelector("dialog") as HTMLElement, "Keep it")).toBeTruthy();
+  });
+
+  it("removes it with the password, reads the account again and says so", async () => {
+    const f = fake(WITH_PASSWORD);
+    await open(f);
+    type("Your password", "correct horse");
+    await submit();
+    expect(f.calls).toEqual(["overview", "removePasskey pk-1 correct horse", "overview"]);
+    expect(document.querySelector("dialog")).toBeNull();
+    expect(text(inSection("passkeys", ".account-panel-status"))).toBe("Passkey removed.");
+  });
+
+  it("stays open on a wrong password, says so, and marks the box", async () => {
+    const f = fake(WITH_PASSWORD);
+    f.answers.removePasskey = "wrong";
+    await open(f);
+    type("Your password", "not it");
+    await submit();
+    expect(dialogSays()).toBe("That password isn't right.");
+    expect(box("Your password")?.getAttribute("aria-invalid")).toBe("true");
+    expect(f.calls).toEqual(["overview", "removePasskey pk-1 not it"]);
+  });
+
+  it("asks for the password before sending anything", async () => {
+    const f = fake(WITH_PASSWORD);
+    await open(f);
+    await submit();
+    expect(dialogSays()).toBe("Enter your password.");
+    expect(f.calls).toEqual(["overview"]);
+  });
+
+  it("removes nothing for Keep it", async () => {
+    const f = fake(WITH_PASSWORD);
+    await open(f);
+    answer("cancel");
+    await settle();
+    expect(f.calls).toEqual(["overview"]);
+    expect(
+      buttonNamed(inSection("passkeys", ".account-list") as HTMLElement, "Remove")?.disabled,
+    ).toBe(false);
+  });
+});
+
+describe("removing a passkey from an account with no password", () => {
+  it.each([
+    ["last", "This passkey is the only way in to your account. Set a password first."],
+    ["stale", "Sign in again to remove a passkey."],
+  ] as const)("says why when the server answers %s", async (result, message) => {
+    const f = fake();
+    f.answers.removePasskey = result;
+    await mount(f);
+    buttonNamed(inSection("passkeys", ".account-list") as HTMLElement, "Remove")?.click();
+    await settle();
+    answer("confirm");
+    await settle();
+    expect(text(inSection("passkeys", ".account-panel-status"))).toBe(message);
+    expect(f.calls).toEqual(["overview", "removePasskey pk-1"]);
+  });
+});
+
+describe("Password", () => {
+  const press = async (label: string) => {
+    buttonNamed(inSection("password", ".account-actions") as HTMLElement, label)?.click();
+    await settle();
+  };
+
+  it("changes the password with the current one, and says the other sign-ins ended", async () => {
+    const f = fake(WITH_PASSWORD);
+    await mount(f);
+    await press("Change password");
+    expect(box("Your current password")?.autocomplete).toBe("current-password");
+    expect(box("New password")?.autocomplete).toBe("new-password");
+    type("Your current password", "correct horse");
+    type("New password", "battery staple");
+    await submit();
+    expect(f.calls).toEqual([
+      "overview",
+      "changePassword correct horse battery staple",
+      "overview",
+    ]);
+    expect(text(inSection("password", ".account-panel-status"))).toBe(
+      "Password changed. You've been signed out everywhere else.",
+    );
+  });
+
+  it.each([
+    ["wrong", "That isn't your current password.", "Your current password"],
+    ["weak", "Use a password of 8 to 128 characters.", "New password"],
+  ] as const)("stays open when the answer is %s, and points at the box", async (result, message, label) => {
+    const f = fake(WITH_PASSWORD);
+    f.answers.changePassword = result;
+    await mount(f);
+    await press("Change password");
+    type("Your current password", "a");
+    type("New password", "b");
+    await submit();
+    expect(dialogSays()).toBe(message);
+    expect(box(label)?.getAttribute("aria-invalid")).toBe("true");
+    expect(f.calls).toEqual(["overview", "changePassword a b"]);
+  });
+
+  it("says a failure in the dialog, and lets the person try again", async () => {
+    const f = fake(WITH_PASSWORD);
+    await mount(f);
+    await press("Change password");
+    f.fail = new AccountError("offline");
+    type("Your current password", "a");
+    type("New password", "b");
+    await submit();
+    expect(dialogSays()).toBe("Couldn't reach bootible. Check your connection and try again.");
+    expect(
+      document.querySelector<HTMLButtonElement>('dialog [data-action="submit"]')?.disabled,
+    ).toBe(false);
+  });
+
+  it("goes back to signing in when the sign-in ended part-way", async () => {
+    const f = fake(WITH_PASSWORD);
+    const { onSignedOut } = await mount(f);
+    await press("Change password");
+    f.fail = new AccountError("signed-out");
+    type("Your current password", "a");
+    type("New password", "b");
+    await submit();
+    expect(document.querySelector("dialog")).toBeNull();
+    expect(onSignedOut).toHaveBeenCalled();
+  });
+
+  it("offers Set a password, not Change password, to an account with none", async () => {
+    const f = fake();
+    f.next = [OVERVIEW, WITH_PASSWORD];
+    await mount(f);
+    expect(
+      buttonNamed(inSection("password", "") as HTMLElement, "Change password"),
+    ).toBeUndefined();
+    await press("Set a password");
+    expect(box("Your current password")).toBeNull();
+    type("New password", "battery staple");
+    await submit();
+    expect(f.calls).toEqual(["overview", "setPassword battery staple", "overview"]);
+    expect(text(inSection("password", ".account-panel-status"))).toBe("Password set.");
+    expect(buttonNamed(inSection("password", "") as HTMLElement, "Change password")).toBeTruthy();
+  });
+
+  it("asks an old sign-in to sign in again before setting one", async () => {
+    const f = fake();
+    f.answers.setPassword = "stale";
+    await mount(f);
+    await press("Set a password");
+    type("New password", "battery staple");
+    await submit();
+    expect(text(inSection("password", ".account-panel-status"))).toBe(
+      "Sign in again to set a password.",
+    );
+  });
+});
+
+describe("Two-factor sign-in", () => {
+  const SETUP = {
+    uri: "otpauth://totp/bootible:u@example.com?secret=ABCDEFGHIJKL&issuer=bootible",
+    backupCodes: ["aaaa-1111", "bbbb-2222"],
+  };
+  const press = async (label: string) => {
+    buttonNamed(inSection("two-factor", ".account-actions") as HTMLElement, label)?.click();
+    await settle();
+  };
+  const codes = () => [...document.querySelectorAll("dialog .account-codes li")].map(text);
+
+  it("says to set a password first on an account with none, and offers nothing", async () => {
+    await mount(fake());
+    expect(text(inSection("two-factor", ".account-panel-intro"))).toContain(
+      "Set a password first.",
+    );
+    expect(inSection("two-factor", "button")).toBeNull();
+  });
+
+  it("says in words whether it is on", async () => {
+    await mount(fake(WITH_PASSWORD));
+    expect(text(inSection("two-factor", ".account-state"))).toBe("Two-factor sign-in is off.");
+    document.body.replaceChildren();
+    await mount(fake({ ...WITH_PASSWORD, twoFactor: true }));
+    expect(text(inSection("two-factor", ".account-state"))).toBe("Two-factor sign-in is on.");
+  });
+
+  it("turns on: password, scan and confirm a code, then the backup codes once", async () => {
+    const f = fake(WITH_PASSWORD);
+    f.answers.startTwoFactor = SETUP;
+    f.next = [WITH_PASSWORD, { ...WITH_PASSWORD, twoFactor: true }];
+    await mount(f);
+    await press("Turn on two-factor");
+    type("Your password", "correct horse");
+    await submit();
+
+    expect(text(document.querySelector("dialog h2"))).toBe("Scan the code");
+    expect(document.querySelector<HTMLImageElement>("dialog img")?.alt).toBe(
+      "A code for your authenticator app to scan",
+    );
+    expect(text(document.querySelector("dialog .account-twofa-key code"))).toBe("ABCD EFGH IJKL");
+    expect(box("6-digit code")?.autocomplete).toBe("one-time-code");
+    type("6-digit code", " 123456 ");
+    await submit();
+
+    expect(text(document.querySelector("dialog h2"))).toBe("Save your backup codes");
+    expect(codes()).toEqual(SETUP.backupCodes);
+    // The account is not read again until the codes are said to be saved.
+    expect(f.calls).toEqual([
+      "overview",
+      "startTwoFactor correct horse",
+      "confirmTwoFactor 123456",
+    ]);
+    const pressEscape = new Event("cancel", { cancelable: true });
+    document.querySelector("dialog")?.dispatchEvent(pressEscape);
+    expect(pressEscape.defaultPrevented).toBe(true);
+
+    document.querySelector<HTMLButtonElement>('dialog [data-action="saved"]')?.click();
+    await settle();
+    expect(f.calls.at(-1)).toBe("overview");
+    expect(text(inSection("two-factor", ".account-panel-status"))).toBe(
+      "Two-factor sign-in is on.",
+    );
+    expect(text(inSection("two-factor", ".account-state"))).toBe("Two-factor sign-in is on.");
+  });
+
+  it("stays on the password when it is wrong", async () => {
+    const f = fake(WITH_PASSWORD);
+    await mount(f);
+    await press("Turn on two-factor");
+    type("Your password", "not it");
+    await submit();
+    expect(dialogSays()).toBe("That password isn't right.");
+    expect(text(document.querySelector("dialog h2"))).toBe("Turn on two-factor");
+  });
+
+  it("stays on the code when it does not match", async () => {
+    const f = fake(WITH_PASSWORD);
+    f.answers.startTwoFactor = SETUP;
+    f.answers.confirmTwoFactor = "wrong";
+    await mount(f);
+    await press("Turn on two-factor");
+    type("Your password", "correct horse");
+    await submit();
+    type("6-digit code", "000000");
+    await submit();
+    expect(dialogSays()).toBe("That code didn't match. Try the next one your app shows.");
+    expect(text(document.querySelector("dialog h2"))).toBe("Scan the code");
+  });
+
+  it("takes the half-made setup off the account when the scan is closed", async () => {
+    const f = fake(WITH_PASSWORD);
+    f.answers.startTwoFactor = SETUP;
+    await mount(f);
+    await press("Turn on two-factor");
+    type("Your password", "correct horse");
+    await submit();
+    answer("cancel");
+    await settle();
+    expect(f.calls).toEqual([
+      "overview",
+      "startTwoFactor correct horse",
+      "stopTwoFactor correct horse",
+    ]);
+    expect(document.querySelector("dialog")).toBeNull();
+  });
+
+  it("makes new backup codes with the password, and shows them once", async () => {
+    const f = fake({ ...WITH_PASSWORD, twoFactor: true });
+    f.answers.newBackupCodes = ["cccc-3333"];
+    await mount(f);
+    await press("Get new backup codes");
+    expect(text(document.querySelector("dialog .media-dialog-body"))).toContain(
+      "Your old backup codes will stop working.",
+    );
+    type("Your password", "correct horse");
+    await submit();
+    expect(codes()).toEqual(["cccc-3333"]);
+    document.querySelector<HTMLButtonElement>('dialog [data-action="saved"]')?.click();
+    await settle();
+    expect(text(inSection("two-factor", ".account-panel-status"))).toBe("New backup codes made.");
+  });
+
+  it("turns off with the password, after saying what stops working", async () => {
+    const f = fake({ ...WITH_PASSWORD, twoFactor: true });
+    f.next = [{ ...WITH_PASSWORD, twoFactor: true }, WITH_PASSWORD];
+    await mount(f);
+    await press("Turn off two-factor");
+    expect(text(document.querySelector("dialog h2"))).toBe("Turn off two-factor?");
+    expect(buttonNamed(document.querySelector("dialog") as HTMLElement, "Keep it on")).toBeTruthy();
+    type("Your password", "correct horse");
+    await submit();
+    expect(f.calls).toEqual(["overview", "stopTwoFactor correct horse", "overview"]);
+    expect(text(inSection("two-factor", ".account-panel-status"))).toBe(
+      "Two-factor sign-in is off.",
+    );
   });
 });

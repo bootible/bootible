@@ -5,6 +5,7 @@ import { confirmDialog } from "../../components/ConfirmDialog";
 import { uid } from "../../components/Field";
 import { type StatusLine, statusLine } from "../../components/StatusMessage";
 import { el } from "../../lib/dom";
+import { ask, showCodes } from "./dialogs";
 import {
   AccountError,
   type AccountPort,
@@ -12,7 +13,9 @@ import {
   type Overview,
   type PasskeyInfo,
   type SignIn,
+  type TwoFactorSetup,
 } from "./port";
+import { twoFactorKey, twoFactorPicture } from "./two-factor";
 
 export interface SectionContext {
   port: AccountPort;
@@ -22,7 +25,7 @@ export interface SectionContext {
   signedOut(): void;
 }
 
-export type SectionId = "passkeys" | "sign-ins";
+export type SectionId = "passkeys" | "password" | "two-factor" | "sign-ins";
 
 export interface SectionDef {
   id: SectionId;
@@ -97,10 +100,22 @@ async function act(
   }
 }
 
+const WRONG_PASSWORD = { problem: "That password isn't right.", field: "password" };
+const PASSWORD_HELP = "At least 8 characters.";
+const WEAK_PASSWORD = {
+  problem: "Use a password of 8 to 128 characters.",
+  field: "next",
+};
+
 const PASSKEY_ABOUT =
   "A passkey signs you in to bootible with this device's fingerprint, face, PIN or screen lock, in place of your password.";
 
-function passkeyRow(p: PasskeyInfo, ctx: SectionContext, status: StatusLine): HTMLElement {
+function passkeyRow(
+  p: PasskeyInfo,
+  hasPassword: boolean,
+  ctx: SectionContext,
+  status: StatusLine,
+): HTMLElement {
   const name = p.name || "Passkey";
   const added = day(p.createdAt);
   const about = `${added ? `Added ${added}. ` : ""}${
@@ -108,20 +123,55 @@ function passkeyRow(p: PasskeyInfo, ctx: SectionContext, status: StatusLine): HT
   }`;
   const remove = button("btn-ghost", "Remove");
   remove.setAttribute("aria-label", `Remove ${name}${added ? `, added ${added}` : ""}`);
-  remove.addEventListener("click", async () => {
-    const yes = await confirmDialog({
-      title: "Remove this passkey?",
-      body: "You won't be able to sign in to bootible with it. Your other ways of signing in still work.",
-      confirmLabel: "Remove passkey",
-      cancelLabel: "Keep it",
-      danger: true,
-    });
-    if (!yes) return;
-    await act(ctx, remove, status, "Couldn't remove that passkey. Try again.", async () => {
-      await ctx.port.removePasskey(p.id);
-      await ctx.reload({ section: "passkeys", message: "Passkey removed." });
-    });
-  });
+  const title = "Remove this passkey?";
+  const body =
+    "You won't be able to sign in to bootible with it. Your other ways of signing in still work.";
+  const refused = "Couldn't remove that passkey. Try again.";
+  const LAST = "This passkey is the only way in to your account. Set a password first.";
+  const removed = () => ctx.reload({ section: "passkeys", message: "Passkey removed." });
+
+  remove.addEventListener("click", () =>
+    act(ctx, remove, status, refused, async () => {
+      if (hasPassword) {
+        // The password is the proof, so the question and the proof are one dialog.
+        const done = await ask({
+          title,
+          body: `${body} Enter your password to remove it.`,
+          fields: [{ key: "password", label: "Your password", kind: "current-password" }],
+          submitLabel: "Remove passkey",
+          cancelLabel: "Keep it",
+          danger: true,
+          refused,
+          async submit(values) {
+            const result = await ctx.port.removePasskey(p.id, values.password ?? "");
+            if (result === "wrong") return WRONG_PASSWORD;
+            return result === "last" ? { problem: LAST } : { done: true };
+          },
+        });
+        remove.disabled = false;
+        if (done) await removed();
+        return;
+      }
+      const yes = await confirmDialog({
+        title,
+        body,
+        confirmLabel: "Remove passkey",
+        cancelLabel: "Keep it",
+        danger: true,
+      });
+      remove.disabled = false;
+      if (!yes) return;
+      const result = await ctx.port.removePasskey(p.id, "");
+      if (result === "removed") {
+        await removed();
+        return;
+      }
+      status.set({
+        kind: "warning",
+        message: result === "last" ? LAST : "Sign in again to remove a passkey.",
+      });
+    }),
+  );
   return row(name, about, remove);
 }
 
@@ -134,7 +184,9 @@ export const passkeysSection: SectionDef = {
 
     if (overview.passkeys.length) {
       const list = el("ul", "account-list");
-      list.append(...overview.passkeys.map((p) => passkeyRow(p, ctx, status)));
+      list.append(
+        ...overview.passkeys.map((p) => passkeyRow(p, overview.hasPassword, ctx, status)),
+      );
       body.append(list);
     } else {
       body.append(el("p", "account-empty", "No passkeys yet."));
@@ -179,6 +231,248 @@ export const passkeysSection: SectionDef = {
       );
       actions.append(add);
     }
+    body.append(actions);
+    return root;
+  },
+};
+
+export const passwordSection: SectionDef = {
+  id: "password",
+  title: "Password",
+  build(overview, ctx) {
+    const { root, body, status } = panel(this);
+    const actions = el("div", "account-actions");
+
+    if (overview.hasPassword) {
+      body.append(
+        el(
+          "p",
+          "account-panel-intro muted",
+          "Changing your password signs you out everywhere else. This device stays signed in.",
+        ),
+      );
+      const change = button("btn-ghost", "Change password");
+      const refused = "Couldn't change your password. Try again.";
+      change.addEventListener("click", () =>
+        act(ctx, change, status, refused, async () => {
+          const done = await ask({
+            title: "Change your password",
+            fields: [
+              { key: "password", label: "Your current password", kind: "current-password" },
+              { key: "next", label: "New password", kind: "new-password", help: PASSWORD_HELP },
+            ],
+            submitLabel: "Change password",
+            refused,
+            async submit(values) {
+              const result = await ctx.port.changePassword(
+                values.password ?? "",
+                values.next ?? "",
+              );
+              if (result === "wrong") {
+                return { problem: "That isn't your current password.", field: "password" };
+              }
+              return result === "weak" ? WEAK_PASSWORD : { done: true };
+            },
+          });
+          change.disabled = false;
+          if (done) {
+            await ctx.reload({
+              section: "password",
+              message: "Password changed. You've been signed out everywhere else.",
+            });
+          }
+        }),
+      );
+      actions.append(change);
+    } else {
+      body.append(
+        el(
+          "p",
+          "account-panel-intro muted",
+          "This account has no password. You sign in with a passkey, or with Google, GitHub, Discord or Twitch. A password gives you one more way in.",
+        ),
+      );
+      const set = button("btn-ghost", "Set a password");
+      const refused = "Couldn't set a password. Try again.";
+      set.addEventListener("click", () =>
+        act(ctx, set, status, refused, async () => {
+          const done = await ask<"set" | "stale">({
+            title: "Set a password",
+            fields: [
+              { key: "next", label: "New password", kind: "new-password", help: PASSWORD_HELP },
+            ],
+            submitLabel: "Set password",
+            refused,
+            async submit(values) {
+              const result = await ctx.port.setPassword(values.next ?? "");
+              return result === "weak" ? WEAK_PASSWORD : { done: result };
+            },
+          });
+          set.disabled = false;
+          if (done === "set") {
+            await ctx.reload({ section: "password", message: "Password set." });
+          } else if (done === "stale") {
+            status.set({ kind: "warning", message: "Sign in again to set a password." });
+          }
+        }),
+      );
+      actions.append(set);
+    }
+    body.append(actions);
+    return root;
+  },
+};
+
+const BACKUP_ABOUT =
+  "Each code signs you in once if you lose your authenticator app. They are shown only once: save them somewhere safe.";
+
+/** The second half of turning two-factor on: scan, then confirm a code. */
+async function confirmTwoFactor(
+  ctx: SectionContext,
+  setup: TwoFactorSetup,
+  password: string,
+): Promise<boolean> {
+  const picture = el("img", "account-twofa-picture");
+  picture.alt = "A code for your authenticator app to scan";
+  picture.src = await twoFactorPicture(setup.uri);
+  const key = el("p", "account-twofa-key");
+  key.append(
+    el("span", "muted", "Can't scan it? Type this key into the app: "),
+    el("code", "account-code", twoFactorKey(setup.uri)),
+  );
+  const on = await ask({
+    title: "Scan the code",
+    body: "Scan this with your authenticator app, then enter the code the app shows.",
+    extra: [picture, key],
+    fields: [{ key: "code", label: "6-digit code", kind: "code" }],
+    submitLabel: "Turn on two-factor",
+    refused: "Couldn't turn on two-factor. Try again.",
+    async submit(values) {
+      const result = await ctx.port.confirmTwoFactor(values.code ?? "");
+      return result === "on"
+        ? { done: true }
+        : { problem: "That code didn't match. Try the next one your app shows.", field: "code" };
+    },
+    // Closed before a code was confirmed: take the half-made setup off the account.
+    onCancel: async () => {
+      await ctx.port.stopTwoFactor(password);
+    },
+  });
+  return on === true;
+}
+
+export const twoFactorSection: SectionDef = {
+  id: "two-factor",
+  title: "Two-factor sign-in",
+  build(overview, ctx) {
+    const { root, body, status } = panel(this);
+    const intro = (text: string) => el("p", "account-panel-intro muted", text);
+    const actions = el("div", "account-actions");
+
+    if (!overview.hasPassword) {
+      body.append(
+        intro(
+          "Two-factor sign-in asks for a code from an authenticator app after your password. This account has no password, so there is nothing for it to guard. Set a password first.",
+        ),
+      );
+      return root;
+    }
+
+    const state = el("p", "account-state", "Two-factor sign-in is ");
+    state.append(el("strong", "", overview.twoFactor ? "on" : "off"), ".");
+    body.append(
+      state,
+      intro(
+        overview.twoFactor
+          ? "Signing in with your password also asks for a code from your authenticator app."
+          : "Turn it on and signing in with your password also asks for a code from an authenticator app on your phone.",
+      ),
+    );
+
+    if (!overview.twoFactor) {
+      const turnOn = button("btn-ghost", "Turn on two-factor");
+      const refused = "Couldn't start two-factor setup. Try again.";
+      turnOn.addEventListener("click", () =>
+        act(ctx, turnOn, status, refused, async () => {
+          let password = "";
+          const setup = await ask<TwoFactorSetup>({
+            title: "Turn on two-factor",
+            body: "Enter your password to begin. You'll need an authenticator app on your phone.",
+            fields: [{ key: "password", label: "Your password", kind: "current-password" }],
+            submitLabel: "Continue",
+            refused,
+            async submit(values) {
+              password = values.password ?? "";
+              const result = await ctx.port.startTwoFactor(password);
+              return result === "wrong" ? WRONG_PASSWORD : { done: result };
+            },
+          });
+          turnOn.disabled = false;
+          if (!setup) return;
+          const on = await confirmTwoFactor(ctx, setup, password);
+          password = "";
+          if (!on) return;
+          await showCodes({
+            title: "Save your backup codes",
+            body: `Two-factor sign-in is on. ${BACKUP_ABOUT}`,
+            codes: setup.backupCodes,
+          });
+          await ctx.reload({ section: "two-factor", message: "Two-factor sign-in is on." });
+        }),
+      );
+      actions.append(turnOn);
+      body.append(actions);
+      return root;
+    }
+
+    const codes = button("btn-ghost", "Get new backup codes");
+    const codesRefused = "Couldn't make new backup codes. Try again.";
+    codes.addEventListener("click", () =>
+      act(ctx, codes, status, codesRefused, async () => {
+        const made = await ask<string[]>({
+          title: "Get new backup codes",
+          body: "Your old backup codes will stop working. Enter your password to make a new set.",
+          fields: [{ key: "password", label: "Your password", kind: "current-password" }],
+          submitLabel: "Make new codes",
+          refused: codesRefused,
+          async submit(values) {
+            const result = await ctx.port.newBackupCodes(values.password ?? "");
+            return result === "wrong" ? WRONG_PASSWORD : { done: result };
+          },
+        });
+        codes.disabled = false;
+        if (!made) return;
+        await showCodes({
+          title: "Save your new backup codes",
+          body: `Your old codes no longer work. ${BACKUP_ABOUT}`,
+          codes: made,
+        });
+        status.set({ kind: "success", message: "New backup codes made." });
+      }),
+    );
+
+    const turnOff = button("btn-ghost", "Turn off two-factor");
+    const offRefused = "Couldn't turn off two-factor. Try again.";
+    turnOff.addEventListener("click", () =>
+      act(ctx, turnOff, status, offRefused, async () => {
+        const off = await ask({
+          title: "Turn off two-factor?",
+          body: "Signing in will need only your password. Your backup codes will stop working.",
+          fields: [{ key: "password", label: "Your password", kind: "current-password" }],
+          submitLabel: "Turn off two-factor",
+          cancelLabel: "Keep it on",
+          danger: true,
+          refused: offRefused,
+          async submit(values) {
+            const result = await ctx.port.stopTwoFactor(values.password ?? "");
+            return result === "wrong" ? WRONG_PASSWORD : { done: true };
+          },
+        });
+        turnOff.disabled = false;
+        if (off) await ctx.reload({ section: "two-factor", message: "Two-factor sign-in is off." });
+      }),
+    );
+    actions.append(codes, turnOff);
     body.append(actions);
     return root;
   },
@@ -246,4 +540,9 @@ export const signInsSection: SectionDef = {
 };
 
 /** The sections, in the order the page and its list of links show them. */
-export const SECTIONS: readonly SectionDef[] = [passkeysSection, signInsSection];
+export const SECTIONS: readonly SectionDef[] = [
+  passkeysSection,
+  passwordSection,
+  twoFactorSection,
+  signInsSection,
+];
