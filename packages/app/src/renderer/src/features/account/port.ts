@@ -21,6 +21,10 @@ export interface SignIn {
 
 export interface Overview {
   email: string;
+  /** False for an account that signs in only with a provider or a passkey. */
+  hasPassword: boolean;
+  /** Two-factor sign-in is on. */
+  twoFactor: boolean;
   /** False when the sign-in is too old for the server to take a new passkey. */
   canAddPasskey: boolean;
   passkeys: PasskeyInfo[];
@@ -55,12 +59,42 @@ export type AddPasskeyResult =
   /** The sign-in is too old; signing in again fixes it. */
   | "stale";
 
+/** How removing a passkey ended. */
+export type RemovePasskeyResult =
+  | "removed"
+  /** The password given was not the account's. */
+  | "wrong"
+  /** No password on the account, and the sign-in is too old to stand as proof. */
+  | "stale"
+  /** It is the only way in to the account. */
+  | "last";
+
+/** What turning two-factor on hands back to finish with. */
+export interface TwoFactorSetup {
+  /** The otpauth:// address an authenticator app scans. */
+  uri: string;
+  /** Shown once, after the first code is confirmed. */
+  backupCodes: string[];
+}
+
 export interface AccountPort {
   overview(): Promise<Overview>;
   /** Whether this place can make a passkey at all. */
   canMakePasskeys(): boolean;
   addPasskey(): Promise<AddPasskeyResult>;
-  removePasskey(id: string): Promise<void>;
+  /** `password` is empty for an account that has none. */
+  removePasskey(id: string, password: string): Promise<RemovePasskeyResult>;
+  /** Changing it ends every other sign-in. */
+  changePassword(current: string, next: string): Promise<"changed" | "wrong" | "weak">;
+  /** For an account with no password yet. */
+  setPassword(next: string): Promise<"set" | "weak" | "stale">;
+  /** Begin turning two-factor on. It is on only once a code is confirmed. */
+  startTwoFactor(password: string): Promise<TwoFactorSetup | "wrong">;
+  confirmTwoFactor(code: string): Promise<"on" | "wrong">;
+  /** Turn two-factor off, or abandon turning it on. */
+  stopTwoFactor(password: string): Promise<"off" | "wrong">;
+  /** A new set; the old codes stop working. */
+  newBackupCodes(password: string): Promise<string[] | "wrong">;
   endSignIn(id: string): Promise<void>;
   endOtherSignIns(): Promise<void>;
   signOut(): Promise<void>;

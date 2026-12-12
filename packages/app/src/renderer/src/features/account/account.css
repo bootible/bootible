@@ -198,6 +198,61 @@
   gap: var(--space-4);
 }
 
+.account-state {
+  margin-bottom: var(--space-2);
+}
+
+.account-actions:not(:first-child) {
+  margin-top: var(--space-5);
+}
+
+/* The dialogs that ask for a password or a code, and show codes once. */
+.account-dialog-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.account-dialog-form > .media-dialog-title,
+.account-dialog-form > .media-dialog-body {
+  margin-bottom: 0;
+}
+
+.account-dialog-form > .media-dialog-actions {
+  margin-top: var(--space-1);
+}
+
+.account-twofa-picture {
+  align-self: center;
+  width: 200px;
+  height: 200px;
+  border-radius: var(--radius-md);
+}
+
+.account-twofa-key {
+  font-size: var(--text-md);
+}
+
+.account-code {
+  font-family: var(--font-mono);
+  font-size: var(--text-md);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.account-codes {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2) var(--space-4);
+  margin: var(--space-4) 0;
+  padding: var(--space-4);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  user-select: all;
+}
+
 .account-panel-status:not(:empty) {
   margin-top: var(--space-4);
 }

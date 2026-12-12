@@ -1,4 +1,7 @@
 import { createHash, createSign, generateKeyPairSync, type KeyObject } from "node:crypto";
+import { base32 } from "@better-auth/utils/base32";
+import { createOTP } from "@better-auth/utils/otp";
+import { hashPassword } from "better-auth/crypto";
 import { describe, expect, it } from "vitest";
 import { signInId } from "./account";
 import type { Bindings } from "./env";
@@ -274,8 +277,52 @@ async function setup(sessionAgeMs = 0) {
       .run();
   }
 
+  /** A change the account space asks for, from this server's own page unless told otherwise. */
+  const account = async (
+    what: string,
+    body: unknown,
+    origin = ORIGIN,
+    asAccount = true,
+  ): Promise<Response> =>
+    app.request(
+      `${ORIGIN}/api/account/${what}`,
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          Origin: origin,
+          ...(asAccount ? signedIn : {}),
+        },
+        body: JSON.stringify(body),
+      },
+      env,
+    );
+
   /** Asks the server to remove a passkey, as the signed-in account. */
-  const remove = async (id: string): Promise<Response> => post("delete-passkey", { id }, signedIn);
+  const remove = async (id: string, password?: string): Promise<Response> =>
+    account("passkeys/remove", password === undefined ? { id } : { id, password });
+
+  /** Gives the account a password to sign in with. */
+  async function givePassword(password: string) {
+    const at = new Date().toISOString();
+    await db
+      .prepare(
+        `INSERT INTO "account" (id, "accountId", "providerId", "userId", password, "createdAt", "updatedAt") VALUES ('a-pw', 'u1', 'credential', 'u1', ?, ?, ?)`,
+      )
+      .bind(await hashPassword(password), at, at)
+      .run();
+  }
+
+  /** Links the account to a provider it can sign in with. */
+  async function giveProvider(provider: string) {
+    const at = new Date().toISOString();
+    await db
+      .prepare(
+        `INSERT INTO "account" (id, "accountId", "providerId", "userId", "createdAt", "updatedAt") VALUES (?, 'ext-1', ?, 'u1', ?, ?)`,
+      )
+      .bind(`a-${provider}`, provider, at, at)
+      .run();
+  }
 
   /** The page a signed-in phone sees after scanning a handheld's code. */
   async function approve(): Promise<Response> {
@@ -300,6 +347,9 @@ async function setup(sessionAgeMs = 0) {
     change,
     signInAs,
     otherAccount,
+    account,
+    givePassword,
+    giveProvider,
   };
 }
 
@@ -439,6 +489,8 @@ describe("GET /account", () => {
 
 interface OverviewBody {
   email: string;
+  hasPassword: boolean;
+  twoFactor: boolean;
   canAddPasskey: boolean;
   passkeys: { id: string; name: string | null; synced: boolean; createdAt: string | null }[];
   signIns: {
@@ -572,30 +624,243 @@ describe("ending a sign-in", () => {
 });
 
 describe("removing a passkey", () => {
-  it("takes the account's own passkey away, and it no longer signs in", async () => {
-    const { db, device, register, remove, signIn } = await setup();
+  it("takes the passkey away when the account's password is given, and it no longer signs in", async () => {
+    const { db, device, register, remove, signIn, givePassword } = await setup();
+    await givePassword("correct horse");
     await register(device);
     const row = await db.prepare(`SELECT "id" FROM "passkey"`).first<{ id: string }>();
-    expect((await remove(row?.id ?? "")).status).toBe(200);
+    expect((await remove(row?.id ?? "", "correct horse")).status).toBe(200);
     expect((await db.prepare(`SELECT "id" FROM "passkey"`).all()).results).toHaveLength(0);
     expect((await signIn(device)).status).toBe(401);
   });
 
-  it("refuses to remove another account's passkey", async () => {
-    const { db, remove } = await setup();
-    const now = new Date().toISOString();
-    await db
-      .prepare(
-        `INSERT INTO "user" (id, name, email, emailVerified, createdAt, updatedAt) VALUES ('u2', 'V', 'v@example.com', 1, ?, ?)`,
-      )
-      .bind(now, now)
-      .run();
-    await db
-      .prepare(
-        `INSERT INTO "passkey" (id, "publicKey", "userId", "credentialID", counter, "deviceType", "backedUp") VALUES ('theirs', 'k', 'u2', 'c', 0, 'singleDevice', 0)`,
-      )
-      .run();
-    expect((await remove("theirs")).status).toBeGreaterThanOrEqual(400);
+  it.each([
+    ["the wrong password", "not it"],
+    ["no password", ""],
+  ])("refuses with %s, and keeps the passkey", async (_name, password) => {
+    const { db, device, register, remove, givePassword } = await setup();
+    await givePassword("correct horse");
+    await register(device);
+    const row = await db.prepare(`SELECT "id" FROM "passkey"`).first<{ id: string }>();
+    const res = await remove(row?.id ?? "", password);
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: "wrong_password" });
     expect((await db.prepare(`SELECT "id" FROM "passkey"`).all()).results).toHaveLength(1);
+  });
+
+  it("refuses to remove the only way in to an account with no password and no provider", async () => {
+    const { db, device, register, remove } = await setup();
+    await register(device);
+    const row = await db.prepare(`SELECT "id" FROM "passkey"`).first<{ id: string }>();
+    const res = await remove(row?.id ?? "");
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: "last_way_in" });
+    expect((await db.prepare(`SELECT "id" FROM "passkey"`).all()).results).toHaveLength(1);
+  });
+
+  it("removes one of two passkeys from an account with no password, signed in today", async () => {
+    const { db, device, register, remove } = await setup();
+    await register(device);
+    await db
+      .prepare(
+        `INSERT INTO "passkey" (id, "publicKey", "userId", "credentialID", counter, "deviceType", "backedUp") VALUES ('second', 'k', 'u1', 'c2', 0, 'singleDevice', 0)`,
+      )
+      .run();
+    expect((await remove("second")).status).toBe(200);
+    expect((await db.prepare(`SELECT "id" FROM "passkey"`).all()).results).toHaveLength(1);
+  });
+
+  it("removes the only passkey from an account that signs in with a provider", async () => {
+    const { db, device, register, remove, giveProvider } = await setup();
+    await giveProvider("github");
+    await register(device);
+    const row = await db.prepare(`SELECT "id" FROM "passkey"`).first<{ id: string }>();
+    expect((await remove(row?.id ?? "")).status).toBe(200);
+  });
+
+  it("asks an account with no password to sign in again when its sign-in is over a day old", async () => {
+    const { db, remove, giveProvider } = await setup(25 * 3_600_000);
+    await giveProvider("github");
+    await db
+      .prepare(
+        `INSERT INTO "passkey" (id, "publicKey", "userId", "credentialID", counter, "deviceType", "backedUp") VALUES ('mine', 'k', 'u1', 'c1', 0, 'singleDevice', 0)`,
+      )
+      .run();
+    const res = await remove("mine");
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: "stale" });
+  });
+
+  it("refuses another account's passkey, a page on another site, and nobody", async () => {
+    const { db, remove, otherAccount, account } = await setup();
+    await otherAccount();
+    expect((await remove("theirs")).status).toBe(404);
+    expect(
+      (await account("passkeys/remove", { id: "theirs" }, "https://evil.example")).status,
+    ).toBe(403);
+    expect((await account("passkeys/remove", { id: "theirs" }, undefined, false)).status).toBe(401);
+    expect((await db.prepare(`SELECT "id" FROM "passkey"`).all()).results).toHaveLength(1);
+  });
+
+  it("no longer answers the account system's own removal call, which asks for no proof", async () => {
+    const { db, device, register, call, signedIn } = await setup();
+    await register(device);
+    const row = await db.prepare(`SELECT "id" FROM "passkey"`).first<{ id: string }>();
+    const res = await call("delete-passkey", {
+      method: "POST",
+      headers: { "content-type": "application/json", ...signedIn },
+      body: JSON.stringify({ id: row?.id }),
+    });
+    expect(res.status).toBe(404);
+    expect((await db.prepare(`SELECT "id" FROM "passkey"`).all()).results).toHaveLength(1);
+  });
+});
+
+describe("the account's password", () => {
+  it("is reported by the overview, with whether two-factor is on", async () => {
+    const { db, overview, givePassword } = await setup();
+    expect(await overview()).toMatchObject({ hasPassword: false, twoFactor: false });
+    await givePassword("correct horse");
+    await db.prepare(`UPDATE "user" SET "twoFactorEnabled" = 1 WHERE id = 'u1'`).run();
+    expect(await overview()).toMatchObject({ hasPassword: true, twoFactor: true });
+  });
+
+  it("is set on an account that has none, and then signs the account in", async () => {
+    const { account, overview, host, env } = await setup();
+    expect((await account("password/set", { newPassword: "correct horse" })).status).toBe(200);
+    expect((await overview()).hasPassword).toBe(true);
+    const signIn = await app.request(
+      `http://${host}/api/auth/sign-in/email`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json", Origin: `http://${host}` },
+        body: JSON.stringify({ email: "u@example.com", password: "correct horse" }),
+      },
+      env,
+    );
+    expect(signIn.status).toBe(200);
+  });
+
+  it("is not set when it is too short", async () => {
+    const { account, overview } = await setup();
+    const res = await account("password/set", { newPassword: "short" });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: "weak" });
+    expect((await overview()).hasPassword).toBe(false);
+  });
+
+  it("is not set over one the account already has", async () => {
+    const { account, givePassword } = await setup();
+    await givePassword("correct horse");
+    const res = await account("password/set", { newPassword: "another horse" });
+    expect(res.status).toBe(409);
+  });
+
+  it("is not set from a sign-in over a day old, a page on another site, or by nobody", async () => {
+    const old = await setup(25 * 3_600_000);
+    const stale = await old.account("password/set", { newPassword: "correct horse" });
+    expect(stale.status).toBe(403);
+    expect(await stale.json()).toEqual({ error: "stale" });
+
+    const { account, overview } = await setup();
+    const body = { newPassword: "correct horse" };
+    expect((await account("password/set", body, "https://evil.example")).status).toBe(403);
+    expect((await account("password/set", body, undefined, false)).status).toBe(401);
+    expect((await overview()).hasPassword).toBe(false);
+  });
+
+  it("is changed with the current one, which ends every other sign-in", async () => {
+    const { db, host, env, signedIn, givePassword, signInAs } = await setup();
+    await givePassword("correct horse");
+    await signInAs("tok-phone", PHONE, 3);
+    const change = (currentPassword: string) =>
+      app.request(
+        `http://${host}/api/auth/change-password`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json", Origin: `http://${host}`, ...signedIn },
+          body: JSON.stringify({
+            currentPassword,
+            newPassword: "battery staple",
+            revokeOtherSessions: true,
+          }),
+        },
+        env,
+      );
+    const wrong = await change("not it");
+    expect(wrong.status).toBe(400);
+    expect(((await wrong.json()) as { code?: string }).code).toBe("INVALID_PASSWORD");
+
+    expect((await change("correct horse")).status).toBe(200);
+    const left = await db.prepare(`SELECT "token" FROM "session"`).all<{ token: string }>();
+    expect(left.results).toHaveLength(1);
+    expect(left.results[0]?.token).not.toBe("tok-phone");
+  });
+});
+
+describe("two-factor, as the account space uses it", () => {
+  it("turns on with the password and a code, answers a wrong code 401 INVALID_CODE, and makes new backup codes", async () => {
+    const { db, host, env, givePassword } = await setup();
+    await givePassword("correct horse");
+    // Confirming the first code replaces the sign-in, so the token in hand changes.
+    let token = "tok-1";
+    const as = () => ({ Authorization: `Bearer ${token}` });
+    const twoFactor = (path: string, body: unknown) =>
+      app.request(
+        `http://${host}/api/auth/two-factor/${path}`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json", Origin: `http://${host}`, ...as() },
+          body: JSON.stringify(body),
+        },
+        env,
+      );
+    const overview = async () =>
+      (await (
+        await app.request(`http://${host}/api/account/overview`, { headers: as() }, env)
+      ).json()) as OverviewBody;
+
+    const refused = await twoFactor("enable", { password: "not it" });
+    expect(refused.status).toBe(400);
+    expect(((await refused.json()) as { code?: string }).code).toBe("INVALID_PASSWORD");
+
+    const started = await twoFactor("enable", { password: "correct horse" });
+    expect(started.status).toBe(200);
+    const { totpURI, backupCodes } = (await started.json()) as {
+      totpURI: string;
+      backupCodes: string[];
+    };
+    expect(backupCodes.length).toBeGreaterThan(0);
+    expect((await overview()).twoFactor).toBe(false);
+
+    // The address carries the key in base32; the code is made from the key itself.
+    const key = new TextDecoder().decode(
+      base32.decode(new URL(totpURI).searchParams.get("secret") ?? ""),
+    );
+    const right = await createOTP(key, { digits: 6, period: 30 }).totp();
+    const wrongCode = right === "000000" ? "000001" : "000000";
+    const wrong = await twoFactor("verify-totp", { code: wrongCode });
+    expect(wrong.status).toBe(401);
+    expect(((await wrong.json()) as { code?: string }).code).toBe("INVALID_CODE");
+
+    const confirmed = await twoFactor("verify-totp", { code: right });
+    expect(confirmed.status).toBe(200);
+    const sessions = await db.prepare(`SELECT "token" FROM "session"`).all<{ token: string }>();
+    expect(sessions.results).toHaveLength(1);
+    token = sessions.results[0]?.token ?? "";
+    expect(token).not.toBe("tok-1");
+    expect((await overview()).twoFactor).toBe(true);
+
+    const fresh = await twoFactor("generate-backup-codes", { password: "correct horse" });
+    expect(fresh.status).toBe(200);
+    const next = ((await fresh.json()) as { backupCodes: string[] }).backupCodes;
+    expect(next).not.toEqual(backupCodes);
+
+    expect((await twoFactor("disable", { password: "correct horse" })).status).toBe(200);
+    // Turning it off replaces the sign-in again.
+    const after = await db.prepare(`SELECT "token" FROM "session"`).all<{ token: string }>();
+    expect(after.results).toHaveLength(1);
+    token = after.results[0]?.token ?? "";
+    expect((await overview()).twoFactor).toBe(false);
   });
 });

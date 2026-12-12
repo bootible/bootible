@@ -1,6 +1,6 @@
 # Design: the account space
 
-Status: approved by Gavin, 13 Dec 2026 ("Yes, build it"). Step 1 of the build order is built; the rest is not. See "What is built" at the end.
+Status: approved by Gavin, 13 Dec 2026 ("Yes, build it"). Steps 1 and 2 of the build order are built; the rest is not. See "What is built" at the end.
 
 ## Why
 
@@ -92,12 +92,34 @@ How it differs from the plan above, and why:
 
 - **The page is built with Vite from the app's renderer, not bundled into a script string.** That way it uses the app's real components (the confirm dialog, the status line), styles and fonts, and nothing is drawn twice. wrangler runs the build before every deploy, so the output is not committed.
 - **Sign-ins are read by the API's own call, not the account system's `list-sessions`.** That call refuses any sign-in over a day old, and it hands the page the token of every sign-in. The API's call answers at any age and gives each sign-in a short id made from its token; the token stays on the server.
-- **Removing a passkey asks once, with no password.** Rule 1 says it should ask for proof. That arrives with step 2, which builds the password prompt.
 - **A sign-in is named from what its browser said it was** ("Chrome on Windows"). The desktop app says only "node", which is shown as "The bootible app".
+
+Step 2, 13 Dec 2026: **Password** and **Two-factor sign-in**, and proof before a passkey is removed.
+
+| Part | Where |
+|---|---|
+| The two sections | `features/account/sections.ts` (`passwordSection`, `twoFactorSection`) |
+| The dialog that asks for a password or a code and stays open until the change goes through, and the one that shows codes once | `features/account/dialogs.ts` |
+| The picture an authenticator app scans, and the key inside it | `features/account/two-factor.ts` |
+| Removing a passkey with proof; setting a first password | `packages/api/src/index.ts` (`/api/account/passkeys/remove`, `/api/account/password/set`) |
+
+What it does, against the rules above:
+
+- **Rule 1, proof.** Removing a passkey asks for the password in the same dialog as the question. An account with no password has to have signed in within the day. The account system's own removal call asks for nothing, so the API no longer answers it. Changing the password, turning two-factor on or off and new backup codes each ask for the password; the account system checks it.
+- **Rule 2, the last way in.** The API refuses to remove the only passkey of an account with no password and no provider, and the page says to set a password first.
+- **Rule 3.** Changing the password ends every other sign-in; the page says so before and after.
+- **Rule 6.** Backup codes are shown in a dialog that Escape does not close. It goes when the person presses **I've saved them**, and the account is read again only then.
+- **An account with no password** is offered **Set a password**, and is told two-factor has nothing to guard until it has one. The account system only asks for the second step after a password, so two-factor on such an account would do nothing.
+- **Closing the scan step** takes the half-made setup off the account, so a later try starts clean.
+
+Two things found on the way:
+
+- **Turning two-factor on or off replaces the sign-in in hand** with a new one. A browser follows through its cookie. The app's Account screen (step 7) will have to keep the new token.
+- **A wrong authenticator code is answered 401**, the same status as a sign-in that has ended. The page tells them apart by the reason in the answer, not the status.
 
 `npm run dev:account -w @bootible/app` shows the page with a made-up account and no API.
 
-Not run on a real account yet: the page on staging in a browser, and ending a real sign-in.
+Not run on a real account yet: steps 1 and 2 on staging in a browser, signed in.
 
 ## Not in this design
 

@@ -19,6 +19,8 @@ const daysAgo = (days: number): string => new Date(Date.now() - days * 86_400_00
 
 const madeUpAccount = () => ({
   email: "you@example.com",
+  hasPassword: true,
+  twoFactor: false,
   canAddPasskey: true,
   passkeys: [
     { id: "pk-1", name: null, synced: true, createdAt: daysAgo(1) },
@@ -49,6 +51,20 @@ const madeUpAccount = () => ({
   ],
 });
 
+/** What the made-up account answers; anything else just goes through. */
+const madeUpAnswers: Record<string, unknown> = {
+  get "/api/account/overview"() {
+    return madeUpAccount();
+  },
+  "/api/auth/two-factor/enable": {
+    totpURI: "otpauth://totp/bootible:you@example.com?secret=JBSWY3DPEHPK3PXP&issuer=bootible",
+    backupCodes: ["k2f8-x9qd", "m4tn-7wpa", "c6hv-3zre", "p9sb-5jyl", "t3gk-8nuc", "w7dm-2fxh"],
+  },
+  "/api/auth/two-factor/generate-backup-codes": {
+    backupCodes: ["a1b2-c3d4", "e5f6-g7h8", "j9k1-m2n3", "p4q5-r6s7", "t8u9-v1w2", "x3y4-z5a6"],
+  },
+};
+
 const madeUpApi: Plugin = {
   name: "bootible-account-made-up-api",
   apply: "serve",
@@ -56,7 +72,7 @@ const madeUpApi: Plugin = {
     server.middlewares.use((req, res, next) => {
       if (!req.url?.startsWith("/api/")) return next();
       res.setHeader("Content-Type", "application/json");
-      res.end(JSON.stringify(req.url === "/api/account/overview" ? madeUpAccount() : { ok: true }));
+      res.end(JSON.stringify(madeUpAnswers[req.url] ?? { ok: true }));
     });
   },
 };

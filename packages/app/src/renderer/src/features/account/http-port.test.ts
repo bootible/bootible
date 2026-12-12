@@ -70,13 +70,11 @@ describe("the account space's calls from a page", () => {
 
   it("sends each change to its own address", async () => {
     const ok = { status: 200 };
-    const { port, calls } = browser([ok, ok, ok, ok]);
-    await port.removePasskey("pk-1");
+    const { port, calls } = browser([ok, ok, ok]);
     await port.endSignIn("s-1");
     await port.endOtherSignIns();
     await port.signOut();
     expect(calls.map((c) => [c.method, c.url, c.body])).toEqual([
-      ["POST", "/api/auth/passkey/delete-passkey", { id: "pk-1" }],
       ["POST", "/api/account/sign-ins/end", { id: "s-1" }],
       ["POST", "/api/account/sign-ins/end-others", {}],
       ["POST", "/api/auth/sign-out", {}],
@@ -121,5 +119,110 @@ describe("adding a passkey from a page", () => {
     expect(await kind(browser([{ status: 200 }, { status: 400 }]).port.addPasskey())).toBe(
       "refused",
     );
+  });
+});
+
+describe("changes the server can turn down for a reason", () => {
+  const no = (status: number, body: unknown) => ({ status, body });
+
+  it.each([
+    [no(200, { ok: true }), "removed"],
+    [no(403, { error: "wrong_password" }), "wrong"],
+    [no(403, { error: "stale" }), "stale"],
+    [no(409, { error: "last_way_in" }), "last"],
+  ] as const)("removing a passkey: %o is %s", async (answer, expected) => {
+    const { port, calls } = browser([answer]);
+    expect(await port.removePasskey("pk-1", "pw")).toBe(expected);
+    expect(calls[0]).toMatchObject({
+      url: "/api/account/passkeys/remove",
+      body: { id: "pk-1", password: "pw" },
+    });
+  });
+
+  it("removing a passkey: any other refusal is a failure", async () => {
+    expect(await kind(browser([no(404, { error: "not_found" })]).port.removePasskey("x", ""))).toBe(
+      "refused",
+    );
+    expect(await kind(browser([no(403, { error: "forbidden" })]).port.removePasskey("x", ""))).toBe(
+      "refused",
+    );
+  });
+
+  it("changing the password asks for every other sign-in to end", async () => {
+    const { port, calls } = browser([{ status: 200 }]);
+    expect(await port.changePassword("old", "new")).toBe("changed");
+    expect(calls[0]).toMatchObject({
+      url: "/api/auth/change-password",
+      body: { currentPassword: "old", newPassword: "new", revokeOtherSessions: true },
+    });
+  });
+
+  it.each([
+    ["INVALID_PASSWORD", "wrong"],
+    ["PASSWORD_TOO_SHORT", "weak"],
+    ["PASSWORD_TOO_LONG", "weak"],
+  ] as const)("changing the password: %s is %s", async (code, expected) => {
+    expect(await browser([no(400, { code })]).port.changePassword("a", "b")).toBe(expected);
+  });
+
+  it.each([
+    [no(200, { ok: true }), "set"],
+    [no(400, { error: "weak" }), "weak"],
+    [no(403, { error: "stale" }), "stale"],
+  ] as const)("setting a password: %o is %s", async (answer, expected) => {
+    const { port, calls } = browser([answer]);
+    expect(await port.setPassword("new")).toBe(expected);
+    expect(calls[0]).toMatchObject({
+      url: "/api/account/password/set",
+      body: { newPassword: "new" },
+    });
+  });
+
+  it("starting two-factor gives the address to scan and the backup codes", async () => {
+    const { port, calls } = browser([
+      { status: 200, body: { totpURI: "otpauth://totp/x?secret=ABCD", backupCodes: ["a", "b"] } },
+    ]);
+    expect(await port.startTwoFactor("pw")).toEqual({
+      uri: "otpauth://totp/x?secret=ABCD",
+      backupCodes: ["a", "b"],
+    });
+    expect(calls[0]).toMatchObject({
+      url: "/api/auth/two-factor/enable",
+      body: { password: "pw" },
+    });
+  });
+
+  it("a wrong password is wrong for each two-factor change", async () => {
+    const wrong = no(400, { code: "INVALID_PASSWORD" });
+    expect(await browser([wrong]).port.startTwoFactor("x")).toBe("wrong");
+    expect(await browser([wrong]).port.stopTwoFactor("x")).toBe("wrong");
+    expect(await browser([wrong]).port.newBackupCodes("x")).toBe("wrong");
+  });
+
+  it("a wrong code is wrong, though the server answers it 401", async () => {
+    const { port, calls } = browser([no(401, { code: "INVALID_CODE" })]);
+    expect(await port.confirmTwoFactor("000000")).toBe("wrong");
+    expect(calls[0]).toMatchObject({
+      url: "/api/auth/two-factor/verify-totp",
+      body: { code: "000000" },
+    });
+  });
+
+  it("a 401 with no such reason is still the sign-in ending", async () => {
+    expect(await kind(browser([no(401, {})]).port.confirmTwoFactor("000000"))).toBe("signed-out");
+    expect(await kind(browser([no(401, {})]).port.changePassword("a", "b"))).toBe("signed-out");
+  });
+
+  it("turning two-factor off and making new codes go to their own addresses", async () => {
+    const { port, calls } = browser([
+      { status: 200, body: { status: true } },
+      { status: 200, body: { backupCodes: ["c"] } },
+    ]);
+    expect(await port.stopTwoFactor("pw")).toBe("off");
+    expect(await port.newBackupCodes("pw")).toEqual(["c"]);
+    expect(calls.map((c) => c.url)).toEqual([
+      "/api/auth/two-factor/disable",
+      "/api/auth/two-factor/generate-backup-codes",
+    ]);
   });
 });

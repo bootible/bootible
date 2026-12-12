@@ -164,22 +164,97 @@ async function storedSignIns(c: Ctx, userId: string): Promise<StoredSignIn[]> {
   return internalAdapter.listSessions(userId);
 }
 
+/** The account's ways to sign in, passkeys aside: its password's hash, and its providers. */
+async function waysIn(
+  c: Ctx,
+  userId: string,
+): Promise<{ passwordHash: string | null; providers: string[] }> {
+  const { internalAdapter } = await c.get("auth").$context;
+  const accounts = await internalAdapter.findAccounts(userId);
+  return {
+    passwordHash:
+      accounts.find((a) => a.providerId === "credential" && a.password)?.password ?? null,
+    providers: accounts.filter((a) => a.providerId !== "credential").map((a) => a.providerId),
+  };
+}
+
+/**
+ * Proof that the person asking is the account's owner, for a change that could
+ * lock them out or let someone else in. An account with a password gives it.
+ * One without has to have signed in within the day.
+ */
+async function proof(
+  c: Ctx,
+  passwordHash: string | null,
+  password: string,
+  signedInAt: Date | string,
+): Promise<"ok" | "wrong_password" | "stale"> {
+  if (!passwordHash) return recentSignIn(signedInAt) ? "ok" : "stale";
+  if (!password) return "wrong_password";
+  const { password: passwords } = await c.get("auth").$context;
+  return (await passwords.verify({ hash: passwordHash, password })) ? "ok" : "wrong_password";
+}
+
 // What the account space shows. The account system's own list of sign-ins refuses
 // a sign-in over a day old, and hands the page every token; this does neither.
 app.get("/api/account/overview", async (c) => {
   const session = await c.get("auth").api.getSession({ headers: c.req.raw.headers });
   if (!session?.user) return c.json({ error: "unauthorized" }, 401);
-  const [passkeys, stored] = await Promise.all([
+  const [passkeys, stored, ways] = await Promise.all([
     listPasskeys(c.env.DATABASE, session.user.id),
     storedSignIns(c, session.user.id),
+    waysIn(c, session.user.id),
   ]);
   c.header("Cache-Control", "no-store");
   return c.json({
     email: session.user.email ?? "",
+    hasPassword: ways.passwordHash !== null,
+    twoFactor: !!(session.user as { twoFactorEnabled?: boolean | null }).twoFactorEnabled,
     canAddPasskey: recentSignIn(session.session.createdAt),
     passkeys,
     signIns: await signInRows(stored, session.session.token, Date.now()),
   });
+});
+
+// Remove a passkey, with proof. Never the last way in to the account.
+app.post("/api/account/passkeys/remove", async (c) => {
+  if (!fromOwnPage(c)) return c.json({ error: "forbidden" }, 403);
+  const session = await c.get("auth").api.getSession({ headers: c.req.raw.headers });
+  if (!session?.user) return c.json({ error: "unauthorized" }, 401);
+  const body = (await c.req.json().catch(() => ({}))) as { id?: unknown; password?: unknown };
+  const id = str(body.id);
+  const [passkeys, ways] = await Promise.all([
+    listPasskeys(c.env.DATABASE, session.user.id),
+    waysIn(c, session.user.id),
+  ]);
+  if (!id || !passkeys.some((p) => p.id === id)) return c.json({ error: "not_found" }, 404);
+  const proved = await proof(c, ways.passwordHash, str(body.password), session.session.createdAt);
+  if (proved !== "ok") return c.json({ error: proved }, 403);
+  if (passkeys.length === 1 && !ways.passwordHash && ways.providers.length === 0) {
+    return c.json({ error: "last_way_in" }, 409);
+  }
+  await c.get("auth").api.deletePasskey({ body: { id }, headers: c.req.raw.headers });
+  return c.json({ ok: true });
+});
+
+// Give a password to an account that has none (it signs in with Google, GitHub,
+// Discord, Twitch or a passkey). One that has a password changes it instead.
+app.post("/api/account/password/set", async (c) => {
+  if (!fromOwnPage(c)) return c.json({ error: "forbidden" }, 403);
+  const session = await c.get("auth").api.getSession({ headers: c.req.raw.headers });
+  if (!session?.user) return c.json({ error: "unauthorized" }, 401);
+  const body = (await c.req.json().catch(() => ({}))) as { newPassword?: unknown };
+  const newPassword = str(body.newPassword);
+  const ways = await waysIn(c, session.user.id);
+  if (ways.passwordHash) return c.json({ error: "already_set" }, 409);
+  if (!recentSignIn(session.session.createdAt)) return c.json({ error: "stale" }, 403);
+  const { password: passwords } = await c.get("auth").$context;
+  const { minPasswordLength, maxPasswordLength } = passwords.config;
+  if (newPassword.length < minPasswordLength || newPassword.length > maxPasswordLength) {
+    return c.json({ error: "weak" }, 400);
+  }
+  await c.get("auth").api.setPassword({ body: { newPassword }, headers: c.req.raw.headers });
+  return c.json({ ok: true });
 });
 
 // End one other sign-in. The asking one ends with Sign out, not here.
@@ -213,6 +288,10 @@ app.post("/api/account/sign-ins/end-others", async (c) => {
 // origin's CORS headers here, before anything else could answer it.
 app.use("/api/profiles", linkReadCors);
 app.use("/api/profiles/:id", linkReadCors);
+
+// A passkey is removed with proof (/api/account/passkeys/remove), never by the
+// account system's own call, which asks for none.
+app.all("/api/auth/passkey/delete-passkey", (c) => c.json({ error: "not_found" }, 404));
 
 // All better-auth endpoints (sign-in, callbacks, session).
 app.all("/api/auth/*", (c) => c.get("auth").handler(c.req.raw));
