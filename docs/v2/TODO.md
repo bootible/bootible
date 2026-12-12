@@ -19,9 +19,10 @@ this file is the order of work, not those plans.
   (`api.staging.bootible.dev`) and Pages branch previews are where things are tried.
 - **Live on bootible.dev, not announced:** the browser setup page (`/setup/`), the device
   check page (`/check/`) and the new site at `/preview`.
-- **Not on production:** phone sign-in ("Use a saved profile" on `/setup/` answers with an
-  error there, and starts working when the production API is deployed) and the device
-  check page's "Add to the registry" endpoint.
+- **Production API:** migrated and deployed on 12 Dec 2026 on Gavin's go-ahead, for the
+  setup page's short code. Phone sign-in's routes answer there but a sign-in has not been
+  tried on production, and `RESEND_API_KEY` is not set, so account emails do not send.
+- **Not on production:** the device check page's "Add to the registry" endpoint.
 - **Windows app:** pre-release
   [v2.0.0-alpha.1](https://github.com/bootible/bootible/releases/tag/v2.0.0-alpha.1).
 - **Hardware-validated:** Deck provision and full reimage, ROG clean install from a stick
@@ -428,7 +429,7 @@ Left over:
 - [ ] Saved passwords unlocked on the phone (the second slice in
       [design-web-signin.md](design-web-signin.md)), so the script stops asking for the
       Sunshine password on the handheld.
-- [ ] The "Send to my handheld" short code (slice two in
+- [x] The "Send to my handheld" short code (slice two in
       [design-web-builder.md](design-web-builder.md)). Built 12 Dec 2026, as
       six taps and no typed command (Gavin, 12 Dec 2026): the last step's
       **Send to my handheld** saves the choices for 7 days and shows a
@@ -442,8 +443,10 @@ Left over:
       Deck choices with two ticks changed and a device name typed, **Get a
       code** gave a code, and in a fresh tab **Enter a code** refused a wrong
       code and loaded the right one onto the last step with the same choices.
-      Not ticked: the production API is not deployed, so this is not merged;
-      not seen on a handheld or for a Windows handheld's choices.
+      Merged and live on 12 Dec 2026 after the production API was deployed:
+      on `bootible.dev/setup` a Windows handheld's choices gave a code, and a
+      fresh tab loaded them from it onto the last step. Not seen on a
+      handheld's own browser.
 - [x] Keep the choices on the browser setup page across a reload. Built 12 Dec
       2026 (`web/keep.ts`), on the close-out plan's default: a reload returns to
       the same step with every choice as it was. The choices are kept in that
@@ -619,6 +622,10 @@ Left over:
 - [ ] Production, in this order: migrate the database, deploy the API, confirm
       `POST https://api.bootible.dev/api/link` with `Origin: https://bootible.dev`
       answers 200; deploy the device check endpoint (`bootible-sightings`).
+      Done 12 Dec 2026 on Gavin's go-ahead: migrations 0002 to 0005 applied (the
+      database held no users or profiles), the API deployed, and the link route
+      answers 200 for bootible.dev and 403 for another origin. Still to do: the
+      device check endpoint, which was not part of that go-ahead.
 - [x] Check every claim on `/preview` against what shipped. Done from source on
       12 Dec 2026: 31 claims, 8 lines not true yet, each with what would make it
       true, in [findings-launch-claims.md](findings-launch-claims.md). The page
