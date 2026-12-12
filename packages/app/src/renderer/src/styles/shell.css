@@ -398,15 +398,36 @@ body:is([data-view="welcome"], [data-view="verifymail"], [data-view="twofa"]) .a
   position: relative;
 }
 
-.app-group-check {
+.app-group-pick {
   position: absolute;
   z-index: 1;
   top: var(--space-3);
   left: var(--space-4);
+  display: grid;
+  place-items: center;
+  width: var(--space-6);
+  height: var(--space-6);
+  cursor: pointer;
+}
+
+.app-group-check {
   width: var(--space-6);
   height: var(--space-6);
   margin: 0;
   outline-offset: 2px;
+}
+
+/* For a finger or a controller the target is 44px; the header makes room. */
+:root[data-targets="large"] .app-group-pick {
+  top: var(--space-1);
+  left: var(--space-1);
+  width: var(--target-min);
+  height: var(--target-min);
+}
+
+:root[data-targets="large"] .app-group-sum {
+  min-height: calc(var(--target-min) + var(--space-2));
+  padding-left: calc(var(--space-1) + var(--target-min) + var(--space-2));
 }
 
 .app-group-sum {

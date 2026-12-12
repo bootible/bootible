@@ -213,7 +213,11 @@ export function GroupedPicker(o: GroupedPickerOptions): HTMLElement {
     details.append(summary, items);
     // The checkbox sits beside the disclosure, not inside its <summary>: a control
     // inside another control is not reliably offered to a screen reader.
-    row.append(gcb, details);
+    // The label is the box's target: it grows to 44px for a finger or a
+    // controller while the box itself stays the size of every other tick box.
+    const pick = el("label", "app-group-pick");
+    pick.append(gcb);
+    row.append(pick, details);
     refreshHead();
     views.push(view);
     return row;

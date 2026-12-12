@@ -122,3 +122,121 @@ describe("Windows contrast themes: selected, disabled and focus states keep a re
     }
   });
 });
+
+/** Everything inside a sheet's block for one `@media` condition. */
+function media(css: string, condition: string): string {
+  const at = css.indexOf(`@media ${condition}`);
+  if (at === -1) throw new Error(`no @media ${condition}`);
+  let depth = 0;
+  let i = css.indexOf("{", at);
+  const start = i;
+  do {
+    if (css[i] === "{") depth++;
+    else if (css[i] === "}") depth--;
+    i++;
+  } while (depth > 0 && i < css.length);
+  return css.slice(start, i);
+}
+
+describe("a finger or a controller gets 44px targets", () => {
+  it("the smallest target is 44px", () => {
+    expect(rule(sheets.base, ":root")).toContain("--target-min: 44px");
+  });
+
+  it("every control height rises to it, so nothing sized from them is left small", () => {
+    expect(sheets.base.replace(/\s+/g, " ")).toContain(
+      ':root[data-targets="large"] { --control-sm: var(--target-min); --control-md: var(--target-min); --control-lg: var(--target-lg); }',
+    );
+  });
+
+  it("no control has a fixed height or width under 44px of its own", () => {
+    // A control's size comes from a control token. A raw pixel size on one of
+    // these would stay small on a handheld however the tokens are set.
+    const controls =
+      /(?:^|[\s,}])(?:button|select|summary|\.btn[\w-]*|\.tabs-tab|\.link-button|\.img-btn|\.pw-eye|\.icon-btn|\.picker-detail-sum|\.chip[\w-]*)\s*\{([^}]*)\}/g;
+    const small: string[] = [];
+    for (const css of Object.values(sheets)) {
+      for (const match of css.matchAll(controls)) {
+        for (const size of (match[1] ?? "").matchAll(
+          /(?:^|[\s;])(?:min-)?(?:height|width):\s*(\d+)px/g,
+        )) {
+          if (Number(size[1]) < 44) small.push(match[0].trim().slice(0, 60));
+        }
+      }
+    }
+    expect(small).toEqual([]);
+  });
+
+  it("the Details button has a width as well as a height", () => {
+    const details = rule(sheets.components, ".picker-detail-sum");
+    expect(details).toContain("min-width: var(--control-sm)");
+    expect(details).toContain("min-height: var(--control-sm)");
+  });
+
+  it("a group's Select all box is pressed through a label that grows to 44px", () => {
+    expect(rule(sheets.shell, ':root[data-targets="large"] .app-group-pick')).toContain(
+      "width: var(--target-min); height: var(--target-min)",
+    );
+    // The heading makes room, so the label never covers the group's name.
+    expect(rule(sheets.shell, ':root[data-targets="large"] .app-group-sum')).toContain(
+      "padding-left: calc(var(--space-1) + var(--target-min) + var(--space-2))",
+    );
+  });
+
+  it("tick boxes grow too", () => {
+    expect(
+      rule(
+        sheets.base,
+        ':root[data-targets="large"] :where(input[type="checkbox"], input[type="radio"])',
+      ),
+    ).toContain("width: var(--check-lg); height: var(--check-lg)");
+  });
+});
+
+describe("a controller gets a ring that can be seen at arm's length", () => {
+  it("the ring is twice the usual line", () => {
+    const ring = rule(sheets.base, ':root[data-input="controller"]');
+    expect(ring).toContain("--focus-ring: 0 0 0 3px var(--bg), 0 0 0 7px var(--brand-line)");
+    expect(ring).toContain("--focus-ring-inset:");
+  });
+
+  it("the ring follows focus itself, not only focus a keyboard gave", () => {
+    const flat = sheets.base.replace(/\s+/g, " ");
+    expect(flat).toContain(
+      ':root[data-input="controller"] :where(a, button, input, select, textarea, summary, [tabindex], [role="tab"], [role="radio"]):focus { outline: 2px solid transparent; outline-offset: 2px; box-shadow: var(--focus-ring); }',
+    );
+    expect(flat).toContain(
+      ':root[data-input="controller"] :where(.app-group) :where(summary, button, [tabindex]):focus { box-shadow: var(--focus-ring-inset); }',
+    );
+  });
+
+  it("a list or slider being changed with the D-pad is marked", () => {
+    expect(rule(sheets.base, ":is(select, input)[data-adjusting]")).toContain(
+      "border-color: var(--brand-line)",
+    );
+  });
+
+  it("the footer's hints stay hidden until a controller is used", () => {
+    expect(rule(sheets.base, ".pad-hints[hidden]")).toContain("display: none");
+  });
+});
+
+describe("a short window gives its height to the content", () => {
+  const short = media(sheets.base, "(max-height: 720px)").replace(/\s+/g, " ");
+
+  it("the page's own padding and title shrink", () => {
+    expect(short).toContain("--page-pad-y: var(--space-6)");
+    expect(short).toContain("--text-title: var(--text-title-min)");
+  });
+
+  it("the bars shrink, and what is sized from them is told", () => {
+    expect(short).toContain(".sysbar { padding-block: var(--space-3); }");
+    expect(short).toContain(".baseline { padding-block: var(--space-2); }");
+    expect(short).toContain("--shell-chrome:");
+  });
+
+  it("every screen takes its top and bottom padding from the one token", () => {
+    expect(sheets.base).not.toContain("padding: var(--space-10) var(--page-pad)");
+    expect(sheets.base.match(/padding: var\(--page-pad-y\) var\(--page-pad\)/g)?.length).toBe(4);
+  });
+});
