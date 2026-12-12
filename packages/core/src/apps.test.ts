@@ -34,6 +34,17 @@ describe("app catalog", () => {
     expect(gh[0]?.silentArgs).toBe("/S");
   });
 
+  it("offers Apollo on Windows via its GitHub release, since winget only copies its installer", () => {
+    const apps = APP_GROUPS.flatMap((g) => g.apps);
+    expect(apps.some((a) => a.id === "apollo")).toBe(true);
+    expect(getSelectedAppCommands(["apollo"])).toEqual([]);
+    const [gh] = getSelectedGithubReleases(["apollo"]);
+    expect(gh).toMatchObject({ repo: "ClassicOldSong/Apollo", silentArgs: "/S" });
+    const asset = new RegExp(gh?.assetPattern ?? "^$");
+    expect(asset.test("Apollo-0.4.6.exe")).toBe(true);
+    expect(asset.test("Apollo-0.4.6.exe.sha256")).toBe(false);
+  });
+
   it("dropped CCleaner and DriverEasy", () => {
     const ids = APP_GROUPS.flatMap((g) => g.apps).map((a) => a.wingetId);
     expect(ids).not.toContain("Piriform.CCleaner");

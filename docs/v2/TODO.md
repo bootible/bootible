@@ -581,6 +581,14 @@ Left over:
         from August 2025. It is not on Flathub or winget, so it would install
         from a development file on GitHub.
       - Artemis for Android is already in the app list.
+      - Apollo added to the Windows app list on 12 Dec 2026 (Gavin: yes to
+        Apollo, no Artemis Qt). It installs from its GitHub release, not winget:
+        winget lists its installer as a portable program, so winget would copy
+        the installer and never run it. The installer's kind (NSIS, silent with
+        `/S`) and its name in Windows' installed list ("Apollo") were read from
+        Apollo's source. Not run on an Ally: the install, the check that finds
+        it afterwards, and Apollo beside Sunshine are all unseen. Its login is
+        not set for the person as Sunshine's is; Apollo asks on first open.
 
 ## Stage 5 — macOS, then Linux (the go-live gate)
 

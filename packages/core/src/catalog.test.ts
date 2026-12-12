@@ -7,10 +7,12 @@ describe("CATALOG", () => {
     expect(new Set(ids).size).toBe(ids.length);
   });
 
-  it("every entry installs somehow (winget, flatpak, module, android or the maker's site)", () => {
+  it("every entry installs somehow (winget, flatpak, module, android, a GitHub release or the maker's site)", () => {
     for (const a of CATALOG) {
       expect(
-        Boolean(a.winget || a.flatpak || a.module || a.android || a.makerDownload),
+        Boolean(
+          a.winget || a.flatpak || a.module || a.android || a.githubRelease || a.makerDownload,
+        ),
         `${a.id} has no install method`,
       ).toBe(true);
     }
