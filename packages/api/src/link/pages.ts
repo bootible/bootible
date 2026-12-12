@@ -8,6 +8,10 @@
  * The approve page also loads /link/unlock.js, built from ./unlock: the step
  * that sends saved passwords to the handheld, locked so the server cannot read
  * them. The handheld's one-time key arrives after the # of the address.
+ *
+ * Passkeys: the sign-in page takes one, and the approve page offers to add one
+ * to the phone once the device is allowed. Both use the browser's own JSON
+ * helpers, and a phone without them is never shown the buttons.
  */
 
 export type Provider = "google" | "github" | "discord" | "twitch";
@@ -34,6 +38,14 @@ const CANNOT_DONE = `Allowed. This phone couldn't open your passwords, so your h
 const LATE_DONE = `Allowed, but your handheld had stopped waiting for your passwords. Its script will ask for them. ${DOWN}`;
 const WRONG_PASSPHRASE = "That passphrase didn't open your passwords. Try again.";
 const WORKING = "Opening your passwords…";
+const PASSKEY_UNKNOWN = "bootible doesn't know that passkey. Sign in another way.";
+const PASSKEY_STOPPED = "No passkey was used. Try again, or sign in another way.";
+const PASSKEY_ADDED = "Passkey added. Next time, choose Use a passkey.";
+const PASSKEY_HAVE = "This phone already has a passkey for bootible.";
+const PASSKEY_NOT_ADDED = "No passkey was added.";
+const PASSKEY_STALE = "Sign in again to add a passkey.";
+/** Kept in the tab by the sign-in page, so the approve page does not offer one again. */
+const PASSKEY_USED = "bootible-passkey-used";
 
 const esc = (s: string): string =>
   s
@@ -112,6 +124,36 @@ const SIGN_IN_SCRIPT = `
     });
   });
 
+  var passkey = document.getElementById("passkey");
+  var PKC = window.PublicKeyCredential;
+  if (PKC && PKC.parseRequestOptionsFromJSON && navigator.credentials) {
+    passkey.hidden = false;
+    passkey.addEventListener("click", function () {
+      say("");
+      passkey.disabled = true;
+      var stop = function (t) { passkey.disabled = false; say(t); };
+      var refusedBy = function (r, wrong) {
+        if (r.status === 429) { stop(root.dataset.busy); return; }
+        if (r.status >= 500) { stop(root.dataset.offline); return; }
+        stop(wrong);
+      };
+      fetch("/api/auth/passkey/generate-authenticate-options", { credentials: "same-origin" })
+        .then(function (r) {
+          if (!r.ok) { refusedBy(r, root.dataset.offline); return; }
+          return r.json().then(function (options) {
+            return navigator.credentials.get({ publicKey: PKC.parseRequestOptionsFromJSON(options) }).then(function (made) {
+              return post("passkey/verify-authentication", { response: made.toJSON() }).then(function (v) {
+                if (!v.ok) { refusedBy(v, root.dataset.passkeyUnknown); return; }
+                try { sessionStorage.setItem(root.dataset.passkeyUsed, "1"); } catch (e) {}
+                reload();
+              });
+            }, function () { stop(root.dataset.passkeyStopped); });
+          });
+        })
+        .catch(function () { stop(root.dataset.offline); });
+    });
+  }
+
   var emailForm = document.getElementById("email-form");
   var codeForm = document.getElementById("code-form");
 
@@ -171,12 +213,51 @@ const APPROVE_SCRIPT = `
   var id = root.dataset.id;
   var msg = document.getElementById("msg");
   var buttons = document.querySelectorAll("[data-allow]");
+  // Adding a passkey is offered once the device is allowed, to a phone that can
+  // make one and did not just sign in with one.
+  var offer = document.getElementById("passkey-offer");
+  var PKC = window.PublicKeyCredential;
+  var used = false;
+  try { used = !!offer && sessionStorage.getItem(offer.dataset.used) === "1"; } catch (e) {}
+  var canAdd = !!(offer && !used && PKC && PKC.parseCreationOptionsFromJSON && navigator.credentials);
+  var allowed = false;
   var finish = function (text) {
     document.getElementById("question").hidden = true;
     var out = document.getElementById("result");
     out.textContent = text;
     out.hidden = false;
+    if (allowed && canAdd) { offer.hidden = false; }
   };
+  if (canAdd) {
+    var add = document.getElementById("passkey-add");
+    var addMsg = document.getElementById("passkey-msg");
+    add.addEventListener("click", function () {
+      addMsg.textContent = "";
+      add.disabled = true;
+      var stop = function (t) { add.disabled = false; addMsg.textContent = t; };
+      var refusedBy = function (r) {
+        if (r.status === 429) { stop(root.dataset.busy); return; }
+        if (r.status === 401 || r.status === 403) { stop(offer.dataset.stale); return; }
+        stop(r.status >= 500 ? root.dataset.offline : offer.dataset.notAdded);
+      };
+      fetch("/api/auth/passkey/generate-register-options?authenticatorAttachment=platform", { credentials: "same-origin" })
+        .then(function (r) {
+          if (!r.ok) { refusedBy(r); return; }
+          return r.json().then(function (options) {
+            return navigator.credentials.create({ publicKey: PKC.parseCreationOptionsFromJSON(options) }).then(function (made) {
+              return fetch("/api/auth/passkey/verify-registration", { method: "POST", headers: { "content-type": "application/json" }, credentials: "same-origin", body: JSON.stringify({ response: made.toJSON() }) }).then(function (v) {
+                if (!v.ok) { refusedBy(v); return; }
+                offer.hidden = true;
+                var done = document.getElementById("passkey-done");
+                done.textContent = offer.dataset.added;
+                done.hidden = false;
+              });
+            }, function (err) { stop(err && err.name === "InvalidStateError" ? offer.dataset.have : offer.dataset.notAdded); });
+          });
+        })
+        .catch(function () { stop(root.dataset.offline); });
+    });
+  }
   var enable = function (on) { buttons.forEach(function (b) { b.disabled = !on; }); };
 
   buttons.forEach(function (b) {
@@ -186,6 +267,7 @@ const APPROVE_SCRIPT = `
       enable(false);
       fetch("/api/link/" + id + "/decide", { method: "POST", headers: { "content-type": "application/json" }, credentials: "same-origin", body: JSON.stringify({ allow: allow }) })
         .then(function (r) {
+          allowed = r.ok && allow;
           if (r.ok && allow && window.bootibleUnlock) { window.bootibleUnlock(finish, root.dataset.allowed); return; }
           if (r.ok) { finish(allow ? root.dataset.allowed : root.dataset.refused); return; }
           if (r.status === 410) { finish(root.dataset.gone); return; }
@@ -206,8 +288,9 @@ export function signInPage(id: string, providers: readonly Provider[], nonce = "
         `<button type="button" data-provider="${p}">Continue with ${PROVIDER_NAMES[p]}</button>`,
     )
     .join("\n    ");
-  const body = `<main id="app" data-id="${esc(id)}" data-wrong="${esc("That email or password isn't right.")}" data-verify="${esc("Check your email for the link we sent, then sign in again.")}" data-badcode="${esc("That code didn't match. Try the next one your app shows.")}" data-badbackup="${esc("That backup code didn't match. Each code works once.")}" data-offline="${esc(OFFLINE)}" data-busy="${esc(BUSY)}">
+  const body = `<main id="app" data-id="${esc(id)}" data-wrong="${esc("That email or password isn't right.")}" data-verify="${esc("Check your email for the link we sent, then sign in again.")}" data-badcode="${esc("That code didn't match. Try the next one your app shows.")}" data-badbackup="${esc("That backup code didn't match. Each code works once.")}" data-offline="${esc(OFFLINE)}" data-busy="${esc(BUSY)}" data-passkey-unknown="${esc(PASSKEY_UNKNOWN)}" data-passkey-stopped="${esc(PASSKEY_STOPPED)}" data-passkey-used="${PASSKEY_USED}">
   <h1>Sign in to bootible</h1>
+  <button type="button" id="passkey" hidden>Use a passkey</button>
   ${social}
   <form id="email-form">
     <label for="email">Email</label>
@@ -228,9 +311,29 @@ export function signInPage(id: string, providers: readonly Provider[], nonce = "
   return shell("Sign in to bootible", body, SIGN_IN_SCRIPT, nonce);
 }
 
-/** `email` is the signed-in account's; with none, the page names no account. */
-export function approvePage(id: string, code: string, nonce = "", email = ""): string {
+/**
+ * `email` is the signed-in account's; with none, the page names no account.
+ * `passkeyOffer` puts the step that adds a passkey in the page; the server only
+ * takes one from a recent sign-in, so index.ts leaves it out for an older one.
+ */
+export function approvePage(
+  id: string,
+  code: string,
+  nonce = "",
+  email = "",
+  passkeyOffer = false,
+): string {
   const account = email ? `\n    <p>Signed in as ${esc(email)}</p>` : "";
+  const offer = passkeyOffer
+    ? `
+  <div id="passkey-offer" hidden data-used="${PASSKEY_USED}" data-added="${esc(PASSKEY_ADDED)}" data-have="${esc(PASSKEY_HAVE)}" data-not-added="${esc(PASSKEY_NOT_ADDED)}" data-stale="${esc(PASSKEY_STALE)}">
+    <h1>Skip the password next time?</h1>
+    <p>Add a passkey, and this phone signs you in to bootible with its fingerprint, face or screen lock.</p>
+    <button type="button" class="primary" id="passkey-add">Add a passkey</button>
+    <p class="msg" id="passkey-msg" role="alert"></p>
+  </div>
+  <p id="passkey-done" hidden></p>`
+    : "";
   const body = `<main id="app" data-id="${esc(id)}" data-allowed="${esc(ALLOWED_DONE)}" data-refused="${esc(REFUSED_DONE)}" data-gone="${esc(GONE)}" data-offline="${esc(OFFLINE)}" data-busy="${esc(BUSY)}">
   <div id="question">
     <h1>Allow this device?</h1>${account}
@@ -251,7 +354,7 @@ export function approvePage(id: string, code: string, nonce = "", email = ""): s
     <p class="msg" id="unlock-msg" role="alert"></p>
     <p class="foot">Forgot it? Use your recovery code in the bootible app on your PC.</p>
   </form>
-  <p id="result" hidden></p>
+  <p id="result" hidden></p>${offer}
 </main>`;
   return shell("Allow this device?", body, APPROVE_SCRIPT, nonce, UNLOCK_PATH);
 }

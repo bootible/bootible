@@ -1,3 +1,4 @@
+import { passkey } from "@better-auth/passkey";
 import type { IncomingRequestCfProperties } from "@cloudflare/workers-types";
 import { betterAuth } from "better-auth";
 import { bearer, twoFactor } from "better-auth/plugins";
@@ -10,7 +11,7 @@ const pair = (id?: string, secret?: string) =>
 
 /** OAuth providers, each enabled only when its id+secret pair is present, so the
  *  Worker boots with just email/password until the Bootible account's OAuth apps
- *  are wired. (Passkeys: add the @better-auth passkey plugin in a follow-up.) */
+ *  are wired. */
 export function socialProviders(env: Bindings) {
   const google = pair(env.GOOGLE_CLIENT_ID, env.GOOGLE_CLIENT_SECRET);
   const github = pair(env.GITHUB_CLIENT_ID, env.GITHUB_CLIENT_SECRET);
@@ -104,7 +105,20 @@ export function createAuth(env?: Bindings, cf?: IncomingRequestCfProperties, bas
         // Authorization: Bearer — cleaner than cookies for a native client.
         // twoFactor: optional TOTP (authenticator app) second factor. issuer is
         // what authenticator apps show as the account name (bootible: <email>).
-        plugins: [bearer(), twoFactor({ issuer: "bootible" })],
+        // passkey: a passkey belongs to PASSKEY_RP_ID (bootible.dev) for good; one
+        // made under another name stops working if this changes. Unset (local dev
+        // and tests), it is this server's own host. A passkey is only taken from
+        // this server's own pages, so one page under bootible.dev cannot use it
+        // from another.
+        plugins: [
+          bearer(),
+          twoFactor({ issuer: "bootible" }),
+          passkey({
+            rpName: "bootible",
+            ...(env?.PASSKEY_RP_ID ? { rpID: env.PASSKEY_RP_ID } : {}),
+            ...(baseURL ? { origin: baseURL } : {}),
+          }),
+        ],
         // The desktop social-sign-in redirect target (custom protocol) must be trusted.
         trustedOrigins: ["bootible://"],
       },

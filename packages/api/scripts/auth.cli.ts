@@ -5,6 +5,7 @@
 // session/geo fields), and SQLite is the same dialect D1 runs — so the emitted SQL
 // is what we apply to D1. The Worker itself uses src/auth.ts (native D1).
 
+import { passkey } from "@better-auth/passkey";
 import { betterAuth } from "better-auth";
 import { twoFactor } from "better-auth/plugins";
 import { withCloudflare } from "better-auth-cloudflare";
@@ -13,7 +14,7 @@ import Database from "better-sqlite3";
 export const auth = betterAuth({
   ...withCloudflare(
     { autoDetectIpAddress: true, geolocationTracking: false, cf: {} },
-    { emailAndPassword: { enabled: true }, socialProviders: {}, plugins: [twoFactor()] },
+    { emailAndPassword: { enabled: true }, socialProviders: {}, plugins: [twoFactor(), passkey()] },
   ),
   // better-auth auto-detects a better-sqlite3 instance and uses its Kysely dialect.
   database: new Database(":memory:"),

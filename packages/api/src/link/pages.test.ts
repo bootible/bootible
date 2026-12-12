@@ -1,9 +1,7 @@
-import type { D1Database } from "@cloudflare/workers-types";
 import { describe, expect, it } from "vitest";
-import type { D1Like, D1StmtLike } from "../db";
 import type { Bindings } from "../env";
 import app from "../index";
-import { freshDb } from "../test-d1";
+import { freshDb, withAuthShape } from "../test-d1";
 import { startLink } from "./db";
 import { approvePage, donePage, goneLinkPage, signInPage } from "./pages";
 
@@ -119,24 +117,6 @@ describe("done and gone pages", () => {
 });
 
 // ── GET /link/:id ────────────────────────────────────────────────────────────
-
-/** better-auth needs batch, exec and prepare on its database; this adds them to the in-memory one. */
-function withAuthShape(db: D1Like): D1Database {
-  const unsupported = async () => {
-    throw new Error("better-auth used a D1 call this fake does not have");
-  };
-  const wrap = (stmt: D1StmtLike): unknown => ({
-    bind: (...values: unknown[]) => wrap(stmt.bind(...values)),
-    all: async () => ({ ...(await stmt.all()), meta: { changes: 0 } }),
-    first: () => stmt.first(),
-    run: () => stmt.run(),
-  });
-  return {
-    prepare: (q: string) => wrap(db.prepare(q)),
-    batch: unsupported,
-    exec: unsupported,
-  } as unknown as D1Database;
-}
 
 async function setup(over: Partial<Bindings> = {}) {
   const db = freshDb("0000_better_auth.sql", "0005_link.sql", "0006_link_secrets.sql");
