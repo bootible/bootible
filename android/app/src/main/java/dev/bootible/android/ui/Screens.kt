@@ -26,12 +26,18 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -109,8 +115,13 @@ private fun ColumnScope.ChooseScreen(model: SetupModel, onAllowInstalls: () -> U
     val firstId = model.catalog.apps.firstOrNull()?.id
     Header(model)
     Spacer(Modifier.padding(top = 8.dp))
+    var listHasFocus by remember { mutableStateOf(false) }
     LazyColumn(
-        modifier = Modifier.weight(1f).fillMaxWidth().testTag("app-list"),
+        modifier = Modifier
+            .weight(1f)
+            .fillMaxWidth()
+            .onFocusChanged { listHasFocus = it.hasFocus }
+            .testTag("app-list"),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         for (group in model.catalog.groups) {
@@ -130,7 +141,12 @@ private fun ColumnScope.ChooseScreen(model: SetupModel, onAllowInstalls: () -> U
             }
         }
     }
-    LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+    // Touch mode gives nothing focus. The first press on the controller leaves
+    // touch mode: then the first app takes focus, unless a row already has it.
+    val inputMode = LocalInputModeManager.current.inputMode
+    LaunchedEffect(inputMode) {
+        if (inputMode == InputMode.Keyboard && !listHasFocus) runCatching { first.requestFocus() }
+    }
     val n = model.selected.size
     if (model.needsInstallPermission) {
         Text(

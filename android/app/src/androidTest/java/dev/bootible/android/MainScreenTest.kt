@@ -9,14 +9,15 @@ import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.pressKey
-import androidx.compose.ui.test.requestFocus
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import dev.bootible.android.ui.MainActivity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -89,8 +90,12 @@ class MainScreenTest {
 
     @Test
     fun theDpadMovesAndAOrCentreSelects() {
-        compose.onNodeWithTag("app:obtainium").requestFocus()
-        compose.onNodeWithTag("app:obtainium").assertIsFocused()
+        // Pressing a controller button leaves touch mode, as on the handheld; the
+        // first app then takes focus by itself.
+        InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+        compose.waitUntil(5_000) {
+            compose.onAllNodes(hasTestTag("app:obtainium") and isFocused()).fetchSemanticsNodes().isNotEmpty()
+        }
         compose.onNodeWithTag("app:obtainium").performKeyInput { pressKey(Key.DirectionDown) }
         compose.onNodeWithTag("app:fdroid").assertIsFocused()
         compose.onNodeWithTag("app:fdroid").performKeyInput { pressKey(Key.ButtonA) }
