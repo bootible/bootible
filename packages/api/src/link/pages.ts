@@ -4,9 +4,16 @@
  * escaped, and the id and the copy reach the one inline script through data-
  * attributes, never by building script text. The route sends a CSP that allows only
  * this script, by nonce, so there are no inline handlers and no outside files.
+ *
+ * The approve page also loads /link/unlock.js, built from ./unlock: the step
+ * that sends saved passwords to the handheld, locked so the server cannot read
+ * them. The handheld's one-time key arrives after the # of the address.
  */
 
 export type Provider = "google" | "github" | "discord" | "twitch";
+
+/** Where the approve page's second script is served. */
+export const UNLOCK_PATH = "/link/unlock.js";
 
 const PROVIDER_NAMES: Record<Provider, string> = {
   google: "Google",
@@ -20,6 +27,13 @@ const REFUSED_DONE = "Not allowed. Nothing was shared.";
 const GONE = "This code has run out. Make a new one on your handheld.";
 const OFFLINE = "Couldn't reach bootible. Check your connection and try again.";
 const BUSY = "Too many tries. Wait a minute, then try again.";
+const DOWN = "You can put your phone down.";
+const SENT_DONE = `Allowed, with your saved passwords. ${DOWN}`;
+const NONE_DONE = `Allowed. None of your profiles has a saved password, so nothing more was sent. ${DOWN}`;
+const CANNOT_DONE = `Allowed. This phone couldn't open your passwords, so your handheld's script will ask for them. ${DOWN}`;
+const LATE_DONE = `Allowed, but your handheld had stopped waiting for your passwords. Its script will ask for them. ${DOWN}`;
+const WRONG_PASSPHRASE = "That passphrase didn't open your passwords. Try again.";
+const WORKING = "Opening your passwords…";
 
 const esc = (s: string): string =>
   s
@@ -50,8 +64,9 @@ button:disabled{opacity:.6;cursor:default}
 .foot{font-size:14px;margin:16px 0 0}
 `;
 
-function shell(title: string, body: string, script = "", nonce = ""): string {
-  const tag = script ? `<script nonce="${esc(nonce)}">${script}</script>` : "";
+function shell(title: string, body: string, script = "", nonce = "", file = ""): string {
+  const inline = script ? `<script nonce="${esc(nonce)}">${script}</script>` : "";
+  const tag = file ? `${inline}<script src="${esc(file)}" defer></script>` : inline;
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><style>${STYLE}</style></head>
 <body>${body}${tag}</body></html>`;
@@ -63,6 +78,10 @@ const SIGN_IN_SCRIPT = `
   var id = root.dataset.id;
   var msg = document.getElementById("msg");
   var say = function (t) { msg.textContent = t; };
+  // The handheld's one-time key rides after the #. Signing in reloads this page,
+  // and a provider takes it away altogether, so the key waits in this tab.
+  var key = /[#&]k=([A-Za-z0-9_-]{87})(?:&|$)/.exec(location.hash);
+  if (key) { try { sessionStorage.setItem("bootible-link-key:" + id, key[1]); } catch (e) {} }
   var post = function (path, body) {
     return fetch("/api/auth/" + path, { method: "POST", headers: { "content-type": "application/json" }, credentials: "same-origin", body: JSON.stringify(body) });
   };
@@ -167,6 +186,7 @@ const APPROVE_SCRIPT = `
       enable(false);
       fetch("/api/link/" + id + "/decide", { method: "POST", headers: { "content-type": "application/json" }, credentials: "same-origin", body: JSON.stringify({ allow: allow }) })
         .then(function (r) {
+          if (r.ok && allow && window.bootibleUnlock) { window.bootibleUnlock(finish, root.dataset.allowed); return; }
           if (r.ok) { finish(allow ? root.dataset.allowed : root.dataset.refused); return; }
           if (r.status === 410) { finish(root.dataset.gone); return; }
           if (r.status === 401) { location.assign("/link/" + id); return; }
@@ -221,9 +241,19 @@ export function approvePage(id: string, code: string, nonce = "", email = ""): s
     <button type="button" data-allow="false">No</button>
     <p class="msg" id="msg" role="alert"></p>
   </div>
+  <form id="unlock" hidden data-sent="${esc(SENT_DONE)}" data-none="${esc(NONE_DONE)}" data-cannot="${esc(CANNOT_DONE)}" data-gone="${esc(LATE_DONE)}" data-wrong="${esc(WRONG_PASSPHRASE)}" data-working="${esc(WORKING)}">
+    <h1>Send your saved passwords too?</h1>
+    <p>Your handheld can then set them without asking you to type. They are locked on this phone for that one handheld. bootible can't read them.</p>
+    <label for="passphrase">Sync passphrase</label>
+    <input id="passphrase" name="sync-passphrase" type="password" autocomplete="off" autocapitalize="none" required>
+    <button type="submit" class="primary">Send passwords</button>
+    <button type="button" id="unlock-skip">Not now</button>
+    <p class="msg" id="unlock-msg" role="alert"></p>
+    <p class="foot">Forgot it? Use your recovery code in the bootible app on your PC.</p>
+  </form>
   <p id="result" hidden></p>
 </main>`;
-  return shell("Allow this device?", body, APPROVE_SCRIPT, nonce);
+  return shell("Allow this device?", body, APPROVE_SCRIPT, nonce, UNLOCK_PATH);
 }
 
 export function donePage(allowed: boolean): string {
