@@ -19,7 +19,6 @@ import {
   type AndroidConfig,
   type AndroidStepEvent,
   androidCatalog,
-  androidPackageFor,
   type DeviceEntry,
   loadRegistry,
   normalizeAndroidConfig,
@@ -33,9 +32,14 @@ import {
   type ReceiptEntry,
   undoAndroid,
 } from "../../packages/app/src/main/android-executor.ts";
+import { androidPackageFor } from "../../packages/core/src/catalog.ts";
 
 const repo = join(import.meta.dirname, "..", "..");
 const sdk = process.env.ANDROID_HOME ?? process.env.ANDROID_SDK_ROOT ?? "";
+if (!sdk || !existsSync(join(sdk, "build-tools"))) {
+  console.error("No Android SDK was found. Set ANDROID_HOME to one with build-tools and a platform.");
+  process.exit(2);
+}
 const work = mkdtempSync(join(tmpdir(), "bootible-adb-"));
 
 function run(cmd: string, args: string[]): string {
