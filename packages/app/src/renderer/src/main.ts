@@ -17,6 +17,7 @@ import "./features/deck/adapter";
 import "./features/rog/adapter";
 import appIcon from "./assets/app-icon.svg";
 import appIconSmall from "./assets/app-icon-32.svg";
+import { watchKeyboard } from "./components/OnScreenKeyboard";
 import { afterSignIn, cloud, refreshAccount } from "./features/auth";
 import { watchEarlierWrite } from "./features/earlier-write";
 import { hydrateDevices, hydratePlatforms } from "./features/rog/device";
@@ -39,6 +40,7 @@ if (welcomeLogo) welcomeLogo.src = appIcon;
 
 wireShell((url) => void window.bootible?.openPath?.(url));
 watchInput();
+watchKeyboard();
 
 // The footer shows the real app version (the only place a version appears).
 const versionText = document.querySelector<HTMLElement>("#app-version");

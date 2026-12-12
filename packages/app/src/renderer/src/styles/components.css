@@ -992,3 +992,156 @@ textarea.form-control {
 .section-head {
   font-weight: var(--weight-regular);
 }
+
+/* ── OnScreenKeyboard ──
+   A panel along the bottom of the window, opened by A on a text box or a tap
+   with a finger. It is for a finger or a controller, so every key is a full
+   target whatever the page is marked. The page keeps showing above it, with
+   room left under the screen so the box being typed in can sit clear of it. */
+.osk {
+  position: fixed;
+  inset: auto 0 0;
+  width: min(100%, 1040px);
+  max-width: 100%;
+  max-height: 100%;
+  margin: 0 auto;
+  padding: var(--space-4);
+  overflow-y: auto;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line-strong);
+  border-bottom: none;
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+}
+
+.osk::backdrop {
+  background: transparent;
+}
+
+:root[data-keyboard] .views {
+  padding-bottom: var(--keyboard-height);
+}
+
+.osk-top {
+  position: relative;
+  margin-bottom: var(--space-3);
+}
+
+/* The box's name set into the top edge of what it holds, like a panel label. */
+.osk-label {
+  position: absolute;
+  top: calc(var(--text-2xs) / -2 - 1px);
+  left: var(--space-3);
+  padding: 0 var(--space-1);
+  background: var(--surface);
+  color: var(--dim);
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  letter-spacing: var(--tracking-label);
+  line-height: var(--leading-tight);
+  text-transform: uppercase;
+}
+
+.osk-preview {
+  display: flex;
+  align-items: center;
+  min-height: var(--target-min);
+  padding: var(--space-2) var(--space-3);
+  overflow: hidden;
+  background: var(--raised);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  font-size: var(--text-lg);
+  white-space: pre;
+}
+
+.osk-caret {
+  align-self: stretch;
+  width: 2px;
+  margin: 0 1px;
+  background: var(--brand-line);
+}
+
+.osk-rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.osk-row {
+  display: flex;
+  gap: var(--space-2);
+}
+
+/* A number pad is three keys wide: it does not need the whole window. */
+.osk[data-kind="number"] .osk-rows,
+.osk[data-kind="tel"] .osk-rows {
+  max-width: 420px;
+  margin: 0 auto;
+}
+
+.osk-key {
+  flex: var(--key-width, 1) 1 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  min-width: var(--target-min);
+  min-height: var(--target-min);
+  padding: 0 var(--space-1);
+  background: var(--raised);
+  color: var(--ink);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  font-family: inherit;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+
+.osk-key:active {
+  transform: scale(0.97);
+}
+
+.osk-key[aria-pressed="true"] {
+  border-color: var(--brand-line);
+  box-shadow: inset 0 0 0 1px var(--brand-line);
+}
+
+.osk-key[aria-pressed="true"]:focus-visible,
+:root[data-input="controller"] .osk-key[aria-pressed="true"]:focus {
+  box-shadow:
+    inset 0 0 0 1px var(--brand-line),
+    var(--focus-ring);
+}
+
+.osk-done {
+  background: var(--brand);
+  color: var(--on-brand);
+  border-color: var(--brand-line);
+}
+
+/* Which controller button presses a key from anywhere: only with a controller. */
+.osk-pad {
+  display: none;
+  place-items: center;
+  min-width: var(--space-5);
+  height: var(--space-5);
+  padding: 0 var(--space-1);
+  border: 1px solid currentColor;
+  border-radius: var(--radius-full);
+  font: inherit;
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-bold);
+}
+
+:root[data-input="controller"] .osk-pad {
+  display: inline-grid;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .osk-key:hover {
+    border-color: var(--ink);
+  }
+}

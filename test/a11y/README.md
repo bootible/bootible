@@ -36,10 +36,11 @@ see that it can still fail.
 | Reduced motion | No animation or transition is left running |
 | Copy and paste | No field blocks copy, cut or paste |
 | In the hand | At 1280 by 800 with the page marked for a finger or a controller, no control is under 44px and the D-pad reaches every control. The reach is worked out by the app's own controller code |
+| The on-screen keyboard | A is pressed on the welcome screen's email box through the app's own controller code, and every check above runs with the keyboard open: its keys are named, Tab goes round them and stays in, none is under 44px and the D-pad reaches every one |
 
 ## Screens covered
 
-Welcome, platform, verify email, two-step code, and for a Windows handheld and a
+Welcome, the welcome screen with the on-screen keyboard open on its email box, platform, verify email, two-step code, and for a Windows handheld and a
 Linux handheld: devices, home, configure, apps, access and build media. For Windows
 also watch, verify, done, and build media while a write is running, after it is
 cancelled and after it finishes. Signed in: the sync key screen and its recovery

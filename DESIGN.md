@@ -72,6 +72,7 @@ Dark and light themes. The app follows the system setting; View, Theme overrides
 - **One focus ring everywhere**, on `:focus-visible`: a 2px gap in the surface colour, then 2px of `--brand`.
 - **Minimum target:** 32px with a pointer, 44px with a finger or a controller. Every control takes its size from the control-height tokens, and the page raises those when `lib/input-mode` marks it `data-targets="large"`. A control with a pixel size of its own stays small on a handheld.
 - **Controller:** the D-pad moves focus to the nearest control, A presses, B is Back, Menu goes to the screen's one primary button. While a controller is in use the ring is 4px, and the footer says what the buttons do.
+- **On-screen keyboard:** A on a text box, or a tap on one with a finger, opens the in-app keyboard along the bottom of the window; a mouse click or a real keyboard never does. On it the D-pad moves between keys, A types, B closes, X deletes, Y is Shift (once for one capital, twice for caps), LB and RB move the cursor and Menu is Done. Each of those keys shows its button while a controller is in use. Keys are 44px or more whatever the input, and a key typed on a real keyboard closes it.
 - **Short windows:** at 720px tall or less the bars, the page's top and bottom padding and the title shrink.
 - **One primary button per screen.**
 - Selected state never relies on colour alone.

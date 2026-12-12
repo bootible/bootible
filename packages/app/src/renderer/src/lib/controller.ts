@@ -2,7 +2,9 @@
 // way a handheld's own menus work. The D-pad or left stick moves to the nearest
 // control in that direction, A presses it, B goes back, the bumpers change tab
 // and the right stick scrolls. Nothing here knows about any one screen: it
-// works on whatever can take focus, so a new screen needs no wiring.
+// works on whatever can take focus, so a new screen needs no wiring. A control
+// marked data-pad="x" (or y, lb, rb, menu) is pressed by that button from
+// anywhere in the scope: the on-screen keyboard's Delete, Shift and Done.
 
 export type Direction = "up" | "down" | "left" | "right";
 
@@ -23,6 +25,9 @@ export interface PadState {
   nextTab: boolean;
   /** The Menu (Start) button: go to the screen's main button. */
   main: boolean;
+  /** The X and Y buttons: they press a control marked for them, if there is one. */
+  x: boolean;
+  y: boolean;
   /** Right stick, up to down: -1 to 1, 0 inside the dead zone. */
   scroll: number;
 }
@@ -48,6 +53,8 @@ export const SCROLL_SPEED = 900;
 const BUTTON = {
   a: 0,
   b: 1,
+  x: 2,
+  y: 3,
   lb: 4,
   rb: 5,
   menu: 9,
@@ -99,6 +106,8 @@ export function readPad(pad: PadLike): PadState {
     previousTab: pressed(pad, BUTTON.lb),
     nextTab: pressed(pad, BUTTON.rb),
     main: pressed(pad, BUTTON.menu),
+    x: pressed(pad, BUTTON.x),
+    y: pressed(pad, BUTTON.y),
     scroll: Math.abs(rightY) >= STICK_THRESHOLD ? rightY : 0,
   };
 }
@@ -194,8 +203,15 @@ function firstControl(controls: readonly HTMLElement[]): HTMLElement | null {
 const isSelect = (el: Element): el is HTMLSelectElement => el instanceof HTMLSelectElement;
 const isRange = (el: Element): el is HTMLInputElement =>
   el instanceof HTMLInputElement && el.type === "range";
-const isText = (el: Element): boolean =>
+const isText = (el: unknown): el is HTMLInputElement | HTMLTextAreaElement =>
   el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && TEXT_TYPES.has(el.type));
+
+/** A box that takes typed text, and is not read-only or switched off. */
+export const isTextBox = (el: unknown): el is HTMLInputElement | HTMLTextAreaElement =>
+  isText(el) && !el.readOnly && !el.disabled;
+
+/** Sent from a text box when A is pressed on it: the on-screen keyboard opens. */
+export const TYPE_EVENT = "bootible:type";
 
 function announceChange(el: HTMLElement): void {
   el.dispatchEvent(new Event("input", { bubbles: true }));
@@ -226,6 +242,8 @@ const NOTHING: PadState = {
   previousTab: false,
   nextTab: false,
   main: false,
+  x: false,
+  y: false,
   scroll: 0,
 };
 
@@ -236,6 +254,8 @@ const buttonsOf = (pad: PadState) => ({
   previousTab: pad.previousTab,
   nextTab: pad.nextTab,
   main: pad.main,
+  x: pad.x,
+  y: pad.y,
 });
 
 export interface ControllerOptions {
@@ -321,7 +341,11 @@ export function createController(options: ControllerOptions = {}): Controller {
       return;
     }
     // A text box already has the cursor; pressing it must not submit anything.
-    if (isText(el)) return;
+    // It asks for the on-screen keyboard instead.
+    if (isText(el)) {
+      if (isTextBox(el)) el.dispatchEvent(new CustomEvent(TYPE_EVENT, { bubbles: true }));
+      return;
+    }
     el.click();
   }
 
@@ -358,6 +382,13 @@ export function createController(options: ControllerOptions = {}): Controller {
     if (!next) return;
     next.click();
     focus(next);
+  }
+
+  /** Press the control marked for this button, if the scope has one. */
+  function shortcut(button: "x" | "y" | "lb" | "rb" | "menu"): boolean {
+    const control = reachable(doc, rectOf).find((el) => el.dataset.pad === button);
+    control?.click();
+    return control !== undefined;
   }
 
   /** Go to the screen's one main button, wherever it is on a long page. It is not pressed. */
@@ -403,9 +434,11 @@ export function createController(options: ControllerOptions = {}): Controller {
 
       if (pad.press && !was.press) press();
       if (pad.back && !was.back) back();
-      if (pad.previousTab && !was.previousTab) changeTab(-1);
-      if (pad.nextTab && !was.nextTab) changeTab(1);
-      if (pad.main && !was.main) toMain();
+      if (pad.previousTab && !was.previousTab && !shortcut("lb")) changeTab(-1);
+      if (pad.nextTab && !was.nextTab && !shortcut("rb")) changeTab(1);
+      if (pad.main && !was.main && !shortcut("menu")) toMain();
+      if (pad.x && !was.x) shortcut("x");
+      if (pad.y && !was.y) shortcut("y");
       was = buttonsOf(pad);
 
       if (pad.scroll !== 0 && elapsed > 0) scroll(pad.scroll, elapsed);
@@ -426,6 +459,8 @@ const idle = (pad: PadState): boolean =>
   !pad.previousTab &&
   !pad.nextTab &&
   !pad.main &&
+  !pad.x &&
+  !pad.y &&
   pad.scroll === 0;
 
 /** The parts of a window the controller loop uses. */
