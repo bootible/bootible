@@ -537,6 +537,20 @@ export const CATALOG: readonly CatalogApp[] = [
     flatpak: "dev.lizardbyte.app.Sunshine",
     setupOnly: true, // configured (with creds) on the device-setup streaming section
   },
+  {
+    id: "apollo",
+    name: "Apollo (server)",
+    category: "Streaming",
+    desc: "Sunshine fork that gives each device you stream to a screen of its own. Use it or Sunshine, not both",
+    // winget lists Apollo's installer as a portable program, so winget would
+    // copy the installer and never run it. Installed from its GitHub release.
+    githubRelease: {
+      repo: "ClassicOldSong/Apollo",
+      assetPattern: "^Apollo-[\\d.]+\\.exe$",
+      silentArgs: "/S",
+      displayName: "Apollo",
+    },
+  },
   { id: "parsec", name: "Parsec", category: "Streaming", winget: { id: "Parsec.Parsec" } },
   {
     id: "steamlink",
