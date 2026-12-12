@@ -357,18 +357,23 @@ export function watchKeyboard(win: KeyboardWindow = window): () => void {
   const onAsk = (event: Event): void => {
     if (isTextBox(event.target)) openKeyboard(event.target);
   };
+  // Changing screen closes it before the router moves focus to the new
+  // screen's heading, which cannot take focus while this modal holds the page.
+  // The router listens for hashchange from the moment the app loads, so this
+  // listens for popstate, which a change of hash fires first. hashchange is
+  // the fallback for anything that changes the hash without it.
   const onRoute = (): void => closeKeyboard(false);
-  // In the capture phase, so it closes before the router's own listener runs:
-  // the new screen's heading cannot take focus while this modal holds the page.
   doc.addEventListener("pointerdown", onPointer, true);
   doc.addEventListener("click", onTap);
   doc.addEventListener(TYPE_EVENT, onAsk);
-  win.addEventListener("hashchange", onRoute, true);
+  win.addEventListener("popstate", onRoute);
+  win.addEventListener("hashchange", onRoute);
   return () => {
     doc.removeEventListener("pointerdown", onPointer, true);
     doc.removeEventListener("click", onTap);
     doc.removeEventListener(TYPE_EVENT, onAsk);
-    win.removeEventListener("hashchange", onRoute, true);
+    win.removeEventListener("popstate", onRoute);
+    win.removeEventListener("hashchange", onRoute);
     closeKeyboard(false);
   };
 }

@@ -358,6 +358,8 @@ describe("closing", () => {
     window.addEventListener("hashchange", route);
     stop = watchKeyboard(window);
     pressA(box('<input aria-label="Name" />'));
+    // A change of hash fires popstate, then hashchange, as Chromium does.
+    window.dispatchEvent(new PopStateEvent("popstate"));
     window.dispatchEvent(new HashChangeEvent("hashchange"));
     window.removeEventListener("hashchange", route);
     expect(openWhenRouted).toBe(false);
