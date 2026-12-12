@@ -90,9 +90,11 @@ class MainScreenTest {
 
     @Test
     fun theDpadMovesAndAOrCentreSelects() {
-        // Pressing a controller button leaves touch mode, as on the handheld; the
-        // first app then takes focus by itself.
-        InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+        // The first D-pad press leaves touch mode, as on the handheld, and Android
+        // uses that press up doing it; the first app then takes focus by itself.
+        // A real key event, because setInTouchMode doesn't reach the window before
+        // Android 13.
+        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_DOWN)
         compose.waitUntil(5_000) {
             compose.onAllNodes(hasTestTag("app:obtainium") and isFocused()).fetchSemanticsNodes().isNotEmpty()
         }

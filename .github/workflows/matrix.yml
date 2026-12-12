@@ -225,7 +225,16 @@ jobs:
         with:
           node-version: "22"
           cache: "npm"
-      - run: npm ci
+      - name: Install
+        shell: bash
+        # wrangler's workerd (packages/api only) has no Windows Arm build, and
+        # the app never needs it, so Windows Arm installs just the app's packages.
+        run: |
+          if [ "${{ matrix.host.host }}" = "win-arm64" ]; then
+            npm ci -w @bootible/app -w @bootible/core --include-workspace-root
+          else
+            npm ci
+          fi
       - run: npm run build:app -w @bootible/app
       - name: Cache wimlib
         if: startsWith(matrix.host.host, 'mac-')
@@ -248,12 +257,16 @@ jobs:
           case "$HOST" in
             win-x64) npx electron-builder --win dir --x64 --publish never
                      echo "APP_DIR=packages/app/dist/win-unpacked" >> "$GITHUB_ENV" ;;
+            win-arm64) npx electron-builder --win dir --arm64 --publish never
+                       echo "APP_DIR=packages/app/dist/win-arm64-unpacked" >> "$GITHUB_ENV" ;;
             mac-arm64) npx electron-builder --mac dir --arm64 --publish never -c.mac.identity=null
                        echo "APP_DIR=packages/app/dist/mac-arm64/bootible.app" >> "$GITHUB_ENV" ;;
             mac-x64) npx electron-builder --mac dir --x64 --publish never -c.mac.identity=null
                      echo "APP_DIR=packages/app/dist/mac/bootible.app" >> "$GITHUB_ENV" ;;
             linux-x64) npx electron-builder --linux AppImage --x64 --publish never
                        echo "APP_DIR=packages/app/dist/linux-unpacked" >> "$GITHUB_ENV" ;;
+            linux-arm64) npx electron-builder --linux AppImage --arm64 --publish never
+                         echo "APP_DIR=packages/app/dist/linux-arm64-unpacked" >> "$GITHUB_ENV" ;;
             *) echo "::error::No packaging step for host $HOST yet"; exit 1 ;;
           esac
       - name: Smoke test the packaged app
@@ -279,11 +292,21 @@ jobs:
       - name: Keep the Linux app
         # The AppImage, for trying the build on a Linux PC or a Steam Deck in
         # Desktop Mode. Unsigned, so it is never handed to anyone else.
-        if: matrix.host.host == 'linux-x64'
+        if: startsWith(matrix.host.host, 'linux-')
         uses: actions/upload-artifact@v4
         with:
-          name: bootible-linux-x64
-          path: packages/app/dist/bootible-x86_64.AppImage
+          name: bootible-${{ matrix.host.host }}
+          path: packages/app/dist/*.AppImage
+          retention-days: 7
+          if-no-files-found: error
+      - name: Keep the Windows app
+        # The unpacked app (run bootible.exe inside), for trying the build on a
+        # Windows handheld. Unsigned, so it is never handed to anyone else.
+        if: startsWith(matrix.host.host, 'win-')
+        uses: actions/upload-artifact@v4
+        with:
+          name: bootible-${{ matrix.host.host }}
+          path: ${{ env.APP_DIR }}
           retention-days: 7
           if-no-files-found: error
       - name: Write every L1 payload to a disk image

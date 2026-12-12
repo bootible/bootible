@@ -183,7 +183,16 @@ for (const e of events.filter((e) => e.status !== "running")) console.log(`  ${e
 check(!applied.blocked && applied.failed === 0, `the setup applies with no failed steps (${applied.ok} ok, ${applied.skipped} skipped, ${applied.failed} failed)`);
 const packages = (await realAdb(["-s", serial, "shell", "pm", "list", "packages"])).stdout;
 for (const pkg of apks.keys()) check(packages.includes(`package:${pkg}\n`) || packages.includes(`package:${pkg}\r`), `${pkg} is installed`);
-check((await setting("global/settings_enable_monitor_phantom_procs")) === "false", "the child-process limit is off");
+// Android 12 (API 31) added the child-process limit; before it the step is skipped.
+const sdkLevel = Number((await realAdb(["-s", serial, "shell", "getprop", "ro.build.version.sdk"])).stdout.trim());
+if (sdkLevel >= 31) {
+  check((await setting("global/settings_enable_monitor_phantom_procs")) === "false", "the child-process limit is off");
+} else {
+  check(
+    events.some((e) => e.id === "child-process-limit" && e.status === "skipped"),
+    `the child-process limit is skipped on API ${sdkLevel}, which has none`,
+  );
+}
 check((await setting("system/temp_abxy_layout_mode")) === "1", "the Nintendo button layout is set");
 check((await setting("system/flip_button_layout")) === "0", "the button flip is set for Nintendo");
 check(
