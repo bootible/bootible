@@ -1,0 +1,46 @@
+name: Maker download pages
+
+# Some Windows apps install from their maker's own site, because winget's
+# listing is broken or years old. The device script reads a page there to find
+# the current download. This asks each page weekly, the way the script does,
+# so a maker moving a page is found here and not on someone's handheld.
+# It never blocks a merge: a failure opens one issue.
+
+on:
+  schedule:
+    - cron: "0 17 * * 0" # weekly, Monday 06:00 NZDT
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+      - run: npm ci
+      - name: Ask each maker page for its download
+        run: npx tsx test/matrix/maker-pages.mts | tee "$RUNNER_TEMP/maker-pages.txt"
+        shell: bash -o pipefail {0}
+      - name: Open or update the failure issue
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="Maker download pages: a download was not found"
+          lines=$(grep '^FAIL' "$RUNNER_TEMP/maker-pages.txt" || echo "The check did not finish.")
+          number=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$title\" in:title" --json number,title \
+            --jq "map(select(.title == \"$title\")) | .[0].number // empty")
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --repo "$GITHUB_REPOSITORY" --body "Still failing: $RUN_URL"$'\n\n'"$lines"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" \
+              --body "The weekly check of the pages in \`makerDownload\` (packages/core/src/catalog.ts) failed: $RUN_URL"$'\n\n'"$lines"
+          fi

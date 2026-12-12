@@ -400,9 +400,12 @@ Left over:
       installer) or unpacks it into the person's own programs folder with a
       Start menu shortcut (Dolphin, 8BitDo). Run on the test Ally: all three
       installed, Verify 57 of 57, and a second run left them as they were.
-- [ ] The three maker downloads depend on a page each maker can change. If one
+- [x] The three maker downloads depend on a page each maker can change. If one
       moves, the log says "its page names no download" and Verify fails that
-      app. Nothing checks the pages between runs on a real device.
+      app. A weekly job (`.github/workflows/maker-pages.yml`) now asks each page
+      the way the device script does and opens an issue when a page names no
+      download or the download is gone. Run from a PC on 12 Dec 2026: all three
+      answered. The workflow itself has not run on GitHub yet.
 - [ ] Dolphin and 8BitDo are unpacked into the programs folder of whoever
       approved the Windows permission prompt. On a handheld with one account
       that is the person; with a separate administrator account it would not be.
