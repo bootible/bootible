@@ -139,7 +139,7 @@ function withAuthShape(db: D1Like): D1Database {
 }
 
 async function setup(over: Partial<Bindings> = {}) {
-  const db = freshDb("0000_better_auth.sql", "0005_link.sql");
+  const db = freshDb("0000_better_auth.sql", "0005_link.sql", "0006_link_secrets.sql");
   const started = await startLink(db, Date.now());
   const env = {
     DATABASE: withAuthShape(db),

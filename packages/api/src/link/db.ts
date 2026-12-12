@@ -9,6 +9,8 @@ import type { D1Like } from "../db";
 
 export const REQUEST_TTL_MS = 600_000;
 export const TOKEN_TTL_MS = 3_600_000;
+/** How long a handheld may wait for the phone to send saved passwords. */
+export const SECRET_TTL_MS = 600_000;
 /** No 0, 1, I, L or O, which look alike on a TV across the room. 31 characters. */
 export const CODE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
 /** The largest multiple of the alphabet size that fits in a byte (8 x 31). */
@@ -65,6 +67,7 @@ export async function sha256Hex(text: string): Promise<string> {
 export async function startLink(db: D1Like, now: number): Promise<LinkStart> {
   await db.prepare("DELETE FROM link_request WHERE expires_at <= ?").bind(now).run();
   await db.prepare("DELETE FROM link_token WHERE expires_at <= ?").bind(now).run();
+  await db.prepare("DELETE FROM link_secret WHERE expires_at <= ?").bind(now).run();
   const id = randomHex(16);
   const code = randomCode();
   const secret = randomHex(32);
@@ -157,6 +160,87 @@ export async function collectLink(
   return user?.email
     ? { state: "approved", token, expiresAt, email: user.email }
     : { state: "approved", token, expiresAt };
+}
+
+/**
+ * Saved passwords, locked on the phone for the handheld (design-web-signin.md,
+ * choice B). The handheld collects its approval and the request row goes, often
+ * before the phone has finished with the passphrase, so the place for a bundle
+ * is its own row. It is made when the phone allows the request and carries what
+ * the two later calls are checked against: the account that allowed it, and the
+ * hash of the handheld's secret.
+ */
+export async function openLinkSecret(db: D1Like, id: string, now: number): Promise<void> {
+  await db
+    .prepare(
+      `INSERT OR IGNORE INTO link_secret (request_id, account_id, secret_hash, bundle, expires_at)
+       SELECT id, account_id, secret_hash, NULL, ? FROM link_request
+       WHERE id = ? AND status = 'approved' AND account_id IS NOT NULL`,
+    )
+    .bind(now + SECRET_TTL_MS, id)
+    .run();
+}
+
+/**
+ * The phone leaves its bundle, or with null says there is nothing to send, which
+ * ends the handheld's wait. Only the account that allowed the request may do
+ * either, and a bundle is left once.
+ */
+export async function putLinkSecret(
+  db: D1Like,
+  id: string,
+  accountId: string,
+  bundle: string | null,
+  now: number,
+): Promise<"ok" | "gone" | "taken"> {
+  if (bundle === null) {
+    const { meta } = await db
+      .prepare("DELETE FROM link_secret WHERE request_id = ? AND account_id = ? AND bundle IS NULL")
+      .bind(id, accountId)
+      .run();
+    return meta.changes === 1 ? "ok" : "gone";
+  }
+  const { meta } = await db
+    .prepare(
+      `UPDATE link_secret SET bundle = ?
+       WHERE request_id = ? AND account_id = ? AND bundle IS NULL AND expires_at > ?`,
+    )
+    .bind(bundle, id, accountId, now)
+    .run();
+  if (meta.changes === 1) return "ok";
+  const held = await db
+    .prepare(
+      "SELECT 1 AS held FROM link_secret WHERE request_id = ? AND account_id = ? AND expires_at > ?",
+    )
+    .bind(id, accountId, now)
+    .first<{ held: number }>();
+  return held ? "taken" : "gone";
+}
+
+/**
+ * What the handheld gets when it asks: the bundle, once; null while the phone
+ * has not sent one; "gone" when there is nothing to wait for. A wrong secret
+ * reads as "gone" and leaves the row alone.
+ */
+export async function takeLinkSecret(
+  db: D1Like,
+  id: string,
+  secret: string,
+  now: number,
+): Promise<string | null | "gone"> {
+  const row = await db
+    .prepare("SELECT secret_hash, bundle, expires_at FROM link_secret WHERE request_id = ?")
+    .bind(id)
+    .first<{ secret_hash: string; bundle: string | null; expires_at: number }>();
+  if (!row || row.expires_at <= now || row.secret_hash !== (await sha256Hex(secret))) {
+    return "gone";
+  }
+  if (row.bundle === null) return null;
+  const { meta } = await db
+    .prepare("DELETE FROM link_secret WHERE request_id = ? AND bundle IS NOT NULL")
+    .bind(id)
+    .run();
+  return meta.changes === 1 ? row.bundle : "gone";
 }
 
 /** The account a token reads for; null when unknown or past expiry. */
