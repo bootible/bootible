@@ -93,10 +93,12 @@ export function StepList(label: string): StepListHandle {
     const text = el("div", "step-text");
     const name = el("span", "step-label");
     const reason = el("span", "step-reason");
-    const details = el("details", "media-progress-details");
+    // A step's own disclosure, not a progress readout: the progress panel is
+    // the live region that announces each step.
+    const details = el("details", "step-details");
     const summary = el("summary", "", "Show details");
     summary.append(el("span", "visually-hidden", ` for ${row.label}`));
-    const raw = el("pre", "media-progress-raw");
+    const raw = el("pre", "step-raw");
     details.append(summary, raw);
     text.append(name, reason, details);
     item.append(mark, text);

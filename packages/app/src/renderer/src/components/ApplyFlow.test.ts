@@ -146,10 +146,10 @@ describe("ApplyFlow", () => {
     expect(failed.querySelector(".step-reason")?.textContent).toBe(
       "This step failed. The other steps carried on.",
     );
-    expect(failed.querySelector(".media-progress-raw")?.textContent).toBe(
+    expect(failed.querySelector(".step-raw")?.textContent).toBe(
       "powercfg /x\nexit code 5",
     );
-    expect((failed.querySelector(".media-progress-details") as HTMLElement).hidden).toBe(false);
+    expect((failed.querySelector(".step-details") as HTMLElement).hidden).toBe(false);
     expect(m.$<HTMLProgressElement>(".media-progress-meter")?.value).toBe(75);
   });
 
