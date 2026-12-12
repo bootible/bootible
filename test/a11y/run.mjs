@@ -272,7 +272,7 @@ try {
       if (!text.includes(screen.see)) {
         // What it shows instead, so a drifted walk can be read from the log.
         const shown = await app.evaluate(
-          `document.querySelector(".view:not([hidden]) main, .view:not([hidden])")?.innerText ?? ""`,
+          `document.querySelector(${JSON.stringify(`.view[data-view=${want}]`)})?.innerText ?? ""`,
         );
         throw new Error(
           `${screen.name}: the screen does not show "${screen.see}". It shows:\n${shown.slice(0, 2000)}`,
