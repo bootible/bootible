@@ -3,6 +3,7 @@
 // real styles, real focus, real media queries. Nothing here touches the user's
 // own profile, Temp folder or drives.
 import { spawn } from "node:child_process";
+import { closeSync, openSync } from "node:fs";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
@@ -20,8 +21,16 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
  *  `exe` starts a packaged build instead of the built sources. `wrap` is a
  *  program that runs `exe` for us, given the exe and its flags: the Linux
  *  systems check (test/matrix/distros/in-system.sh) uses it to start the build
- *  inside another distribution's userland. */
-export async function launch({ view = "platform", port = 9412, inFront = false, exe, wrap } = {}) {
+ *  inside another distribution's userland. `logTo` is a file that gets
+ *  what the app prints (its main process's log); otherwise that is dropped. */
+export async function launch({
+  view = "platform",
+  port = 9412,
+  inFront = false,
+  exe,
+  wrap,
+  logTo,
+} = {}) {
   const work = await mkdtemp(join(tmpdir(), "bootible-a11y-"));
   const temp = join(work, "temp");
   await mkdir(temp, { recursive: true });
@@ -33,6 +42,7 @@ export async function launch({ view = "platform", port = 9412, inFront = false, 
   // CI's Linux runners refuse the user namespaces Chromium's sandbox needs.
   if (process.platform === "linux") flags.push("--no-sandbox");
   if (wrap && !exe) throw new Error("launch: `wrap` needs a packaged `exe`.");
+  const log = logTo ? openSync(logTo, "a") : null;
   const child = spawn(
     wrap ?? exe ?? require("electron"),
     wrap ? [exe, ...flags] : exe ? flags : ["-r", join(here, "main-stub.cjs"), appDir, ...flags],
@@ -45,9 +55,13 @@ export async function launch({ view = "platform", port = 9412, inFront = false, 
         TEMP: temp,
         TMP: temp,
       },
-      stdio: "ignore",
+      stdio: log === null ? "ignore" : ["ignore", log, log],
     },
   );
+  // The child has its own copy of the file now.
+  if (log !== null) closeSync(log);
+  /** Settles when the app's main process has ended, by itself or by close(). */
+  const exited = new Promise((resolve) => child.once("exit", resolve));
 
   let target;
   for (let i = 0; i < 60 && !target; i++) {
@@ -121,5 +135,5 @@ export async function launch({ view = "platform", port = 9412, inFront = false, 
     await sleep(500);
   }
   await sleep(2500);
-  return { send, evaluate, close, sleep, events, pid: child.pid };
+  return { send, evaluate, close, sleep, events, exited, pid: child.pid };
 }
