@@ -8,8 +8,8 @@
 // It uploads, with `gh release upload --clobber`, to the release that already
 // exists for the tag:
 //   - the signed installer (bootible-setup-<version>.exe), its .blockmap and
-//     latest.yml;
-//   - the Linux AppImage and latest-linux.yml, when they are in the folder too
+//     its update file;
+//   - the Linux AppImage and its update file, when they are in the folder too
 //     (from the Release workflow's bootible-linux artifact);
 //   - the Android app, bootible-android.apk, when it is in the folder too (from
 //     the bootible-android artifact). The Android app looks for that name.
@@ -19,6 +19,11 @@
 // and version match the files beside it and the tag. Devices refuse an
 // installer that is not signed by that certificate, so uploading one would only
 // stop updates. See CODE_SIGNING_POLICY.md for the whole release.
+//
+// The update files are named for the version's channel, as electron-builder
+// writes them and electron-updater asks for them: alpha.yml and
+// alpha-linux.yml for 2.0.0-alpha.2, latest.yml and latest-linux.yml for a
+// release with no pre-release part.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createReadStream, existsSync, readFileSync } from "node:fs";
@@ -34,7 +39,14 @@ export const ANDROID_APK = "bootible-android.apk";
 /** The certificate subject the sign hook signs with, and devices check for. */
 export const SUBJECT = createRequire(import.meta.url)(join(here, "../build/sign.cjs")).SUBJECT;
 
-/** A file's sha512, base64, as electron-builder writes it into latest.yml. */
+/** The update channel of a version: its first pre-release part, or "latest".
+ *  electron-builder takes it from the version and electron-updater asks for
+ *  the same name, so 2.0.0-alpha.2 is "alpha". */
+export function channelOf(version) {
+  return /^\d+\.\d+\.\d+-([0-9A-Za-z-]+)/.exec(version)?.[1] ?? "latest";
+}
+
+/** A file's sha512, base64, as electron-builder writes it into its update file. */
 export function sha512(file) {
   return new Promise((resolvePromise, reject) => {
     const hash = createHash("sha512");
@@ -45,7 +57,7 @@ export function sha512(file) {
   });
 }
 
-/** Check one update file (latest.yml or latest-linux.yml) against the file it
+/** Check one update file (such as alpha.yml or alpha-linux.yml) against the file it
  *  names and the tag. Returns the files to upload and any problems found. */
 async function checkUpdateFile(dist, name, version, hash) {
   const files = [];
@@ -75,14 +87,17 @@ async function checkUpdateFile(dist, name, version, hash) {
 /** What to upload from `dist` for `tag`, and what is wrong with it. */
 export async function planUpload(dist, tag, hash = sha512) {
   const version = tag.replace(/^v/, "");
+  const channel = channelOf(version);
+  const winInfo = `${channel}.yml`;
+  const linuxInfo = `${channel}-linux.yml`;
   const files = [];
   const problems = [];
   let installer = null;
 
-  if (!existsSync(join(dist, "latest.yml"))) {
-    problems.push(`There is no latest.yml in ${dist}. Build the installer first.`);
+  if (!existsSync(join(dist, winInfo))) {
+    problems.push(`There is no ${winInfo} in ${dist}. Build the installer first.`);
   } else {
-    const win = await checkUpdateFile(dist, "latest.yml", version, hash);
+    const win = await checkUpdateFile(dist, winInfo, version, hash);
     files.push(...win.files);
     problems.push(...win.problems);
     installer = win.target;
@@ -93,8 +108,8 @@ export async function planUpload(dist, tag, hash = sha512) {
     }
   }
 
-  if (existsSync(join(dist, "latest-linux.yml"))) {
-    const linux = await checkUpdateFile(dist, "latest-linux.yml", version, hash);
+  if (existsSync(join(dist, linuxInfo))) {
+    const linux = await checkUpdateFile(dist, linuxInfo, version, hash);
     files.push(...linux.files);
     problems.push(...linux.problems);
   }

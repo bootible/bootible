@@ -44,17 +44,25 @@ function attach(image: string): string {
 }
 
 /** Detach a disk image. macOS can hold a volume it just saw mounted (Spotlight,
- *  say) for a moment, so a "Resource busy" is tried again before it counts. */
+ *  say) for a while, so its volumes are unmounted first and a "Resource busy"
+ *  is tried again before it counts. This is the test's own scratch image: a
+ *  failure here says nothing about the write, which has been checked by now. */
 function detach(disk: string): void {
+  const attempts = 10;
   for (let attempt = 1; ; attempt++) {
+    try {
+      run("diskutil", ["unmountDisk", "force", disk]);
+    } catch {
+      // Nothing mounted, or already gone: the detach below says which.
+    }
     try {
       run("hdiutil", ["detach", disk, "-force"]);
       return;
     } catch (error) {
       const said = `${(error as Error).message} ${(error as { stderr?: string }).stderr ?? ""}`;
-      if (attempt >= 5 || !/Resource busy/.test(said)) throw error;
-      console.log(`${disk} is busy; detaching again (attempt ${attempt + 1} of 5)`);
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 2000);
+      if (attempt >= attempts || !/Resource busy/.test(said)) throw error;
+      console.log(`${disk} is busy; detaching again (attempt ${attempt + 1} of ${attempts})`);
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 3000);
     }
   }
 }
