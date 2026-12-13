@@ -1,21 +1,109 @@
 # Code signing policy
 
-`bootible.exe` is signed with a Certum Open Source Code Signing certificate
-issued to "Open Source Developer Gavin McFall". Windows shows that name as the
-publisher. Download it only from this repository's
-[GitHub releases](https://github.com/bootible/bootible/releases).
+The bootible installer, `bootible-setup-<version>.exe`, is signed with a Certum
+Open Source Code Signing certificate issued to "Open Source Developer Gavin
+McFall". Windows shows that name as the publisher. Download it only from this
+repository's [GitHub releases](https://github.com/bootible/bootible/releases).
 
 ## What gets signed
 
-Only `bootible.exe`, the Windows desktop app, built from this repository's
-source at a release tag. The certificate's key stays in Certum's SimplySign
-cloud: it can be used only while the maintainer is signed in to SimplySign, and
-every session is approved on the maintainer's phone. The build signs nothing
-else, so the third-party helpers bundled inside the app are not signed under
-this certificate.
+Three Windows files, built from this repository's source at a release tag:
+
+- `bootible.exe`, the desktop app;
+- `bootible-setup-<version>.exe`, the installer, which installs the app for the
+  current Windows account only, with no admin prompt;
+- the uninstaller the installer puts beside the app.
+
+The certificate's key stays in Certum's SimplySign cloud: it can be used only
+while the maintainer is signed in to SimplySign, and every session is approved
+on the maintainer's phone. The build signs nothing else, so the third-party
+helpers bundled inside the app (electron-builder's `elevate.exe` among them) are
+not signed under this certificate. If SimplySign is not connected, or signing
+fails, the build warns and leaves the file unsigned
+([`packages/app/build/sign.cjs`](packages/app/build/sign.cjs)); the release
+script below refuses to upload an installer like that.
 
 The [Release workflow](.github/workflows/release.yml) also builds each tag on
-GitHub Actions, unsigned, to show the tag builds from source.
+GitHub Actions, unsigned, to show the tag builds from source. Its installer is
+never uploaded to a release.
+
+## Updates
+
+The installed app keeps itself up to date from this repository's GitHub
+releases. It looks when it starts and every few hours, downloads a new version
+in the background, and offers **Restart to update**; if the person closes it
+instead, the update installs then. It never restarts by itself, and never while
+it is writing a USB drive or setting up a device.
+
+**On Windows, the app refuses any update that is not signed by this
+certificate.** The publisher name is written into the app when it is built
+(`win.signtoolOptions.publisherName` in
+[`packages/app/electron-builder.yml`](packages/app/electron-builder.yml)), and
+before installing an update the app checks the installer's signature with
+Windows' own `Get-AuthenticodeSignature`. An unsigned installer, or one signed by
+anyone else, is not installed.
+
+On Linux the AppImage updates itself the same way. It is not signed; the app
+checks each download against the sha512 in `latest-linux.yml`, fetched over
+HTTPS from the release. On macOS the app does not update itself until it is
+signed and notarised with an Apple certificate.
+
+Until launch every release is an alpha or beta, published as a GitHub
+pre-release, and the app takes pre-releases. At launch stable releases get
+their own channel.
+
+A copy of the older `bootible.exe` that ran without installing does not update
+itself. Each one needs the installer once, run by hand.
+
+## Releasing
+
+On the maintainer's Windows PC, in PowerShell, from the repository:
+
+1. Set `version` in `packages/app/package.json` (for example `2.0.0-alpha.2`)
+   and merge it to `main`.
+2. Tag it. The Release workflow builds the unsigned installer and the AppImage.
+
+   ```powershell
+   git switch main; git pull
+   git tag v2.0.0-alpha.2; git push origin v2.0.0-alpha.2
+   ```
+
+3. Make the release as a draft, so no device sees it half uploaded.
+
+   ```powershell
+   gh release create v2.0.0-alpha.2 --repo bootible/bootible --draft --prerelease --verify-tag --title "bootible 2.0.0-alpha.2" --notes "What changed."
+   ```
+
+4. Connect SimplySign Desktop and sign in, then build. Every file should say it
+   was signed; "not signed" means SimplySign was not connected.
+
+   ```powershell
+   git switch --detach v2.0.0-alpha.2
+   npm ci
+   npm run dist -w @bootible/app
+   ```
+
+5. Put the Linux build beside it, from the Release workflow's run for the tag.
+
+   ```powershell
+   $run = gh run list --repo bootible/bootible --workflow release.yml --branch v2.0.0-alpha.2 --limit 1 --json databaseId --jq '.[0].databaseId'
+   gh run download $run --repo bootible/bootible --name bootible-linux --dir packages\app\dist
+   ```
+
+6. Check, then upload. The script refuses an installer that is not signed by
+   this certificate, or whose `latest.yml` sha512 or version does not match.
+
+   ```powershell
+   node packages\app\scripts\release-upload.mjs v2.0.0-alpha.2 --dry-run
+   node packages\app\scripts\release-upload.mjs v2.0.0-alpha.2
+   ```
+
+7. Publish it. Installed apps find it at their next check.
+
+   ```powershell
+   gh release edit v2.0.0-alpha.2 --repo bootible/bootible --draft=false
+   git switch main
+   ```
 
 ## Team roles
 
@@ -58,4 +146,4 @@ only changes when you run what bootible built for it. To undo it:
   `pre-bootible-<date>` in `/.snapshots`. Flatpak apps and Decky plugins it added
   can also be removed one by one from Discover and Decky.
 
-The app itself is a portable `.exe` with no installer; to remove it, delete the file.
+To remove the app itself, uninstall bootible from Settings, Apps.

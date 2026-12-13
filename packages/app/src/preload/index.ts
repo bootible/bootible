@@ -9,6 +9,8 @@ import type {
   AppGroup,
   ApplyDeviceResult,
   ApplyProgress,
+  AppUpdateRestartResult,
+  AppUpdateState,
   BaseOption,
   BasePlan,
   CancelWriteResult,
@@ -153,6 +155,14 @@ const api = {
   cancelWrite: (): Promise<CancelWriteResult> => ipcRenderer.invoke(CHANNELS.usbCancel),
   earlierWrite: (): Promise<EarlierWrite | null> => ipcRenderer.invoke(CHANNELS.usbEarlier),
   dismissEarlierWrite: (): Promise<void> => ipcRenderer.invoke(CHANNELS.usbEarlierDismiss),
+  appUpdate: (): Promise<AppUpdateState> => ipcRenderer.invoke(CHANNELS.appUpdateGet),
+  onAppUpdate: (cb: (state: AppUpdateState) => void): (() => void) => {
+    const listener = (_e: unknown, state: AppUpdateState) => cb(state);
+    ipcRenderer.on(CHANNELS.appUpdateChanged, listener);
+    return () => ipcRenderer.removeListener(CHANNELS.appUpdateChanged, listener);
+  },
+  restartToUpdate: (): Promise<AppUpdateRestartResult> =>
+    ipcRenderer.invoke(CHANNELS.appUpdateRestart),
   keptDownload: (ref: KeptRef): Promise<KeptDownload | null> =>
     ipcRenderer.invoke(CHANNELS.downloadsKept, ref),
   removeKeptDownload: (ref: KeptRef): Promise<boolean> =>

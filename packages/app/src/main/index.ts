@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import { CHANNELS } from "@bootible/core";
 import { app, BrowserWindow, ipcMain, nativeTheme, screen, shell } from "electron";
+import { type AppUpdates, NO_UPDATE, startAppUpdates, updatesEnabled } from "./app-update";
 import { registerCloudIpc } from "./cloud";
 import { recoverEarlierWrites } from "./earlier-write";
 import { registerIpc } from "./ipc";
@@ -110,6 +111,31 @@ function createWindow(): void {
   }
 }
 
+/** Start updating the app from GitHub Releases, where this build can (see
+ *  app-update.ts: packaged Windows and AppImage builds; off on macOS until the
+ *  app is signed for Apple). Returns null where it does not. */
+async function startUpdates(): Promise<AppUpdates | null> {
+  const enabled = updatesEnabled({
+    isPackaged: app.isPackaged,
+    platform: process.platform,
+    appImage: process.env.APPIMAGE,
+  });
+  if (!enabled) return null;
+  // Loaded only here, so a dev run or a Mac never constructs an updater.
+  const { autoUpdater } = await import("electron-updater");
+  return startAppUpdates({
+    updater: autoUpdater,
+    jobs,
+    publish: (state) => {
+      for (const win of BrowserWindow.getAllWindows()) {
+        if (!win.isDestroyed()) win.webContents.send(CHANNELS.appUpdateChanged, state);
+      }
+    },
+    onWillQuit: (listener) => app.on("will-quit", listener),
+    log: (line) => console.info(`[update] ${line}`),
+  });
+}
+
 // Windows files notifications under this id; it matches electron-builder's appId.
 app.setAppUserModelId("dev.bootible.app");
 
@@ -126,6 +152,9 @@ app.whenReady().then(async () => {
   // What is running right now, so the renderer can refuse Sign out and the
   // brand "home" button mid-job. Labels only: a job's cancel hook stays here.
   ipcMain.handle(CHANNELS.jobsActive, () => jobs.active().map((j) => ({ label: j.label })));
+  let updates: AppUpdates | null = null;
+  ipcMain.handle(CHANNELS.appUpdateGet, () => updates?.state() ?? { status: "none" });
+  ipcMain.handle(CHANNELS.appUpdateRestart, () => updates?.restart() ?? NO_UPDATE);
   // A write left running by the last copy of the app: found before the window
   // opens, so its drive is never offered and the close guard knows about it.
   await recoverEarlierWrites(jobs);
@@ -135,6 +164,11 @@ app.whenReady().then(async () => {
   createWindow();
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
+  });
+  // After the window: a slow or failed look never holds up the app.
+  updates = await startUpdates().catch((error: unknown) => {
+    console.info(`[update] not started: ${String(error)}`);
+    return null;
   });
 });
 

@@ -14,6 +14,19 @@ const SUBJECT = "CN=Open Source Developer Gavin McFall";
 // Certum's RFC 3161 timestamp server (Certum's signtool guide).
 const TIMESTAMP_URL = "http://time.certum.pl";
 
+// bootible's own executables, by file name: the app (bootible.exe), the NSIS
+// installer (bootible-setup-<version>.exe, nsis.artifactName in
+// electron-builder.yml) and its uninstaller, which electron-builder builds as
+// bootible-setup-<version>.__uninstaller.exe beside it. electron-builder also
+// passes its bundled elevate.exe, which isn't ours to sign.
+const OURS = [/^bootible\.exe$/i, /^bootible-setup-.+\.exe$/i];
+
+/** Whether the sign hook signs this file. */
+function isOurs(file) {
+  const name = path.basename(file);
+  return OURS.some((pattern) => pattern.test(name));
+}
+
 let thumbprint;
 let warned = false;
 
@@ -54,10 +67,11 @@ function findSigntool() {
   throw new Error(`signtool.exe not found under ${kits}: install the Windows SDK signing tools`);
 }
 
+exports.isOurs = isOurs;
+exports.SUBJECT = SUBJECT;
+
 exports.default = async function sign(configuration) {
-  // Only bootible's own exe (the app and its portable wrapper). electron-builder
-  // also passes its bundled elevate.exe, which isn't ours to sign.
-  if (path.basename(configuration.path).toLowerCase() !== "bootible.exe") return;
+  if (!isOurs(configuration.path)) return;
   const thumb = findThumbprint();
   if (!thumb) {
     unsigned(`no "${SUBJECT}" certificate. Connect SimplySign Desktop to sign.`);

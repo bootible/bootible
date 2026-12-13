@@ -89,6 +89,7 @@ export function webHtml(appHtml: string, options: { csp: boolean }): string {
       "the sign-out dialog",
     ],
     [/\s*(<!--[^>]*-->\s*)?<div class="boot-wait"[\s\S]*?<\/div>/, "the connecting panel"],
+    [/\s*(<!--[^>]*-->\s*)?<div class="app-update"[^>]*><\/div>/, "the app update bar"],
     [/\s*<button[^>]*data-verify-existing[^>]*>[\s\S]*?<\/button>/, "the verify button"],
     [/\s*<button[^>]*data-action="open-artifact"[^>]*>[\s\S]*?<\/button>/, "the open-files button"],
   ];

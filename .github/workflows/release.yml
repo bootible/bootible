@@ -1,11 +1,17 @@
 name: Release
 
-# Checks that a release tag builds bootible.exe from this repository's source,
-# and keeps that unsigned build as a workflow artifact.
+# Checks that a release tag builds from this repository's source, and keeps the
+# unsigned builds as workflow artifacts:
+#   bootible-windows-unsigned  the NSIS installer, its .blockmap and latest.yml
+#   bootible-linux             the AppImage and latest-linux.yml
 #
-# The exe attached to the GitHub release is not this one: it is built and
-# signed on the maintainer's PC with the Certum certificate (SimplySign), then
-# uploaded. See CODE_SIGNING_POLICY.md.
+# The Windows installer attached to the GitHub release is not this one: it is
+# built and signed on the maintainer's PC with the Certum certificate
+# (SimplySign), then uploaded with packages/app/scripts/release-upload.mjs.
+# Devices refuse an update that is not signed by that certificate, so an
+# unsigned installer from here must never be uploaded. The AppImage is not
+# signed, and is uploaded from the bootible-linux artifact by the same script.
+# See CODE_SIGNING_POLICY.md.
 
 on:
   push:
@@ -16,7 +22,7 @@ permissions:
   contents: read
 
 jobs:
-  windows-exe:
+  windows-installer:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -25,10 +31,36 @@ jobs:
           node-version: "22"
           cache: "npm"
       - run: npm ci
-      - run: npm run dist -w @bootible/app -- --publish never
+      # No certificate here, so build/sign.cjs says so and leaves it unsigned.
+      - run: npm run dist -w @bootible/app
 
       - uses: actions/upload-artifact@v4
         with:
-          name: bootible-unsigned
-          path: packages/app/dist/bootible.exe
+          name: bootible-windows-unsigned
+          path: |
+            packages/app/dist/bootible-setup-*.exe
+            packages/app/dist/bootible-setup-*.exe.blockmap
+            packages/app/dist/latest.yml
+          if-no-files-found: error
+
+  linux-appimage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+      - run: npm ci
+      - run: npm run build:app -w @bootible/app
+      - name: Package the AppImage
+        working-directory: packages/app
+        run: npx electron-builder --linux AppImage --x64 --publish never
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bootible-linux
+          path: |
+            packages/app/dist/bootible-x86_64.AppImage
+            packages/app/dist/latest-linux.yml
           if-no-files-found: error

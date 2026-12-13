@@ -9,6 +9,8 @@ import type {
   AppGroup,
   ApplyDeviceResult,
   ApplyProgress,
+  AppUpdateRestartResult,
+  AppUpdateState,
   BaseOption,
   BasePlan,
   CancelWriteResult,
@@ -142,6 +144,12 @@ export interface BootibleApi {
   earlierWrite(): Promise<EarlierWrite | null>;
   /** Forget a finished earlier write once its result has been read. */
   dismissEarlierWrite(): Promise<void>;
+  /** The app's own update: none yet, or downloaded and waiting for a restart. */
+  appUpdate(): Promise<AppUpdateState>;
+  /** Hear when the update state changes. Returns a function that stops listening. */
+  onAppUpdate(cb: (state: AppUpdateState) => void): () => void;
+  /** Quit and install the downloaded update. Refused while a job is running. */
+  restartToUpdate(): Promise<AppUpdateRestartResult>;
   /** A download kept on this computer to use again, or null. */
   keptDownload(ref: KeptRef): Promise<KeptDownload | null>;
   /** Delete a kept download. False when it could not be deleted. */

@@ -16,7 +16,7 @@
     "dev:account": "vite --config vite.account.config.ts",
     "refresh:decky": "tsx scripts/refresh-decky.mts",
     "preview": "electron-vite preview",
-    "dist": "electron-vite build && tsx scripts/patch-portable-launcher.mts && electron-builder --win portable"
+    "dist": "electron-vite build && electron-builder --win nsis --publish never"
   },
   "devDependencies": {
     "@bootible/core": "*",
@@ -24,6 +24,7 @@
     "@types/qrcode": "^1.5.6",
     "electron": "^42.4.1",
     "electron-builder": "^26.18.0",
+    "electron-updater": "^6.8.11",
     "electron-vite": "^5.0.0",
     "jsdom": "^29.1.1",
     "vite": "^7.3.5"
