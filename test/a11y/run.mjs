@@ -135,7 +135,75 @@ const WALK = [
   {
     name: "account / synckey (recovery code)",
     see: "Save your recovery code",
-    steps: [{ css: "#synckey-submit" }],
+    // The passphrase the screen made up is replaced by a known one, so the
+    // Account screen below can open the key with it.
+    steps: [{ fill: "#synckey-pass", value: ACCOUNT.syncPassphrase }, { css: "#synckey-submit" }],
+  },
+  // The Account screen, opened with Manage account in the account menu. The
+  // stand-in account (service.mjs) has one passkey, two linked providers, two
+  // sign-ins and, from the step above, a sync passphrase. Its buttons are
+  // pressed with A through the app's own controller code, as on a handheld, so
+  // focus is where a person's would be when a dialog opens and closes.
+  {
+    name: "account / youraccount",
+    see: "Firefox on Android",
+    steps: [{ css: "#synckey-done" }, { css: "#account-btn" }, { css: "#account-manage" }],
+  },
+  {
+    name: "account / youraccount (turn on two-factor)",
+    see: "Enter your password to begin",
+    steps: [{ pad: "#two-factor .account-actions button" }],
+  },
+  {
+    name: "account / youraccount (scan the code)",
+    see: "Scan the code",
+    steps: [
+      { fill: "dialog input[name=password]", value: ACCOUNT.password },
+      { pad: "dialog [data-action=submit]" },
+    ],
+  },
+  {
+    name: "account / youraccount (backup codes)",
+    see: "Save your backup codes",
+    steps: [
+      { fill: "dialog input[name=code]", value: "123456" },
+      { pad: "dialog [data-action=submit]" },
+    ],
+  },
+  {
+    name: "account / youraccount (two-factor on)",
+    see: "Get new backup codes",
+    steps: [{ pad: "dialog [data-action=saved]" }],
+  },
+  {
+    name: "account / youraccount (change sync passphrase)",
+    see: "Your current sync passphrase",
+    steps: [{ pad: "#sync .account-actions button:first-of-type" }],
+  },
+  {
+    name: "account / youraccount (new recovery code)",
+    see: "I've saved it",
+    steps: [
+      { pad: "dialog [data-action=cancel]" },
+      { pad: "#sync .account-actions button:last-of-type" },
+      { fill: "dialog input[name=passphrase]", value: ACCOUNT.syncPassphrase },
+      { pad: "dialog [data-action=submit]" },
+    ],
+  },
+  {
+    name: "account / youraccount (recovery code saved)",
+    see: "New recovery code made.",
+    steps: [{ pad: "dialog [data-action=saved]" }],
+  },
+  {
+    name: "account / youraccount (sign out a device)",
+    see: "Sign out Firefox on Android?",
+    steps: [{ pad: "#sign-ins .account-row button" }],
+  },
+  {
+    name: "account / youraccount (delete account)",
+    see: "Delete your bootible account?",
+    steps: [{ pad: "dialog [data-action=cancel]" }, { pad: "#delete .account-actions button" }],
   },
 ];
 
@@ -262,18 +330,18 @@ try {
   await app.send("Emulation.setFocusEmulationEnabled", { enabled: true });
   for (const screen of WALK) {
     for (const step of screen.steps) await take(step);
-    if (only.length > 0 && !only.some((o) => screen.name.includes(o))) continue;
-    const findings = [];
-    if (plant) await inPage(plantFaults);
-
-    // A title on arrival, and focus on the heading so reading starts at the top.
-    const here = await inPage(arrival);
     // "media (writing)" is a state of the media screen, reached without leaving it.
     const [want, state] = screen.name.split(" / ").pop().split(" (");
-    if (here.view !== want) throw new Error(`Meant to be on ${want}, but the app shows ${here.view}.`);
     // Where an entry says what the screen shows, a walk that drifted stops here.
+    // Some screens wait on the service or on key work, so it is given a while,
+    // even when the screen is not checked: the next entry starts from it.
     if (screen.see) {
-      const text = await app.evaluate("document.body.innerText");
+      let text = "";
+      for (let i = 0; i < 40; i++) {
+        text = await app.evaluate("document.body.innerText");
+        if (text.includes(screen.see)) break;
+        await app.sleep(500);
+      }
       if (!text.includes(screen.see)) {
         // What it shows instead, so a drifted walk can be read from the log.
         const shown = await app.evaluate(
@@ -284,6 +352,13 @@ try {
         );
       }
     }
+    if (only.length > 0 && !only.some((o) => screen.name.includes(o))) continue;
+    const findings = [];
+    if (plant) await inPage(plantFaults);
+
+    // A title on arrival, and focus on the heading so reading starts at the top.
+    const here = await inPage(arrival);
+    if (here.view !== want) throw new Error(`Meant to be on ${want}, but the app shows ${here.view}.`);
     if (!here.heading) findings.push("the screen has no heading");
     if (!here.title.startsWith(here.named) || !here.named) {
       findings.push(`the window title "${here.title}" does not name the screen "${here.named}"`);

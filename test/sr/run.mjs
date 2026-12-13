@@ -310,6 +310,55 @@ const JOURNEY = [
       ["What are you setting up?", "heading"],
     ],
   },
+  {
+    // A screen opened from the account menu has not had its heading logged (see
+    // README.md), so what has focus is asked for as well.
+    name: "opening the Account screen",
+    keys: [
+      ["Tab", ["Account menu", "button"]],
+      ["Enter", 1],
+      ["Tab", ["Manage account", "button"]],
+      ["Enter", 1],
+      ["Wait", 2000],
+      ["Focus", 1],
+    ],
+    says: [
+      ["Account menu: player", "button", "collapsed"],
+      ["expanded"],
+      ["Manage account", "button"],
+      ["Your account", "heading"],
+    ],
+  },
+  {
+    name: "turning on two-factor sign-in",
+    keys: [
+      ["Tab", ["Turn on two-factor", "button"]],
+      ["Enter", 1],
+      ["Wait", 1000],
+      ["Focus", 1],
+      ["Type", ACCOUNT.password],
+      ["Enter", 1],
+      ["Wait", 2000],
+    ],
+    says: [
+      ["Turn on two-factor", "button"],
+      ["Your password", "edit", "protected"],
+      ["Scan the code"],
+    ],
+  },
+  {
+    name: "confirming the code",
+    keys: [
+      ["Focus", 1],
+      ["Type", "123456"],
+      ["Enter", 1],
+      ["Wait", 2000],
+    ],
+    says: [
+      ["6-digit code", "edit", "focused"],
+      ["Save your backup codes"],
+    ],
+  },
 ];
 
 const only = process.argv.slice(2).filter((a) => !a.startsWith("-"));

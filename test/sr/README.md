@@ -68,12 +68,19 @@ One journey, moved through the way a person would:
 | Signing in | The Email and Password fields, then the sync passphrase screen's title |
 | Setting a sync passphrase | Each control, then the "I've saved my recovery code" button |
 | Saving the recovery code | That button as focused, then the platform screen's heading |
+| Opening the Account screen | The account menu with the account's name, expanded, "Manage account", then the "Your account" heading |
+| Turning on two-factor sign-in | The button, the password field in its dialog, then "Scan the code" |
+| Confirming the code | The 6-digit code field as focused, then "Save your backup codes" |
 
 The account, the USB drive and the write are the accessibility walk's stand-ins. Nothing
 real is signed in to and no drive is written.
 
 Each expected phrase is a few words that must all be in one spoken phrase. Exact
 wording is not compared, because NVDA changes punctuation between versions.
+
+The last three steps were added with the accessibility walk's Account screen checks and
+have not yet been run with NVDA. If one fails on its first run, check its expected
+phrases against what NVDA said before treating it as a fault in the app.
 
 ## What is not covered
 
