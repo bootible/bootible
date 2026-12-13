@@ -46,19 +46,24 @@ this file is the order of work, not those plans.
 
 | Goal | Command |
 |------|---------|
-| Staging exe | `$env:BOOTIBLE_API_BASE="https://api.staging.bootible.dev"; npm run dist -w @bootible/app` |
-| Prod exe | `npm run dist -w @bootible/app` |
+| Staging installer | `$env:BOOTIBLE_API_BASE="https://api.staging.bootible.dev"; npm run dist -w @bootible/app` |
+| Prod installer | `npm run dist -w @bootible/app` |
+| Upload a release | `node packages/app/scripts/release-upload.mjs <tag>` (see `CODE_SIGNING_POLICY.md`) |
 | Browser setup page | `npm run build:web -w @bootible/app` (commit `cloudflare/setup`; CI fails on a stale build) |
 | Verify | `npm test` (separate call, before any commit) |
 | E2E | `npm run test:e2e -- --vm <bazzite\|win11\|win11home>` |
 
-`dist` signs `bootible.exe` with the Certum certificate while SimplySign Desktop is
-connected and signed in, and builds it unsigned (with a warning) otherwise
-(`packages/app/build/sign.cjs`). Release exes are signed this way and uploaded by hand;
-the Release workflow only checks the tag builds. The certificate expires 2027-04-16.
+`dist` builds the per-user NSIS installer and signs `bootible.exe`, the installer and
+its uninstaller with the Certum certificate while SimplySign Desktop is connected and
+signed in, and builds them unsigned (with a warning) otherwise
+(`packages/app/build/sign.cjs`). Release installers are signed this way and uploaded
+by hand with `packages/app/scripts/release-upload.mjs`, which refuses an unsigned one;
+the Release workflow only checks the tag builds. Installed apps refuse an update that
+isn't signed by the certificate. The certificate expires 2027-04-16.
 
-The built portable lands at `packages/app/dist/bootible.exe`; copy to
-`Downloads\bootible.exe` (ask to close the app first if it's running).
+The installer lands at `packages/app/dist/bootible-setup-<version>.exe`, beside its
+`.blockmap` and `latest.yml`. Running it installs over the copy already installed
+(close the app first if it's running).
 
 ---
 

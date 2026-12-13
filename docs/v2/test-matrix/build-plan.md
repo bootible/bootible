@@ -16,7 +16,7 @@ Live copy (editable): https://claude.ai/artifact/Ui1Av4jqwkX9VjbLqwLrdQ · Polic
 | What exists | Where it runs | Gap |
 | --- | --- | --- |
 | `v2 CI`: lint, typecheck, unit tests, build, schema checks | `ubuntu-latest` on every push | Never touches a real OS image |
-| `Release`: unsigned `bootible.exe` | `windows-latest` on tags | Windows only |
+| `Release`: unsigned NSIS installer and AppImage | `windows-latest` and `ubuntu-latest` on tags | No macOS build |
 | `test/e2e` harness | Your PC, Hyper-V through `ti` | Manual, needs elevation, no SteamOS, no retro or Android |
 
 ## What: five test layers

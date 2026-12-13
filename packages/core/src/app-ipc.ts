@@ -24,6 +24,9 @@ import type { VerifyCheck } from "./verify";
  * lifecycle events — activate, window-all-closed, … — are not IPC and stay inline.)
  */
 export const CHANNELS = {
+  appUpdateChanged: "update:changed",
+  appUpdateGet: "update:get",
+  appUpdateRestart: "update:restart",
   appsGroups: "apps:groups",
   basePlan: "base:plan",
   basesGet: "bases:get",
@@ -419,6 +422,16 @@ export interface EarlierWrite {
   message: string;
   status: UsbProgress["status"];
 }
+
+/** The app's own update (see packages/app/src/main/app-update.ts): none yet, or
+ *  one downloaded and waiting for a restart. `busy` is true while a job runs, and
+ *  then the restart is not offered. */
+export type AppUpdateState =
+  | { status: "none" }
+  | { status: "ready"; version: string; busy: boolean };
+
+/** Why a restart to update was refused (a job is running), or that it is going ahead. */
+export type AppUpdateRestartResult = { ok: true } | { ok: false; reason: string };
 
 /** Which kept download is meant: the Windows ISO for a language choice, or a
  *  SteamOS recovery image by its file name. */

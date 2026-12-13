@@ -10,7 +10,9 @@ bootible is a desktop app. You choose what you want on the device, and the app b
 
 ## Quick Start
 
-Download `bootible.exe` from the [releases page](https://github.com/bootible/bootible/releases) and run it. It is a single portable file with nothing to install. The app is an alpha.
+Download `bootible-setup-<version>.exe` from the [releases page](https://github.com/bootible/bootible/releases) and run it. It installs bootible for your Windows account only, with no admin prompt, and adds it to the Start menu; remove it from Settings, Apps. bootible then keeps itself up to date: it downloads a new version in the background and offers **Restart to update**. The app is an alpha.
+
+If you have the older `bootible.exe`, which ran without installing, it does not update itself: download the installer once, then delete the old file.
 
 - **ROG Ally:** writes a USB stick that clean-installs Windows 11 and sets the Ally up unattended. For an Ally that is already set up, it builds a strip kit instead.
 - **Steam Deck:** writes a reimage stick (SteamOS recovery plus a setup partition), which then sets up Decky, plugins, flatpaks, Tailscale and SSH.

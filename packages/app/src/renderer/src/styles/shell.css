@@ -426,8 +426,9 @@ body:is([data-view="welcome"], [data-view="verifymail"], [data-view="twofa"]) .a
   }
 }
 
-/* ── A write left running by the last copy of the app ─────────────────────── */
-.earlier-write {
+/* ── Bars under the header: an earlier write, the app's own update ────────── */
+.earlier-write,
+.app-update {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -437,10 +438,12 @@ body:is([data-view="welcome"], [data-view="verifymail"], [data-view="twofa"]) .a
   font-size: var(--text-sm);
   line-height: var(--leading-body);
 }
-.earlier-write[hidden] {
+.earlier-write[hidden],
+.app-update[hidden] {
   display: none;
 }
-.earlier-write-action {
+.earlier-write-action,
+.app-update-action {
   flex: none;
   min-height: var(--control-sm);
 }

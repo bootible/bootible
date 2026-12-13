@@ -44,6 +44,8 @@ export type {
   AndroidPlanStep,
   ApplyDeviceResult,
   ApplyProgress,
+  AppUpdateRestartResult,
+  AppUpdateState,
   BaseOption,
   BasePlan,
   CancelWriteResult,

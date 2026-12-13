@@ -15,7 +15,7 @@ Policy: [support-policy.md](support-policy.md) · Test design: [build-plan.md](b
 
 | Area | What exists | Where |
 | --- | --- | --- |
-| Host app | Windows portable build only | `packages/app` (`electron-builder --win portable`) |
+| Host app | Windows portable build only (now an NSIS installer that updates itself) | `packages/app` (`electron-builder --win portable`, now `--win nsis`) |
 | Media writer | PowerShell scripts that both decide the layout and write it | `packages/app/resources/prepare-usb.ps1`, `prepare-deck-usb.ps1`, `deck-gpt.ps1` |
 | Devices | ROG Ally, Steam Deck, AYN Thor | `registry/devices/` |
 | Retro firmware | None in `packages/`; research only | `docs/v2/retro/research/` |

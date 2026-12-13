@@ -10,6 +10,16 @@ asar: true
 # are no native deps to rebuild. Skipping this also stops electron-builder from
 # running `npm --omit=dev` in the workspace, which would prune its own tooling.
 npmRebuild: false
+# Where the app looks for updates (src/main/app-update.ts). electron-builder
+# writes this into app-update.yml inside the app, and writes latest.yml and
+# latest-linux.yml beside each build. Builds pass --publish never: nothing is
+# uploaded from here. Releases are uploaded by hand with
+# scripts/release-upload.mjs once the Windows installer is signed
+# (CODE_SIGNING_POLICY.md). The repository is public, so no token is needed.
+publish:
+  provider: github
+  owner: bootible
+  repo: bootible
 files:
   - out/**/*
   - package.json
@@ -62,14 +72,29 @@ linux:
 win:
   # bootible mark, multi-res (16–256) — exe, taskbar, and window icon.
   icon: build/icon.ico
-  target: portable
+  # An installer, so the app can update itself (electron-updater installs each
+  # update with it). See nsis: below.
+  target: nsis
   # asInvoker: the app launches without a UAC prompt. The actions that need
   # admin (Run-on-device apply, prepare-usb.ps1) self-elevate their own child
   # process when run, so the app itself doesn't need elevation.
   requestedExecutionLevel: asInvoker
-  artifactName: ${productName}.${ext}
   # Signed with the Certum certificate while SimplySign Desktop is connected,
   # otherwise built unsigned (see build/sign.cjs).
   signtoolOptions:
     sign: build/sign.cjs
     signingHashAlgorithms: [sha256]
+    # The certificate's subject, exactly as build/sign.cjs finds it. Set here
+    # because the custom sign hook gives electron-builder no certificate to read
+    # it from: electron-builder copies it into app-update.yml, and the app then
+    # refuses any update that is not signed by this certificate.
+    publisherName: CN=Open Source Developer Gavin McFall
+# Per-user, one-click: no admin prompt, a Start menu entry, and an uninstaller
+# in Settings, Apps. Updates install the same way, without pages.
+nsis:
+  oneClick: true
+  perMachine: false
+  createStartMenuShortcut: true
+  shortcutName: bootible
+  # The name the release script uploads and latest.yml points at.
+  artifactName: ${productName}-setup-${version}.${ext}
