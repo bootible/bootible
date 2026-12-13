@@ -11,8 +11,8 @@
 
     This makes a second local administrator with a password made here, which
     is never printed or written down, and runs the setup script's block for
-    those two apps as that account (Start-Process -Credential) in this job's
-    own session. The person is the account this job runs as, which owns the
+    those two apps as that account in this job's own session: a process
+    started with Start-Process -Credential elevates itself with -Verb RunAs. The person is the account this job runs as, which owns the
     desktop here. Then it checks:
 
     - each program is in the person's programs folder and not the approver's;
@@ -114,15 +114,32 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "maker-block.mts failed ($LASTEXITCODE)" }
     $apps = Get-Content -LiteralPath $appsFile -Raw | ConvertFrom-Json
 
-    # Start-Process -Credential goes through the Secondary Logon service.
+    # On a handheld the approver's name and password go into the permission
+    # prompt, and the script runs elevated as the approver. Here a process is
+    # started as the approver (Start-Process -Credential, through the Secondary
+    # Logon service), which gets the approver's filtered token, and it elevates
+    # itself with -Verb RunAs. Nobody is there to press Yes, so the runner's
+    # prompt for administrators is set to elevate without asking, and put back after.
+    $launcher = Join-Path $Work 'elevate.ps1'
+    Set-Content -LiteralPath $launcher -Encoding ascii -Value @(
+        ('$p = Start-Process -FilePath powershell.exe -Verb RunAs -Wait -PassThru -WindowStyle Hidden -ArgumentList ''-NoProfile'', ''-ExecutionPolicy'', ''Bypass'', ''-File'', ''"' + $script + '"''')
+        'exit $p.ExitCode'
+    )
+    $uacKey = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System'
+    $uac = Get-ItemProperty -LiteralPath $uacKey
+    $consentWas = $uac.ConsentPromptBehaviorAdmin
+    $summary.Add("- The runner's User Account Control: EnableLUA $($uac.EnableLUA), ConsentPromptBehaviorAdmin $consentWas (0 for the run).")
+    Set-ItemProperty -LiteralPath $uacKey -Name ConsentPromptBehaviorAdmin -Value 0
     Set-Service -Name seclogon -StartupType Manual
     Start-Service -Name seclogon
     try {
         $run = Start-Process -FilePath "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" `
-            -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$script`"" `
+            -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$launcher`"" `
             -Credential $credential -LoadUserProfile -WorkingDirectory $Work -WindowStyle Hidden -Wait -PassThru
     } catch {
         Skip-Check "Windows would not start a process as the second administrator: $($_.Exception.Message)"
+    } finally {
+        if ($null -ne $consentWas) { Set-ItemProperty -LiteralPath $uacKey -Name ConsentPromptBehaviorAdmin -Value $consentWas }
     }
     $lines = @(Get-Content -LiteralPath $log -ErrorAction SilentlyContinue)
     Write-Output '--- the block''s log ---'
@@ -133,6 +150,7 @@ try {
     $ranSession = ($lines -match '^session ')[0].Substring(8)
     if ($ranAs -notmatch [regex]::Escape($approverName)) { Skip-Check "the script ran as $ranAs, not as the second administrator." }
     if ($ranSession -ne "$session") { Skip-Check "the second administrator's process ran in session $ranSession, not the person's session $session." }
+    if ($elevated -ne 'True') { Skip-Check "the second administrator's process was not elevated, so it is not the process a handheld runs after the permission prompt." }
     $summary.Add("- The approver: ``$ranAs``, a second local administrator, in the same session. Its process was elevated: **$elevated**.")
     $approverProfile = Get-ProfilePath $approverSid
     if (-not ($lines -contains 'block finished')) { $summary.Add("- The block did not finish (exit $($run.ExitCode)).") }
