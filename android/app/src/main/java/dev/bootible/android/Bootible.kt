@@ -62,8 +62,8 @@ object Bootible {
         val installed = PackageManagerApps(context)
         val back = ReturnSignal()
         val downloader = HttpDownloader(context)
-        // Only builds from CI update themselves: one built and installed on a PC
-        // while working on bootible never replaces itself with a release.
+        // Only copies signed with the release key update themselves: a test build
+        // (debug key) couldn't install a release over itself anyway.
         val selfUpdater = if (BuildConfig.SELF_UPDATE) {
             SelfUpdater(
                 pkg = context.packageName,

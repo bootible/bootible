@@ -89,10 +89,25 @@ jobs:
         run: npm run export:android
       # On a tag the version comes from it (2.0.0-alpha.2, and a version code
       # above every test build's); run by hand on a branch, it is a test build.
+      # A tag is a release: it is signed with the private key kept as two
+      # repository secrets (the keystore in base64, and its password). Run by hand
+      # on a branch, the APK is a test build signed with the debug key.
+      - name: Write the release key
+        if: github.ref_type == 'tag'
+        env:
+          KEYSTORE_B64: ${{ secrets.BOOTIBLE_ANDROID_KEYSTORE_B64 }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "::error::The BOOTIBLE_ANDROID_KEYSTORE_B64 secret is not set, so this release can't be signed"
+            exit 1
+          fi
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/bootible-release.jks"
+          echo "BOOTIBLE_ANDROID_KEYSTORE=$RUNNER_TEMP/bootible-release.jks" >> "$GITHUB_ENV"
       - name: Build the APK
         working-directory: android
         env:
           BOOTIBLE_RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+          BOOTIBLE_ANDROID_KEY_PASSWORD: ${{ github.ref_type == 'tag' && secrets.BOOTIBLE_ANDROID_KEY_PASSWORD || '' }}
         run: gradle assembleRelease
       - name: Name it as the app looks for it
         run: cp android/app/build/outputs/apk/release/app-release.apk bootible-android.apk

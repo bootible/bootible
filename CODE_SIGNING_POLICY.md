@@ -61,14 +61,21 @@ release when it is a newer version, and offers **Install update**; Android then
 asks the person to confirm. Before offering it, the app checks that the
 download is bootible and is signed with the same certificate as the copy
 installed (Android checks this again when installing). It never offers an
-update while apps are installing. Only builds from CI update themselves: a copy
-built on a PC does not.
+update while apps are installing. Only copies signed with the release key
+update themselves.
 
-The Android app is signed with the key in `android/app/debug.keystore`, the same
-key as every build of it so far, because Android installs an update only when
-it is signed with the same key as the installed copy. That key is in the
-repository, so it does not prove who built a copy. Moving to a private key kept
-as a repository secret means every handheld reinstalls the app once.
+A released Android app is signed with a private release key. The Release
+workflow builds it on a tag from two repository secrets:
+`BOOTIBLE_ANDROID_KEYSTORE_B64` (the keystore, in base64) and
+`BOOTIBLE_ANDROID_KEY_PASSWORD`. The key's alias is `bootible`. A tag without
+those secrets fails rather than releasing a copy signed with anything else. The
+maintainer keeps a backup of the keystore and its password outside GitHub: a
+lost key means no update can ever install over the copies in use.
+
+Test builds (pull requests, and the workflow run by hand on a branch) are
+signed with `android/app/debug.keystore`. That key is in the repository and
+proves nothing, so those copies never update themselves. A copy signed with it
+has to be uninstalled before a released copy can be installed.
 
 ## Releasing
 

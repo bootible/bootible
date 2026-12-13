@@ -13,6 +13,16 @@ val buildNumber = runNumber ?: 1
 // the newest release to find its own update (core/SelfUpdate.kt).
 val releaseTag = providers.environmentVariable("BOOTIBLE_RELEASE_TAG").orNull?.takeIf { it.isNotBlank() }
 
+// The private release key, which only the Release workflow has: it writes the
+// keystore from a repository secret and passes its path and password here. A
+// tagged release must have it, so no release is ever signed with the debug key.
+val releaseKeystore = providers.environmentVariable("BOOTIBLE_ANDROID_KEYSTORE").orNull
+    ?.takeIf { it.isNotBlank() }?.let(::file)
+val releaseKeyPassword = providers.environmentVariable("BOOTIBLE_ANDROID_KEY_PASSWORD").orNull.orEmpty()
+if (releaseTag != null && releaseKeystore == null) {
+    error("Release $releaseTag needs the release key: BOOTIBLE_ANDROID_KEYSTORE is not set")
+}
+
 /**
  * A version code that rises with each release and stays above every CI build's
  * run number: major, minor and patch, then alpha (1), beta (2), rc (3) or the
@@ -49,21 +59,29 @@ android {
         versionCode = releaseTag?.let(::releaseVersionCode) ?: buildNumber
         versionName = releaseTag?.removePrefix("v") ?: "0.1.$buildNumber"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        // Only builds from CI update themselves (see Bootible.kt).
-        buildConfigField("boolean", "SELF_UPDATE", (releaseTag != null || runNumber != null).toString())
+        // Only copies signed with the release key update themselves (see
+        // Bootible.kt): a test build signed with the debug key would be offered a
+        // release it can't install over.
+        buildConfigField("boolean", "SELF_UPDATE", (releaseKeystore != null).toString())
     }
 
     signingConfigs {
-        // A debug key kept in the repo (not a secret), so every build installs over
-        // the last one on the same handheld. It signs the release APK too, for
-        // now: every copy in use was signed with it, and Android installs an
-        // update only with the same key. A private release key needs a secret in
-        // the Release workflow, and every handheld then reinstalls once.
+        // A debug key kept in the repo (not a secret), so every test build
+        // installs over the last one on the same handheld. It signs nothing that
+        // is released.
         getByName("debug") {
             storeFile = file("debug.keystore")
             storePassword = "android"
             keyAlias = "androiddebugkey"
             keyPassword = "android"
+        }
+        if (releaseKeystore != null) {
+            create("release") {
+                storeFile = releaseKeystore
+                storePassword = releaseKeyPassword
+                keyAlias = "bootible"
+                keyPassword = releaseKeyPassword
+            }
         }
     }
 
@@ -72,7 +90,7 @@ android {
             signingConfig = signingConfigs.getByName("debug")
         }
         getByName("release") {
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName(if (releaseKeystore != null) "release" else "debug")
         }
     }
 
