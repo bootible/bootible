@@ -48,10 +48,10 @@ This covers items 25 and 26. The sticks are used in sessions 2 and 3, so each st
    - Watch the step list.
    - Answer the Windows permission prompt.
    - Answer any yes or no question in the script with A or B.
-6. Turn on Narrator (Win+Ctrl+Enter) for the sign-in screen and the Account screen, and listen for anything missing or wrong.
+6. Turn on Narrator (Win+Ctrl+Enter) for the sign-in screen and the Account screen, and listen for anything missing or wrong. Then Tab onto the **Build USB** tab and listen to how much it reads out. CI's NVDA reads that tab's whole panel, and there are two things it can't judge: whether that is too much to sit through, and whether the "USB ready" title sounds right when a write finishes. If you write a stick this run, listen to that title too.
 7. Do the Ally lines of the [handheld test plan](handheld-test-plan.md) that this run hasn't already covered.
 
-This covers items 9, 10, 11, 12, 13, 14, 16 (Ally), 31 and 32. Claude checks over SSH and the network:
+This covers items 9, 10, 11, 12, 13, 14, 16 (Ally), 31, 32 and the part of 33 CI cannot hear. Claude checks over SSH and the network:
 - the removals;
 - Razer;
 - the runstrip log line;
