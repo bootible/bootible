@@ -56,6 +56,19 @@ export function providerReturn(
   return { provider, error };
 }
 
+/**
+ * True when the page was opened from the link that confirms a new email
+ * address: the account system sends the person back with `changed=email`.
+ * Reads once, and takes it off the address so a reload does not say it again.
+ * Whoever wrote the address, the words name only the address the account has.
+ */
+export function emailChangeReturn(win: PortWindow = window as unknown as PortWindow): boolean {
+  const params = new URLSearchParams(win.location.search);
+  if (params.get("changed") !== "email") return false;
+  win.history.replaceState(null, "", `${win.location.pathname}${win.location.hash}`);
+  return true;
+}
+
 function failure(status: number): AccountError {
   if (status === 401) return new AccountError("signed-out");
   if (status === 429) return new AccountError("busy");

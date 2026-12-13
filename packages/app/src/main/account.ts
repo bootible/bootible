@@ -1,3 +1,5 @@
+import type { KeyMaterialDTO } from "@bootible/core";
+
 /**
  * The app's Account screen reaches the account through here: one call that
  * forwards to the service with the app's bearer token. The screen runs in the
@@ -30,9 +32,13 @@ export const ACCOUNT_CALLS: ReadonlySet<string> = new Set([
   "POST /api/auth/two-factor/verify-totp",
   "POST /api/auth/two-factor/disable",
   "POST /api/auth/two-factor/generate-backup-codes",
+  // The sync key, read and saved again wrapped anew (a new passphrase or recovery
+  // code). It is only ever wrapped here: the key work is done in the screen.
+  "GET /api/keys",
+  "PUT /api/keys",
 ]);
 
-const METHODS: ReadonlySet<string> = new Set(["GET", "POST", "DELETE"]);
+const METHODS: ReadonlySet<string> = new Set(["GET", "POST", "PUT", "DELETE"]);
 
 /** The largest answer or request passed along. The real ones are far smaller. */
 const MAX_BYTES = 256 * 1024;
@@ -56,6 +62,8 @@ export interface AccountCallDeps {
   keepToken(token: string): void;
   /** The account was deleted: the token is for nobody now. */
   endSession(): void;
+  /** The stored sync key was saved again, as sent. */
+  keysReplaced(dto: KeyMaterialDTO): void;
   /** A signal that gives up on a call that hangs. */
   timeout(): AbortSignal;
 }
@@ -118,6 +126,9 @@ export async function accountCall(
   const replaced = res.headers.get("set-auth-token");
   if (res.ok && replaced) deps.keepToken(replaced);
   if (res.ok && verb === "DELETE") deps.endSession();
+  if (res.ok && verb === "PUT" && path === "/api/keys" && sent !== undefined) {
+    deps.keysReplaced(JSON.parse(sent) as KeyMaterialDTO);
+  }
 
   let answer: unknown = null;
   if (text.length <= MAX_BYTES) {

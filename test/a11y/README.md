@@ -44,7 +44,7 @@ Welcome, the welcome screen with the on-screen keyboard open on its email box, p
 Linux handheld: devices, home, configure, apps, access and build media. For Windows
 also watch, verify, done, and build media while a write is running, after it is
 cancelled and after it finishes, and after Run on device has set the device up. Signed in: the sync key screen and its recovery
-code, and the three steps of two-step setup.
+code.
 
 ## Stand-ins
 
@@ -63,7 +63,10 @@ main one and does not take the keyboard.
 ## What is not covered
 
 - Dialogs, and closing them with Escape (the component tests cover these)
-- The sync key screen's unlock and reset modes, and turning two-step sign-in off
+- The sync key screen's unlock and reset modes
+- The Account screen (Manage account in the account menu), where two-step sign-in is
+  turned on and off. Its sections and dialogs are checked by the component tests in
+  `packages/app/src/renderer/src/features/account/`
 - The write progress panel for a Steam Deck USB and for Android setup
 - The Edit menu itself: a dev run has no such menu, so `packages/app/src/main/menu.test.ts`
   checks its entries and the right-click menu's instead

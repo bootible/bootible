@@ -13,7 +13,6 @@ beforeEach(() => {
       <p id="account-sync-state" hidden></p>
       <button id="account-sync" hidden></button>
       <button id="account-manage" hidden>Manage account</button>
-      <button id="account-2fa" hidden></button>
       <button id="account-signout" hidden>Sign out</button>
       <button id="account-signin" hidden>Sign in</button>
     </div>
@@ -48,21 +47,14 @@ describe("leaveBlocker", () => {
 });
 
 describe("renderAccount", () => {
-  it("shows the email with two-factor and Sign out when signed in", () => {
-    renderAccount({ signedIn: true, email: "me@example.com", twoFactorEnabled: false });
+  it("shows the email with Manage account and Sign out when signed in", () => {
+    renderAccount({ signedIn: true, email: "me@example.com" });
     expect(byId("account-btn").hidden).toBe(false);
     expect(byId("account-email").textContent).toBe("me@example.com");
-    expect(byId("account-2fa").hidden).toBe(false);
-    expect(byId("account-2fa").textContent).toBe("Turn on two-factor sign-in");
     expect(byId("account-manage").hidden).toBe(false);
     expect(byId("account-signout").hidden).toBe(false);
     expect(byId("account-signin").hidden).toBe(true);
     expect(session.signedIn).toBe(true);
-  });
-
-  it("labels the two-factor item with what pressing it does", () => {
-    renderAccount({ signedIn: true, email: "me@example.com", twoFactorEnabled: true });
-    expect(byId("account-2fa").textContent).toBe("Turn off two-factor sign-in");
   });
 
   it("offers Sign in, and nothing else, without an account", () => {
@@ -71,7 +63,6 @@ describe("renderAccount", () => {
     expect(byId("account-email").textContent).toBe("No account");
     expect(byId("account-signin").hidden).toBe(false);
     expect(byId("account-signout").hidden).toBe(true);
-    expect(byId("account-2fa").hidden).toBe(true);
     expect(byId("account-manage").hidden).toBe(true);
     expect(session.signedIn).toBe(false);
   });

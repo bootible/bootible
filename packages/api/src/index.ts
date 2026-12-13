@@ -1,6 +1,6 @@
 import { type Context, Hono } from "hono";
 import { findSignIn, type StoredSignIn, signInRows } from "./account";
-import { ACCOUNT_CSP } from "./account-csp";
+import { ACCOUNT_CSP, ANALYTICS_REPORT } from "./account-csp";
 import { createAuth, socialProviders } from "./auth";
 import {
   deleteAccountData,
@@ -56,6 +56,8 @@ function newNonce(): string {
  * Sends one of the phone's pages: private, unframed, and allowed only its own
  * nonce'd script. `unlock` also allows the script that opens saved passwords,
  * which runs Argon2id as WebAssembly; the approve page alone asks for it.
+ * Cloudflare gives the analytics script it adds the page's nonce, so only the
+ * address that script reports to is named.
  */
 function sendPage(c: Ctx, html: string, status: 200 | 404 | 410, nonce: string, unlock = false) {
   c.header("Cache-Control", "no-store");
@@ -63,7 +65,7 @@ function sendPage(c: Ctx, html: string, status: 200 | 404 | 410, nonce: string, 
   c.header("X-Frame-Options", "DENY");
   c.header(
     "Content-Security-Policy",
-    `default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}'${unlock ? " 'self' 'wasm-unsafe-eval'" : ""}; connect-src 'self'; form-action 'none'; base-uri 'none'`,
+    `default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}'${unlock ? " 'self' 'wasm-unsafe-eval'" : ""}; connect-src 'self' ${ANALYTICS_REPORT}; form-action 'none'; base-uri 'none'`,
   );
   return c.html(html, status);
 }

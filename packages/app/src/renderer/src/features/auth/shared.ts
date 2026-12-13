@@ -102,16 +102,6 @@ export async function copyToClipboard(
   }
 }
 
-/** The key inside an otpauth:// URI, grouped in fours for typing by hand. */
-export function secretFromTotpUri(uri: string): string {
-  try {
-    const secret = new URL(uri).searchParams.get("secret") ?? "";
-    return secret.replace(/(.{4})(?=.)/g, "$1 ");
-  } catch {
-    return "";
-  }
-}
-
 function isShown(node: HTMLElement): boolean {
   return !node.closest("[hidden]") && !node.hasAttribute("disabled");
 }

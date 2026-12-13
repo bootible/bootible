@@ -310,37 +310,6 @@ const JOURNEY = [
       ["What are you setting up?", "heading"],
     ],
   },
-  {
-    name: "turning on two-factor sign-in",
-    keys: [
-      ["Tab", ["Account menu", "button"]],
-      ["Enter", 1],
-      ["Tab", ["Turn on two-factor", "button"]],
-      ["Enter", 1],
-      ["Tab", ["Account password", "edit"]],
-      ["Type", ACCOUNT.password],
-      ["Enter", 1],
-    ],
-    says: [
-      ["Account menu: player", "button", "collapsed"],
-      ["expanded"],
-      ["Turn on two-factor sign-in", "button"],
-      ["Account password", "edit", "protected"],
-      ["Scan the code"],
-    ],
-  },
-  {
-    name: "confirming the code",
-    keys: [
-      ["Focus", 1],
-      ["Type", "123456"],
-      ["Enter", 1],
-    ],
-    says: [
-      ["Code from your app", "edit", "focused"],
-      ["Save your backup codes"],
-    ],
-  },
 ];
 
 const only = process.argv.slice(2).filter((a) => !a.startsWith("-"));

@@ -11,7 +11,6 @@ export const VIEWS = [
   "synckey",
   "verifymail",
   "twofa",
-  "twofasetup",
   "youraccount",
   "platform",
   "devices",

@@ -121,7 +121,7 @@ const WALK = [
   },
   { name: "linux / media", steps: [{ css: ".view[data-view=access] [data-action=continue]" }] },
   // Signed in to the stand-in account service (service.mjs), whose one account
-  // has no sync key and no two-step sign-in yet.
+  // has no sync key yet.
   {
     name: "account / synckey",
     see: "Set a sync passphrase",
@@ -136,21 +136,6 @@ const WALK = [
     name: "account / synckey (recovery code)",
     see: "Save your recovery code",
     steps: [{ css: "#synckey-submit" }],
-  },
-  {
-    name: "account / twofasetup",
-    see: "Set up two-factor",
-    steps: [{ css: "#synckey-done" }, { css: "#account-btn" }, { css: "#account-2fa" }],
-  },
-  {
-    name: "account / twofasetup (scan the code)",
-    see: "Scan the code",
-    steps: [{ fill: "#twofa-pass", value: ACCOUNT.password }, { css: "#twofa-enable" }],
-  },
-  {
-    name: "account / twofasetup (backup codes)",
-    see: "Save your backup codes",
-    steps: [{ fill: "#twofa-confirm-code", value: "123456" }, { css: "#twofa-confirm" }],
   },
 ];
 

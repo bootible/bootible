@@ -232,8 +232,7 @@ body[data-view="welcome"] .view[data-view="welcome"] {
 
 body[data-view="synckey"] .view[data-view="synckey"],
 body[data-view="verifymail"] .view[data-view="verifymail"],
-body[data-view="twofa"] .view[data-view="twofa"],
-body[data-view="twofasetup"] .view[data-view="twofasetup"] {
+body[data-view="twofa"] .view[data-view="twofa"] {
   display: grid;
 }
 
@@ -1472,8 +1471,7 @@ body[data-view="done"] .view[data-view="done"] {
 /* ── Sync key (passphrase setup / unlock / recovery) ───────────────────────── */
 .view[data-view="synckey"],
 .view[data-view="verifymail"],
-.view[data-view="twofa"],
-.view[data-view="twofasetup"] {
+.view[data-view="twofa"] {
   place-content: safe center;
   grid-template-columns: min(420px, 100%);
   min-height: 100%;
@@ -1500,15 +1498,6 @@ body[data-view="done"] .view[data-view="done"] {
   .welcome-link:hover {
     color: var(--ink);
   }
-}
-
-.twofa-qr {
-  width: 200px;
-  height: 200px;
-  align-self: center;
-  border-radius: var(--radius-lg);
-  background: var(--qr-plate);
-  padding: var(--space-2);
 }
 
 /* Busy state: hide the label and show a spinner while an async action runs. */

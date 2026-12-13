@@ -1,3 +1,4 @@
+import type { KeyMaterialDTO } from "@bootible/core";
 import { describe, expect, it } from "vitest";
 import { ACCOUNT_CALLS, type AccountCallDeps, accountCall, allowedAccountCall } from "./account";
 
@@ -14,7 +15,7 @@ interface Sent {
 /** The service, answering one way, with a record of what reached it. */
 function service(answer: () => Response | Promise<Response> = () => Response.json({ ok: true })) {
   const sent: Sent[] = [];
-  const state = { token: "tok-1" as string | null, ended: 0 };
+  const state = { token: "tok-1" as string | null, ended: 0, keys: [] as KeyMaterialDTO[] };
   const deps: AccountCallDeps = {
     apiBase: BASE,
     fetch: (async (input: RequestInfo | URL, init: RequestInit = {}) => {
@@ -35,6 +36,9 @@ function service(answer: () => Response | Promise<Response> = () => Response.jso
       state.ended++;
       state.token = null;
     },
+    keysReplaced: (dto) => {
+      state.keys.push(dto);
+    },
     timeout: () => AbortSignal.timeout(1000),
   };
   return { deps, sent, state };
@@ -43,11 +47,13 @@ function service(answer: () => Response | Promise<Response> = () => Response.jso
 describe("what the Account screen may ask for", () => {
   it.each([
     ["a path that is not listed", "GET", "/api/profiles"],
-    ["the stored key", "GET", "/api/keys"],
+    ["the stored key by another method", "POST", "/api/keys"],
+    ["removing the stored key", "DELETE", "/api/keys"],
     ["signing in", "POST", "/api/auth/sign-in/email"],
     ["a listed path with another method", "POST", "/api/account/overview"],
     ["deleting by another path", "DELETE", "/api/account/overview"],
-    ["a method that is not GET, POST or DELETE", "PUT", "/api/account"],
+    ["a listed method on a path it is not listed for", "PUT", "/api/account"],
+    ["a method that is not GET, POST, PUT or DELETE", "PATCH", "/api/keys"],
     ["a method in other letters", "get", "/api/account/overview"],
     ["a dot segment", "GET", "/api/account/../account/overview"],
     ["a dot segment out to another path", "GET", "/api/account/overview/../../profiles"],
@@ -84,9 +90,9 @@ describe("what the Account screen may ask for", () => {
     expect(s.sent).toEqual([]);
   });
 
-  it("lists only GET, POST and DELETE calls under /api/account and /api/auth", () => {
+  it("lists only GET, POST, PUT and DELETE calls under /api/account, /api/auth and /api/keys", () => {
     for (const call of ACCOUNT_CALLS) {
-      expect(call).toMatch(/^(GET|POST|DELETE) \/api\/(account|auth)(\/[a-z-]+)*$/);
+      expect(call).toMatch(/^(GET|POST|PUT|DELETE) \/api\/(account|auth|keys)(\/[a-z-]+)*$/);
     }
   });
 
@@ -191,6 +197,30 @@ describe("a call the Account screen may make", () => {
     });
     expect(s.sent[0]?.body).toBe('{"password":"p"}');
     expect(s.state.ended).toBe(1);
+  });
+
+  it("says the stored key was saved again, as sent, and only when the service took it", async () => {
+    const key = {
+      kdf: "argon2id",
+      params_json: "{}",
+      passphrase_salt: "ps",
+      recovery_salt: "rs-new",
+      wrapped_by_passphrase: "wp",
+      wrapped_by_recovery: "wr-new",
+      expect_updated_at: 5,
+    };
+    const moved = service(() => Response.json({ error: "moved" }, { status: 409 }));
+    await accountCall(moved.deps, "PUT", "/api/keys", key);
+    expect(moved.state.keys).toEqual([]);
+
+    const s = service();
+    expect((await accountCall(s.deps, "PUT", "/api/keys", key)).status).toBe(200);
+    expect(s.sent[0]).toMatchObject({ url: `${BASE}/api/keys`, method: "PUT" });
+    expect(s.state.keys).toEqual([key]);
+
+    // Reading it says nothing.
+    await accountCall(s.deps, "GET", "/api/keys", undefined);
+    expect(s.state.keys).toHaveLength(1);
   });
 
   it("answers status 0 when the service can't be reached", async () => {

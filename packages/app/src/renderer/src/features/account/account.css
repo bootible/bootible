@@ -253,6 +253,21 @@
   user-select: all;
 }
 
+/* A single code, the recovery code, stays on one line: a code split across two
+   lines is easy to copy down wrong. Its 32 characters are sized to the box, so
+   it fits a phone too; 32 monospace characters are 19.2em wide, so 5cqi each
+   fills the box with a little to spare. */
+.account-codes-single {
+  grid-template-columns: minmax(0, 1fr);
+  container-type: inline-size;
+}
+
+.account-codes-single .account-code {
+  font-size: min(var(--text-md), 5cqi);
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+
 .account-panel-status:not(:empty) {
   margin-top: var(--space-4);
 }

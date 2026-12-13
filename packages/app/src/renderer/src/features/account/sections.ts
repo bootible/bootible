@@ -35,6 +35,8 @@ export interface SectionContext {
   signedOut(): void;
   /** The screen is the app's: what needs a browser is pointed to, not offered. */
   inApp?: boolean;
+  /** Open the account page in the system browser. True when it opened. */
+  openInBrowser?(): Promise<boolean>;
   /** The account has been deleted. */
   deleted(): void;
 }
@@ -95,6 +97,26 @@ function row(name: string, about: string, action?: HTMLElement, tag?: string): H
   item.append(text);
   if (action) item.append(action);
   return item;
+}
+
+/**
+ * In the app: a button that opens the account page in the browser, for what
+ * only a browser can do. Says in the section whether it opened.
+ */
+function inBrowser(ctx: SectionContext, label: string, status: StatusLine): HTMLButtonElement {
+  const open = button("btn-ghost", label);
+  open.addEventListener("click", async () => {
+    status.clear();
+    open.disabled = true;
+    const opened = await (ctx.openInBrowser?.() ?? Promise.resolve(false)).catch(() => false);
+    open.disabled = false;
+    status.set(
+      opened
+        ? { kind: "info", message: "Your account page is open in your browser." }
+        : { kind: "error", message: "Couldn't open your browser. Try again." },
+    );
+  });
+  return open;
 }
 
 /**
@@ -278,14 +300,17 @@ export const passkeysSection: SectionDef = {
     }
 
     const actions = el("div", "account-actions");
-    if (!ctx.port.canMakePasskeys()) {
+    if (ctx.inApp) {
+      actions.append(
+        el("p", "muted", "Passkeys can't be added in the app yet."),
+        inBrowser(ctx, "Add a passkey in your browser", status),
+      );
+    } else if (!ctx.port.canMakePasskeys()) {
       actions.append(
         el(
           "p",
           "muted",
-          ctx.inApp
-            ? "A passkey can't be added from the app yet. Add one from your bootible account in a browser."
-            : "This browser can't make passkeys. Try another browser, or open this page on your phone.",
+          "This browser can't make passkeys. Try another browser, or open this page on your phone.",
         ),
       );
     } else if (!overview.canAddPasskey) {
@@ -595,7 +620,9 @@ export const syncSection: SectionDef = {
         el(
           "p",
           "account-panel-intro muted",
-          "You set one in the bootible app, the first time you save a password to your account.",
+          ctx.inApp
+            ? "Set one from the account menu: choose Set a sync passphrase."
+            : "You set one in the bootible app, the first time you save a password to your account.",
         ),
       );
       return root;
@@ -875,7 +902,12 @@ export const providersSection: SectionDef = {
       body.append(el("p", "account-empty", "None linked yet."));
     }
     if (ctx.inApp && shown.length < overview.providers.length) {
-      body.append(el("p", "muted", "To link another, open your bootible account in a browser."));
+      const actions = el("div", "account-actions");
+      actions.append(
+        el("p", "muted", "Other ways to sign in are linked in your browser, not in the app."),
+        inBrowser(ctx, "Link one in your browser", status),
+      );
+      body.append(actions);
     }
     return root;
   },

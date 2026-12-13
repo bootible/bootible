@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { httpPort, type PortWindow, providerReturn } from "./http-port";
+import { emailChangeReturn, httpPort, type PortWindow, providerReturn } from "./http-port";
 import { AccountError } from "./port";
 
 type Answer = { status: number; body?: unknown } | "down";
@@ -267,6 +267,29 @@ describe("asking for a new email address from a page", () => {
       url: "/api/account/email/change",
       body: { newEmail: "new@example.com", password: "pw" },
     });
+  });
+});
+
+describe("coming back from confirming a new email address", () => {
+  it("is read from the address once, and taken off it", () => {
+    const { win } = browser([]);
+    win.location.search = "?changed=email";
+    expect(emailChangeReturn(win)).toBe(true);
+    expect(win.location.search).toBe("");
+    expect(win.location.pathname).toBe("/account");
+    // A reload says nothing.
+    expect(emailChangeReturn(win)).toBe(false);
+  });
+
+  it.each([
+    ["no query", ""],
+    ["another value", "?changed=password"],
+    ["the account system's error after it", "?changed=email?error=invalid_token"],
+  ])("is not read from %s, and leaves the address alone", (_name, search) => {
+    const { win } = browser([]);
+    win.location.search = search;
+    expect(emailChangeReturn(win)).toBe(false);
+    expect(win.location.search).toBe(search);
   });
 });
 

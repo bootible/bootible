@@ -21,12 +21,18 @@ export interface AccountSpaceOptions {
   onDeleted?(): void;
   /** The person has just come back from a provider they asked to link. */
   cameBack?: ProviderReturn | null;
+  /** The person has just confirmed a new email address. */
+  emailChanged?: boolean;
   /**
    * The screen is one of the app's, not a web page: the app's header signs out,
-   * its account menu has the sync passphrase, and a link to a section must not
-   * change the address, which is the app's screen.
+   * and a link to a section must not change the address, which is the app's screen.
    */
   inApp?: boolean;
+  /**
+   * Open the account page in the system browser, for what the app can't do
+   * itself. True when it opened.
+   */
+  openInBrowser?(): Promise<boolean>;
 }
 
 export interface AccountSpace {
@@ -41,7 +47,6 @@ export function mountAccountSpace(
 ): AccountSpace {
   host.classList.add("account-space");
   const inApp = options.inApp === true;
-  const sections = inApp ? SECTIONS.filter((section) => section.id !== "sync") : SECTIONS;
 
   const head = el("header", "account-head");
   const title = el("h1", "account-title", "Your account");
@@ -58,7 +63,7 @@ export function mountAccountSpace(
   const nav = el("nav", "account-nav");
   nav.setAttribute("aria-label", "Account sections");
   const links = el("ul", "account-nav-list");
-  for (const section of sections) {
+  for (const section of SECTIONS) {
     const item = el("li");
     const link = el("a", "account-nav-link", section.title);
     link.href = `#${section.id}`;
@@ -102,17 +107,26 @@ export function mountAccountSpace(
 
   let first = true;
 
+  /** What to say about the trip that brought the person here, if anything. */
+  function returnNote(overview: Overview): SectionNote | null {
+    if (options.cameBack) return providerReturnNote(options.cameBack, overview);
+    if (options.emailChanged && overview.email) {
+      return { section: "email", message: `Email changed. Your email is now ${overview.email}.` };
+    }
+    return null;
+  }
+
   function draw(overview: Overview, given?: SectionNote): void {
-    const note =
-      given ?? (first && options.cameBack ? providerReturnNote(options.cameBack, overview) : null);
+    const note = given ?? (first ? returnNote(overview) : null);
     who.textContent = overview.email ? `Signed in as ${overview.email}` : "";
     nav.hidden = false;
-    main.replaceChildren(...sections.map((section) => section.build(overview, ctx)));
+    main.replaceChildren(...SECTIONS.map((section) => section.build(overview, ctx)));
     if (note) {
       const line = main.querySelector<HTMLElement>(`#${note.section} .account-panel-status`);
       if (line) statusLine(line).set({ kind: note.kind ?? "success", message: note.message });
     }
-    const startAt = first && (options.cameBack ? "providers" : options.startAt);
+    const startAt =
+      first && (options.cameBack ? "providers" : options.emailChanged ? "email" : options.startAt);
     const target = startAt ? document.getElementById(startAt) : null;
     if (target && main.contains(target)) target.scrollIntoView?.();
     first = false;
@@ -171,6 +185,7 @@ export function mountAccountSpace(
     signedOut: options.onSignedOut,
     deleted,
     inApp,
+    openInBrowser: options.openInBrowser,
   };
 
   void reload();

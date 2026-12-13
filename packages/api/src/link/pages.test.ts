@@ -208,14 +208,14 @@ describe("GET /link/:id", () => {
     }
   });
 
-  it("allows only its own nonce'd script, and no other origin, in the policy", async () => {
+  it("allows only its own nonce'd script, and no other origin but the analytics report, in the policy", async () => {
     const { started, get } = await setup();
     const res = await get(started.id);
     const csp = res.headers.get("Content-Security-Policy") ?? "";
     const nonce = /script-src 'nonce-([^']+)'/.exec(csp)?.[1] ?? "";
     expect(nonce.length).toBeGreaterThanOrEqual(16);
     expect(csp).toBe(
-      `default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}'; connect-src 'self'; form-action 'none'; base-uri 'none'`,
+      `default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}'; connect-src 'self' https://cloudflareinsights.com; form-action 'none'; base-uri 'none'`,
     );
     expect(await res.text()).toContain(`<script nonce="${nonce}">`);
   });
@@ -243,7 +243,7 @@ describe("the approve page's saved passwords step", () => {
     const approve = (await get(started.id, true)).headers.get("Content-Security-Policy") ?? "";
     const nonce = /script-src 'nonce-([^']+)'/.exec(approve)?.[1] ?? "";
     expect(approve).toBe(
-      `default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}' 'self' 'wasm-unsafe-eval'; connect-src 'self'; form-action 'none'; base-uri 'none'`,
+      `default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}' 'self' 'wasm-unsafe-eval'; connect-src 'self' https://cloudflareinsights.com; form-action 'none'; base-uri 'none'`,
     );
     const signIn = (await get(started.id)).headers.get("Content-Security-Policy") ?? "";
     expect(signIn).not.toContain("'self' 'wasm-unsafe-eval'");

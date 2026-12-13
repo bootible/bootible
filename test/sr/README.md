@@ -68,8 +68,6 @@ One journey, moved through the way a person would:
 | Signing in | The Email and Password fields, then the sync passphrase screen's title |
 | Setting a sync passphrase | Each control, then the "I've saved my recovery code" button |
 | Saving the recovery code | That button as focused, then the platform screen's heading |
-| Turning on two-factor sign-in | The account menu with the account's name, the password field, then "Scan the code" |
-| Confirming the code | The code field as focused, then "Save your backup codes" |
 
 The account, the USB drive and the write are the accessibility walk's stand-ins. Nothing
 real is signed in to and no drive is written.
@@ -100,8 +98,8 @@ say whether NVDA stayed silent or the capture missed it:
   changed." is not. The stand-in write cancels at once, which a real write does not.
 - When a write finishes, focus moves to the "USB ready" title and nothing is logged for
   it.
-- "Sign in" and "Turn on two-factor sign-in" in the account menu open a new screen, and
-  no heading is logged for it. Both buttons are logged as "clickable, … button".
+- "Sign in" in the account menu opens a new screen, and no heading is logged for it. The
+  button is logged as "clickable, … button".
 - The "Build USB" tab panel is logged with the whole panel's text as its description.
 - A screen's heading is announced when a button brought the screen up. It was not
   announced when the test jumped straight to a screen, which a person cannot do.

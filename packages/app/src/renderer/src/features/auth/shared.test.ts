@@ -1,13 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  copyToClipboard,
-  fieldError,
-  isPending,
-  secretFromTotpUri,
-  setMessage,
-  withPending,
-} from "./shared";
+import { copyToClipboard, fieldError, isPending, setMessage, withPending } from "./shared";
 
 beforeEach(() => {
   document.body.dataset.view = "welcome";
@@ -166,17 +159,5 @@ describe("Escape", () => {
     document.body.dataset.view = "platform";
     byId("email").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     expect(cancel).not.toHaveBeenCalled();
-  });
-});
-
-describe("secretFromTotpUri", () => {
-  it("pulls the key out of the otpauth URI, grouped for typing", () => {
-    const uri = "otpauth://totp/bootible:me%40example.com?secret=JBSWY3DPEHPK3PXP&issuer=bootible";
-    expect(secretFromTotpUri(uri)).toBe("JBSW Y3DP EHPK 3PXP");
-  });
-
-  it("returns nothing for a URI without one", () => {
-    expect(secretFromTotpUri("otpauth://totp/x")).toBe("");
-    expect(secretFromTotpUri("nonsense")).toBe("");
   });
 });

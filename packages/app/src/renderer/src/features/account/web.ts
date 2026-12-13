@@ -11,7 +11,7 @@ import "./account.css";
 import appIconSmall from "../../assets/app-icon-32.svg";
 import { watchInput } from "../../lib/input-mode";
 import { mountAccountSpace } from "./AccountSpace";
-import { httpPort, providerReturn } from "./http-port";
+import { emailChangeReturn, httpPort, providerReturn } from "./http-port";
 
 /** Where the page lives; signed out, the same address is the sign-in page. */
 const HERE = "/account";
@@ -26,9 +26,12 @@ watchInput();
 
 const host = document.getElementById("account");
 if (host) {
+  // Read before the provider's answer, which takes the address's query away.
+  const emailChanged = emailChangeReturn();
   mountAccountSpace(host, httpPort(), {
     onSignedOut: () => window.location.assign(HERE),
     startAt: window.location.hash.slice(1),
     cameBack: providerReturn(),
+    emailChanged,
   });
 }
