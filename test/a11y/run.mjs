@@ -301,7 +301,9 @@ async function keyboardWalk(label) {
   );
   const reached = [];
   const limit = expected.length * 3 + 20;
-  let first = "";
+  // Round once focus is back on the first stop: the same element, not only one
+  // with the same description.
+  let first = 0;
   for (let i = 0; i < limit; i++) {
     await key("Tab", "Tab", 9);
     const now = await inPage(focusNow);
@@ -309,8 +311,8 @@ async function keyboardWalk(label) {
       if (reached.length === 0) continue;
       break;
     }
-    if (now.at === first && reached.length > 1) break;
-    if (!first) first = now.at;
+    if (now.stop === first && reached.length > 1) break;
+    if (!first) first = now.stop;
     reached.push(now.at);
     if (!now.visible) out.push(`${label}: focus goes to something not on show: ${now.at}`);
     else if (!now.ring) out.push(`${label}: no visible focus ring on ${now.at}`);
@@ -320,6 +322,9 @@ async function keyboardWalk(label) {
   const seen = new Set(reached);
   for (const want of expected) {
     if (!seen.has(want)) out.push(`${label}: Tab never reaches ${want}`);
+  }
+  if (out.some((f) => f.includes("never reaches"))) {
+    out.push(`${label}: Tab went to ${reached.join(", ")}`);
   }
   return out;
 }

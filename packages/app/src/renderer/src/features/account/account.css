@@ -37,8 +37,17 @@
 
 .account-brand:focus-visible,
 .account-nav-link:focus-visible {
-  outline: none;
+  outline: 2px solid transparent;
+  outline-offset: 2px;
   box-shadow: var(--focus-ring);
+}
+
+/* A contrast theme drops the ring's shadow: the outline is the ring there. */
+@media (forced-colors: active) {
+  .account-brand:focus-visible,
+  .account-nav-link:focus-visible {
+    outline-color: Highlight;
+  }
 }
 
 .account-space {

@@ -1549,3 +1549,59 @@ describe("the account space as a screen of the app", () => {
     expect(onDeleted).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("where focus goes when a dialog closes", () => {
+  const WITH_SYNC: Overview = { ...WITH_PASSWORD, syncPassphrase: true };
+  /** Focus a section's button and press it, as a person does. */
+  const pressIn = async (section: string, label: string) => {
+    const button = buttonNamed(inSection(section, ".account-actions") as HTMLElement, label);
+    button?.focus();
+    button?.click();
+    await settle();
+    return button;
+  };
+  const inDialog = (label: string) =>
+    buttonNamed(document.querySelector("dialog") as HTMLElement, label);
+
+  it("goes back to the button that opened it when it is closed", async () => {
+    await mount(fake(WITH_SYNC));
+    const trigger = await pressIn("sync", "Change sync passphrase");
+    expect(document.activeElement).toBe(box("Your current sync passphrase"));
+    answer("cancel");
+    await settle();
+    expect(document.querySelector("dialog")).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it("goes back to the button once a change shown in a second dialog is done", async () => {
+    const f = fake(WITH_SYNC);
+    f.sync.newRecoveryCode = { code: "AB12-CD34-EF56" };
+    await mount(f);
+    const trigger = await pressIn("sync", "Get a new recovery code");
+    type("Your sync passphrase", "old one here");
+    await submit();
+    inDialog("I've saved it")?.click();
+    await settle();
+    expect(text(inSection("sync", ".account-panel-status"))).toBe("New recovery code made.");
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it("goes to the section's heading when the change redraws the sections", async () => {
+    const f = fake(WITH_PASSWORD);
+    f.answers.startTwoFactor = {
+      uri: "otpauth://totp/bootible:u@example.com?secret=ABCDEFGHIJKL&issuer=bootible",
+      backupCodes: ["aaaa-1111"],
+    };
+    f.next = [WITH_PASSWORD, { ...WITH_PASSWORD, twoFactor: true }];
+    await mount(f);
+    await pressIn("two-factor", "Turn on two-factor");
+    type("Your password", "correct horse");
+    await submit();
+    type("6-digit code", "123456");
+    await submit();
+    inDialog("I've saved them")?.click();
+    await settle();
+    expect(text(inSection("two-factor", ".account-state"))).toBe("Two-factor sign-in is on.");
+    expect(document.activeElement).toBe(inSection("two-factor", "h2"));
+  });
+});
