@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
+import android.content.pm.SigningInfo
 import android.hardware.display.DisplayManager
 import android.net.Uri
 import android.os.Build
@@ -17,9 +18,12 @@ import dev.bootible.android.core.DeviceFacts
 import dev.bootible.android.core.InstallResult
 import dev.bootible.android.core.InstalledApps
 import dev.bootible.android.core.InstalledVersion
+import dev.bootible.android.core.SigningCheck
+import dev.bootible.android.core.Signers
 import dev.bootible.android.core.StoreOpener
 import dev.bootible.android.core.vendorOf
 import java.io.File
+import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -155,8 +159,9 @@ class InstallResultReceiver : BroadcastReceiver() {
 }
 
 /** Installs an APK with a PackageInstaller session. Android asks the person to
- *  confirm each one. */
-class SessionInstaller(private val context: Context) : AppInstaller {
+ *  confirm each one, except (from Android 12) an update of an app bootible
+ *  installed itself. `alwaysConfirm`: ask even then (bootible's own update). */
+class SessionInstaller(private val context: Context, private val alwaysConfirm: Boolean = false) : AppInstaller {
     override suspend fun install(file: File, pkg: String): InstallResult {
         val installer = context.packageManager.packageInstaller
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
@@ -164,7 +169,10 @@ class SessionInstaller(private val context: Context) : AppInstaller {
             setSize(file.length())
             if (Build.VERSION.SDK_INT >= 31) {
                 // Updates of apps bootible installed can go through without asking.
-                setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+                setRequireUserAction(
+                    if (alwaysConfirm) PackageInstaller.SessionParams.USER_ACTION_REQUIRED
+                    else PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED,
+                )
             }
         }
         val sessionId = withContext(Dispatchers.IO) { installer.createSession(params) }
@@ -201,6 +209,35 @@ class SessionInstaller(private val context: Context) : AppInstaller {
         } catch (ignored: SecurityException) {
             // Already gone.
         }
+    }
+}
+
+/** The certificates of the running app and of a downloaded APK, from
+ *  PackageManager, for checking bootible's own update before Android does. */
+class PackageSigning(private val context: Context) : SigningCheck {
+    override fun signers(apk: File): Pair<Signers, Signers>? {
+        val pm = context.packageManager
+        val mine = try {
+            pm.getPackageInfo(context.packageName, PackageManager.GET_SIGNING_CERTIFICATES).signingInfo
+        } catch (ignored: PackageManager.NameNotFoundException) {
+            null
+        }
+        val theirs = pm.getPackageArchiveInfo(apk.path, PackageManager.GET_SIGNING_CERTIFICATES)?.signingInfo
+        val installed = mine?.let(::signersOf) ?: return null
+        val update = theirs?.let(::signersOf) ?: return null
+        return installed to update
+    }
+
+    private fun signersOf(info: SigningInfo): Signers {
+        val digest = { bytes: ByteArray ->
+            MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+        }
+        if (info.hasMultipleSigners()) {
+            return Signers(info.apkContentsSigners.orEmpty().map { digest(it.toByteArray()) }.toSet(), emptySet())
+        }
+        // Oldest first; the last is the one signing it now.
+        val history = info.signingCertificateHistory.orEmpty().map { digest(it.toByteArray()) }
+        return Signers(history.takeLast(1).toSet(), history.toSet())
     }
 }
 

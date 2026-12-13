@@ -10,7 +10,9 @@
 //   - the signed installer (bootible-setup-<version>.exe), its .blockmap and
 //     latest.yml;
 //   - the Linux AppImage and latest-linux.yml, when they are in the folder too
-//     (from the Release workflow's bootible-linux artifact).
+//     (from the Release workflow's bootible-linux artifact);
+//   - the Android app, bootible-android.apk, when it is in the folder too (from
+//     the bootible-android artifact). The Android app looks for that name.
 //
 // Before uploading it checks that the installer is signed by bootible's
 // certificate (Get-AuthenticodeSignature), and that each update file's sha512
@@ -27,6 +29,8 @@ import { parse } from "yaml";
 
 const here = dirname(fileURLToPath(import.meta.url));
 export const REPO = "bootible/bootible";
+/** The Android app's file on every release (android/app/.../SelfUpdate.kt). */
+export const ANDROID_APK = "bootible-android.apk";
 /** The certificate subject the sign hook signs with, and devices check for. */
 export const SUBJECT = createRequire(import.meta.url)(join(here, "../build/sign.cjs")).SUBJECT;
 
@@ -94,6 +98,8 @@ export async function planUpload(dist, tag, hash = sha512) {
     files.push(...linux.files);
     problems.push(...linux.problems);
   }
+
+  if (existsSync(join(dist, ANDROID_APK))) files.push(join(dist, ANDROID_APK));
 
   return { files, problems, installer };
 }

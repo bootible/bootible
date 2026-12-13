@@ -23,7 +23,13 @@ const load = () => import(script) as Promise<ReleaseUpload>;
 const sum = (text: string) => createHash("sha512").update(text).digest("base64");
 
 /** A dist folder holding what a Windows build writes (and Linux, when asked). */
-function dist(opts: { version?: string; tamper?: boolean; blockmap?: boolean; linux?: boolean }) {
+function dist(opts: {
+  version?: string;
+  tamper?: boolean;
+  blockmap?: boolean;
+  linux?: boolean;
+  android?: boolean;
+}) {
   const dir = mkdtempSync(join(tmpdir(), "bootible-release-"));
   const version = opts.version ?? "2.0.0-alpha.2";
   const exe = `bootible-setup-${version}.exe`;
@@ -41,6 +47,7 @@ function dist(opts: { version?: string; tamper?: boolean; blockmap?: boolean; li
       `version: ${version}\nfiles:\n  - url: bootible-x86_64.AppImage\n    sha512: ${sum("appimage")}\npath: bootible-x86_64.AppImage\nsha512: ${sum("appimage")}\n`,
     );
   }
+  if (opts.android) writeFileSync(join(dir, "bootible-android.apk"), "apk");
   return { dir, exe };
 }
 
@@ -65,6 +72,14 @@ describe("release-upload planUpload", () => {
     expect(plan.problems).toEqual([]);
     expect(plan.files).toContain(join(dir, "latest-linux.yml"));
     expect(plan.files).toContain(join(dir, "bootible-x86_64.AppImage"));
+  });
+
+  it("adds the Android app when it is there", async () => {
+    const { planUpload } = await load();
+    const { dir } = dist({ android: true });
+    const plan = await planUpload(dir, "v2.0.0-alpha.2");
+    expect(plan.problems).toEqual([]);
+    expect(plan.files).toContain(join(dir, "bootible-android.apk"));
   });
 
   it("refuses when latest.yml's sha512 is not the installer's", async () => {

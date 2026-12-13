@@ -4,6 +4,7 @@ name: Release
 # unsigned builds as workflow artifacts:
 #   bootible-windows-unsigned  the NSIS installer, its .blockmap and latest.yml
 #   bootible-linux             the AppImage and latest-linux.yml
+#   bootible-android           the Android app, bootible-android.apk
 #
 # The Windows installer attached to the GitHub release is not this one: it is
 # built and signed on the maintainer's PC with the Certum certificate
@@ -11,6 +12,9 @@ name: Release
 # Devices refuse an update that is not signed by that certificate, so an
 # unsigned installer from here must never be uploaded. The AppImage is not
 # signed, and is uploaded from the bootible-linux artifact by the same script.
+# The Android app is signed with the same key as every other build of it (in
+# android/), versioned from the tag, and uploaded from the bootible-android
+# artifact by the same script; the app looks for bootible-android.apk.
 # See CODE_SIGNING_POLICY.md.
 
 on:
@@ -63,4 +67,38 @@ jobs:
           path: |
             packages/app/dist/bootible-x86_64.AppImage
             packages/app/dist/latest-linux.yml
+          if-no-files-found: error
+
+  android-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: "npm"
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: "9.9.4"
+      - run: npm ci
+      - name: Export the catalog from @bootible/core
+        run: npm run export:android
+      # On a tag the version comes from it (2.0.0-alpha.2, and a version code
+      # above every test build's); run by hand on a branch, it is a test build.
+      - name: Build the APK
+        working-directory: android
+        env:
+          BOOTIBLE_RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+        run: gradle assembleRelease
+      - name: Name it as the app looks for it
+        run: cp android/app/build/outputs/apk/release/app-release.apk bootible-android.apk
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: bootible-android
+          path: bootible-android.apk
           if-no-files-found: error

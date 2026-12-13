@@ -55,13 +55,29 @@ their own channel.
 A copy of the older `bootible.exe` that ran without installing does not update
 itself. Each one needs the installer once, run by hand.
 
+The Android app updates itself from the same releases. It looks when it opens
+(at most every few hours), downloads `bootible-android.apk` from the newest
+release when it is a newer version, and offers **Install update**; Android then
+asks the person to confirm. Before offering it, the app checks that the
+download is bootible and is signed with the same certificate as the copy
+installed (Android checks this again when installing). It never offers an
+update while apps are installing. Only builds from CI update themselves: a copy
+built on a PC does not.
+
+The Android app is signed with the key in `android/app/debug.keystore`, the same
+key as every build of it so far, because Android installs an update only when
+it is signed with the same key as the installed copy. That key is in the
+repository, so it does not prove who built a copy. Moving to a private key kept
+as a repository secret means every handheld reinstalls the app once.
+
 ## Releasing
 
 On the maintainer's Windows PC, in PowerShell, from the repository:
 
 1. Set `version` in `packages/app/package.json` (for example `2.0.0-alpha.2`)
    and merge it to `main`.
-2. Tag it. The Release workflow builds the unsigned installer and the AppImage.
+2. Tag it. The Release workflow builds the unsigned installer, the AppImage
+   and the Android app.
 
    ```powershell
    git switch main; git pull
@@ -83,11 +99,13 @@ On the maintainer's Windows PC, in PowerShell, from the repository:
    npm run dist -w @bootible/app
    ```
 
-5. Put the Linux build beside it, from the Release workflow's run for the tag.
+5. Put the Linux and Android builds beside it, from the Release workflow's run
+   for the tag.
 
    ```powershell
    $run = gh run list --repo bootible/bootible --workflow release.yml --branch v2.0.0-alpha.2 --limit 1 --json databaseId --jq '.[0].databaseId'
    gh run download $run --repo bootible/bootible --name bootible-linux --dir packages\app\dist
+   gh run download $run --repo bootible/bootible --name bootible-android --dir packages\app\dist
    ```
 
 6. Check, then upload. The script refuses an installer that is not signed by

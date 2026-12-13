@@ -39,13 +39,17 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.bootible.android.core.AppStatus
 import dev.bootible.android.core.CatalogApp
 import dev.bootible.android.core.Phase
+import dev.bootible.android.core.SelfUpdate
 import dev.bootible.android.core.Source
 
 private val RowShape = RoundedCornerShape(8.dp)
@@ -108,12 +112,44 @@ private fun Header(model: SetupModel) {
     }
 }
 
+/** bootible's own update, under the header: "Install update" once it is
+ *  downloaded, read out politely. Only on the choosing screen, so it is never
+ *  offered while apps are installing. */
+@Composable
+private fun SelfUpdateBar(model: SetupModel) {
+    val t = LocalTokens.current
+    val update = model.selfUpdate
+    val text = when (update) {
+        is SelfUpdate.Ready -> "bootible ${update.version} is ready. Install it, then confirm when Android asks."
+        is SelfUpdate.Blocked -> update.reason
+        SelfUpdate.None -> return
+    }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp)
+            .semantics { liveRegion = LiveRegionMode.Polite }
+            .testTag("self-update"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(text, color = t.dim, fontSize = 13.sp)
+            model.selfUpdateNote?.let { Text(it, color = t.warning, fontSize = 13.sp, modifier = Modifier.testTag("self-update-note")) }
+        }
+        if (update is SelfUpdate.Ready) {
+            SecondaryButton("Install update", "install-update") { model.installSelfUpdate() }
+        }
+    }
+}
+
 @Composable
 private fun ColumnScope.ChooseScreen(model: SetupModel, onAllowInstalls: () -> Unit) {
     val t = LocalTokens.current
     val first = remember { FocusRequester() }
     val firstId = model.catalog.apps.firstOrNull()?.id
     Header(model)
+    SelfUpdateBar(model)
     Spacer(Modifier.padding(top = 8.dp))
     var listHasFocus by remember { mutableStateOf(false) }
     LazyColumn(

@@ -10,7 +10,10 @@ import dev.bootible.android.Graph
 import dev.bootible.android.core.AppStatus
 import dev.bootible.android.core.CatalogApp
 import dev.bootible.android.core.DeviceSpec
+import dev.bootible.android.core.InstallResult
 import dev.bootible.android.core.Phase
+import dev.bootible.android.core.SELF_CHECK_EVERY_MS
+import dev.bootible.android.core.SelfUpdate
 import dev.bootible.android.core.Source
 import dev.bootible.android.core.identifyDevice
 import dev.bootible.android.core.planJobs
@@ -44,6 +47,47 @@ class SetupModel(private val graph: Graph) : ViewModel() {
         private set
 
     private var job: Job? = null
+
+    /** bootible's own update: none, ready to install, or one Android won't take. */
+    var selfUpdate by mutableStateOf<SelfUpdate>(SelfUpdate.None)
+        private set
+
+    /** What happened to the last try at installing it, when it didn't go ahead. */
+    var selfUpdateNote by mutableStateOf<String?>(null)
+        private set
+
+    private var selfCheck: Job? = null
+    private var lastSelfCheck = 0L
+
+    init {
+        checkSelfUpdate()
+    }
+
+    /** Look for bootible's own update, at most every few hours, and never while
+     *  one is already waiting. */
+    fun checkSelfUpdate(now: Long = System.currentTimeMillis()) {
+        val updater = graph.selfUpdater ?: return
+        if (selfCheck?.isActive == true || selfUpdate != SelfUpdate.None) return
+        if (lastSelfCheck != 0L && now - lastSelfCheck < SELF_CHECK_EVERY_MS) return
+        lastSelfCheck = now
+        selfCheck = viewModelScope.launch { selfUpdate = updater.check() }
+    }
+
+    /** Hand the update to Android, which asks the person to confirm. Not while
+     *  apps are installing: Android replaces bootible, which would stop them. */
+    fun installSelfUpdate() {
+        val updater = graph.selfUpdater ?: return
+        val update = selfUpdate as? SelfUpdate.Ready ?: return
+        if (phase == Phase.Running) return
+        selfUpdateNote = null
+        viewModelScope.launch {
+            selfUpdateNote = when (val r = updater.install(update)) {
+                InstallResult.Success -> null
+                is InstallResult.Skip -> r.reason
+                is InstallResult.Fail -> r.reason
+            }
+        }
+    }
 
     val chosenApps: List<CatalogApp> get() = catalog.apps.filter { it.id in selected }
 
