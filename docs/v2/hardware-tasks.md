@@ -46,14 +46,14 @@ Most of these are seen in one go by a clean reimage and a full setup run.
 12. [ ] **A and B for yes and no.** Not pressed on a real Ally. Two things to see: the Ally's own buttons reach the script when Armoury Crate is in its desktop control mode, and the script's window counts as "in front" in Windows Terminal.
 13. [ ] **Apollo.** Not run on an Ally: the install, the check that finds it afterwards, and Apollo beside Sunshine.
 14. [ ] **Announce on port 24474.** No Ally has announced itself yet.
-15. [ ] **Dolphin and 8BitDo with a separate administrator account.** They unpack into the programs folder of whoever approved the permission prompt. Only matters on a handheld with two accounts.
+15. [x] **Dolphin and 8BitDo with a separate administrator account.** They unpack into the programs folder of whoever approved the permission prompt. Only matters on a handheld with two accounts. Checked on a GitHub Windows runner by `.github/workflows/windows-real.yml` (13 Dec 2026): it was true, and both apps landed in the approver's profile. Fixed: they now go to the folders of the person signed in, with their Start menu shortcuts.
 
 ## Deck and Ally together
 
 16. [ ] **The app with a real controller and by touch.** One run of [the handheld test plan](test-matrix/handheld-test-plan.md) on each. Built since and also unseen on hardware: the on-screen keyboard, the first window filling a handheld's screen, and the apply progress screen.
 17. [ ] **Saved passwords unlocked on the phone.** One run with a real phone and a handheld: scan, allow, type the sync passphrase, pick a profile, download, run, and see the script set the Sunshine password and take it out of its file. On staging first, then production. Then delete [plans/phone-unlock-passwords.md](plans/phone-unlock-passwords.md).
-18. [ ] **Kept downloads.** A real Windows download kept and then used for a second write.
-19. [ ] **Windows download speed.** One real run was very slow and Microsoft then refused a link. Measure the transfer the next time Microsoft gives a link.
+18. [x] **Kept downloads.** A real Windows download kept and then used for a second write. Checked on a GitHub Windows runner by the same workflow (13 Dec 2026): 8.44 GB from Microsoft kept, and a second write used it with nothing downloaded and the same SHA-256. It runs weekly.
+19. [x] **Windows download speed.** One real run was very slow and Microsoft then refused a link. Measure the transfer the next time Microsoft gives a link. Measured on a GitHub Windows runner (13 Dec 2026): 30.2 MB/s (253 Mbit/s); every run of the workflow records it in its summary. A runner is not a home connection, so this does not explain the slow run on 10 December.
 
 ## AYN Thor
 

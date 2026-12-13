@@ -104,9 +104,9 @@ This tests both update paths on real devices. Claude also checks the Windows upd
 
 | Item | How it gets checked without you |
 |---|---|
-| 15. Dolphin and 8BitDo with a separate administrator account | A Windows VM with two accounts, run in CI |
-| 18. Kept downloads | A real Microsoft download kept and reused on a GitHub Windows runner |
-| 19. Windows download speed | Measured in that same CI job, on every run |
+| 15. Dolphin and 8BitDo with a separate administrator account | A GitHub Windows runner with a second administrator (`windows-real.yml`). It found the bug, which is fixed |
+| 18. Kept downloads | A real Microsoft download kept and reused on a GitHub Windows runner (`windows-real.yml`) |
+| 19. Windows download speed | Measured in that same CI job, on every run: 30.2 MB/s on 13 Dec 2026 |
 | 33. NVDA speech gaps | NVDA driven in CI with its speech log; no listening needed |
 | The Windows update itself | The Qualcomm laptop installs alpha.2, then finds and installs alpha.3 |
 
