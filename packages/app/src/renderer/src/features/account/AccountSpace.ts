@@ -120,10 +120,20 @@ export function mountAccountSpace(
     const note = given ?? (first ? returnNote(overview) : null);
     who.textContent = overview.email ? `Signed in as ${overview.email}` : "";
     nav.hidden = false;
+    // Redrawing after a change takes away whatever had focus in the sections,
+    // often the button that made it. Focus then goes to the heading of the
+    // section the change's note is about, so it is not left on nothing.
+    const active = document.activeElement;
+    const focusWasHere = !active || active === document.body || main.contains(active);
     main.replaceChildren(...SECTIONS.map((section) => section.build(overview, ctx)));
     if (note) {
       const line = main.querySelector<HTMLElement>(`#${note.section} .account-panel-status`);
       if (line) statusLine(line).set({ kind: note.kind ?? "success", message: note.message });
+      const heading = main.querySelector<HTMLElement>(`#${note.section} h2`);
+      if (given && focusWasHere && heading) {
+        heading.tabIndex = -1;
+        heading.focus({ preventScroll: true });
+      }
     }
     const startAt =
       first && (options.cameBack ? "providers" : options.emailChanged ? "email" : options.startAt);

@@ -44,7 +44,20 @@ Welcome, the welcome screen with the on-screen keyboard open on its email box, p
 Linux handheld: devices, home, configure, apps, access and build media. For Windows
 also watch, verify, done, and build media while a write is running, after it is
 cancelled and after it finishes, and after Run on device has set the device up. Signed in: the sync key screen and its recovery
-code.
+code, and the Account screen (Manage account in the account menu) with every section
+on show: Email, Passkeys, Password, Two-factor sign-in, Sync passphrase, Other ways to
+sign in, Where you're signed in and Delete account. On the Account screen these are
+checked too, each as the screen with its dialog open or just closed:
+
+- Turning on two-factor sign-in: the password, the code to scan with its 6-digit code,
+  the backup codes, and the screen once it is on
+- Changing the sync passphrase
+- Getting a new recovery code: the code, and the screen once it is saved
+- Signing out another device
+- The first question when deleting the account
+
+Its buttons are pressed with A through the app's own controller code, so focus is
+where a person's would be when a dialog opens and closes.
 
 ## Stand-ins
 
@@ -53,7 +66,7 @@ stand-ins for those, and the app's own code is not changed:
 
 | Stand-in | What it replaces |
 |---|---|
-| `service.mjs` | The account service: one made-up account with no sync key and no two-step sign-in |
+| `service.mjs` | The account service: one made-up account that starts with no sync key and no two-step sign-in, and has one passkey, Google and GitHub linked, and two sign-ins (this one and a phone). The walk sets a known sync passphrase in place of the one the sync key screen makes up, so the Account screen can open the key |
 | `main-stub.cjs` | The USB drive list, the write and its Cancel, the handheld the app runs on and the setup Run on device starts (nothing is changed), the save and folder windows, and the SSH keys on the Access screen (one made-up key, so the keys of whoever runs the walk are never shown or read out) |
 
 So these screens are checked as the app draws them, but the write behind them is not
@@ -62,11 +75,13 @@ main one and does not take the keyboard.
 
 ## What is not covered
 
-- Dialogs, and closing them with Escape (the component tests cover these)
+- Closing dialogs with Escape (the component tests cover this), and the dialogs not
+  listed above: changing the email or password, the backup codes once two-factor is on,
+  turning it off, the recovery code way back to the sync key, removing a passkey,
+  unlinking a provider and the second delete question
 - The sync key screen's unlock and reset modes
-- The Account screen (Manage account in the account menu), where two-step sign-in is
-  turned on and off. Its sections and dialogs are checked by the component tests in
-  `packages/app/src/renderer/src/features/account/`
+- An account with no password, which the Account screen shows differently. The
+  component tests in `packages/app/src/renderer/src/features/account/` cover it
 - The write progress panel for a Steam Deck USB and for Android setup
 - The Edit menu itself: a dev run has no such menu, so `packages/app/src/main/menu.test.ts`
   checks its entries and the right-click menu's instead

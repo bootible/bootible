@@ -122,6 +122,11 @@ function inBrowser(ctx: SectionContext, label: string, status: StatusLine): HTML
 /**
  * Run a change behind a button: the button waits, a failure is said in the
  * section, and a sign-in that has ended goes back to signing in.
+ *
+ * A dialog the change opens hands focus back to the button when it closes, but
+ * the button is waiting then and cannot take it, so focus would be left on
+ * nothing. When the change is over and focus is still on nothing, it goes back
+ * to the button.
  */
 async function act(
   ctx: SectionContext,
@@ -142,6 +147,8 @@ async function act(
     trigger.disabled = false;
     status.set({ kind: "error", message: failureText(error, refused) });
   }
+  const lost = !document.activeElement || document.activeElement === document.body;
+  if (lost && trigger.isConnected && !trigger.disabled) trigger.focus();
 }
 
 const WRONG_PASSWORD = { problem: "That password isn't right.", field: "password" };

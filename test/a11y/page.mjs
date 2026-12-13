@@ -98,6 +98,11 @@ export function focusNow() {
     .trim()
     .slice(0, 40);
   const at = `${e.tagName.toLowerCase()}${e.id ? `#${e.id}` : ""} "${text}"`;
+  // Which element this is, for telling two with the same description apart
+  // (two "Show password" buttons in one dialog, say). Kept off the page itself.
+  window.__a11yStops ??= { next: 0, of: new WeakMap() };
+  const stops = window.__a11yStops;
+  if (!stops.of.has(e)) stops.of.set(e, ++stops.next);
   const r = e.getBoundingClientRect();
   const visible = e.checkVisibility({ checkVisibilityCSS: true }) && r.width > 0 && r.height > 0;
   // The ring may be drawn on the control, or on the label or card that wraps a
@@ -110,7 +115,14 @@ export function focusNow() {
     );
   };
   const ring = [e, e.parentElement, e.closest("label"), e.nextElementSibling].some(ringOn);
-  return { at, body: false, visible, ring, radio: e.tagName === "INPUT" && e.type === "radio" };
+  return {
+    at,
+    stop: stops.of.get(e),
+    body: false,
+    visible,
+    ring,
+    radio: e.tagName === "INPUT" && e.type === "radio",
+  };
 }
 
 /** Nothing spills sideways and no label is cut off. */
