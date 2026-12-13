@@ -30,7 +30,7 @@ import { checkTarget, diskLabel, type TargetCheck } from "./disk-target";
 import { registerWriteCancel, runElevatedWriter } from "./elevated-writer";
 import { explain } from "./errors";
 import { imageRefusal } from "./images";
-import { ISO_CATALOG } from "./iso";
+import { ISO_CATALOG, windowsIsoArgs } from "./iso-source";
 import { jobs } from "./jobs";
 import { findKept, keptPath } from "./kept-downloads";
 import { diskNameBySeq, ejectLinuxDisk, listLinuxUsbDisks } from "./linux-disks";
@@ -374,29 +374,7 @@ export async function writeUsb(
   if (req.isoPath) {
     callParts.push(`-IsoPath ${psQuote(req.isoPath)}`);
   } else if (req.isoId) {
-    const option = ISO_CATALOG.find((c) => c.id === req.isoId);
-    if (option) {
-      // A download of this language kept from an earlier write is used again.
-      // Otherwise the writer downloads it straight to where it is kept.
-      const ref = { kind: "windows-iso", isoId: option.id } as const;
-      const kept = await findKept(downloadsDir(), ref);
-      const keepAt = keptPath(downloadsDir(), ref);
-      if (kept) {
-        callParts.push(`-IsoPath ${psQuote(kept.path)}`);
-      } else {
-        callParts.push(
-          `-IsoRel ${psQuote(option.rel)} -IsoEd ${psQuote(option.ed)} -IsoLang ${psQuote(option.lang)} -IsoArch ${psQuote(option.arch)}`,
-        );
-        if (keepAt) {
-          try {
-            await mkdir(dirname(keepAt), { recursive: true });
-            callParts.push(`-IsoSavePath ${psQuote(keepAt)}`);
-          } catch {
-            // No folder to keep it in: the writer downloads to Temp, as before.
-          }
-        }
-      }
-    }
+    callParts.push(...(await windowsIsoArgs(downloadsDir(), req.isoId)));
   }
 
   try {
