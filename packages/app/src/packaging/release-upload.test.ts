@@ -11,6 +11,7 @@ interface Plan {
 }
 interface ReleaseUpload {
   SUBJECT: string;
+  channelOf(version: string): string;
   sha512(file: string): Promise<string>;
   planUpload(dist: string, tag: string): Promise<Plan>;
   signedByBootible(signature: { status: string; subject: string }): boolean;
@@ -36,14 +37,16 @@ function dist(opts: {
   writeFileSync(join(dir, exe), "installer");
   if (opts.blockmap !== false) writeFileSync(join(dir, `${exe}.blockmap`), "blockmap");
   const exeSum = sum(opts.tamper ? "something else" : "installer");
+  // Named for the version's channel, as electron-builder writes it.
+  const channel = /-([0-9A-Za-z-]+)/.exec(version)?.[1] ?? "latest";
   writeFileSync(
-    join(dir, "latest.yml"),
+    join(dir, `${channel}.yml`),
     `version: ${version}\nfiles:\n  - url: ${exe}\n    sha512: ${exeSum}\n    size: 9\npath: ${exe}\nsha512: ${exeSum}\n`,
   );
   if (opts.linux) {
     writeFileSync(join(dir, "bootible-x86_64.AppImage"), "appimage");
     writeFileSync(
-      join(dir, "latest-linux.yml"),
+      join(dir, `${channel}-linux.yml`),
       `version: ${version}\nfiles:\n  - url: bootible-x86_64.AppImage\n    sha512: ${sum("appimage")}\npath: bootible-x86_64.AppImage\nsha512: ${sum("appimage")}\n`,
     );
   }
@@ -52,25 +55,41 @@ function dist(opts: {
 }
 
 describe("release-upload planUpload", () => {
-  it("uploads the installer, its blockmap and latest.yml", async () => {
+  it("names the update file for the version's channel", async () => {
+    const { channelOf } = await load();
+    expect(channelOf("2.0.0-alpha.2")).toBe("alpha");
+    expect(channelOf("2.0.0-beta.1")).toBe("beta");
+    expect(channelOf("2.0.0")).toBe("latest");
+  });
+
+  it("uploads the installer, its blockmap and alpha.yml for an alpha", async () => {
     const { planUpload } = await load();
     const { dir, exe } = dist({});
     const plan = await planUpload(dir, "v2.0.0-alpha.2");
     expect(plan.problems).toEqual([]);
     expect(plan.installer).toBe(join(dir, exe));
     expect(plan.files).toEqual([
-      join(dir, "latest.yml"),
+      join(dir, "alpha.yml"),
       join(dir, exe),
       join(dir, `${exe}.blockmap`),
     ]);
   });
 
-  it("adds the AppImage and latest-linux.yml when they are there", async () => {
+  it("uses latest.yml and latest-linux.yml for a release with no pre-release part", async () => {
+    const { planUpload } = await load();
+    const { dir } = dist({ version: "2.0.0", linux: true });
+    const plan = await planUpload(dir, "v2.0.0");
+    expect(plan.problems).toEqual([]);
+    expect(plan.files).toContain(join(dir, "latest.yml"));
+    expect(plan.files).toContain(join(dir, "latest-linux.yml"));
+  });
+
+  it("adds the AppImage and alpha-linux.yml when they are there", async () => {
     const { planUpload } = await load();
     const { dir } = dist({ linux: true });
     const plan = await planUpload(dir, "v2.0.0-alpha.2");
     expect(plan.problems).toEqual([]);
-    expect(plan.files).toContain(join(dir, "latest-linux.yml"));
+    expect(plan.files).toContain(join(dir, "alpha-linux.yml"));
     expect(plan.files).toContain(join(dir, "bootible-x86_64.AppImage"));
   });
 
@@ -82,11 +101,11 @@ describe("release-upload planUpload", () => {
     expect(plan.files).toContain(join(dir, "bootible-android.apk"));
   });
 
-  it("refuses when latest.yml's sha512 is not the installer's", async () => {
+  it("refuses when the update file's sha512 is not the installer's", async () => {
     const { planUpload } = await load();
     const { dir } = dist({ tamper: true });
     const plan = await planUpload(dir, "v2.0.0-alpha.2");
-    expect(plan.problems.join(" ")).toMatch(/latest\.yml does not match/);
+    expect(plan.problems.join(" ")).toMatch(/alpha\.yml does not match/);
   });
 
   it("refuses a build of another version", async () => {

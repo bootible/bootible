@@ -2,9 +2,12 @@ name: Release
 
 # Checks that a release tag builds from this repository's source, and keeps the
 # unsigned builds as workflow artifacts:
-#   bootible-windows-unsigned  the NSIS installer, its .blockmap and latest.yml
-#   bootible-linux             the AppImage and latest-linux.yml
+#   bootible-windows-unsigned  the NSIS installer, its .blockmap and update file
+#   bootible-linux             the AppImage and its update file
 #   bootible-android           the Android app, bootible-android.apk
+#
+# An update file is named for the version's channel: alpha.yml and
+# alpha-linux.yml for 2.0.0-alpha.2, latest.yml for a plain release.
 #
 # The Windows installer attached to the GitHub release is not this one: it is
 # built and signed on the maintainer's PC with the Certum certificate
@@ -44,7 +47,8 @@ jobs:
           path: |
             packages/app/dist/bootible-setup-*.exe
             packages/app/dist/bootible-setup-*.exe.blockmap
-            packages/app/dist/latest.yml
+            packages/app/dist/*.yml
+            !packages/app/dist/builder-debug.yml
           if-no-files-found: error
 
   linux-appimage:
@@ -66,7 +70,7 @@ jobs:
           name: bootible-linux
           path: |
             packages/app/dist/bootible-x86_64.AppImage
-            packages/app/dist/latest-linux.yml
+            packages/app/dist/*-linux.yml
           if-no-files-found: error
 
   android-apk:

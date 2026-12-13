@@ -44,7 +44,7 @@ Windows' own `Get-AuthenticodeSignature`. An unsigned installer, or one signed b
 anyone else, is not installed.
 
 On Linux the AppImage updates itself the same way. It is not signed; the app
-checks each download against the sha512 in `latest-linux.yml`, fetched over
+checks each download against the sha512 in its update file (`alpha-linux.yml` for an alpha), fetched over
 HTTPS from the release. On macOS the app does not update itself until it is
 signed and notarised with an Apple certificate.
 
@@ -116,7 +116,7 @@ On the maintainer's Windows PC, in PowerShell, from the repository:
    ```
 
 6. Check, then upload. The script refuses an installer that is not signed by
-   this certificate, or whose `latest.yml` sha512 or version does not match.
+   this certificate, or whose update file (`alpha.yml` for an alpha) does not match it or the tag.
 
    ```powershell
    node packages\app\scripts\release-upload.mjs v2.0.0-alpha.2 --dry-run
