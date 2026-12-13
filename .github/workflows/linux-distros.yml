@@ -113,6 +113,8 @@ jobs:
             steamos-stable) pkgs+=(qemu-utils) ;;
             chimeraos) pkgs+=(btrfs-progs xz-utils) ;;
           esac
+          # The runner's Microsoft package source can return 403; nothing here needs it.
+          grep -l packages.microsoft.com /etc/apt/sources.list.d/* | xargs -r sudo rm -f || true
           sudo apt-get update -q
           sudo apt-get install -y -q --no-install-recommends "${pkgs[@]}"
       - name: Get ${{ matrix.name }}
