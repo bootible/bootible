@@ -1,21 +1,4 @@
-import { DISPLAY_LANGUAGES } from "@bootible/core";
 import { type BrowserWindow, dialog } from "electron";
-
-// The Rufus-style ISO dropdown, derived from the display-language catalog so the
-// download language and the answer-file UI language are one and the same choice
-// (no mismatch → no Windows Setup language prompt). Fido resolves the real
-// Microsoft URL from rel/ed/lang/arch at download time; -Rel "Latest" is the
-// only release it serves (older versions like 24H2 are rejected), so for a
-// specific version the user browses to a local ISO instead.
-export const ISO_CATALOG = DISPLAY_LANGUAGES.map((l) => ({
-  id: `win11-latest-${l.id}`,
-  label: `Windows 11 (latest) — ${l.label} (x64)`,
-  rel: "Latest",
-  ed: "Home/Pro",
-  lang: l.fidoLang,
-  arch: "x64",
-  uiLanguage: l.uiLanguage,
-}));
 
 /** Let the user pick a local Windows ISO. Returns the path, or null. */
 export async function browseIso(win: BrowserWindow): Promise<string | null> {

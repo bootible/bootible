@@ -159,7 +159,9 @@ function Resolve-WindowsIso {
         while ($job.JobState -eq "Connecting" -or $job.JobState -eq "Transferring") {
             Stop-IfCancelled
             $total = [double]$job.BytesTotal
-            if ($total -gt 0) {
+            # Until BITS knows the size it reports the largest UInt64, which read as
+            # "0 / 17179869184 GB" on a real download. Say nothing until it knows.
+            if ($total -gt 0 -and $job.BytesTotal -ne [UInt64]::MaxValue) {
                 $done = [double]$job.BytesTransferred
                 $pct = [int](4 + ($done / $total) * 36)
                 $gb = [math]::Round($done / 1GB, 1)
