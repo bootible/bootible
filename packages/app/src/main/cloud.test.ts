@@ -15,7 +15,7 @@ const electron = vi.hoisted(() => ({
 }));
 
 vi.mock("electron", () => ({
-  app: { getPath: () => electron.dir },
+  app: { getPath: () => electron.dir, getVersion: () => "9.9.9" },
   ipcMain: {
     handle: (channel: string, fn: (...args: unknown[]) => unknown) =>
       electron.handlers.set(channel, fn),
@@ -45,6 +45,8 @@ const service = {
   keys: new Map<string, KeyMaterialDTO>(),
   /** The token the next email sign-in hands out. */
   nextToken: "",
+  /** What the app said it was on its last request. */
+  userAgent: "",
 };
 
 function json(status: number, body: unknown, headers: Record<string, string> = {}): Response {
@@ -58,6 +60,7 @@ async function fakeFetch(input: RequestInfo | URL, init?: RequestInit): Promise<
   if (!service.reachable) throw new TypeError("fetch failed");
   const url = new URL(String(input));
   const headers = new Headers(init?.headers);
+  service.userAgent = headers.get("user-agent") ?? "";
   const bearer = (headers.get("authorization") ?? "").replace(/^Bearer /, "");
   const account = service.sessions.get(bearer);
   if (url.pathname === "/api/auth/sign-in/email") {
@@ -125,6 +128,14 @@ afterEach(() => {
   vi.unstubAllGlobals();
   delete process.env.BOOTIBLE_API_BASE;
   rmSync(electron.dir, { recursive: true, force: true });
+});
+
+describe("what the app says it is", () => {
+  it("names itself and its system, so its sign-in is not an unknown device", async () => {
+    await launch();
+    await signIn("sam");
+    expect(service.userAgent).toMatch(/^bootible\/9\.9\.9 \((Windows|Linux|Mac OS X|\w+)\)$/);
+  });
 });
 
 describe("the sync key saved on this PC", () => {

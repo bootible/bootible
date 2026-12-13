@@ -445,7 +445,8 @@ Left over:
       deployed, and its new routes answer (the phone script is served, a new request
       has no passwords to collect, a signed-out send is refused). The page to test
       from is `bootible-a2h.pages.dev/setup`, which follows main and uses the staging
-      API. Still to do, in order: one run with
+      API. Production has had the same routes since its 13 Dec 2026 deploy.
+      Still to do, in order: one run with
       a real phone and a handheld (scan, allow, type the sync passphrase, pick a profile,
       download, run, and see the script set the password and take it out of its file);
       the same on production; then delete
@@ -587,9 +588,10 @@ Left over:
       code** uploaded the picture and gave a code; a fresh page took the code
       with six taps, read the choices and then the picture (373,039 bytes,
       3,840 by 2,304), and the script it downloaded carried it.
-      Not ticked: the script has not run on a Deck; the production API does
-      not have the routes yet; a Windows handheld's wallpaper and lock screen
-      are still not offered on the page.
+      The production API has the routes since its 13 Dec 2026 deploy (an
+      unknown code is answered "gone").
+      Not ticked: the script has not run on a Deck; a Windows handheld's
+      wallpaper and lock screen are still not offered on the page.
 - [ ] Answer yes or no with the controller (Gavin, 7 Dec 2026). Wherever a setup script
       running on the handheld asks a yes or no question, A means yes and B means no,
       beside the keyboard. Windows: controller A and B. Linux and the Deck: evtest
@@ -678,10 +680,12 @@ Left over:
       sync passphrase screens. Nothing was under 44px and everything could be
       reached with the D-pad. Not measured: the done, watch and verify screens
       with real results in them, the saved profile list and the account menu.
-      Left: 83 (no on-screen keyboard is brought up for text boxes), 84's
-      second half (on-device apply shows a PowerShell console), and one run with a
-      real controller on a Deck and an Ally. 82 (the window was taller than the
-      Ally's work area) is in pull request 125.
+      82 (the window was taller than the Ally's work area) is in pull request
+      125, 83 (an on-screen keyboard for text boxes) in 133, and 84's second
+      half (on-device apply without a PowerShell console, with its steps shown
+      in the app) in 136, all merged by 13 Dec 2026 and none tried on a real
+      handheld yet. Left: one run with a real controller on a Deck and an Ally,
+      in [handheld-test-plan.md](test-matrix/handheld-test-plan.md).
 - [ ] Auto-update.
 
 ## Stage 6 — Launch
@@ -744,7 +748,7 @@ Left over:
       most of the part-closed ones need the Linux and Android apps. Two are one
       sentence each (choose now for a device still on its way; back up before
       an erasing install) and wait for the launch copy.
-- [ ] Production, in this order: migrate the database, deploy the API, confirm
+- [x] Production, in this order: migrate the database, deploy the API, confirm
       `POST https://api.bootible.dev/api/link` with `Origin: https://bootible.dev`
       answers 200; deploy the device check endpoint (`bootible-sightings`).
       Done 12 Dec 2026 on Gavin's go-ahead: migrations 0002 to 0005 applied (the
@@ -757,10 +761,15 @@ Left over:
       true, in [findings-launch-claims.md](findings-launch-claims.md). The page
       is not changed. Two lines need the network and were not judged (what is
       on GitHub Releases, what the docs site says).
-- [ ] Before `/preview` is promoted, make its 8 untrue lines true or reword
-      them: the Linux and Android apps, the Thor over Wi-Fi, the Thor Lite, the
-      Ally stick that erases nothing, and "everything is a tick box". Check the
-      list again on the day, since "macOS is on the way" stops being true.
+- [x] Before `/preview` is promoted, make its 8 untrue lines true or reword
+      them (13 Dec 2026). The Linux and Android apps are built, so "For
+      Windows, Linux and Android" stays. Reworded: the Deck loses "On the Deck
+      itself" (the Linux app can't set up the machine it runs on); the Thor
+      itself installs apps one confirm at a time; the Thor is cable only until
+      wireless pairing exists; the Thor Lite is not named; the Ally stick
+      follows a factory restore; recommended items start ticked. Check again on
+      the day, since "macOS is on the way" stops being true and the Thor lines
+      are unproven until a real Thor runs them.
 - [ ] Promote `/preview` to the home page.
 - [ ] One listen-through of the app with Narrator.
 - [ ] Renew the signing certificate if launch is near 2027-04-16.

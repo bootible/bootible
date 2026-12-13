@@ -478,7 +478,7 @@ ${NEW_SITE_STYLES}
       <div>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10M4 12h10M4 18h6"/><path d="M16 15l2.5 2.5L22 13"/></svg>
         <h3>You choose</h3>
-        <p>Everything is a tick box. Nothing goes on that you did not pick.</p>
+        <p>Everything is a tick box. The recommended items start ticked, and you can untick any of them.</p>
       </div>
       <div>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="2.8"/></svg>
@@ -507,7 +507,7 @@ ${NEW_SITE_STYLES}
           <ul>
             <li><strong>In your browser</strong>Choose on this site, download one file, and open it on the Ally. It adds to what is there and erases nothing. <a href="/setup/">Set up in your browser</a></li>
             <li><strong>On the Ally itself</strong>Install bootible, choose, press one button. It adds to what is there and erases nothing.</li>
-            <li><strong>From a PC, with a USB stick</strong>bootible copies your setup onto a stick. Run it on the Ally. It erases nothing.</li>
+            <li><strong>From a PC, with a USB stick</strong>Restore the Ally's factory image, then bootible copies your setup onto a stick for you to run on it.</li>
             <li><strong>A clean install, from a USB stick</strong>The stick reinstalls Windows with your setup on top. <span class="erase">This erases the device.</span> bootible says so before it writes the stick.</li>
           </ul>
         </article>
@@ -517,7 +517,6 @@ ${NEW_SITE_STYLES}
           <p class="models">Deck and Deck OLED. SteamOS.</p>
           <ul>
             <li><strong>In your browser</strong>Choose on this site, download one file, and run it on the Deck in Desktop Mode. SteamOS and your games stay as they are. <a href="/setup/">Set up in your browser</a></li>
-            <li><strong>On the Deck itself</strong>Install bootible, choose, press one button. It adds to what is there and erases nothing.</li>
             <li><strong>From a PC, with a USB stick</strong>bootible copies your setup onto a stick. Run it on the Deck in Desktop Mode. SteamOS and your games stay as they are.</li>
             <li><strong>A clean install, from a USB stick</strong>The stick reinstalls SteamOS with your setup on top. <span class="erase">This erases the device,</span> games included. bootible says so before it writes the stick.</li>
           </ul>
@@ -525,10 +524,10 @@ ${NEW_SITE_STYLES}
         <article id="thor">
           <div class="art"><img src="/hero-thor.webp" alt="" width="1792" height="1008" loading="lazy"></div>
           <h3>AYN Thor <small>Preview</small></h3>
-          <p class="models">Thor and Thor Lite. Android.</p>
+          <p class="models">Thor. Android.</p>
           <ul>
-            <li><strong>On the Thor itself</strong>Install bootible, choose, press one button. It adds to what is there and erases nothing.</li>
-            <li><strong>From a PC, by cable or wireless</strong>Choose at the PC, connect the Thor by USB cable or over Wi-Fi, press Go. It erases nothing.</li>
+            <li><strong>On the Thor itself</strong>Install bootible, choose your apps, and confirm each one as Android asks. It adds to what is there and erases nothing.</li>
+            <li><strong>From a PC, by USB cable</strong>Choose at the PC, connect the Thor by USB cable, press Go. It erases nothing.</li>
           </ul>
         </article>
       </div>
@@ -564,7 +563,7 @@ ${NEW_SITE_STYLES}
     <section class="close" aria-labelledby="close-title">
       <h2 id="close-title">Spend the first hour playing.</h2>
       <a class="btn primary" href="https://github.com/bootible/bootible/releases">Download bootible</a>
-      <p class="fine">For Windows, Linux and Android, on a PC or on the handheld itself. macOS is on the way.</p>
+      <p class="fine">For Windows, Linux and Android. macOS is on the way.</p>
     </section>
   </main>
 

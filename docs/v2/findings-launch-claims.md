@@ -24,6 +24,9 @@ file. The page was not changed.
 
 ## Lines on /preview that are not true yet
 
+All eight were made true or reworded on 13 December 2026; the TODO's launch
+section says how. The table is the check as it stood on 12 December.
+
 | Line | What it says | What is true today | To make it true |
 |---|---|---|---|
 | 465, 567 | "For Windows, Linux and Android" | Only a Windows app is built and released | A Linux app and an Android app, or say Windows only |

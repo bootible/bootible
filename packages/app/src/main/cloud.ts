@@ -45,6 +45,22 @@ const API_BASE = process.env.BOOTIBLE_API_BASE ?? "https://api.bootible.dev";
 const ORIGIN = new URL(API_BASE).origin;
 const PROVIDERS = new Set(["google", "github", "discord", "twitch"]);
 
+// Node's fetch says only "node"; this lets the account space name the sign-in
+// "The bootible app on Windows" and tell a handheld's sign-in from a PC's.
+const SYSTEM: Partial<Record<NodeJS.Platform, string>> = {
+  win32: "Windows",
+  linux: "Linux",
+  darwin: "Mac OS X",
+};
+
+/** fetch, saying which app and system is asking. */
+function apiFetch(input: string | URL | Request, init: RequestInit = {}): Promise<Response> {
+  const headers = new Headers(init.headers);
+  const system = SYSTEM[process.platform] ?? process.platform;
+  headers.set("User-Agent", `bootible/${app.getVersion()} (${system})`);
+  return fetch(input, { ...init, headers });
+}
+
 const tokenFile = () => join(app.getPath("userData"), "cloud-session.bin");
 
 function saveToken(token: string): void {
@@ -196,7 +212,7 @@ async function readSession(timeoutMs: number): Promise<Session> {
   if (!token) return { state: "gone" };
   let res: Response;
   try {
-    res = await fetch(`${API_BASE}/api/auth/get-session`, {
+    res = await apiFetch(`${API_BASE}/api/auth/get-session`, {
       signal: AbortSignal.timeout(timeoutMs),
       headers: { Origin: ORIGIN, authorization: `Bearer ${token}` },
     });
@@ -278,7 +294,7 @@ async function emailAuth(
   body: unknown,
 ): Promise<AuthResult & { twoFactor?: boolean; needsVerification?: boolean }> {
   try {
-    const res = await fetch(`${API_BASE}/api/auth/${path}`, {
+    const res = await apiFetch(`${API_BASE}/api/auth/${path}`, {
       method: "POST",
       signal: timeout(),
       headers: { "content-type": "application/json", Origin: ORIGIN },
@@ -415,7 +431,7 @@ async function verifySecondFactor(
 ): Promise<AuthResult & { expired?: boolean }> {
   if (!pendingCookie) return { ok: false, expired: true, error: SIGN_IN_EXPIRED };
   try {
-    const res = await fetch(`${API_BASE}/api/auth/two-factor/${endpoint}`, {
+    const res = await apiFetch(`${API_BASE}/api/auth/two-factor/${endpoint}`, {
       method: "POST",
       signal: timeout(),
       headers: { "content-type": "application/json", Origin: ORIGIN, Cookie: pendingCookie },
@@ -652,7 +668,7 @@ export function registerCloudIpc(): void {
     ): Promise<AuthResult & { totpURI?: string; backupCodes?: string[] }> => {
       if (!token) return { ok: false, error: NOT_SIGNED_IN };
       try {
-        const res = await fetch(`${API_BASE}/api/auth/two-factor/enable`, {
+        const res = await apiFetch(`${API_BASE}/api/auth/two-factor/enable`, {
           method: "POST",
           signal: timeout(),
           headers: {
@@ -688,7 +704,7 @@ export function registerCloudIpc(): void {
   ipcMain.handle(CHANNELS.cloudVerify2FASetup, async (_e, code: string): Promise<AuthResult> => {
     if (!token) return { ok: false, error: NOT_SIGNED_IN };
     try {
-      const res = await fetch(`${API_BASE}/api/auth/two-factor/verify-totp`, {
+      const res = await apiFetch(`${API_BASE}/api/auth/two-factor/verify-totp`, {
         method: "POST",
         signal: timeout(),
         headers: {
@@ -720,7 +736,7 @@ export function registerCloudIpc(): void {
   ipcMain.handle(CHANNELS.cloudDisable2FA, async (_e, password: string): Promise<AuthResult> => {
     if (!token) return { ok: false, error: NOT_SIGNED_IN };
     try {
-      const res = await fetch(`${API_BASE}/api/auth/two-factor/disable`, {
+      const res = await apiFetch(`${API_BASE}/api/auth/two-factor/disable`, {
         method: "POST",
         signal: timeout(),
         headers: {
@@ -753,7 +769,7 @@ export function registerCloudIpc(): void {
     accountCall(
       {
         apiBase: API_BASE,
-        fetch: (input, init) => fetch(input, init),
+        fetch: (input, init) => apiFetch(input, init),
         token: () => token,
         keepToken: (replaced) => {
           token = replaced;
@@ -785,7 +801,7 @@ export function registerCloudIpc(): void {
     CHANNELS.cloudRequestPasswordReset,
     async (_e, email: string): Promise<AuthResult> => {
       try {
-        const res = await fetch(`${API_BASE}/api/auth/request-password-reset`, {
+        const res = await apiFetch(`${API_BASE}/api/auth/request-password-reset`, {
           method: "POST",
           signal: timeout(),
           headers: { "content-type": "application/json", Origin: ORIGIN },
@@ -814,7 +830,7 @@ export function registerCloudIpc(): void {
     CHANNELS.cloudResendVerification,
     async (_e, email: string): Promise<AuthResult> => {
       try {
-        const res = await fetch(`${API_BASE}/api/auth/send-verification-email`, {
+        const res = await apiFetch(`${API_BASE}/api/auth/send-verification-email`, {
           method: "POST",
           signal: timeout(),
           headers: { "content-type": "application/json", Origin: ORIGIN },
