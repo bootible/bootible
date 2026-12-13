@@ -3,6 +3,7 @@ import {
   openSync,
   readdirSync,
   readFileSync,
+  rmSync,
   statSync,
   truncateSync,
   writeFileSync,
@@ -16,7 +17,7 @@ import {
   type MediaPlan,
   readGptHeader,
 } from "@bootible/core";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { type DiskIo, parseDiskInfo, refusals, writePlanToDisk } from "./macos-disk-writer";
 import type { Runner } from "./plan-table";
 
@@ -49,8 +50,19 @@ function diskPlist(fields: {
 </dict></plist>`;
 }
 
+/** Every folder a test makes. A stick image takes its full size on Windows, so each goes after its test. */
+const made: string[] = [];
+function tempDir(): string {
+  const dir = mkdtempSync(join(tmpdir(), "img-"));
+  made.push(dir);
+  return dir;
+}
+afterEach(() => {
+  for (const dir of made.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+
 function image(bytes: number): string {
-  const path = join(mkdtempSync(join(tmpdir(), "img-")), "stick.img");
+  const path = join(tempDir(), "stick.img");
   writeFileSync(path, "");
   truncateSync(path, bytes);
   return path;

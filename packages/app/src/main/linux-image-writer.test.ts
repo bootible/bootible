@@ -1,4 +1,11 @@
-import { mkdtempSync, readdirSync, readFileSync, truncateSync, writeFileSync } from "node:fs";
+import {
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  truncateSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -8,7 +15,7 @@ import {
   type MediaPlan,
   readGptHeader,
 } from "@bootible/core";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { type Runner, writePlanToImage } from "./linux-image-writer";
 
 const MiB = 1024 * 1024;
@@ -24,8 +31,19 @@ const allyPlan = (): MediaPlan =>
     allyExecutor,
   );
 
+/** Every folder a test makes. A stick image takes its full size on Windows, so each goes after its test. */
+const made: string[] = [];
+function tempDir(): string {
+  const dir = mkdtempSync(join(tmpdir(), "img-"));
+  made.push(dir);
+  return dir;
+}
+afterEach(() => {
+  for (const dir of made.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+
 function image(bytes: number): string {
-  const path = join(mkdtempSync(join(tmpdir(), "img-")), "stick.img");
+  const path = join(tempDir(), "stick.img");
   writeFileSync(path, "");
   truncateSync(path, bytes);
   return path;
@@ -59,7 +77,7 @@ function fakeRunner(calls: string[][], mounted: string[]): Runner {
 
 describe("writePlanToImage", () => {
   it("refuses anything that is not an image file", () => {
-    const dir = mkdtempSync(join(tmpdir(), "img-"));
+    const dir = tempDir();
     expect(() => writePlanToImage({ plan: allyPlan(), image: dir, run: () => "" })).toThrow(
       /not an image file/,
     );
