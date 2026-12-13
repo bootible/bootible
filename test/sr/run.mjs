@@ -15,6 +15,7 @@ import { fileURLToPath } from "node:url";
 import { nvda } from "@guidepup/guidepup";
 import { launch } from "../a11y/app.mjs";
 import { ACCOUNT } from "../a11y/service.mjs";
+import { listen } from "./speech.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -364,10 +365,11 @@ const JOURNEY = [
 ];
 
 /**
- * Places where the speech log has less than the screen shows (README.md, "What is
- * not covered"). They do not fail the run: in each, the log cannot say whether
- * NVDA stayed silent or the capture missed it. Every run reports whether each is
- * still there, so a change in the app or in NVDA shows up.
+ * Places where the speech log once had less than the screen shows (README.md,
+ * "What is not covered"). They were found while the log held only what Guidepup
+ * captured, which misses speech that comes late; the log is now all of NVDA's
+ * speech (speech.mjs). They do not fail the run. Every run reports whether each
+ * is still there, so a change in the app or in NVDA shows up.
  *
  * A check names a step and, optionally, which of its keys (counted from 0); it is
  * still a gap while `gap` finds a problem in what NVDA said there.
@@ -511,20 +513,23 @@ let app;
 const heardIn = new Map();
 /** Everything NVDA said in the run, including a step that stopped part-way. */
 let everything = [];
+/** NVDA's speech, all of it: see speech.mjs for why Guidepup's own log is not used. */
+let speech;
 try {
   await nvdaGone();
   await nvda.start();
+  speech = await listen();
   app = await launch({ view: "welcome", port: 9413, inFront: true });
   keyboardIn(app.pid);
   holdKeyboard(app.pid);
   await sleep(1500);
 
   for (const step of JOURNEY) {
-    const before = (await nvda.spokenPhraseLog()).length;
+    const before = speech.phrases.length;
     const keyStarts = [];
     const focusAfter = [];
     for (const [key, count] of step.keys) {
-      keyStarts.push((await nvda.spokenPhraseLog()).length - before);
+      keyStarts.push(speech.phrases.length - before);
       // A number presses the key that many times. A phrase presses it until NVDA
       // says that phrase, so a step does not depend on where focus started.
       if (key === "Wait") {
@@ -543,14 +548,14 @@ try {
       let found = until === null;
       for (let i = 0; i < (until ? MOST_PRESSES : count); i++) {
         holdKeyboard(app.pid);
-        const heard = (await nvda.spokenPhraseLog()).length;
+        const heard = speech.phrases.length;
         if (key === "Down") await nvda.next();
         else if (key === "Focus") await nvda.perform(nvda.keyboardCommands.reportCurrentFocus);
         else await nvda.press(key);
         // Let NVDA finish the phrase: the next key cuts short one still being spoken,
         // and a cut-short phrase is missing from the log.
         await sleep(400);
-        if (until && missing((await nvda.spokenPhraseLog()).slice(heard), [until]).length === 0) {
+        if (until && missing(speech.phrases.slice(heard), [until]).length === 0) {
           found = true;
           break;
         }
@@ -560,7 +565,7 @@ try {
         // Going on would press keys into a screen the journey is not on.
         console.log(`FAIL  ${step.name}`);
         console.log("      NVDA said, most recently:");
-        const spoken = (await nvda.spokenPhraseLog()).slice(before);
+        const spoken = speech.phrases.slice(before);
         for (const phrase of spoken.slice(-30)) console.log(`        ${phrase}`);
         throw new Error(
           `"${step.name}": pressed ${key} ${MOST_PRESSES} times and NVDA never said "${until.join(" … ")}".`,
@@ -569,7 +574,7 @@ try {
     }
     // Speech for the last key can arrive after the key returns.
     await sleep(1500);
-    const all = (await nvda.spokenPhraseLog()).slice(before);
+    const all = speech.phrases.slice(before);
     heardIn.set(step.name, { all, keyStarts, focusAfter });
     const spoken = all.filter((p) => p.trim() !== "");
     const says = plant ? [...step.says, ["a phrase nobody says"]] : step.says;
@@ -589,7 +594,8 @@ try {
   failed += 1;
   console.log(`\nStopped: ${error.message}`);
 } finally {
-  everything = await nvda.spokenPhraseLog().catch(() => everything);
+  everything = speech ? [...speech.phrases] : everything;
+  speech?.close();
   await nvda.stop().catch(() => {});
   await app?.close();
   // Leave only once NVDA has gone, so nothing tries to quit it twice.

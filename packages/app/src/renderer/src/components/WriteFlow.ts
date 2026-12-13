@@ -238,8 +238,7 @@ export function WriteFlow(o: WriteFlowOptions): WriteFlowHandle {
     if (event.status === "done") {
       placeEject(true);
       // The title takes focus before the progress it replaces is hidden: hiding
-      // the progress first would drop focus to the page, and NVDA then says
-      // nothing when the title takes it.
+      // the progress first would drop focus to the page on the way.
       complete.show({
         title: o.doneTitle ?? "USB ready",
         nextSteps: doneMessage ?? (typeof o.nextSteps === "function" ? o.nextSteps() : o.nextSteps),

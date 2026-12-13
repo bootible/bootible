@@ -136,10 +136,9 @@ function ready(trigger: HTMLButtonElement): void {
  * The waiting button is `aria-disabled`, not `disabled`: it ignores presses but
  * can still hold keyboard focus. A dialog the change opens hands focus back to
  * the button when it closes, and a disabled button cannot take it, so focus
- * would drop to the page. The next dialog in the change (the code after the
- * password) then opens from nowhere, and NVDA says nothing when it takes focus.
- * When the change is over and focus is on nothing anyway (a section that was
- * drawn again), it goes back to the button.
+ * would drop to the page, and the next dialog in the change (the code after the
+ * password) would open from nowhere. When the change is over and focus is on
+ * nothing anyway (a section that was drawn again), it goes back to the button.
  */
 async function act(
   ctx: SectionContext,

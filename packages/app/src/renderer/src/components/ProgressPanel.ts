@@ -64,8 +64,8 @@ export function splitCount(message: string): { step: string; count: string } {
  * at the top of the window. Focus goes to the progress bar while the work stops,
  * then to Try again on a failure, or to the caller's next control (afterCancel)
  * once it has stopped. It is never put on the step line or the note: they are
- * live regions, and NVDA reads neither a change to a live region that has focus
- * nor the region itself when focus lands on it.
+ * live regions, and a focused live region is read twice, once for the focus and
+ * once for the change.
  */
 export function ProgressPanel(o: ProgressPanelOptions): ProgressPanelHandle {
   const root = el("section", "media-progress");
