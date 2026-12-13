@@ -81,7 +81,11 @@ jobs:
           cache: "npm"
       - run: npm ci
       - name: Install disk tools
-        run: sudo apt-get update -q && sudo apt-get install -y -q gdisk dosfstools exfatprogs
+        # The runner image lists Microsoft's package source, which can return
+        # 403 and fail apt-get update. Nothing here comes from it, so drop it.
+        run: |
+          grep -l packages.microsoft.com /etc/apt/sources.list.d/* | xargs -r sudo rm -f || true
+          sudo apt-get update -q && sudo apt-get install -y -q gdisk dosfstools exfatprogs
       - name: L1 payload check
         env:
           TARGET: ${{ matrix.target }}
@@ -131,7 +135,10 @@ jobs:
           cache: "npm"
       - run: npm ci
       - name: Install QEMU and network tools
-        run: sudo apt-get update -q && sudo apt-get install -y -q qemu-system-x86 qemu-utils ovmf dnsmasq-base
+        # Drop the runner's Microsoft package source first: it can return 403.
+        run: |
+          grep -l packages.microsoft.com /etc/apt/sources.list.d/* | xargs -r sudo rm -f || true
+          sudo apt-get update -q && sudo apt-get install -y -q qemu-system-x86 qemu-utils ovmf dnsmasq-base
       - name: Enable KVM
         run: |
           if [ ! -e /dev/kvm ]; then
