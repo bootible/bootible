@@ -120,7 +120,9 @@ if (-not $ImagePath) {
         while ($job.JobState -eq "Connecting" -or $job.JobState -eq "Transferring") {
             Stop-IfCancelled
             $total = [double]$job.BytesTotal
-            if ($total -gt 0) {
+            # Until BITS knows the size it reports the largest UInt64, which read as
+            # "0 / 17179869184 GB" on a real download. Say nothing until it knows.
+            if ($total -gt 0 -and $job.BytesTotal -ne [UInt64]::MaxValue) {
                 $done = [double]$job.BytesTransferred
                 $pct = [int](2 + ($done / $total) * 36)   # download → 2..38
                 Send-Progress $pct ("Downloading image -- {0} / {1} GB" -f [math]::Round($done / 1GB, 1), [math]::Round($total / 1GB, 1))

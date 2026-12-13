@@ -1,0 +1,88 @@
+name: Windows for real
+
+# Three checks that used to need a person and a handheld (hardware-tasks.md
+# items 15, 18 and 19), run on GitHub's Windows runners instead:
+#
+# - two-accounts: Dolphin and 8BitDo installed by a second administrator, as
+#   when someone else approves the permission prompt on a handheld whose person
+#   is not an administrator. Their files must land where that person can run them.
+# - kept-download: the Ally clean-install stick's real Windows download from
+#   Microsoft, its speed in the summary, and a second write that uses the kept
+#   download instead of fetching it again.
+#
+# Nothing here writes a USB drive or opens the app. Something the runner can't
+# give (Microsoft refusing a data-centre address, a maker's site refusing the
+# runner) is reported as not checked, with the reason, and never as a failure.
+
+on:
+  pull_request:
+    paths:
+      - "packages/core/src/maker-download.ts"
+      - "packages/core/src/catalog.ts"
+      - "packages/core/src/apps.ts"
+      - "packages/app/src/main/iso-source.ts"
+      - "packages/app/src/main/kept-downloads.ts"
+      - "packages/app/src/main/media-staging.ts"
+      - "packages/app/src/main/usb.ts"
+      - "packages/app/resources/prepare-usb.ps1"
+      - "packages/app/resources/writer-common.ps1"
+      - "test/windows-real/**"
+      - ".github/workflows/windows-real.yml"
+  push:
+    branches: [main]
+    paths:
+      - "packages/core/src/maker-download.ts"
+      - "packages/core/src/catalog.ts"
+      - "packages/core/src/apps.ts"
+      - "packages/app/src/main/iso-source.ts"
+      - "packages/app/src/main/kept-downloads.ts"
+      - "packages/app/src/main/media-staging.ts"
+      - "packages/app/src/main/usb.ts"
+      - "packages/app/resources/prepare-usb.ps1"
+      - "packages/app/resources/writer-common.ps1"
+      - "test/windows-real/**"
+      - ".github/workflows/windows-real.yml"
+  schedule:
+    - cron: "0 16 * * 0" # weekly, Monday 05:00 NZDT
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-real-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  two-accounts:
+    name: Dolphin and 8BitDo with a second administrator
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+      - name: Install
+        run: npm ci -w @bootible/app -w @bootible/core --include-workspace-root
+      - name: Install as a second administrator and look where the files went
+        # Windows PowerShell 5.1, which has the local account commands and is
+        # what runs the setup script on a handheld.
+        shell: powershell
+        run: ./test/windows-real/two-accounts.ps1
+
+  kept-download:
+    name: Kept download and Windows download speed
+    runs-on: windows-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+      - name: Install
+        run: npm ci -w @bootible/app -w @bootible/core --include-workspace-root
+      - name: Download Windows from Microsoft, then write again from the kept download
+        run: npx tsx test/windows-real/kept-download.mts

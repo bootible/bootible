@@ -179,13 +179,15 @@ USB writes:
       be picked. "Stop and quit" waits for the write to stop, or says that it goes on.
       Run against a stand-in for the elevated writer; a real write left running and
       found again is still to be seen.
-- [ ] Keep the downloaded Windows ISO and SteamOS image in the app's own folder, show
+- [x] Keep the downloaded Windows ISO and SteamOS image in the app's own folder, show
       where, and use them again. Clear the app's old folders out of Temp. No automatic
       retries against Microsoft. Built on 9 December 2026: downloads are kept in
       `downloads` in the app's own folder, the image step says so with "Show in folder"
       and "Delete the download", and the app's Temp leftovers go at launch. The app and
-      the SteamOS keep step were run with stand-ins; not ticked until a real Windows
-      download has been kept and used for a second write.
+      the SteamOS keep step were run with stand-ins. On 13 Dec 2026 a GitHub Windows
+      runner (`.github/workflows/windows-real.yml`) kept a real 8.44 GB download from
+      Microsoft and a second write used it, with nothing downloaded and the same
+      SHA-256. The SteamOS image's keep step is still seen only with stand-ins.
 - [x] The Microsoft download error: a button to Microsoft's Windows 11 download page,
       the raw error under "Show details". Name the Media Creation Tool only once its
       ISO works. Built on 9 December 2026: the button reads "Open Microsoft's download
@@ -330,10 +332,13 @@ Left over:
       now try again at the next two sign-ins and write a readable log, and Verify in
       the app reports the app as not installed; there is still nothing on the device's
       own screen.
-- [ ] The app's own Windows download was very slow in one real run on
+- [x] The app's own Windows download was very slow in one real run on
       10 December 2026 (reported as 0.4% in five minutes on a 1 Gbps wired link), and
       Microsoft then refused a download link. Not measured and not explained; measure
-      the transfer the next time Microsoft gives a link.
+      the transfer the next time Microsoft gives a link. Measured on a GitHub Windows
+      runner on 13 Dec 2026: 30.2 MB/s (253 Mbit/s), with the speed in the summary of
+      every weekly run. A runner is not a home connection, so the slow run is still
+      not explained.
 - [x] Every Deck install run on a real Deck OLED over SSH (11 Dec 2026), on SteamOS
       3.9.5: a script with every choice on (39 apps, Decky and its plugins, the Proton
       tools, EmuDeck, Sunshine, Remote Desktop, Tailscale, SSH, StickDeck, the Waydroid
@@ -431,9 +436,13 @@ Left over:
       the way the device script does and opens an issue when a page names no
       download or the download is gone. Run from a PC on 12 Dec 2026: all three
       answered. The workflow itself has not run on GitHub yet.
-- [ ] Dolphin and 8BitDo are unpacked into the programs folder of whoever
+- [x] Dolphin and 8BitDo are unpacked into the programs folder of whoever
       approved the Windows permission prompt. On a handheld with one account
       that is the person; with a separate administrator account it would not be.
+      A GitHub Windows runner with a second, elevated administrator in the
+      person's session showed it on 13 Dec 2026: both apps went to the approver's
+      profile. Fixed: the device script unpacks them into the folders of the owner
+      of the desktop in its session, and the runner checks that weekly.
 - [ ] Not covered on the Ally, so to see on the clean reimage: the first window
       with A pressed and the Windows permission prompt; the removals taking apps
       off (they were already gone); Razer's installer finished by hand; the log

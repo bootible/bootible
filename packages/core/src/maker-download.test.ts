@@ -95,6 +95,23 @@ describe("generateMakerDownloadInstall", () => {
     expect(block).toContain("($m.folder + '.lnk')");
   });
 
+  it("unpacks into the folders of the person signed in, not of the administrator who approved", () => {
+    // The person owns the desktop in this session; a different administrator
+    // approving the permission prompt runs the script, in that same session.
+    expect(block).toContain(
+      `Get-CimInstance Win32_Process -Filter "Name='explorer.exe' AND SessionId=$mdSession"`,
+    );
+    expect(block).toContain(
+      "if ($mdSid -and $mdSid -ne [Security.Principal.WindowsIdentity]::GetCurrent().User.Value) {",
+    );
+    expect(block).toContain("$env:LOCALAPPDATA = Join-Path $mdProfile 'AppData\\Local'");
+    expect(block).toContain("$env:APPDATA = Join-Path $mdProfile 'AppData\\Roaming'");
+    // And the script's own folders come back for whatever runs after these installs.
+    expect(block).toMatch(
+      /} finally \{\n {2}\$env:LOCALAPPDATA = \$mdOwnLocal\n {2}\$env:APPDATA = \$mdOwnRoaming\n}$/,
+    );
+  });
+
   const powershell = spawnSync("powershell", ["-NoProfile", "-Command", "exit 0"]).status === 0;
   it.skipIf(!powershell)("is PowerShell that parses", () => {
     const file = join(mkdtempSync(join(tmpdir(), "bootible-md-")), "block.ps1");
