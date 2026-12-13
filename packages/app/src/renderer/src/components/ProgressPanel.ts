@@ -28,6 +28,9 @@ export interface ProgressPanelHandle {
   update(event: UsbProgress): void;
   /** Hide the panel and forget what it showed. */
   reset(): void;
+  /** Put keyboard focus on the current step, for when the control that started
+   *  the work can't keep it (a Write button that is disabled while it runs). */
+  focus(): void;
   readonly state: ProgressState;
 }
 
@@ -52,6 +55,11 @@ export function splitCount(message: string): { step: string; count: string } {
  * - failed: the message (what went wrong and what to do), the raw text behind
  *   "Show details", "Try again", and the error's own link when it has one.
  * - cancelled / done: the closing message.
+ *
+ * Keyboard focus never falls out of the panel to the page: a Cancel button that
+ * is disabled and then hidden would drop it there, and the next Tab would start
+ * at the top of the window. Focus moves to what replaced the button instead:
+ * the "Stopping" line, then the closing message, or Try again on a failure.
  */
 export function ProgressPanel(o: ProgressPanelOptions): ProgressPanelHandle {
   const root = el("section", "media-progress");
@@ -62,6 +70,7 @@ export function ProgressPanel(o: ProgressPanelOptions): ProgressPanelHandle {
   const msg = el("p", "media-progress-msg");
   msg.setAttribute("role", "status");
   msg.setAttribute("aria-live", "polite");
+  msg.tabIndex = -1;
 
   const barRow = el("div", "media-progress-bar");
   const bar = el("progress", "media-progress-meter");
@@ -74,6 +83,7 @@ export function ProgressPanel(o: ProgressPanelOptions): ProgressPanelHandle {
   const note = el("p", "media-progress-note");
   note.setAttribute("role", "status");
   note.setAttribute("aria-live", "polite");
+  note.tabIndex = -1;
 
   const details = el("details", "media-progress-details");
   const raw = el("pre", "media-progress-raw");
@@ -127,8 +137,10 @@ export function ProgressPanel(o: ProgressPanelOptions): ProgressPanelHandle {
 
   cancel.addEventListener("click", () => {
     if (!o.onCancel || (state !== "running" && state !== "stalled")) return;
+    const hadFocus = document.activeElement === cancel;
     setState("cancelling");
     setText(note, "Stopping…");
+    if (hadFocus) note.focus();
     o.onCancel();
   });
   retry.addEventListener("click", () => o.onRetry());
@@ -146,8 +158,12 @@ export function ProgressPanel(o: ProgressPanelOptions): ProgressPanelHandle {
       setText(raw, "");
       setBar(0);
     },
+    focus() {
+      msg.focus();
+    },
     update(event) {
-      const hadFocus = document.activeElement === cancel;
+      // On the Cancel button, or on the "Stopping" line it handed focus to.
+      const hadFocus = document.activeElement === cancel || document.activeElement === note;
       switch (event.status) {
         case "running": {
           const { step, count: running } = splitCount(event.message);
@@ -180,6 +196,7 @@ export function ProgressPanel(o: ProgressPanelOptions): ProgressPanelHandle {
           setText(msg, event.message);
           setText(count, "");
           setText(note, "");
+          if (hadFocus) msg.focus();
           break;
         case "error":
           setState("failed");

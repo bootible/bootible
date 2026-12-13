@@ -380,7 +380,7 @@ const GAPS = [
       "Tab onto the first text field or radio button of a section is logged as the section's name alone",
     checks: [
       { step: "choosing a base", key: 0, gap: heard(["Raw Windows", "radio button"]) },
-      { step: "the build media screen", key: 1, gap: heard(["Stand-in USB drive", "radio button"]) },
+      { step: "the build media screen", key: 2, gap: heard(["Stand-in USB drive", "radio button"]) },
       { step: "signing in", key: 0, gap: heard(["Email", "edit"]) },
     ],
   },
@@ -471,6 +471,19 @@ async function nvdaGone() {
   throw new Error("An NVDA process is still running. Close NVDA and run again.");
 }
 
+/**
+ * Where keyboard focus is in the app, in a few words: what a gap in the speech
+ * log is checked against. Read from the page itself, not from NVDA.
+ */
+const WHERE_FOCUS_IS = `(() => {
+  const at = document.activeElement;
+  if (!at || at === document.body) return "nowhere: the page itself";
+  const name = (at.getAttribute("aria-label") || at.textContent || at.value || "")
+    .replace(/\\s+/g, " ").trim().slice(0, 50);
+  return "<" + at.tagName.toLowerCase() + (at.id ? "#" + at.id : "") + "> " + JSON.stringify(name)
+    + (at.disabled ? " (disabled)" : "");
+})()`;
+
 /** The expected phrases that were not spoken in order, given everything spoken. */
 function missing(spoken, says) {
   const lost = [];
@@ -509,6 +522,7 @@ try {
   for (const step of JOURNEY) {
     const before = (await nvda.spokenPhraseLog()).length;
     const keyStarts = [];
+    const focusAfter = [];
     for (const [key, count] of step.keys) {
       keyStarts.push((await nvda.spokenPhraseLog()).length - before);
       // A number presses the key that many times. A phrase presses it until NVDA
@@ -523,6 +537,8 @@ try {
         await sleep(400);
         continue;
       }
+      const noteFocus = async () =>
+        focusAfter.push(`${key}: ${await app.evaluate(WHERE_FOCUS_IS).catch((e) => e.message)}`);
       const until = typeof count === "number" ? null : count;
       let found = until === null;
       for (let i = 0; i < (until ? MOST_PRESSES : count); i++) {
@@ -539,6 +555,7 @@ try {
           break;
         }
       }
+      await noteFocus();
       if (!found) {
         // Going on would press keys into a screen the journey is not on.
         console.log(`FAIL  ${step.name}`);
@@ -553,7 +570,7 @@ try {
     // Speech for the last key can arrive after the key returns.
     await sleep(1500);
     const all = (await nvda.spokenPhraseLog()).slice(before);
-    heardIn.set(step.name, { all, keyStarts });
+    heardIn.set(step.name, { all, keyStarts, focusAfter });
     const spoken = all.filter((p) => p.trim() !== "");
     const says = plant ? [...step.says, ["a phrase nobody says"]] : step.says;
     const lost = missing(spoken, says);
@@ -564,6 +581,8 @@ try {
     if (lost.length > 0 || verbose) {
       console.log("      NVDA said:");
       for (const phrase of spoken) console.log(`        ${phrase}`);
+      console.log("      Focus after each key:");
+      for (const line of focusAfter) console.log(`        ${line}`);
     }
   }
 } catch (error) {
@@ -598,7 +617,10 @@ for (const { about, found } of gapReport) {
 
 if (logFile) {
   const lines = [];
-  for (const [step, { all }] of heardIn) lines.push(`## ${step}`, ...all.map((p) => `  ${p}`), "");
+  for (const [step, { all, focusAfter }] of heardIn) {
+    lines.push(`## ${step}`, ...all.map((p) => `  ${p}`), "", "Focus after each key:");
+    lines.push(...focusAfter.map((f) => `  ${f}`), "");
+  }
   lines.push("## Everything NVDA said, in order", ...everything.map((p) => `  ${p}`), "");
   mkdirSync(dirname(logFile), { recursive: true });
   writeFileSync(logFile, lines.join("\n"));

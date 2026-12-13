@@ -256,6 +256,9 @@ export function WriteFlow(o: WriteFlowOptions): WriteFlowHandle {
       sync();
       return;
     }
+    // Write is disabled while the write runs, which would drop keyboard focus to
+    // the page: the progress takes it instead, and reads out the step.
+    const fromWrite = document.activeElement === writeBtn;
     setRunning(true);
     picker.setDisabled(true);
     complete.hide();
@@ -264,6 +267,7 @@ export function WriteFlow(o: WriteFlowOptions): WriteFlowHandle {
     panel.reset();
     panel.update({ pct: 0, status: "running", message: o.startMessage });
     sync();
+    if (fromWrite) panel.focus();
     let result: WriteStartResult | WriteFinished;
     try {
       result = await o.start(disk, keyOf(disk), erase);

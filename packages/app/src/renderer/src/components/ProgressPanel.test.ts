@@ -167,6 +167,35 @@ describe("ProgressPanel", () => {
     expect(document.activeElement).toBe(m.retry);
   });
 
+  it("keeps focus in the panel through Cancel: the Stopping line, then the closing message", () => {
+    const m = mount();
+    m.panel.update(ev("running", 5, "Copying"));
+    m.cancel.focus();
+    click(m.cancel);
+    expect(document.activeElement).toBe(m.note);
+    expect(m.note.textContent).toBe("Stopping…");
+    m.panel.update(ev("cancelled", 5, "Cancelled. The USB drive was not changed."));
+    expect(document.activeElement).toBe(m.msg);
+  });
+
+  it("leaves focus alone when the person has moved it elsewhere", () => {
+    const m = mount();
+    const elsewhere = document.createElement("button");
+    document.body.append(elsewhere);
+    m.panel.update(ev("running", 5, "Copying"));
+    click(m.cancel);
+    elsewhere.focus();
+    m.panel.update(ev("cancelled", 5, "Cancelled. The USB drive was not changed."));
+    expect(document.activeElement).toBe(elsewhere);
+  });
+
+  it("can take focus on its current step", () => {
+    const m = mount();
+    m.panel.update(ev("running", 0, "Waiting for Windows permission."));
+    m.panel.focus();
+    expect(document.activeElement).toBe(m.msg);
+  });
+
   it("shows cancelled and done as closing messages with no buttons", () => {
     const m = mount();
     m.panel.update(ev("running", 5, "Starting"));

@@ -147,7 +147,8 @@ jobs:
             "--- $($build.name): $($build.version)"
             $setup = Get-ChildItem $env:BOOTIBLE_CI_OUT -Filter "bootible-setup-*.exe"
             Get-AuthenticodeSignature -LiteralPath $setup.FullName | Format-List Status, @{ n = "Signer"; e = { $_.SignerCertificate.Subject } }
-            Get-Content (Join-Path $env:BOOTIBLE_CI_OUT "latest.yml")
+            # The update file is named for the version's channel (ci.yml here).
+            Get-ChildItem $env:BOOTIBLE_CI_OUT -Filter "*.yml" | Where-Object Name -NotLike "builder-*" | ForEach-Object { "$($_.Name):"; Get-Content $_.FullName }
             Get-Content (Join-Path $env:BOOTIBLE_CI_OUT "win-unpacked/resources/app-update.yml")
           }
 

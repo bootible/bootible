@@ -187,6 +187,18 @@ describe("WriteFlow: during the write", () => {
     expect(m.start).toHaveBeenCalledTimes(1);
   });
 
+  it("hands keyboard focus from the disabled Write button to the progress", async () => {
+    const m = mount();
+    await m.flow.enter();
+    m.ui.disks()[0]?.click();
+    m.tick(true);
+    m.ui.write.focus();
+    click(m.ui.write);
+    await flush();
+    expect(m.ui.write.disabled).toBe(true);
+    expect(document.activeElement).toBe(m.ui.msg);
+  });
+
   it("ignores progress meant for another writer", async () => {
     const m = mount();
     await m.begin();
