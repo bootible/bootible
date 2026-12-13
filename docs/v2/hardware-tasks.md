@@ -81,4 +81,4 @@ Shipped 5 Dec 2026. The capture session comes first; the rest waits on it.
 ## By ear
 
 32. [ ] **Narrator.** One listen-through of the app.
-33. [ ] **NVDA.** The five places where the test's speech log has less than the screen shows; `test/sr/README.md` lists them.
+33. [ ] **NVDA.** The five places where the test's speech log has less than the screen shows; `test/sr/README.md` lists them. Now run with NVDA on a GitHub Windows runner on every app pull request (13 Dec 2026). Three were the test's log missing speech that comes late, and are gone. Two remain for a person to listen to: the "USB ready" title is cut short, and the "Build USB" tab panel is read in full.

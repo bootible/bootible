@@ -2,8 +2,18 @@
 
 This test starts the real NVDA screen reader, opens the built desktop app, moves
 through it with the keyboard, and fails when NVDA does not say what it should, in the
-order it should. It is run by a person on a Windows PC before a release. It does not
-run on pull requests.
+order it should. It runs on a GitHub Windows runner on every pull request that touches
+the app (`.github/workflows/windows-journeys.yml`, job `screen-reader`), and can be run by
+a person on a Windows PC.
+
+## In CI
+
+The job installs Guidepup's pinned copy of NVDA (the version and checksum are in
+`@guidepup/guidepup`'s `manifest.json`, and `@guidepup/setup` refuses a download that
+does not match), builds the app and runs the journey. The runner has no sound card:
+speech is captured as text, so nothing needs to be heard. The speech log, step by step
+with where focus was after each key, is uploaded as the `nvda-speech-log` artifact, and
+the known gaps are listed in the job's summary.
 
 ## Before the first run
 
@@ -31,6 +41,7 @@ npm run test:sr
 | `npm run test:sr` | Runs the whole journey |
 | `npm run test:sr -- --verbose` | Also prints everything NVDA said |
 | `npm run test:sr -- --plant` | Expects a phrase nobody says; every step should then fail |
+| `npm run test:sr -- --log=FILE` | Also writes the speech log, step by step, to FILE |
 
 The run exits 1 when anything is missing. Run `--plant` after changing the test, to see
 that it can still fail.
@@ -78,9 +89,11 @@ real is signed in to and no drive is written.
 Each expected phrase is a few words that must all be in one spoken phrase. Exact
 wording is not compared, because NVDA changes punctuation between versions.
 
-The last three steps were added with the accessibility walk's Account screen checks and
-have not yet been run with NVDA. If one fails on its first run, check its expected
-phrases against what NVDA said before treating it as a fault in the app.
+The speech log is everything NVDA said, heard through NVDA Remote (`speech.mjs`).
+Guidepup's own log is not used: it keeps only the first phrase after each key, so a
+dialog that opens once the app hears back from its service, or a field read after its
+region's name, never reached it. Until December 2026 the test read that log, and every
+gap below except the last two came from it.
 
 ## What is not covered
 
@@ -93,29 +106,39 @@ phrases against what NVDA said before treating it as a fault in the app.
 - What is heard: the log is the text handed to the voice. Pronunciation, speech that is
   cut off, and timing still need a person listening
 
-Things seen while building it that a person should listen to. In each, the log cannot
-say whether NVDA stayed silent or the capture missed it:
+Gaps between the screen and the speech log. Every run reports whether each is still
+there, in its output and in the CI job's summary; none of them fails the run.
 
-- Tab onto the first text field or radio button of a section is logged as the section's
-  name alone: "Sign in, region" with no "Email, edit", "BASE, region" with no base,
-  "Target drive, grouping" with no drive. Asked what has focus, NVDA gives the full name,
-  kind and state every time, so the names are there. Tick boxes and buttons that start
-  a section are logged in full.
-- After Cancel on a write, "Stopping..." is logged and "Cancelled. The USB drive was not
-  changed." is not. The stand-in write cancels at once, which a real write does not.
-- When a write finishes, focus moves to the "USB ready" title and nothing is logged for
-  it.
-- "Sign in" in the account menu opens a new screen, and no heading is logged for it. The
-  button is logged as "clickable, … button".
-- The "Build USB" tab panel is logged with the whole panel's text as its description.
-- A screen's heading is announced when a button brought the screen up. It was not
-  announced when the test jumped straight to a screen, which a person cannot do.
+Gone since the log became all of NVDA's speech (December 2026):
+
+- Tab onto the first text field or radio button of a section was logged as the section's
+  name alone. NVDA says the field next; the old log dropped it.
+- "Cancelled. The USB drive was not changed." after Cancel on a write.
+- The heading of the sign-in screen that "Sign in" in the account menu opens.
+
+Still there:
+
+- When a write finishes, focus moves to the "USB ready" title, and NVDA's phrase for it
+  arrives as "B, button, unavailable, USB read": the title's words are cut short and run
+  into the disabled Write USB button. A person should listen to this one.
+- The "Build USB" tab panel is read with the whole panel's text as its description
+  (over 1,000 characters). The panel takes focus itself (`tabindex="0"`), as the
+  WAI-ARIA tabs pattern allows; NVDA then reads everything in it.
+
+Also seen: a screen's heading is announced when a button brought the screen up. It was
+not announced when the test jumped straight to a screen, which a person cannot do.
+
+Faults the test found in the app, fixed in December 2026: keyboard focus fell to the page
+when Write USB and then Cancel were disabled, when the "USB ready" title replaced the
+progress, and between the dialogs of turning on two-factor sign-in (the waiting button
+was disabled, so it could not take focus back).
 
 ## Files
 
 | File | What it holds |
 |---|---|
 | `run.mjs` | The journey, and how phrases are matched |
+| `speech.mjs` | Listens to everything NVDA says; Guidepup's own log keeps only the first phrase after each key |
 | `front.ps1` | Says which window has the keyboard, and brings the app's window forward |
 
 The app is started by `test/a11y/app.mjs`, with the same stand-ins as the
