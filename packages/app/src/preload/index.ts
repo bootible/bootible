@@ -191,7 +191,6 @@ const api = {
       signedIn: boolean;
       accountId?: string;
       email?: string;
-      twoFactorEnabled?: boolean;
       /** The service couldn't be reached; the cached session was kept. */
       offline?: boolean;
     }> => ipcRenderer.invoke(CHANNELS.cloudStatus),
@@ -228,6 +227,8 @@ const api = {
       body?: unknown,
     ): Promise<{ status: number; body: unknown }> =>
       ipcRenderer.invoke(CHANNELS.cloudAccountCall, method, path, body),
+    /** Open the account page in the system browser. False when it couldn't be opened. */
+    openAccountPage: (): Promise<boolean> => ipcRenderer.invoke(CHANNELS.cloudOpenAccountPage),
     keyStatus: (): Promise<{
       signedIn: boolean;
       hasServerKey: boolean;
@@ -254,14 +255,6 @@ const api = {
       ipcRenderer.invoke(CHANNELS.cloudVerifyTotp, code),
     verifyBackupCode: (code: string): Promise<{ ok: boolean; error?: string; expired?: boolean }> =>
       ipcRenderer.invoke(CHANNELS.cloudVerifyBackupCode, code),
-    enable2FA: (
-      password: string,
-    ): Promise<{ ok: boolean; error?: string; totpURI?: string; backupCodes?: string[] }> =>
-      ipcRenderer.invoke(CHANNELS.cloudEnable2FA, password),
-    verify2FASetup: (code: string): Promise<{ ok: boolean; error?: string }> =>
-      ipcRenderer.invoke(CHANNELS.cloudVerify2FASetup, code),
-    disable2FA: (password: string): Promise<{ ok: boolean; error?: string }> =>
-      ipcRenderer.invoke(CHANNELS.cloudDisable2FA, password),
     syncNow: (): Promise<{
       pulled: string[];
       pushed: string[];

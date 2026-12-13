@@ -10,7 +10,6 @@ const cloud = cloudHandle;
 export interface AccountState {
   signedIn: boolean;
   email?: string;
-  twoFactorEnabled?: boolean;
 }
 
 /** What the service says about the account's sync passphrase. */
@@ -90,13 +89,12 @@ function closeMenu(): void {
   if (menu?.matches(":popover-open")) menu.hidePopover();
 }
 
-/** Reflect the account in the header menu: the email with two-factor and Sign
- *  out when signed in, "No account" with Sign in otherwise. The sync lines are
- *  {@link renderSync}'s. */
+/** Reflect the account in the header menu: the email with Manage account and
+ *  Sign out when signed in, "No account" with Sign in otherwise. The sync lines
+ *  are {@link renderSync}'s. Two-factor sign-in is on the Account screen. */
 export function renderAccount(state: AccountState): void {
   const btn = document.querySelector<HTMLButtonElement>("#account-btn");
   const label = document.querySelector<HTMLElement>("#account-email");
-  const twofa = document.querySelector<HTMLButtonElement>("#account-2fa");
   const manage = document.querySelector<HTMLButtonElement>("#account-manage");
   const signOut = document.querySelector<HTMLButtonElement>("#account-signout");
   const signIn = document.querySelector<HTMLButtonElement>("#account-signin");
@@ -106,13 +104,6 @@ export function renderAccount(state: AccountState): void {
   if (label) label.textContent = state.signedIn ? (state.email ?? "Signed in") : "No account";
   // The spoken name holds the words on the button, so asking for it by voice works.
   btn.setAttribute("aria-label", `Account menu: ${label?.textContent ?? "No account"}`);
-  if (twofa) {
-    twofa.hidden = !state.signedIn;
-    // The label is what pressing it does, so it cannot be read as a status.
-    twofa.textContent = state.twoFactorEnabled
-      ? "Turn off two-factor sign-in"
-      : "Turn on two-factor sign-in";
-  }
   if (manage) manage.hidden = !state.signedIn;
   if (signOut) signOut.hidden = !state.signedIn;
   if (signIn) signIn.hidden = state.signedIn;

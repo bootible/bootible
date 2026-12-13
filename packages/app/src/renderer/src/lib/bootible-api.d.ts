@@ -155,7 +155,6 @@ export interface BootibleApi {
       signedIn: boolean;
       accountId?: string;
       email?: string;
-      twoFactorEnabled?: boolean;
       /** The service couldn't be reached; the cached session was kept. */
       offline?: boolean;
     }>;
@@ -180,6 +179,8 @@ export interface BootibleApi {
       path: string,
       body?: unknown,
     ): Promise<{ status: number; body: unknown }>;
+    /** Open the account page in the system browser. False when it couldn't be opened. */
+    openAccountPage(): Promise<boolean>;
     keyStatus(): Promise<{
       signedIn: boolean;
       hasServerKey: boolean;
@@ -198,11 +199,6 @@ export interface BootibleApi {
     resetPassphrase(passphrase: string): Promise<{ ok: boolean; error?: string }>;
     verifyTotp(code: string): Promise<{ ok: boolean; error?: string; expired?: boolean }>;
     verifyBackupCode(code: string): Promise<{ ok: boolean; error?: string; expired?: boolean }>;
-    enable2FA(
-      password: string,
-    ): Promise<{ ok: boolean; error?: string; totpURI?: string; backupCodes?: string[] }>;
-    verify2FASetup(code: string): Promise<{ ok: boolean; error?: string }>;
-    disable2FA(password: string): Promise<{ ok: boolean; error?: string }>;
     syncNow(): Promise<{
       pulled: string[];
       pushed: string[];

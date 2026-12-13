@@ -98,9 +98,10 @@ export function createAuth(env?: Bindings, cf?: IncomingRequestCfProperties, bas
                 }) => {
                   const u = new URL(url);
                   // A change of address goes to the new address and lands back on
-                  // the account space. A new account lands on the /verified page.
+                  // the account space, which says the address changed. A new
+                  // account lands on the /verified page.
                   if (isEmailChange(token)) {
-                    u.searchParams.set("callbackURL", "/account");
+                    u.searchParams.set("callbackURL", "/account?changed=email");
                     const { subject, html } = changeEmailEmail(u.toString());
                     await sendEmail(env, user.email, subject, html);
                     return;

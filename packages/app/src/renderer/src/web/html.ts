@@ -10,7 +10,6 @@ const APP_ONLY_VIEWS = [
   "synckey",
   "verifymail",
   "twofa",
-  "twofasetup",
   "youraccount",
   "watch",
   "verify",

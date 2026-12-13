@@ -227,7 +227,11 @@ export function showCodes(o: CodesOptions): Promise<void> {
     body.id = uid("codes-body");
     dialog.setAttribute("aria-describedby", body.id);
 
-    const list = el("ul", "account-codes");
+    // One code (the recovery code) is shown whole on one line; a set (backup codes) in two columns.
+    const list = el(
+      "ul",
+      o.codes.length === 1 ? "account-codes account-codes-single" : "account-codes",
+    );
     list.append(...o.codes.map((code) => el("li", "account-code", code)));
 
     const line = el("div", "account-dialog-status");

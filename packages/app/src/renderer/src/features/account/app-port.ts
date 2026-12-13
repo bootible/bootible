@@ -13,6 +13,8 @@ export interface AccountBridge {
     body?: unknown,
   ): Promise<{ status: number; body: unknown }>;
   signOut(): Promise<unknown>;
+  /** Open the account page in the system browser. */
+  openAccountPage(): Promise<boolean>;
 }
 
 /** Something the app's screen does not offer, should it ever be asked for. */
@@ -33,7 +35,8 @@ export function appPort(bridge: AccountBridge): AccountPort {
         json: async () => answer.body,
       };
     }) as unknown as typeof fetch,
-    // No passkey can be made in the app's window, so it is never offered.
+    // No passkey can be made in the app's window: it is not on bootible's own
+    // address, which a passkey is tied to. So one is never offered.
     navigator: {},
     location: { pathname: "", search: "", hash: "", assign: () => {} },
     history: { replaceState: () => {} },
@@ -43,9 +46,6 @@ export function appPort(bridge: AccountBridge): AccountPort {
     ...httpPort(win),
     // Linking leaves for the provider's site and comes back to a web page.
     linkProvider: notHere,
-    // The app sets and unlocks the sync passphrase itself, from its account menu.
-    changeSyncPassphrase: notHere,
-    newRecoveryCode: notHere,
     // The sign-in is the app's, not a cookie's: the app ends it.
     async signOut() {
       await bridge.signOut();

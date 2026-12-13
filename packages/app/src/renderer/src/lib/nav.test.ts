@@ -3,15 +3,7 @@ import { describe, expect, it } from "vitest";
 import { needsDevicePick, RETIRED_VIEWS, resolveView } from "./nav";
 import { VIEWS } from "./router";
 
-const ACCOUNT_AND_PICKERS = [
-  "welcome",
-  "synckey",
-  "verifymail",
-  "twofa",
-  "twofasetup",
-  "platform",
-  "devices",
-];
+const ACCOUNT_AND_PICKERS = ["welcome", "synckey", "verifymail", "twofa", "platform", "devices"];
 
 describe("needsDevicePick", () => {
   it("redirects every device-dependent screen reached without a selected device", () => {

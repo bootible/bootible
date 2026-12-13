@@ -192,6 +192,23 @@ describe("the sync key saved on this PC", () => {
     expect(existsSync(keyFile())).toBe(false);
   });
 
+  it("still opens on the next launch after the Account screen gives it a new recovery code", async () => {
+    await samWithSavedKey();
+    const held = service.keys.get("sam");
+    if (!held) throw new Error("no key was uploaded");
+    const rewrapped = { ...held, recovery_salt: "new-salt", wrapped_by_recovery: "new-wrap" };
+    const saved = await call<{ status: number }>(
+      CHANNELS.cloudAccountCall,
+      "PUT",
+      "/api/keys",
+      rewrapped,
+    );
+    expect(saved.status).toBe(200);
+    await launch();
+    expect(await keyStatus()).toMatchObject({ hasServerKey: true, unlocked: true });
+    expect(existsSync(keyFile())).toBe(true);
+  });
+
   it("is removed at sign-out", async () => {
     await samWithSavedKey();
     await call(CHANNELS.cloudSignOut);
@@ -233,5 +250,24 @@ describe("the sync key saved on this PC", () => {
     process.env.BOOTIBLE_API_BASE = "https://api.staging.example.test";
     await launch();
     expect(existsSync(keyFile())).toBe(false);
+  });
+});
+
+describe("the account page in the browser", () => {
+  it("opens the app's own account page in the system browser, and nothing else", async () => {
+    const { shell } = await import("electron");
+    const open = vi.mocked(shell.openExternal);
+    open.mockReset();
+    open.mockResolvedValue(undefined);
+    await launch();
+    expect(await call<boolean>(CHANNELS.cloudOpenAccountPage, "https://evil.example")).toBe(true);
+    expect(open.mock.calls).toEqual([[`${BASE}/account`]]);
+  });
+
+  it("says so when the browser could not be opened", async () => {
+    const { shell } = await import("electron");
+    vi.mocked(shell.openExternal).mockRejectedValueOnce(new Error("no browser"));
+    await launch();
+    expect(await call<boolean>(CHANNELS.cloudOpenAccountPage)).toBe(false);
   });
 });

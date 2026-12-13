@@ -858,6 +858,26 @@ describe("Email", () => {
       "Sign in again to change your email.",
     );
   });
+
+  it("says the email changed when the person comes back from confirming it", async () => {
+    const host = document.createElement("main");
+    document.body.append(host);
+    mountAccountSpace(host, fake({ ...OVERVIEW, email: "new@example.com" }).port, {
+      onSignedOut: () => {},
+      emailChanged: true,
+    });
+    await settle();
+    const line = inSection("email", ".account-panel-status");
+    expect(line?.getAttribute("role")).toBe("status");
+    expect(text(line)).toBe("Email changed. Your email is now new@example.com.");
+    expect(line?.querySelector(".status-success")).not.toBeNull();
+    expect(text(inSection("email", ".account-state"))).toBe("Your email is new@example.com.");
+  });
+
+  it("says nothing about a change when the person did not come back from one", async () => {
+    await mount(fake());
+    expect(text(inSection("email", ".account-panel-status"))).toBe("");
+  });
 });
 
 describe("Other ways to sign in", () => {
@@ -1281,6 +1301,10 @@ describe("Sync passphrase", () => {
     expect([...document.querySelectorAll("dialog .account-code")].map(text)).toEqual([
       "AB12-CD34-EF56",
     ]);
+    // Shown whole, on one line: not split into the backup codes' two columns.
+    expect(document.querySelector("dialog .account-codes")?.className).toBe(
+      "account-codes account-codes-single",
+    );
     expect(buttonNamed(document.querySelector("dialog") as HTMLElement, "Copy code")).toBeDefined();
     const pressEscape = new Event("cancel", { cancelable: true });
     document.querySelector("dialog")?.dispatchEvent(pressEscape);
@@ -1354,18 +1378,19 @@ describe("Sync passphrase", () => {
 });
 
 describe("the account space as a screen of the app", () => {
-  async function mountInApp(f: Fake) {
+  async function mountInApp(f: Fake, opened = true) {
     const host = document.createElement("main");
     document.body.append(host);
     const onSignedOut = vi.fn();
     const onDeleted = vi.fn();
+    const openInBrowser = vi.fn(async () => opened);
     f.canMake = false;
-    mountAccountSpace(host, f.port, { onSignedOut, onDeleted, inApp: true });
+    mountAccountSpace(host, f.port, { onSignedOut, onDeleted, inApp: true, openInBrowser });
     await settle();
-    return { host, onSignedOut, onDeleted };
+    return { host, onSignedOut, onDeleted, openInBrowser };
   }
 
-  it("leaves signing out to the app's header and the sync passphrase to its menu", async () => {
+  it("leaves signing out to the app's header", async () => {
     const { host } = await mountInApp(fake({ ...OVERVIEW, syncPassphrase: true }));
     expect(
       buttonNamed(host.querySelector(".account-head") as HTMLElement, "Sign out"),
@@ -1377,12 +1402,45 @@ describe("the account space as a screen of the app", () => {
       "Passkeys",
       "Password",
       "Two-factor sign-in",
+      "Sync passphrase",
       "Other ways to sign in",
       "Where you're signed in",
       "Delete account",
     ]);
-    expect(host.querySelector("#sync")).toBeNull();
-    expect(host.querySelectorAll(".account-panel")).toHaveLength(7);
+    expect(host.querySelectorAll(".account-panel")).toHaveLength(8);
+  });
+
+  it("changes the sync passphrase and makes a new recovery code, as the web page does", async () => {
+    const f = fake({ ...OVERVIEW, syncPassphrase: true });
+    f.sync.newRecoveryCode = { code: "AB12-CD34-EF56" };
+    await mountInApp(f);
+    expect(
+      [...(inSection("sync", ".account-actions")?.querySelectorAll("button") ?? [])].map(
+        (b) => b.textContent,
+      ),
+    ).toEqual([
+      "Change sync passphrase",
+      "Forgot it? Use your recovery code",
+      "Get a new recovery code",
+    ]);
+    buttonNamed(
+      inSection("sync", ".account-actions") as HTMLElement,
+      "Get a new recovery code",
+    )?.click();
+    await settle();
+    type("Your sync passphrase", "old one here");
+    await submit();
+    expect(f.syncCalls).toEqual([["newRecoveryCode", "old one here"]]);
+    expect([...document.querySelectorAll("dialog .account-code")].map(text)).toEqual([
+      "AB12-CD34-EF56",
+    ]);
+  });
+
+  it("says where in the app a first sync passphrase is set", async () => {
+    await mountInApp(fake());
+    expect(text(inSection("sync", ".account-panel-intro"))).toBe(
+      "Set one from the account menu: choose Set a sync passphrase.",
+    );
   });
 
   it("goes to a section without changing the address, which is the app's screen", async () => {
@@ -1408,15 +1466,38 @@ describe("the account space as a screen of the app", () => {
     expect.assertions(1);
   });
 
-  it("lists passkeys and says where one is added", async () => {
-    const { host } = await mountInApp(fake());
-    expect(text(inSection("passkeys", ".account-actions"))).toBe(
-      "A passkey can't be added from the app yet. Add one from your bootible account in a browser.",
+  it("lists passkeys, and adds one in the browser", async () => {
+    const { host, openInBrowser } = await mountInApp(fake());
+    expect(text(inSection("passkeys", ".account-actions p"))).toBe(
+      "Passkeys can't be added in the app yet.",
     );
     expect(buttonNamed(host, "Add a passkey")).toBeUndefined();
     expect(
       buttonNamed(inSection("passkeys", ".account-list") as HTMLElement, "Remove"),
     ).toBeDefined();
+    buttonNamed(
+      inSection("passkeys", ".account-actions") as HTMLElement,
+      "Add a passkey in your browser",
+    )?.click();
+    await settle();
+    expect(openInBrowser).toHaveBeenCalledTimes(1);
+    expect(text(inSection("passkeys", ".account-panel-status"))).toBe(
+      "Your account page is open in your browser.",
+    );
+  });
+
+  it("says so when the browser could not be opened", async () => {
+    await mountInApp(fake(), false);
+    const open = buttonNamed(
+      inSection("passkeys", ".account-actions") as HTMLElement,
+      "Add a passkey in your browser",
+    );
+    open?.click();
+    await settle();
+    expect(text(inSection("passkeys", ".account-panel-status"))).toBe(
+      "Couldn't open your browser. Try again.",
+    );
+    expect(open?.disabled).toBe(false);
   });
 
   it("lists the linked ways to sign in, and says where another is linked", async () => {
@@ -1427,16 +1508,22 @@ describe("the account space as a screen of the app", () => {
         { id: "github", linked: false },
       ],
     });
-    await mountInApp(f);
+    const { openInBrowser } = await mountInApp(f);
     const rows = [...(inSection("providers", ".account-list")?.querySelectorAll("li") ?? [])];
     expect(rows).toHaveLength(1);
     expect(text(rows[0])).toContain("Google");
     expect(
       buttonNamed(inSection("providers", ".account-panel-body") as HTMLElement, "Link"),
     ).toBeUndefined();
-    expect(text(inSection("providers", ".account-panel-body"))).toContain(
-      "To link another, open your bootible account in a browser.",
+    expect(text(inSection("providers", ".account-actions p"))).toBe(
+      "Other ways to sign in are linked in your browser, not in the app.",
     );
+    buttonNamed(
+      inSection("providers", ".account-actions") as HTMLElement,
+      "Link one in your browser",
+    )?.click();
+    await settle();
+    expect(openInBrowser).toHaveBeenCalledTimes(1);
   });
 
   it("says none are linked when none are, and nothing more when all are", async () => {
@@ -1444,7 +1531,7 @@ describe("the account space as a screen of the app", () => {
     expect(text(inSection("providers", ".account-empty"))).toBe("None linked yet.");
     document.body.replaceChildren();
     await mountInApp(fake({ ...OVERVIEW, providers: [{ id: "github", linked: true }] }));
-    expect(text(inSection("providers", ".account-panel-body"))).not.toContain("To link another");
+    expect(inSection("providers", ".account-actions")).toBeNull();
   });
 
   it("says the account is deleted without talking about a page", async () => {

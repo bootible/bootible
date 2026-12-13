@@ -184,7 +184,7 @@ const SIGN_IN_EXPIRED = "That sign-in has expired. Sign in again.";
 const SOCIAL_CANCELLED = "Sign-in was cancelled.";
 
 type Session =
-  | { state: "ok"; id: string; email?: string; twoFactorEnabled: boolean }
+  | { state: "ok"; id: string; email?: string }
   /** The service says the token is no longer a session. */
   | { state: "gone" }
   /** No answer, or a server fault: says nothing about the session. */
@@ -206,7 +206,7 @@ async function readSession(timeoutMs: number): Promise<Session> {
   if (res.status >= 500) return { state: "unknown" };
   const s = res.ok
     ? ((await res.json().catch(() => null)) as {
-        user?: { id?: string; email?: string; twoFactorEnabled?: boolean };
+        user?: { id?: string; email?: string };
       } | null)
     : null;
   if (!s?.user?.id) {
@@ -215,12 +215,7 @@ async function readSession(timeoutMs: number): Promise<Session> {
   }
   accountId = s.user.id;
   if (savedKey && savedKey.accountId !== accountId) forgetKey();
-  return {
-    state: "ok",
-    id: accountId,
-    email: s.user.email,
-    twoFactorEnabled: !!s.user.twoFactorEnabled,
-  };
+  return { state: "ok", id: accountId, email: s.user.email };
 }
 
 /** The signed-in account's id, asking the service when it is not known yet.
@@ -462,12 +457,7 @@ export function registerCloudIpc(): void {
     // Network down, too slow, or a server fault: keep the cached session rather
     // than signing out.
     if (s.state === "unknown") return { signedIn: true, offline: true };
-    return {
-      signedIn: true,
-      accountId: s.id,
-      email: s.email,
-      twoFactorEnabled: s.twoFactorEnabled,
-    };
+    return { signedIn: true, accountId: s.id, email: s.email };
   });
 
   ipcMain.handle(
@@ -643,111 +633,6 @@ export function registerCloudIpc(): void {
     ),
   );
 
-  // Begin enrollment: returns the TOTP URI (for a QR) + one-time backup codes.
-  ipcMain.handle(
-    CHANNELS.cloudEnable2FA,
-    async (
-      _e,
-      password: string,
-    ): Promise<AuthResult & { totpURI?: string; backupCodes?: string[] }> => {
-      if (!token) return { ok: false, error: NOT_SIGNED_IN };
-      try {
-        const res = await fetch(`${API_BASE}/api/auth/two-factor/enable`, {
-          method: "POST",
-          signal: timeout(),
-          headers: {
-            "content-type": "application/json",
-            Origin: ORIGIN,
-            authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify({ password }),
-        });
-        const d = (await res.json().catch(() => ({}))) as {
-          message?: string;
-          totpURI?: string;
-          backupCodes?: string[];
-        };
-        if (!res.ok)
-          return {
-            ok: false,
-            error: httpFailure(
-              res.status,
-              d.message,
-              "Couldn't start two-factor setup. Check your password and try again.",
-            ),
-          };
-        captureToken(res);
-        return { ok: true, totpURI: d.totpURI, backupCodes: d.backupCodes };
-      } catch (e) {
-        return { ok: false, error: cloudFailure(e) };
-      }
-    },
-  );
-
-  // Confirm enrollment with a code from the authenticator app.
-  ipcMain.handle(CHANNELS.cloudVerify2FASetup, async (_e, code: string): Promise<AuthResult> => {
-    if (!token) return { ok: false, error: NOT_SIGNED_IN };
-    try {
-      const res = await fetch(`${API_BASE}/api/auth/two-factor/verify-totp`, {
-        method: "POST",
-        signal: timeout(),
-        headers: {
-          "content-type": "application/json",
-          Origin: ORIGIN,
-          authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ code }),
-      });
-      if (!res.ok) {
-        const d = (await res.json().catch(() => ({}))) as { message?: string };
-        return {
-          ok: false,
-          error: httpFailure(
-            res.status,
-            d.message,
-            "That code didn't match. Try the next one your app shows.",
-          ),
-        };
-      }
-      captureToken(res); // enabling 2FA rotates the session token
-      return { ok: true };
-    } catch (e) {
-      return { ok: false, error: cloudFailure(e) };
-    }
-  });
-
-  // Turn two-factor off (requires the password).
-  ipcMain.handle(CHANNELS.cloudDisable2FA, async (_e, password: string): Promise<AuthResult> => {
-    if (!token) return { ok: false, error: NOT_SIGNED_IN };
-    try {
-      const res = await fetch(`${API_BASE}/api/auth/two-factor/disable`, {
-        method: "POST",
-        signal: timeout(),
-        headers: {
-          "content-type": "application/json",
-          Origin: ORIGIN,
-          authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ password }),
-      });
-      if (!res.ok) {
-        const d = (await res.json().catch(() => ({}))) as { message?: string };
-        return {
-          ok: false,
-          error: httpFailure(
-            res.status,
-            d.message,
-            "Couldn't turn off two-factor. Check your password and try again.",
-          ),
-        };
-      }
-      captureToken(res);
-      return { ok: true };
-    } catch (e) {
-      return { ok: false, error: cloudFailure(e) };
-    }
-  });
-
   // The Account screen's calls: an exact list, made with the token kept here.
   ipcMain.handle(CHANNELS.cloudAccountCall, (_e, method: unknown, path: unknown, body: unknown) =>
     accountCall(
@@ -760,6 +645,13 @@ export function registerCloudIpc(): void {
           saveToken(replaced);
         },
         endSession,
+        // The Account screen gave the stored key a new recovery code or passphrase.
+        // It checked the new wraps hold the key this PC has open before saving them,
+        // so the key kept on this PC is named after the new one and still opens
+        // next time.
+        keysReplaced: (dto) => {
+          if (dek && accountId) keepKey(dek, dto, accountId);
+        },
         timeout,
       },
       method,
@@ -767,6 +659,17 @@ export function registerCloudIpc(): void {
       body,
     ),
   );
+
+  // The account page in the system browser, for what the Account screen can't do
+  // in the app: adding a passkey and linking a provider. Only this one address.
+  ipcMain.handle(CHANNELS.cloudOpenAccountPage, async (): Promise<boolean> => {
+    try {
+      await shell.openExternal(`${API_BASE}/account`);
+      return true;
+    } catch {
+      return false;
+    }
+  });
 
   // Manual / post-save sync trigger. Returns the report, or null if not ready.
   ipcMain.handle(CHANNELS.cloudSyncNow, () => doSync());

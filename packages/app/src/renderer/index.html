@@ -19,7 +19,6 @@
             <p class="acct-state" id="account-sync-state" hidden></p>
             <button class="acct-item" id="account-sync" type="button" hidden></button>
             <button class="acct-item" id="account-manage" type="button" hidden>Manage account</button>
-            <button class="acct-item" id="account-2fa" type="button" hidden>Turn on two-factor sign-in</button>
             <button class="acct-item" id="account-signout" type="button" hidden>Sign out</button>
             <button class="acct-item" id="account-signin" type="button" hidden>Sign in</button>
           </div>
@@ -212,64 +211,6 @@
               <button class="welcome-skip" id="twofa-back" type="button" data-cancel>Back to sign in</button>
               <p class="auth-msg auth-msg--error" id="twofa-error" role="alert" hidden></p>
               <p class="auth-msg auth-msg--ok" id="twofa-status" role="status" hidden></p>
-            </form>
-          </div>
-        </main>
-
-        <!-- ───────────────────── TWO-FACTOR SETUP (enrol / turn off) ───────────────────── -->
-        <main class="view synckey" data-view="twofasetup">
-          <div class="synckey-card">
-            <h1 class="setup-title" id="twofasetup-title">Set up two-factor</h1>
-            <p class="setup-sub" id="twofasetup-sub">Add an authenticator app as a second step when you sign in.</p>
-
-            <form class="synckey-form" id="twofa-step-pass" novalidate>
-              <div class="auth-field">
-                <label class="auth-label" for="twofa-pass">Account password</label>
-                <input class="welcome-input" id="twofa-pass" type="password" autocomplete="current-password" aria-describedby="twofa-pass-error" />
-                <p class="auth-field-error" id="twofa-pass-error" hidden></p>
-              </div>
-              <button class="btn-primary" id="twofa-enable" type="submit">Continue</button>
-              <button class="welcome-skip" id="twofa-pass-cancel" type="button" data-cancel>Cancel</button>
-              <p class="auth-msg auth-msg--error" id="twofa-step-pass-error" role="alert" hidden></p>
-              <p class="auth-msg auth-msg--ok" id="twofa-step-pass-status" role="status" hidden></p>
-            </form>
-
-            <form class="synckey-form" id="twofa-step-verify" novalidate hidden>
-              <img class="twofa-qr" id="twofa-qr" alt="QR code for your authenticator app" />
-              <div class="auth-field">
-                <span class="auth-label" id="twofa-secret-label">Can't scan it? Type this key into your app</span>
-                <code class="recovery-code twofa-secret" id="twofa-secret" aria-labelledby="twofa-secret-label"></code>
-                <button class="btn-ghost" id="twofa-secret-copy" type="button">Copy key</button>
-              </div>
-              <div class="auth-field">
-                <label class="auth-label" for="twofa-confirm-code">Code from your app</label>
-                <input class="welcome-input" id="twofa-confirm-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" spellcheck="false" aria-describedby="twofa-confirm-code-error" />
-                <p class="auth-field-error" id="twofa-confirm-code-error" hidden></p>
-              </div>
-              <button class="btn-primary" id="twofa-confirm" type="submit">Turn on two-factor</button>
-              <button class="welcome-skip" id="twofa-abandon" type="button" data-cancel>Cancel setup</button>
-              <p class="auth-msg auth-msg--error" id="twofa-step-verify-error" role="alert" hidden></p>
-              <p class="auth-msg auth-msg--ok" id="twofa-step-verify-status" role="status" hidden></p>
-            </form>
-
-            <div class="synckey-form" id="twofa-step-codes" data-guard-leave="Save your backup codes first. They are shown only once." hidden>
-              <div class="recovery-code" id="twofa-backup"></div>
-              <button class="btn-ghost" id="twofa-backup-copy" type="button">Copy backup codes</button>
-              <button class="btn-primary" id="twofa-codes-done" type="button">I've saved my backup codes</button>
-              <p class="auth-msg auth-msg--error" id="twofa-step-codes-error" role="alert" hidden></p>
-              <p class="auth-msg auth-msg--ok" id="twofa-step-codes-status" role="status" hidden></p>
-            </div>
-
-            <form class="synckey-form" id="twofa-step-disable" novalidate hidden>
-              <div class="auth-field">
-                <label class="auth-label" for="twofa-disable-pass">Account password</label>
-                <input class="welcome-input" id="twofa-disable-pass" type="password" autocomplete="current-password" aria-describedby="twofa-disable-pass-error" />
-                <p class="auth-field-error" id="twofa-disable-pass-error" hidden></p>
-              </div>
-              <button class="btn-ghost btn-danger" id="twofa-disable" type="submit">Turn off two-factor</button>
-              <button class="welcome-skip" id="twofa-disable-cancel" type="button" data-cancel>Keep two-factor on</button>
-              <p class="auth-msg auth-msg--error" id="twofa-step-disable-error" role="alert" hidden></p>
-              <p class="auth-msg auth-msg--ok" id="twofa-step-disable-status" role="status" hidden></p>
             </form>
           </div>
         </main>

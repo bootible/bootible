@@ -324,21 +324,6 @@ body:is([data-view="welcome"], [data-view="verifymail"], [data-view="twofa"]) .a
   line-height: var(--leading-body);
 }
 
-/* The authenticator key is long: smaller than a recovery code, and it wraps
-   between its groups of four. */
-.twofa-secret {
-  font-size: var(--text-md);
-  letter-spacing: 0.06em;
-  text-align: center;
-  word-break: normal;
-  overflow-wrap: anywhere;
-}
-#twofa-backup {
-  font-size: var(--text-md);
-  line-height: 1.9;
-  word-break: normal;
-}
-
 @media (max-width: 760px) {
   .shell-note {
     max-width: 200px;

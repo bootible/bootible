@@ -18,6 +18,7 @@ registerRoute(ACCOUNT_VIEW, () => {
   if (!host || !bridge) return;
   mountAccountSpace(host, appPort(bridge), {
     inApp: true,
+    openInBrowser: () => bridge.openAccountPage(),
     // The sign-in ended somewhere else: ask the service, then go where that leaves us.
     onSignedOut: () => {
       void refreshAccount().then((state) => {
@@ -37,12 +38,4 @@ document.querySelector<HTMLButtonElement>("#account-manage")?.addEventListener("
     if (!(await canLeave())) return;
     location.hash = ACCOUNT_VIEW;
   })();
-});
-
-// Two-factor can be turned on or off on the screen, and the menu says which.
-let wasHere = false;
-window.addEventListener("hashchange", () => {
-  const here = location.hash === `#${ACCOUNT_VIEW}`;
-  if (wasHere && !here) void refreshAccount();
-  wasHere = here;
 });

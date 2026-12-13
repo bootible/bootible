@@ -451,7 +451,7 @@ describe("GET /account", () => {
     expect(html).toContain(`<script nonce="${nonce}">`);
   });
 
-  it("is the built page for a signed-in person, private and allowed only its own files", async () => {
+  it("is the built page for a signed-in person, private and allowed only its own files and the analytics", async () => {
     const { accountPage } = await setup();
     const res = await accountPage();
     expect(res.status).toBe(200);
@@ -460,7 +460,7 @@ describe("GET /account", () => {
     expect(res.headers.get("Cache-Control")).toBe("no-store");
     expect(res.headers.get("X-Frame-Options")).toBe("DENY");
     expect(res.headers.get("Content-Security-Policy")).toBe(
-      "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self'; form-action 'none'; base-uri 'none'",
+      "default-src 'none'; script-src 'self' 'wasm-unsafe-eval' https://static.cloudflareinsights.com; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://cloudflareinsights.com; form-action 'none'; base-uri 'none'",
     );
   });
 
@@ -910,10 +910,10 @@ describe("changing the account's email address", () => {
     expect(linkIn(sent[1]?.html ?? "")).toBe(`http://${host}/account`);
 
     const link = linkIn(sent[0]?.html ?? "");
-    expect(new URL(link).searchParams.get("callbackURL")).toBe("/account");
+    expect(new URL(link).searchParams.get("callbackURL")).toBe("/account?changed=email");
     const opened = await app.request(link, {}, env);
     expect(opened.status).toBe(302);
-    expect(opened.headers.get("Location")).toBe("/account");
+    expect(opened.headers.get("Location")).toBe("/account?changed=email");
     expect(await emailOf(db)).toBe("new@example.com");
   });
 

@@ -1,9 +1,27 @@
+import { createKeyMaterial, type KdfParams } from "@bootible/core/cloud-crypto";
 import { describe, expect, it } from "vitest";
 import { ACCOUNT_CALLS, allowedAccountCall } from "../../../../main/account";
 import { type AccountBridge, appPort } from "./app-port";
 import { AccountError, type AccountPort } from "./port";
 
 type Answer = { status: number; body?: unknown } | "throws";
+
+// Light KDF so the suite is fast; the scheme is the same, only the cost differs.
+const FAST: KdfParams = { memorySize: 1024, iterations: 1, parallelism: 1 };
+
+/** The stored key as GET /api/keys gives it, locked by `passphrase`. */
+async function storedKey(passphrase: string) {
+  const { material } = await createKeyMaterial(passphrase, FAST);
+  return {
+    kdf: material.kdf,
+    params_json: JSON.stringify(material.params),
+    passphrase_salt: material.passphraseSalt,
+    recovery_salt: material.recoverySalt,
+    wrapped_by_passphrase: material.wrappedByPassphrase,
+    wrapped_by_recovery: material.wrappedByRecovery,
+    updated_at: 1000,
+  };
+}
 
 /** The app's bridge, answering in turn, with a record of what was asked. */
 function app(answers: Answer[] = []) {
@@ -19,6 +37,9 @@ function app(answers: Answer[] = []) {
     async signOut() {
       signedOut++;
       return { ok: true };
+    },
+    async openAccountPage() {
+      return true;
     },
   };
   return { port: appPort(bridge), calls, signedOut: () => signedOut };
@@ -78,19 +99,40 @@ describe("the account space's calls from the app", () => {
     expect(a.calls).toEqual([]);
   });
 
-  it("offers no passkey, and refuses what needs a browser or belongs to the app's menu, without a call", async () => {
+  it("offers no passkey, and refuses what needs a browser, without a call", async () => {
     const a = app();
     expect(a.port.canMakePasskeys()).toBe(false);
     expect(await kind(a.port.addPasskey())).toBe("refused");
     expect(await kind(a.port.linkProvider("github", "pw"))).toBe("refused");
-    expect(await kind(a.port.changeSyncPassphrase({ passphrase: "a" }, "b"))).toBe("refused");
-    expect(await kind(a.port.newRecoveryCode("a"))).toBe("refused");
     expect(a.calls).toEqual([]);
   });
 
+  it("makes a new recovery code through the main process, sending only the wrapped key", async () => {
+    const key = await storedKey("old passphrase");
+    const a = app([
+      { status: 200, body: key },
+      { status: 200, body: {} },
+    ]);
+    const made = await a.port.newRecoveryCode("old passphrase");
+    if (typeof made !== "object") throw new Error(`no code: ${made}`);
+    expect(a.calls.map((c) => `${c.method} ${c.path}`)).toEqual(["GET /api/keys", "PUT /api/keys"]);
+    const sent = a.calls[1]?.body as Record<string, unknown>;
+    expect(sent).toMatchObject({
+      passphrase_salt: key.passphrase_salt,
+      wrapped_by_passphrase: key.wrapped_by_passphrase,
+      expect_updated_at: 1000,
+    });
+    expect(sent.wrapped_by_recovery).not.toBe(key.wrapped_by_recovery);
+    const wire = JSON.stringify(a.calls);
+    expect(wire).not.toContain("old passphrase");
+    expect(wire).not.toContain(made.code);
+  });
+
   it("asks only for calls the main process allows", async () => {
-    const a = app();
+    // The first call reads the stored key, so the new code can be saved.
+    const a = app([{ status: 200, body: await storedKey("pw") }]);
     const each: ((port: AccountPort) => Promise<unknown>)[] = [
+      (p) => p.newRecoveryCode("pw"),
       (p) => p.overview(),
       (p) => p.removePasskey("id", "pw"),
       (p) => p.changeEmail("n@example.com", "pw"),
@@ -106,7 +148,8 @@ describe("the account space's calls from the app", () => {
       (p) => p.endOtherSignIns(),
     ];
     for (const use of each) await use(a.port).catch(() => {});
-    expect(a.calls).toHaveLength(each.length);
+    // The new recovery code reads the key and saves it: two calls.
+    expect(a.calls).toHaveLength(each.length + 1);
     for (const call of a.calls) {
       expect(allowedAccountCall(call.method, call.path), `${call.method} ${call.path}`).toBe(true);
     }

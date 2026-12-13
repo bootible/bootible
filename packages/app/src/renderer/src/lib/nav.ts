@@ -9,7 +9,6 @@ export const NO_DEVICE_VIEWS: ReadonlySet<string> = new Set([
   "synckey",
   "verifymail",
   "twofa",
-  "twofasetup",
   "youraccount",
   "platform",
   "devices",
@@ -48,6 +47,8 @@ export const RETIRED_VIEWS: Readonly<Record<string, { view: string; picker?: str
   deckemu: { view: "apps", picker: "emulators" },
   deckplugins: { view: "apps", picker: "plugins" },
   deckpm: { view: "apps", picker: "password-managers" },
+  // Two-factor was turned on and off from the account menu; it is on the Account screen now.
+  twofasetup: { view: "youraccount" },
 };
 
 export interface NavState {

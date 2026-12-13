@@ -194,17 +194,24 @@ Step 7, 13 Dec 2026: **the app's Account screen**.
 | The one call the screen is given | `packages/app/src/main/account.ts` (`cloud:accountCall`), registered in `main/cloud.ts` |
 
 - **Manage account** in the header's account menu opens the same account space as the web page, as a screen of the app.
-- **The screen never holds the sign-in.** It asks the main process for one of thirteen calls, each an exact method and an exact path; anything else is refused before a request is made. The main process builds the address from the app's own API base, adds the token, and gives back the status and the answer with any token taken out. A test runs every call the screen makes against that list, and checks the list holds nothing the screen does not use.
+- **The screen never holds the sign-in.** It asks the main process for one of fifteen calls, each an exact method and an exact path; anything else is refused before a request is made. The main process builds the address from the app's own API base, adds the token, and gives back the status and the answer with any token taken out. A test runs every call the screen makes against that list, and checks the list holds nothing the screen does not use.
 - **A replaced sign-in is kept.** Changing the password or two-factor replaces the token; the main process keeps the new one. Deleting the account ends the session in the app.
 - **What differs from the web page:**
   - No **Sign out** on the screen: the header's menu has it, with its guard for work in progress.
-  - No **Sync passphrase** section: the app's menu sets and unlocks it, and holds the open key.
-  - **Passkeys** are listed and can be removed; adding one is pointed to a browser.
-  - **Other ways to sign in** lists what is linked, with Unlink; linking another is pointed to a browser.
+  - **Passkeys** are listed and can be removed. Adding one is done in the browser: **Add a passkey in your browser** opens the account page there.
+  - **Other ways to sign in** lists what is linked, with Unlink. Linking another is done in the browser: **Link one in your browser** opens the account page there.
   - A link to a section scrolls to it without changing the address, which in the app names the screen.
-- **Left as they were:** the menu's own two-factor item and its screens. They and the Account screen's Two-factor section now do the same thing two ways.
+- **Two-factor is on the Account screen only.** The menu's own two-factor item, its screen and the three calls behind it were taken out on 13 Dec 2026; a saved address to that screen opens the Account screen.
 
-Not run in the app's window: the rule is that the app is never launched on Gavin's PC, so this is checked by tests and CI only. Not built in the app: adding a passkey, linking a provider, a new recovery code.
+Not run in the app's window: the rule is that the app is never launched on Gavin's PC, so this is checked by tests and CI only.
+
+After step 7, 13 Dec 2026:
+
+- **Sync passphrase in the app.** The section is on the app's screen too, with the same three things to do. The key work is done in the screen, as on the web page, and reaches the stored key through two more calls on the list: `GET /api/keys` and `PUT /api/keys`. When the stored key is saved again, the main process names the key it keeps on this PC after the new one, so the next start still opens sync without asking for the passphrase.
+- **Why passkeys and linking stay in the browser.** The app's screen is a file in the app, not a page on bootible's address. A passkey is tied to that address (`PASSKEY_RP_ID` and the origin in `packages/api/src/auth.ts`), so the app's window cannot make or use one. Linking goes to the provider and comes back to the API's page, matched to the browser that began it by a cookie the system browser would not have. The button opens `<API base>/account` with `shell.openExternal` (`cloud:openAccountPage`); no sign-in is handed to the browser, so the person signs in there if they need to.
+- **Email changed.** The confirm link comes back to `/account?changed=email`, and the Email section says "Email changed. Your email is now …". The page reads that once and takes it off the address. The words only ever name the address the account has.
+- **The recovery code stays on one line** in the dialog that shows it, sized to the box so it fits a phone.
+- **Cloudflare's analytics.** The zone adds Cloudflare's Web Analytics script to every page. The account page's rules now allow that script (`static.cloudflareinsights.com`) and the address it reports to (`cloudflareinsights.com`), and nothing else from outside. The phone's pages already let the script run, because Cloudflare gives it their nonce, and now let it report.
 
 Run on staging on 13 Dec 2026, signed in, in a real browser, with a test account made for it and deleted at the end:
 
