@@ -20,6 +20,9 @@ export interface ProgressPanelOptions {
   onRetry(): void;
   /** Accessible name for the bar, e.g. "Writing the USB drive". */
   label?: string;
+  /** Where keyboard focus goes when the work ends cancelled while it was in the
+   *  panel: the control for starting again. Without one, the closing message. */
+  afterCancel?(): HTMLElement | null;
 }
 
 export interface ProgressPanelHandle {
@@ -28,7 +31,7 @@ export interface ProgressPanelHandle {
   update(event: UsbProgress): void;
   /** Hide the panel and forget what it showed. */
   reset(): void;
-  /** Put keyboard focus on the current step, for when the control that started
+  /** Put keyboard focus on the progress bar, for when the control that started
    *  the work can't keep it (a Write button that is disabled while it runs). */
   focus(): void;
   readonly state: ProgressState;
@@ -58,8 +61,11 @@ export function splitCount(message: string): { step: string; count: string } {
  *
  * Keyboard focus never falls out of the panel to the page: a Cancel button that
  * is disabled and then hidden would drop it there, and the next Tab would start
- * at the top of the window. Focus moves to what replaced the button instead:
- * the "Stopping" line, then the closing message, or Try again on a failure.
+ * at the top of the window. Focus goes to the progress bar while the work stops,
+ * then to Try again on a failure, or to the caller's next control (afterCancel)
+ * once it has stopped. It is never put on the step line or the note: they are
+ * live regions, and NVDA reads neither a change to a live region that has focus
+ * nor the region itself when focus lands on it.
  */
 export function ProgressPanel(o: ProgressPanelOptions): ProgressPanelHandle {
   const root = el("section", "media-progress");
@@ -76,6 +82,7 @@ export function ProgressPanel(o: ProgressPanelOptions): ProgressPanelHandle {
   const bar = el("progress", "media-progress-meter");
   bar.max = 100;
   bar.setAttribute("aria-label", o.label ?? "Progress");
+  bar.tabIndex = -1;
   const pct = el("span", "media-progress-pct");
   const count = el("span", "media-progress-count");
   barRow.append(bar, pct, count);
@@ -83,7 +90,6 @@ export function ProgressPanel(o: ProgressPanelOptions): ProgressPanelHandle {
   const note = el("p", "media-progress-note");
   note.setAttribute("role", "status");
   note.setAttribute("aria-live", "polite");
-  note.tabIndex = -1;
 
   const details = el("details", "media-progress-details");
   const raw = el("pre", "media-progress-raw");
@@ -140,7 +146,7 @@ export function ProgressPanel(o: ProgressPanelOptions): ProgressPanelHandle {
     const hadFocus = document.activeElement === cancel;
     setState("cancelling");
     setText(note, "Stopping…");
-    if (hadFocus) note.focus();
+    if (hadFocus) bar.focus();
     o.onCancel();
   });
   retry.addEventListener("click", () => o.onRetry());
@@ -159,11 +165,11 @@ export function ProgressPanel(o: ProgressPanelOptions): ProgressPanelHandle {
       setBar(0);
     },
     focus() {
-      msg.focus();
+      bar.focus();
     },
     update(event) {
-      // On the Cancel button, or on the "Stopping" line it handed focus to.
-      const hadFocus = document.activeElement === cancel || document.activeElement === note;
+      // On Cancel, or on the bar it handed focus to: both can go away below.
+      const hadFocus = document.activeElement === cancel || document.activeElement === bar;
       switch (event.status) {
         case "running": {
           const { step, count: running } = splitCount(event.message);
@@ -196,7 +202,7 @@ export function ProgressPanel(o: ProgressPanelOptions): ProgressPanelHandle {
           setText(msg, event.message);
           setText(count, "");
           setText(note, "");
-          if (hadFocus) msg.focus();
+          if (hadFocus) (o.afterCancel?.() ?? msg).focus();
           break;
         case "error":
           setState("failed");

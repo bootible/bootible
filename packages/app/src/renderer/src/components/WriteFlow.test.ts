@@ -66,6 +66,7 @@ function mount(over: { blocked?: () => string; startResult?: WriteStartResult } 
     ejectStatus: q<HTMLElement>(".media-eject-status"),
     panel: q<HTMLElement>(".media-progress"),
     msg: q<HTMLElement>(".media-progress-msg"),
+    bar: q<HTMLProgressElement>(".media-progress-meter"),
     complete: q<HTMLElement>(".media-complete"),
   };
   const tick = (checked: boolean) => {
@@ -196,7 +197,31 @@ describe("WriteFlow: during the write", () => {
     click(m.ui.write);
     await flush();
     expect(m.ui.write.disabled).toBe(true);
-    expect(document.activeElement).toBe(m.ui.msg);
+    expect(document.activeElement).toBe(m.ui.bar);
+  });
+
+  it("hands keyboard focus to the erase box when a write is cancelled", async () => {
+    const m = mount();
+    await m.begin();
+    m.resolveStart({ started: true });
+    m.progress("running", 10, "Copying");
+    const cancel = m.flow.root.querySelector<HTMLButtonElement>(".media-progress-cancel");
+    cancel?.focus();
+    click(cancel);
+    m.progress("cancelled", 10, "Cancelled. The USB drive was not changed.");
+    expect(m.ui.confirm.checked).toBe(false);
+    expect(document.activeElement).toBe(m.ui.confirm);
+  });
+
+  it("moves keyboard focus from the progress to the USB ready title", async () => {
+    const m = mount();
+    await m.begin();
+    m.resolveStart({ started: true });
+    m.progress("running", 90, "Copying");
+    m.ui.bar.focus();
+    m.progress("done", 100, "");
+    expect(m.ui.panel.hidden).toBe(true);
+    expect(document.activeElement).toBe(m.ui.complete.querySelector("h2"));
   });
 
   it("ignores progress meant for another writer", async () => {

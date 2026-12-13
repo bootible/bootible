@@ -18,7 +18,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { appendFile, cp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { launch } from "../a11y/app.mjs";
 
 const env = (name) => {
@@ -65,12 +65,13 @@ function pwsh(script) {
   }).trim();
 }
 
-/** bootible's entry in Settings, Apps for this user: its version and folder. */
+/** bootible's entry in Settings, Apps for this user: its version, and the
+ *  uninstaller's command, which names the folder it is installed in. */
 function installed() {
   const json = pwsh(
     "Get-ChildItem HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall" +
       " | Get-ItemProperty | Where-Object { $_.DisplayName -like 'bootible*' }" +
-      " | Select-Object DisplayVersion, InstallLocation | ConvertTo-Json -Compress",
+      " | Select-Object DisplayVersion, UninstallString | ConvertTo-Json -Compress",
   );
   if (!json) return null;
   const entry = JSON.parse(json);
@@ -145,7 +146,10 @@ async function run() {
   // A one-click install starts the app when it finishes: not this one.
   await sleep(3000);
   stopBootible();
-  const exe = join(first.InstallLocation, "bootible.exe");
+  const uninstaller = first.UninstallString?.match(/^"([^"]+)"/)?.[1];
+  const exe = uninstaller && join(dirname(uninstaller), "bootible.exe");
+  check("bootible.exe is where A was installed", Boolean(exe && existsSync(exe)), String(exe));
+  if (!exe || !existsSync(exe)) return;
 
   // 2. A B signed by someone else is found, downloaded, and refused.
   console.log(`feed: ${(await feedServes("a", "other")).join(", ")}`);
