@@ -119,14 +119,26 @@ function inBrowser(ctx: SectionContext, label: string, status: StatusLine): HTML
   return open;
 }
 
+/** Whether a button is waiting on the change it started. */
+const waiting = (trigger: HTMLButtonElement): boolean =>
+  trigger.getAttribute("aria-disabled") === "true";
+
+/** The change behind a button is over, or has reached a point where the button
+ *  can be pressed again. */
+function ready(trigger: HTMLButtonElement): void {
+  trigger.removeAttribute("aria-disabled");
+}
+
 /**
  * Run a change behind a button: the button waits, a failure is said in the
  * section, and a sign-in that has ended goes back to signing in.
  *
- * A dialog the change opens hands focus back to the button when it closes, but
- * the button is waiting then and cannot take it, so focus would be left on
- * nothing. When the change is over and focus is still on nothing, it goes back
- * to the button.
+ * The waiting button is `aria-disabled`, not `disabled`: it ignores presses but
+ * can still hold keyboard focus. A dialog the change opens hands focus back to
+ * the button when it closes, and a disabled button cannot take it, so focus
+ * would drop to the page, and the next dialog in the change (the code after the
+ * password) would open from nowhere. When the change is over and focus is on
+ * nothing anyway (a section that was drawn again), it goes back to the button.
  */
 async function act(
   ctx: SectionContext,
@@ -135,8 +147,9 @@ async function act(
   refused: string,
   change: () => Promise<void>,
 ): Promise<void> {
+  if (waiting(trigger)) return;
   status.clear();
-  trigger.disabled = true;
+  trigger.setAttribute("aria-disabled", "true");
   try {
     await change();
   } catch (error) {
@@ -144,11 +157,11 @@ async function act(
       ctx.signedOut();
       return;
     }
-    trigger.disabled = false;
+    ready(trigger);
     status.set({ kind: "error", message: failureText(error, refused) });
   }
   const lost = !document.activeElement || document.activeElement === document.body;
-  if (lost && trigger.isConnected && !trigger.disabled) trigger.focus();
+  if (lost && trigger.isConnected && !waiting(trigger)) trigger.focus();
 }
 
 const WRONG_PASSWORD = { problem: "That password isn't right.", field: "password" };
@@ -203,7 +216,7 @@ export const emailSection: SectionDef = {
             return { done: result === "stale" ? "stale" : { to } };
           },
         });
-        change.disabled = false;
+        ready(change);
         if (sent === "stale") {
           status.set({ kind: "warning", message: "Sign in again to change your email." });
         } else if (sent) {
@@ -262,7 +275,7 @@ function passkeyRow(
             return result === "last" ? { problem: LAST } : { done: true };
           },
         });
-        remove.disabled = false;
+        ready(remove);
         if (done) await removed();
         return;
       }
@@ -273,7 +286,7 @@ function passkeyRow(
         cancelLabel: "Keep it",
         danger: true,
       });
-      remove.disabled = false;
+      ready(remove);
       if (!yes) return;
       const result = await ctx.port.removePasskey(p.id, "");
       if (result === "removed") {
@@ -338,7 +351,7 @@ export const passkeysSection: SectionDef = {
             await ctx.reload({ section: "passkeys", message: "Passkey added." });
             return;
           }
-          add.disabled = false;
+          ready(add);
           status.set(
             result === "have"
               ? { kind: "info", message: "This device already has a passkey for bootible." }
@@ -393,7 +406,7 @@ export const passwordSection: SectionDef = {
               return result === "weak" ? WEAK_PASSWORD : { done: true };
             },
           });
-          change.disabled = false;
+          ready(change);
           if (done) {
             await ctx.reload({
               section: "password",
@@ -427,7 +440,7 @@ export const passwordSection: SectionDef = {
               return result === "weak" ? WEAK_PASSWORD : { done: result };
             },
           });
-          set.disabled = false;
+          ready(set);
           if (done === "set") {
             await ctx.reload({ section: "password", message: "Password set." });
           } else if (done === "stale") {
@@ -526,7 +539,7 @@ export const twoFactorSection: SectionDef = {
               return result === "wrong" ? WRONG_PASSWORD : { done: result };
             },
           });
-          turnOn.disabled = false;
+          ready(turnOn);
           if (!setup) return;
           const on = await confirmTwoFactor(ctx, setup, password);
           password = "";
@@ -559,7 +572,7 @@ export const twoFactorSection: SectionDef = {
             return result === "wrong" ? WRONG_PASSWORD : { done: result };
           },
         });
-        codes.disabled = false;
+        ready(codes);
         if (!made) return;
         await showCodes({
           title: "Save your new backup codes",
@@ -587,7 +600,7 @@ export const twoFactorSection: SectionDef = {
             return result === "wrong" ? WRONG_PASSWORD : { done: true };
           },
         });
-        turnOff.disabled = false;
+        ready(turnOff);
         if (off) await ctx.reload({ section: "two-factor", message: "Two-factor sign-in is off." });
       }),
     );
@@ -682,7 +695,7 @@ export const syncSection: SectionDef = {
               return syncProblem(result, wrong);
             },
           });
-          trigger.disabled = false;
+          ready(trigger);
           if (done === "none") await gone();
           else if (done) status.set({ kind: "success", message: changed });
         }),
@@ -730,7 +743,7 @@ export const syncSection: SectionDef = {
             return syncProblem(result, WRONG_PASSPHRASE);
           },
         });
-        recovery.disabled = false;
+        ready(recovery);
         if (made === "none") {
           await gone();
           return;
@@ -821,7 +834,7 @@ function providerRow(
           status.set({ kind: "loading", message: `Taking you to ${name}…` });
           return;
         }
-        link.disabled = false;
+        ready(link);
         if (result === "stale") {
           status.set({ kind: "warning", message: `Sign in again to link ${name}.` });
         }
@@ -855,7 +868,7 @@ function providerRow(
             return result === "last" ? { problem: LAST } : { done: true };
           },
         });
-        unlink.disabled = false;
+        ready(unlink);
         if (done) await unlinked();
         return;
       }
@@ -866,7 +879,7 @@ function providerRow(
         cancelLabel: "Keep it",
         danger: true,
       });
-      unlink.disabled = false;
+      ready(unlink);
       if (!yes) return;
       const result = await ctx.port.unlinkProvider(p.id, "");
       if (result === "unlinked") {
@@ -1012,7 +1025,7 @@ export const deleteSection: SectionDef = {
           danger: true,
         });
         if (!first) {
-          remove.disabled = false;
+          ready(remove);
           return;
         }
         if (overview.hasPassword) {
@@ -1030,7 +1043,7 @@ export const deleteSection: SectionDef = {
               return result === "deleted" ? { done: true } : WRONG_PASSWORD;
             },
           });
-          remove.disabled = false;
+          ready(remove);
           if (done) ctx.deleted();
           return;
         }
@@ -1041,7 +1054,7 @@ export const deleteSection: SectionDef = {
           cancelLabel: keep,
           danger: true,
         });
-        remove.disabled = false;
+        ready(remove);
         if (!second) return;
         const result = await ctx.port.deleteAccount("");
         if (result === "deleted") {

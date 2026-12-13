@@ -5,14 +5,17 @@
 //   npm run test:sr               the whole journey
 //   npm run test:sr -- --verbose  also prints everything NVDA said
 //   npm run test:sr -- --plant    expects a phrase nobody says; every step should fail
+//   npm run test:sr -- --log=FILE also writes everything NVDA said, step by step, to FILE
 //
 // README.md beside this file says how to set NVDA up and what this does not cover.
 import { execFileSync } from "node:child_process";
-import { dirname, join } from "node:path";
+import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { nvda } from "@guidepup/guidepup";
 import { launch } from "../a11y/app.mjs";
 import { ACCOUNT } from "../a11y/service.mjs";
+import { listen } from "./speech.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -361,9 +364,61 @@ const JOURNEY = [
   },
 ];
 
+/**
+ * Places where the speech log once had less than the screen shows (README.md,
+ * "What is not covered"). They were found while the log held only what Guidepup
+ * captured, which misses speech that comes late; the log is now all of NVDA's
+ * speech (speech.mjs). They do not fail the run. Every run reports whether each
+ * is still there, so a change in the app or in NVDA shows up.
+ *
+ * A check names a step and, optionally, which of its keys (counted from 0); it is
+ * still a gap while `gap` finds a problem in what NVDA said there.
+ */
+const heard = (words) => (spoken) =>
+  missing(spoken, [words]).length === 0 ? null : `"${words.join(" … ")}" was not spoken`;
+const GAPS = [
+  {
+    about:
+      "Tab onto the first text field or radio button of a section is logged as the section's name alone",
+    checks: [
+      { step: "choosing a base", key: 0, gap: heard(["Raw Windows", "radio button"]) },
+      { step: "the build media screen", key: 2, gap: heard(["Stand-in USB drive", "radio button"]) },
+      { step: "signing in", key: 0, gap: heard(["Email", "edit"]) },
+    ],
+  },
+  {
+    about: 'After Cancel on a write, "Cancelled. The USB drive was not changed." is not logged',
+    checks: [{ step: "writing, then cancelling", gap: heard(["Cancelled", "not changed"]) }],
+  },
+  {
+    about: 'When a write finishes, focus moves to the "USB ready" title and nothing is logged',
+    checks: [{ step: "writing again, to the end", gap: heard(["USB ready"]) }],
+  },
+  {
+    about: '"Sign in" in the account menu opens a new screen, and no heading is logged for it',
+    checks: [{ step: "the account menu, with no account", key: 3, gap: heard(["heading"]) }],
+  },
+  {
+    about: 'The "Build USB" tab panel is logged with the whole panel\'s text as its description',
+    checks: [
+      {
+        step: "the build media screen",
+        gap: (spoken) => {
+          const long = spoken.filter((p) => /Build USB/i.test(p) && p.length > 200);
+          return long.length === 0
+            ? null
+            : `a phrase of ${Math.max(...long.map((p) => p.length))} characters names "Build USB"`;
+        },
+      },
+    ],
+  },
+];
+
 const only = process.argv.slice(2).filter((a) => !a.startsWith("-"));
 const plant = process.argv.includes("--plant");
 const verbose = process.argv.includes("--verbose");
+const logArg = process.argv.find((a) => a.startsWith("--log="));
+const logFile = logArg ? resolve(logArg.slice("--log=".length)) : null;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // The longest screen has about 35 tab stops. Past this, the thing is not there.
 const MOST_PRESSES = 60;
@@ -418,6 +473,19 @@ async function nvdaGone() {
   throw new Error("An NVDA process is still running. Close NVDA and run again.");
 }
 
+/**
+ * Where keyboard focus is in the app, in a few words: what a gap in the speech
+ * log is checked against. Read from the page itself, not from NVDA.
+ */
+const WHERE_FOCUS_IS = `(() => {
+  const at = document.activeElement;
+  if (!at || at === document.body) return "nowhere: the page itself";
+  const name = (at.getAttribute("aria-label") || at.textContent || at.value || "")
+    .replace(/\\s+/g, " ").trim().slice(0, 50);
+  return "<" + at.tagName.toLowerCase() + (at.id ? "#" + at.id : "") + "> " + JSON.stringify(name)
+    + (at.disabled ? " (disabled)" : "");
+})()`;
+
 /** The expected phrases that were not spoken in order, given everything spoken. */
 function missing(spoken, says) {
   const lost = [];
@@ -441,17 +509,27 @@ function missing(spoken, says) {
 let failed = 0;
 let checked = 0;
 let app;
+/** What NVDA said in each step, and where in that each of the step's keys began. */
+const heardIn = new Map();
+/** Everything NVDA said in the run, including a step that stopped part-way. */
+let everything = [];
+/** NVDA's speech, all of it: see speech.mjs for why Guidepup's own log is not used. */
+let speech;
 try {
   await nvdaGone();
   await nvda.start();
+  speech = await listen();
   app = await launch({ view: "welcome", port: 9413, inFront: true });
   keyboardIn(app.pid);
   holdKeyboard(app.pid);
   await sleep(1500);
 
   for (const step of JOURNEY) {
-    const before = (await nvda.spokenPhraseLog()).length;
+    const before = speech.phrases.length;
+    const keyStarts = [];
+    const focusAfter = [];
     for (const [key, count] of step.keys) {
+      keyStarts.push(speech.phrases.length - before);
       // A number presses the key that many times. A phrase presses it until NVDA
       // says that phrase, so a step does not depend on where focus started.
       if (key === "Wait") {
@@ -464,27 +542,30 @@ try {
         await sleep(400);
         continue;
       }
+      const noteFocus = async () =>
+        focusAfter.push(`${key}: ${await app.evaluate(WHERE_FOCUS_IS).catch((e) => e.message)}`);
       const until = typeof count === "number" ? null : count;
       let found = until === null;
       for (let i = 0; i < (until ? MOST_PRESSES : count); i++) {
         holdKeyboard(app.pid);
-        const heard = (await nvda.spokenPhraseLog()).length;
+        const heard = speech.phrases.length;
         if (key === "Down") await nvda.next();
         else if (key === "Focus") await nvda.perform(nvda.keyboardCommands.reportCurrentFocus);
         else await nvda.press(key);
         // Let NVDA finish the phrase: the next key cuts short one still being spoken,
         // and a cut-short phrase is missing from the log.
         await sleep(400);
-        if (until && missing((await nvda.spokenPhraseLog()).slice(heard), [until]).length === 0) {
+        if (until && missing(speech.phrases.slice(heard), [until]).length === 0) {
           found = true;
           break;
         }
       }
+      await noteFocus();
       if (!found) {
         // Going on would press keys into a screen the journey is not on.
         console.log(`FAIL  ${step.name}`);
         console.log("      NVDA said, most recently:");
-        const spoken = (await nvda.spokenPhraseLog()).slice(before);
+        const spoken = speech.phrases.slice(before);
         for (const phrase of spoken.slice(-30)) console.log(`        ${phrase}`);
         throw new Error(
           `"${step.name}": pressed ${key} ${MOST_PRESSES} times and NVDA never said "${until.join(" … ")}".`,
@@ -493,7 +574,9 @@ try {
     }
     // Speech for the last key can arrive after the key returns.
     await sleep(1500);
-    const spoken = (await nvda.spokenPhraseLog()).slice(before).filter((p) => p.trim() !== "");
+    const all = speech.phrases.slice(before);
+    heardIn.set(step.name, { all, keyStarts, focusAfter });
+    const spoken = all.filter((p) => p.trim() !== "");
     const says = plant ? [...step.says, ["a phrase nobody says"]] : step.says;
     const lost = missing(spoken, says);
     checked += 1;
@@ -503,16 +586,70 @@ try {
     if (lost.length > 0 || verbose) {
       console.log("      NVDA said:");
       for (const phrase of spoken) console.log(`        ${phrase}`);
+      console.log("      Focus after each key:");
+      for (const line of focusAfter) console.log(`        ${line}`);
     }
   }
 } catch (error) {
   failed += 1;
   console.log(`\nStopped: ${error.message}`);
 } finally {
+  everything = speech ? [...speech.phrases] : everything;
+  speech?.close();
   await nvda.stop().catch(() => {});
   await app?.close();
   // Leave only once NVDA has gone, so nothing tries to quit it twice.
   await nvdaGone().catch((error) => console.log(error.message));
+}
+
+/** Each known gap: still there, gone, or not reached in this run. */
+const gapReport = GAPS.map(({ about, checks }) => ({
+  about,
+  found: checks.map(({ step, key, gap }) => {
+    const said = heardIn.get(step);
+    if (!said) return { step, result: "not reached" };
+    const { all, keyStarts } = said;
+    const part =
+      key === undefined ? all : all.slice(keyStarts[key], keyStarts[key + 1] ?? all.length);
+    const problem = gap(part.filter((p) => p.trim() !== ""));
+    return { step, result: problem ? `still there: ${problem}` : "gone: it is spoken now" };
+  }),
+}));
+console.log("\nKnown gaps between the screen and the speech log (these do not fail the run):");
+for (const { about, found } of gapReport) {
+  console.log(`  - ${about}`);
+  for (const { step, result } of found) console.log(`      ${step}: ${result}`);
+}
+
+if (logFile) {
+  const lines = [];
+  for (const [step, { all, focusAfter }] of heardIn) {
+    lines.push(`## ${step}`, ...all.map((p) => `  ${p}`), "", "Focus after each key:");
+    lines.push(...focusAfter.map((f) => `  ${f}`), "");
+  }
+  lines.push("## Everything NVDA said, in order", ...everything.map((p) => `  ${p}`), "");
+  mkdirSync(dirname(logFile), { recursive: true });
+  writeFileSync(logFile, lines.join("\n"));
+}
+if (process.env.GITHUB_STEP_SUMMARY) {
+  const cell = (text) => text.replaceAll("|", "\\|");
+  const summary = [
+    "## Screen reader journey (NVDA)",
+    "",
+    failed === 0
+      ? `${checked} steps read out, nothing missing.`
+      : `${failed} problems in ${checked} steps.`,
+    "",
+    "### Known gaps between the screen and the speech log",
+    "",
+    "| Gap | Step | This run |",
+    "|---|---|---|",
+    ...gapReport.flatMap(({ about, found }) =>
+      found.map(({ step, result }) => `| ${cell(about)} | ${step} | ${cell(result)} |`),
+    ),
+    "",
+  ];
+  appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary.join("\n"));
 }
 
 console.log(

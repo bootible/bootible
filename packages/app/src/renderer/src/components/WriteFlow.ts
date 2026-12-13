@@ -149,6 +149,8 @@ export function WriteFlow(o: WriteFlowOptions): WriteFlowHandle {
       if (picker.selectedDisk()) confirm.focus();
       else picker.focusRefresh();
     },
+    // A stopped write is started again by ticking the erase box.
+    afterCancel: () => (confirm.disabled ? null : confirm),
   });
 
   // ── completion ──
@@ -230,18 +232,22 @@ export function WriteFlow(o: WriteFlowOptions): WriteFlowHandle {
     setRunning(false);
     picker.setDisabled(false);
     confirm.checked = false;
+    // The controls are back before the outcome shows, so a cancelled write can
+    // hand keyboard focus to the erase box.
+    sync();
     if (event.status === "done") {
-      panel.reset();
       placeEject(true);
+      // The title takes focus before the progress it replaces is hidden: hiding
+      // the progress first would drop focus to the page on the way.
       complete.show({
         title: o.doneTitle ?? "USB ready",
         nextSteps: doneMessage ?? (typeof o.nextSteps === "function" ? o.nextSteps() : o.nextSteps),
         extra: o.completionExtra?.(),
       });
+      panel.reset();
     } else {
       panel.update(event);
     }
-    sync();
     // Drive letters and labels change when a drive is written: show the truth.
     void picker.refresh().then(sync);
   };
@@ -256,6 +262,9 @@ export function WriteFlow(o: WriteFlowOptions): WriteFlowHandle {
       sync();
       return;
     }
+    // Write is disabled while the write runs, which would drop keyboard focus to
+    // the page: the progress bar takes it instead, and the step is read out.
+    const fromWrite = document.activeElement === writeBtn;
     setRunning(true);
     picker.setDisabled(true);
     complete.hide();
@@ -264,6 +273,7 @@ export function WriteFlow(o: WriteFlowOptions): WriteFlowHandle {
     panel.reset();
     panel.update({ pct: 0, status: "running", message: o.startMessage });
     sync();
+    if (fromWrite) panel.focus();
     let result: WriteStartResult | WriteFinished;
     try {
       result = await o.start(disk, keyOf(disk), erase);

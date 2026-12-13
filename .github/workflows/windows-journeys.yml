@@ -1,0 +1,163 @@
+name: Windows journeys
+
+# Two checks that used to need a person at a Windows PC
+# (docs/v2/test-matrix/minimum-hardware-run.md), each on its own runner:
+#
+#   screen-reader    the screen reader journey (test/sr) with real NVDA. Its speech
+#                    log is kept as an artifact, and the run summary says which of
+#                    the known gaps between the screen and that log are still there.
+#   windows-update   the Windows update end to end (test/update): installer A finds
+#                    B on a feed on the runner, downloads it, offers "Restart to
+#                    update" and comes back as B, and refuses a B signed by someone
+#                    else. Both are signed with throwaway certificates made in the
+#                    job; nothing here is the Certum certificate, and nothing built
+#                    here is kept or released.
+
+on:
+  pull_request:
+    paths:
+      - "packages/app/**"
+      - "packages/core/**"
+      - "test/a11y/**"
+      - "test/sr/**"
+      - "test/update/**"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/windows-journeys.yml"
+  push:
+    branches: [main]
+    paths:
+      - "packages/app/**"
+      - "packages/core/**"
+      - "test/a11y/**"
+      - "test/sr/**"
+      - "test/update/**"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/windows-journeys.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-journeys-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  screen-reader:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+      - run: npm ci
+      - run: npm run build:app -w @bootible/app
+
+      # The NVDA build is the one @guidepup/guidepup pins (its manifest.json, at
+      # the version package-lock.json pins). @guidepup/setup downloads it from
+      # guidepup/nvda's GitHub release and refuses it unless its SHA-256 matches
+      # that manifest. It is a portable copy with guidepup's add-on, which hands
+      # every spoken phrase to the test; no sound device is needed.
+      - name: Install NVDA
+        run: npx --yes @guidepup/setup@0.30.0 install nvda
+      - name: Show which NVDA, and let it through the firewall
+        shell: pwsh
+        run: |
+          $asset = node -p "JSON.stringify(require('@guidepup/guidepup/manifest.json').screenReaders.find((s) => s.id === 'nvda').assets[0])" | ConvertFrom-Json
+          "NVDA $($asset.version), $($asset.asset), sha256 $($asset.sha256)"
+          $nvda = Join-Path $env:LOCALAPPDATA "guidepup\nvda\all\$($asset.version)\extracted\nvda.exe"
+          if (-not (Test-Path $nvda)) { throw "NVDA is not at $nvda" }
+          # Its first start would otherwise put a Windows Security window in
+          # front, which holds the keyboard (test/sr/README.md).
+          New-NetFirewallRule -DisplayName "NVDA for the screen reader test" -Direction Inbound -Program $nvda -Action Allow | Out-Null
+
+      - name: Screen reader journey
+        run: npm run test:sr -- --verbose --log=sr-artifacts/speech-log.txt
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nvda-speech-log
+          path: sr-artifacts/
+          if-no-files-found: warn
+
+  windows-update:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      # test/update/builder.cjs and sign.cjs refuse to run without this.
+      BOOTIBLE_CI_UPDATE_TEST: "1"
+      BOOTIBLE_CI_FEED: "http://127.0.0.1:47321/"
+      BOOTIBLE_CI_PUBLISHER: "CN=bootible CI test publisher"
+      BOOTIBLE_CI_VERSION_A: "2.0.0-ci.1"
+      BOOTIBLE_CI_VERSION_B: "2.0.0-ci.2"
+      BOOTIBLE_CI_ARTIFACTS: update-artifacts
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+      - run: npm ci
+      - run: npm run build:app -w @bootible/app
+
+      # Two throwaway code-signing certificates, trusted on this runner only:
+      # "test" signs A and B, and is the publisher A requires of an update;
+      # "other" signs a B that A must refuse. They live for this job.
+      - name: Make the test certificates
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          $made = @{}
+          foreach ($name in "test", "other") {
+            $cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject "CN=bootible CI $name publisher" `
+              -CertStoreLocation Cert:\CurrentUser\My -KeyAlgorithm RSA -KeyLength 3072 -NotAfter (Get-Date).AddDays(2)
+            $cer = Join-Path $env:RUNNER_TEMP "$name.cer"
+            Export-Certificate -Cert $cert -FilePath $cer | Out-Null
+            Import-Certificate -FilePath $cer -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
+            Import-Certificate -FilePath $cer -CertStoreLocation Cert:\LocalMachine\TrustedPublisher | Out-Null
+            $made[$name] = $cert.Thumbprint
+            "$name : $($cert.Subject) $($cert.Thumbprint)"
+          }
+          "BOOTIBLE_CI_TEST_THUMBPRINT=$($made.test)" | Add-Content -Encoding ascii $env:GITHUB_ENV
+          "BOOTIBLE_CI_OTHER_THUMBPRINT=$($made.other)" | Add-Content -Encoding ascii $env:GITHUB_ENV
+          # Where the three builds and the feed go.
+          "BOOTIBLE_CI_BUILDS=$env:RUNNER_TEMP\bootible-update" | Add-Content -Encoding ascii $env:GITHUB_ENV
+
+      - name: Build A, B, and a B signed by the other certificate
+        working-directory: packages/app
+        shell: pwsh
+        run: |
+          $config = Join-Path $env:GITHUB_WORKSPACE "test/update/builder.cjs"
+          $builds = @(
+            @{ name = "a"; version = $env:BOOTIBLE_CI_VERSION_A; thumbprint = $env:BOOTIBLE_CI_TEST_THUMBPRINT },
+            @{ name = "b"; version = $env:BOOTIBLE_CI_VERSION_B; thumbprint = $env:BOOTIBLE_CI_TEST_THUMBPRINT },
+            @{ name = "other"; version = $env:BOOTIBLE_CI_VERSION_B; thumbprint = $env:BOOTIBLE_CI_OTHER_THUMBPRINT }
+          )
+          foreach ($build in $builds) {
+            $env:BOOTIBLE_CI_VERSION = $build.version
+            $env:BOOTIBLE_CI_OUT = Join-Path $env:BOOTIBLE_CI_BUILDS $build.name
+            $env:BOOTIBLE_CI_SIGN_THUMBPRINT = $build.thumbprint
+            npx electron-builder --win nsis --publish never --config $config
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            "--- $($build.name): $($build.version)"
+            $setup = Get-ChildItem $env:BOOTIBLE_CI_OUT -Filter "bootible-setup-*.exe"
+            Get-AuthenticodeSignature -LiteralPath $setup.FullName | Format-List Status, @{ n = "Signer"; e = { $_.SignerCertificate.Subject } }
+            # The update file is named for the version's channel (ci.yml here).
+            Get-ChildItem $env:BOOTIBLE_CI_OUT -Filter "*.yml" | Where-Object Name -NotLike "builder-*" | ForEach-Object { "$($_.Name):"; Get-Content $_.FullName }
+            Get-Content (Join-Path $env:BOOTIBLE_CI_OUT "win-unpacked/resources/app-update.yml")
+          }
+
+      - name: Update A to B
+        run: node test/update/run.mjs
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-update-logs
+          path: update-artifacts/
+          if-no-files-found: warn

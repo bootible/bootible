@@ -1586,6 +1586,31 @@ describe("where focus goes when a dialog closes", () => {
     expect(document.activeElement).toBe(trigger);
   });
 
+  it("goes back to the waiting button between two dialogs, so the second opens from it", async () => {
+    const f = fake(WITH_PASSWORD);
+    f.answers.startTwoFactor = {
+      uri: "otpauth://totp/bootible:u@example.com?secret=ABCDEFGHIJKL&issuer=bootible",
+      backupCodes: ["aaaa-1111"],
+    };
+    await mount(f);
+    const trigger = await pressIn("two-factor", "Turn on two-factor");
+    // Waiting, but still able to hold focus.
+    expect(trigger?.disabled).toBe(false);
+    expect(trigger?.getAttribute("aria-disabled")).toBe("true");
+    trigger?.click();
+    await settle();
+    expect(document.querySelectorAll("dialog")).toHaveLength(1);
+    const focused: EventTarget[] = [];
+    const note = (event: FocusEvent) => {
+      if (event.target) focused.push(event.target);
+    };
+    document.addEventListener("focusin", note);
+    type("Your password", "correct horse");
+    await submit();
+    document.removeEventListener("focusin", note);
+    expect(focused).toEqual([trigger, box("6-digit code")]);
+  });
+
   it("goes to the section's heading when the change redraws the sections", async () => {
     const f = fake(WITH_PASSWORD);
     f.answers.startTwoFactor = {

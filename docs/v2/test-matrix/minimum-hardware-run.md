@@ -107,8 +107,8 @@ This tests both update paths on real devices. Claude also checks the Windows upd
 | 15. Dolphin and 8BitDo with a separate administrator account | A GitHub Windows runner with a second administrator (`windows-real.yml`). It found the bug, which is fixed |
 | 18. Kept downloads | A real Microsoft download kept and reused on a GitHub Windows runner (`windows-real.yml`) |
 | 19. Windows download speed | Measured in that same CI job, on every run: 30.2 MB/s on 13 Dec 2026 |
-| 33. NVDA speech gaps | NVDA driven in CI with its speech log; no listening needed |
-| The Windows update itself | The Qualcomm laptop installs alpha.2, then finds and installs alpha.3 |
+| 33. NVDA speech gaps | NVDA on a GitHub Windows runner on every app pull request (`windows-journeys.yml`, job `screen-reader`); the speech log is an artifact. Three of the five gaps were the test's own log missing late speech, and are gone; the keyboard faults it found are fixed. Two remain, listed in `test/sr/README.md` |
+| The Windows update itself | A GitHub Windows runner (`windows-journeys.yml`, job `windows-update`) installs a test-signed A, serves B from a local feed, and checks that A downloads B, offers "Restart to update", installs B, and refuses a B signed by another certificate. The Qualcomm laptop still checks it against the real release and Certum signature |
 
 ## Not tests
 
