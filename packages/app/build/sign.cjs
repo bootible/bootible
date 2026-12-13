@@ -1,7 +1,9 @@
 // electron-builder sign hook: signs each Windows executable with the Certum
 // "Open Source Developer" certificate, which lives in Certum's SimplySign cloud.
 // The certificate appears in the current user's store only while SimplySign
-// Desktop is connected; without it the build stays unsigned and says so.
+// Desktop is connected; without it the build stays unsigned and says so. If
+// SimplySign drops between finding the certificate and signing, signtool fails;
+// that build also stays unsigned and says so, and is not lost.
 "use strict";
 
 const { execFileSync } = require("node:child_process");
@@ -14,6 +16,12 @@ const TIMESTAMP_URL = "http://time.certum.pl";
 
 let thumbprint;
 let warned = false;
+
+function unsigned(reason) {
+  if (warned) return;
+  console.warn(`  • not signed: ${reason}`);
+  warned = true;
+}
 
 function findThumbprint() {
   if (thumbprint !== undefined) return thumbprint;
@@ -52,30 +60,37 @@ exports.default = async function sign(configuration) {
   if (path.basename(configuration.path).toLowerCase() !== "bootible.exe") return;
   const thumb = findThumbprint();
   if (!thumb) {
-    if (!warned) {
-      console.warn(`  • not signed: no "${SUBJECT}" certificate. Connect SimplySign Desktop to sign.`);
-      warned = true;
-    }
+    unsigned(`no "${SUBJECT}" certificate. Connect SimplySign Desktop to sign.`);
     return;
   }
-  execFileSync(
-    findSigntool(),
-    [
-      "sign",
-      "/sha1",
-      thumb,
-      "/fd",
-      "sha256",
-      "/tr",
-      TIMESTAMP_URL,
-      "/td",
-      "sha256",
-      "/d",
-      "bootible",
-      "/du",
-      "https://github.com/bootible/bootible",
-      configuration.path,
-    ],
-    { stdio: "inherit" },
-  );
+  const signtool = findSigntool();
+  try {
+    execFileSync(
+      signtool,
+      [
+        "sign",
+        "/sha1",
+        thumb,
+        "/fd",
+        "sha256",
+        "/tr",
+        TIMESTAMP_URL,
+        "/td",
+        "sha256",
+        "/d",
+        "bootible",
+        "/du",
+        "https://github.com/bootible/bootible",
+        configuration.path,
+      ],
+      { stdio: "inherit" },
+    );
+  } catch (err) {
+    // Forget the certificate so the next exe in this build doesn't try it again.
+    thumbprint = null;
+    const code = err.status ?? err.code ?? "no exit code";
+    unsigned(
+      `signtool failed (${code}). SimplySign Desktop may have disconnected; reconnect it and build again to sign.`,
+    );
+  }
 };

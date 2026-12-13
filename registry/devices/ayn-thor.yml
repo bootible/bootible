@@ -5,8 +5,9 @@ provisioning_models:
   - android-host
 os: android
 # Dual-screen Android 13 handheld (Snapdragon 8 Gen 2; the Lite is a Snapdragon
-# 865). Provisioned from the PC over ADB, so there is no `detect` block: bootible
-# never runs on the Thor itself. The device picker shows it as a preview.
+# 865). The PC app provisions it over ADB, so there is no `detect` block here;
+# the bootible Android app installs apps on the Thor itself. The device picker
+# shows it as a preview.
 # Research: docs/v2/research-ayn-thor.md
 #
 # Recognised over ADB by model and the AYN settings app. The model aliases and

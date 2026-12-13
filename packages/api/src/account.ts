@@ -7,7 +7,7 @@
 /** One place the account is signed in, as the account space shows it. */
 export interface SignInRow {
   id: string;
-  /** "Chrome on Windows", "The bootible app", or "Unknown device". */
+  /** "Chrome on Windows", "The bootible app on Windows", or "Unknown device". */
   device: string;
   startedAt: string;
   lastUsedAt: string;
@@ -45,12 +45,14 @@ const BROWSER: readonly [RegExp, string][] = [
 
 /**
  * A name for where a sign-in came from, read from what the browser said it was.
- * The desktop app signs in from its main process, which says only "node".
+ * The desktop app says "bootible/<version> (<system>)"; versions before it said
+ * only "node".
  */
 export function deviceName(userAgent: string | null | undefined): string {
   const ua = userAgent ?? "";
-  if (/^node\b|undici|Electron\//.test(ua)) return "The bootible app";
   const os = OS.find(([pattern]) => pattern.test(ua))?.[1];
+  if (/^bootible\//.test(ua)) return os ? `The bootible app on ${os}` : "The bootible app";
+  if (/^node\b|undici|Electron\//.test(ua)) return "The bootible app";
   const browser = BROWSER.find(([pattern]) => pattern.test(ua))?.[1];
   if (browser && os) return `${browser} on ${os}`;
   return browser ?? os ?? "Unknown device";
