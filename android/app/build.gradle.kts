@@ -5,7 +5,43 @@ plugins {
 }
 
 // Each CI run builds a higher version, so a newer APK installs over an older one.
-val buildNumber = providers.environmentVariable("GITHUB_RUN_NUMBER").orNull?.toIntOrNull() ?: 1
+val runNumber = providers.environmentVariable("GITHUB_RUN_NUMBER").orNull?.toIntOrNull()
+val buildNumber = runNumber ?: 1
+
+// A release build (the Release workflow, on a v2.* tag) takes its version from
+// the tag: versionName is the tag without its "v", which the app compares with
+// the newest release to find its own update (core/SelfUpdate.kt).
+val releaseTag = providers.environmentVariable("BOOTIBLE_RELEASE_TAG").orNull?.takeIf { it.isNotBlank() }
+
+// The private release key, which only the Release workflow has: it writes the
+// keystore from a repository secret and passes its path and password here. A
+// tagged release must have it, so no release is ever signed with the debug key.
+val releaseKeystore = providers.environmentVariable("BOOTIBLE_ANDROID_KEYSTORE").orNull
+    ?.takeIf { it.isNotBlank() }?.let(::file)
+val releaseKeyPassword = providers.environmentVariable("BOOTIBLE_ANDROID_KEY_PASSWORD").orNull.orEmpty()
+if (releaseTag != null && releaseKeystore == null) {
+    error("Release $releaseTag needs the release key: BOOTIBLE_ANDROID_KEYSTORE is not set")
+}
+
+/**
+ * A version code that rises with each release and stays above every CI build's
+ * run number: major, minor and patch, then alpha (1), beta (2), rc (3) or the
+ * release itself (9), then the pre-release number. v2.0.0-alpha.2 is 20000102.
+ */
+fun releaseVersionCode(tag: String): Int {
+    val m = Regex("""^v?(\d+)\.(\d+)\.(\d+)(?:-(alpha|beta|rc)\.(\d+))?$""").matchEntire(tag)
+        ?: error("Release tag $tag is not vMAJOR.MINOR.PATCH or vMAJOR.MINOR.PATCH-(alpha|beta|rc).N")
+    val (major, minor, patch, stage, n) = m.destructured
+    val stageRank = when (stage) {
+        "alpha" -> 1
+        "beta" -> 2
+        "rc" -> 3
+        else -> 9
+    }
+    val number = n.ifEmpty { "0" }.toInt()
+    require(minor.toInt() < 100 && patch.toInt() < 100 && number < 100) { "Release tag $tag has a part over 99" }
+    return major.toInt() * 10_000_000 + minor.toInt() * 100_000 + patch.toInt() * 1_000 + stageRank * 100 + number
+}
 
 android {
     namespace = "dev.bootible.android"
@@ -20,25 +56,41 @@ android {
         applicationId = "dev.bootible.android"
         minSdk = 29
         targetSdk = 37
-        versionCode = buildNumber
-        versionName = "0.1.$buildNumber"
+        versionCode = releaseTag?.let(::releaseVersionCode) ?: buildNumber
+        versionName = releaseTag?.removePrefix("v") ?: "0.1.$buildNumber"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // Only copies signed with the release key update themselves (see
+        // Bootible.kt): a test build signed with the debug key would be offered a
+        // release it can't install over.
+        buildConfigField("boolean", "SELF_UPDATE", (releaseKeystore != null).toString())
     }
 
     signingConfigs {
-        // A debug key kept in the repo (not a secret: it signs debug builds only),
-        // so every build installs over the last one on the same handheld.
+        // A debug key kept in the repo (not a secret), so every test build
+        // installs over the last one on the same handheld. It signs nothing that
+        // is released.
         getByName("debug") {
             storeFile = file("debug.keystore")
             storePassword = "android"
             keyAlias = "androiddebugkey"
             keyPassword = "android"
         }
+        if (releaseKeystore != null) {
+            create("release") {
+                storeFile = releaseKeystore
+                storePassword = releaseKeyPassword
+                keyAlias = "bootible"
+                keyPassword = releaseKeyPassword
+            }
+        }
     }
 
     buildTypes {
         getByName("debug") {
             signingConfig = signingConfigs.getByName("debug")
+        }
+        getByName("release") {
+            signingConfig = signingConfigs.getByName(if (releaseKeystore != null) "release" else "debug")
         }
     }
 
@@ -49,6 +101,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 

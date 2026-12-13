@@ -75,6 +75,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         graph.returnSignal.resumed()
         model.refreshPermission()
+        model.checkSelfUpdate()
     }
 
     override fun onPause() {

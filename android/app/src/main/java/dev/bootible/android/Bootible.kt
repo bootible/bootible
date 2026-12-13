@@ -1,6 +1,7 @@
 package dev.bootible.android
 
 import android.content.Context
+import android.util.Log
 import dev.bootible.android.core.ApkResolver
 import dev.bootible.android.core.AppInstaller
 import dev.bootible.android.core.Catalog
@@ -8,12 +9,14 @@ import dev.bootible.android.core.DeviceFacts
 import dev.bootible.android.core.Downloader
 import dev.bootible.android.core.InstallRunner
 import dev.bootible.android.core.InstalledApps
+import dev.bootible.android.core.SelfUpdater
 import dev.bootible.android.core.StoreOpener
 import dev.bootible.android.core.parseCatalog
 import dev.bootible.android.platform.HttpApkResolver
 import dev.bootible.android.platform.HttpDownloader
 import dev.bootible.android.platform.InstallPermission
 import dev.bootible.android.platform.PackageManagerApps
+import dev.bootible.android.platform.PackageSigning
 import dev.bootible.android.platform.PlayStoreOpener
 import dev.bootible.android.platform.ReturnSignal
 import dev.bootible.android.platform.SessionInstaller
@@ -32,6 +35,9 @@ class Graph(
     val permission: InstallPermission,
     val returnSignal: ReturnSignal,
     val deviceFacts: () -> DeviceFacts,
+    /** bootible's own updates; null where it doesn't update itself (a build made
+     *  on a PC, and the tests). */
+    val selfUpdater: SelfUpdater? = null,
 ) {
     fun runner(): InstallRunner = InstallRunner(installed, resolver, downloader, installer, store)
 }
@@ -55,16 +61,33 @@ object Bootible {
         val catalog = loadCatalog(context)
         val installed = PackageManagerApps(context)
         val back = ReturnSignal()
+        val downloader = HttpDownloader(context)
+        // Only copies signed with the release key update themselves: a test build
+        // (debug key) couldn't install a release over itself anyway.
+        val selfUpdater = if (BuildConfig.SELF_UPDATE) {
+            SelfUpdater(
+                pkg = context.packageName,
+                installed = installed,
+                resolver = HttpApkResolver(),
+                downloader = downloader,
+                installer = SessionInstaller(context, alwaysConfirm = true),
+                signing = PackageSigning(context),
+                log = { Log.i("bootible", it) },
+            )
+        } else {
+            null
+        }
         return Graph(
             catalog = catalog,
             installed = installed,
             resolver = HttpApkResolver(),
-            downloader = HttpDownloader(context),
+            downloader = downloader,
             installer = SessionInstaller(context),
             store = PlayStoreOpener(context, back),
             permission = SystemInstallPermission(context),
             returnSignal = back,
             deviceFacts = { readDeviceFacts(context, catalog, installed) },
+            selfUpdater = selfUpdater,
         )
     }
 }

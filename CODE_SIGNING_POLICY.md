@@ -55,13 +55,36 @@ their own channel.
 A copy of the older `bootible.exe` that ran without installing does not update
 itself. Each one needs the installer once, run by hand.
 
+The Android app updates itself from the same releases. It looks when it opens
+(at most every few hours), downloads `bootible-android.apk` from the newest
+release when it is a newer version, and offers **Install update**; Android then
+asks the person to confirm. Before offering it, the app checks that the
+download is bootible and is signed with the same certificate as the copy
+installed (Android checks this again when installing). It never offers an
+update while apps are installing. Only copies signed with the release key
+update themselves.
+
+A released Android app is signed with a private release key. The Release
+workflow builds it on a tag from two repository secrets:
+`BOOTIBLE_ANDROID_KEYSTORE_B64` (the keystore, in base64) and
+`BOOTIBLE_ANDROID_KEY_PASSWORD`. The key's alias is `bootible`. A tag without
+those secrets fails rather than releasing a copy signed with anything else. The
+maintainer keeps a backup of the keystore and its password outside GitHub: a
+lost key means no update can ever install over the copies in use.
+
+Test builds (pull requests, and the workflow run by hand on a branch) are
+signed with `android/app/debug.keystore`. That key is in the repository and
+proves nothing, so those copies never update themselves. A copy signed with it
+has to be uninstalled before a released copy can be installed.
+
 ## Releasing
 
 On the maintainer's Windows PC, in PowerShell, from the repository:
 
 1. Set `version` in `packages/app/package.json` (for example `2.0.0-alpha.2`)
    and merge it to `main`.
-2. Tag it. The Release workflow builds the unsigned installer and the AppImage.
+2. Tag it. The Release workflow builds the unsigned installer, the AppImage
+   and the Android app.
 
    ```powershell
    git switch main; git pull
@@ -83,11 +106,13 @@ On the maintainer's Windows PC, in PowerShell, from the repository:
    npm run dist -w @bootible/app
    ```
 
-5. Put the Linux build beside it, from the Release workflow's run for the tag.
+5. Put the Linux and Android builds beside it, from the Release workflow's run
+   for the tag.
 
    ```powershell
    $run = gh run list --repo bootible/bootible --workflow release.yml --branch v2.0.0-alpha.2 --limit 1 --json databaseId --jq '.[0].databaseId'
    gh run download $run --repo bootible/bootible --name bootible-linux --dir packages\app\dist
+   gh run download $run --repo bootible/bootible --name bootible-android --dir packages\app\dist
    ```
 
 6. Check, then upload. The script refuses an installer that is not signed by
