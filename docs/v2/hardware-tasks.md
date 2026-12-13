@@ -13,6 +13,8 @@ Gathered on 13 Dec 2026. When an item here is done, tick it here and in TODO.md.
 
 For driving the app itself with a controller and by touch, use [the handheld test plan](test-matrix/handheld-test-plan.md); item 16 below is that plan.
 
+To work through the list with the fewest sessions, use [the minimum hardware run](test-matrix/minimum-hardware-run.md): five sessions that cover every item below a person has to do, with the rest moved to automation.
+
 ## Steam Deck
 
 Most of these are seen in one go by a clean reimage and a full setup run.

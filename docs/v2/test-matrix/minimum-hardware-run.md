@@ -1,0 +1,116 @@
+---
+description: The smallest set of tests a person has to do on real hardware before launch, after everything CI, QDC and agent automation can check has been taken out
+tags: [test-plan, hardware, deck, ally, thor, mac, phone, launch, manual-test]
+audience: { human: 85, agent: 15 }
+purpose: { plan: 80, low-agency-process: 20 }
+---
+
+# The minimum hardware run
+
+This is everything that still needs a person's hands on a real device. CI checks the rest on every pull request:
+
+- every screen's accessibility;
+- Windows on x64 and Arm;
+- the Linux app on SteamOS, Bazzite, CachyOS Handheld and ChimeraOS;
+- Android 10 to 13 emulators dressed as the Thor;
+- the USB writers against loop devices;
+- the account space against a stand-in service.
+
+A real Snapdragon laptop in Qualcomm Device Cloud has also run the Windows on Arm build.
+
+The run is five sessions. Two of the 33 items in [hardware-tasks.md](../hardware-tasks.md) are not tests (one is blocked on Apple, one is not built). The other 31 either fold into these five sessions or move to automation. The table at the end shows where each one went.
+
+While you work, Claude reads the logs, the network and ADB, so you only do what needs hands, eyes or ears. Each session ends with **Report back**: tell Claude it's done and anything that looked wrong. Claude checks the rest.
+
+## Before you start
+
+- **Make release `v2.0.0-alpha.2`** with the steps in [CODE_SIGNING_POLICY.md](../../../CODE_SIGNING_POLICY.md). This is the first use of the signed installer and the private Android key, so it's also their first test. Claude checks the release's files before you publish.
+- **Uninstall test copies.** Remove any test build of the Android app from the Thor and your phone, because a test copy is signed with a different key. On Windows machines, delete the old portable `bootible.exe`.
+- Claude puts current builds in `Downloads\bootible-test-builds`, one folder per system.
+
+## Session 1: the Mac writes both reimage sticks
+
+You need the MacBook Pro and two spare USB sticks. **Both sticks get erased.**
+
+1. Open the Mac build: right-click it, then **Open**. It isn't notarised yet.
+2. Write the **ROG Ally clean install** stick.
+3. Write the **Steam Deck clean install** stick.
+
+This covers items 25 and 26. The sticks are used in sessions 2 and 3, so each stick is checked by booting it.
+
+## Session 2: ROG Ally
+
+1. Reimage the Ally from the stick made in session 1.
+2. Install bootible with `bootible-setup-2.0.0-alpha.2.exe`.
+3. Put the mouse and keyboard away; use the controller and the screen only. Sign in to your **production** account using the on-screen keyboard (A opens it).
+4. Open **Manage account** and look through it.
+5. Choose a setup with Apollo in it and run it on the Ally:
+   - Watch the step list.
+   - Answer the Windows permission prompt.
+   - Answer any yes or no question in the script with A or B.
+6. Turn on Narrator (Win+Ctrl+Enter) for the sign-in screen and the Account screen, and listen for anything missing or wrong.
+7. Do the Ally lines of the [handheld test plan](handheld-test-plan.md) that this run hasn't already covered.
+
+This covers items 9, 10, 11, 12, 13, 14, 16 (Ally), 31 and 32. Claude checks over SSH and the network:
+- the removals;
+- Razer;
+- the runstrip log line;
+- Apollo beside Sunshine;
+- the announce on port 24474.
+
+## Session 3: Steam Deck and your phone
+
+1. Reimage the Deck from the stick made in session 1.
+2. On the PC, open `bootible.dev/setup`.
+   - Choose a full setup: Decky, Game Theme Music, Emuchievements, Tailscale, Proton-GE, EmuDeck, Waydroid, StickDeck, a Desktop Mode wallpaper and **Fit the Steam keyboard**.
+   - Use **Send to my handheld**.
+3. On the Deck in Desktop Mode, get the script with the short code.
+   - Scan with your phone and allow it. Type your sync passphrase on the phone, not the Deck.
+   - Run it, answering yes and no with A and B.
+   - Check that no password was typed on the Deck.
+4. Open the three staged launchers (EmuDeck, Waydroid and StickDeck) once each.
+5. In Gaming Mode, judge the Steam keyboard at the scaled desktop: is it usable?
+6. Open the bootible AppImage in Gaming Mode and do the Deck lines of the [handheld test plan](handheld-test-plan.md).
+7. On your phone, sign in at `api.bootible.dev/account`. Add a passkey, sign out, then sign back in with it.
+
+This covers items 1 to 8, 16 (Deck), 17, 28 and 29. Claude checks over SSH:
+- Decky and its plugins, including the "Loaded" line;
+- Proton-GE;
+- Tailscale;
+- the Deck's name and address;
+- the Sunshine password leaving its file.
+
+## Session 4: AYN Thor
+
+1. Turn on USB debugging. Plug the Thor into the PC and allow the PC.
+2. Tell Claude. Claude runs the capture over ADB (model, screens, buttons) and reads each emulator's settings file. Leave it plugged in.
+3. On the Thor, open `bootible.dev/check` and use **Add to the registry**.
+4. Install `bootible-android.apk` from the release. Choose a few apps with the controller and confirm each install.
+5. On the PC, run the PC app's Android setup over the cable.
+6. Do the Thor lines of the [handheld test plan](handheld-test-plan.md), including the second screen.
+
+This covers items 20, 21, 23, 24, 30 and 16 (Thor).
+
+## Session 5: updates
+
+Make release `v2.0.0-alpha.3`, with any small change in it.
+
+- On the Ally, **Restart to update** appears. Press it, and the app comes back as alpha.3.
+- On the Thor, **Install update** appears. Confirm it, and the app comes back as alpha.3.
+
+This tests both update paths on real devices. Claude also checks the Windows update on the Qualcomm laptop.
+
+## What moved to automation (Claude builds these)
+
+| Item | How it gets checked without you |
+|---|---|
+| 15. Dolphin and 8BitDo with a separate administrator account | A Windows VM with two accounts, run in CI |
+| 18. Kept downloads | A real Microsoft download kept and reused on a GitHub Windows runner |
+| 19. Windows download speed | Measured in that same CI job, on every run |
+| 33. NVDA speech gaps | NVDA driven in CI with its speech log; no listening needed |
+| The Windows update itself | The Qualcomm laptop installs alpha.2, then finds and installs alpha.3 |
+
+## Not tests
+
+- **22. Performance and fan modes:** not built yet. This is a feature to build after session 4 shows the fan can be read.
+- **27. Mac signing:** blocked on Apple support.
