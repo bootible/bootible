@@ -44,12 +44,14 @@ REPORTS = Path("build-reports/self-update")
 apks = Path(sys.argv[1])
 code_a, code_b = int(sys.argv[2]), int(sys.argv[3])
 served = {"apk": None, "tag": None}
+asked = {"releases": 0}
 
 
 class Feed(BaseHTTPRequestHandler):
     def do_GET(self):
         path = self.path.split("?")[0]
         if path == "/repos/bootible/bootible/releases":
+            asked["releases"] += 1
             body = json.dumps([
                 {
                     "tag_name": served["tag"],
@@ -166,8 +168,17 @@ adb("logcat", "-c", check=False)
 
 # 1. Another key: refused, with its reason, and nothing offered.
 serve(apks / "other.apk", code_b)
-start_fresh(apks / "a.apk")
+# Just after boot the emulator's network can be down for a while, and the app
+# checks once when it opens, so it is opened again until it reaches the feed.
+for _ in range(4):
+    start_fresh(apks / "a.apk")
+    end = time.time() + 30
+    while not asked["releases"] and time.time() < end:
+        time.sleep(1)
+    if asked["releases"]:
+        break
 check("A is installed", version_code() == code_a, f"versionCode {version_code()}")
+check("A asks the feed for releases", asked["releases"] > 0)
 refused = wait_for(text_node(r"signed with a different key"), 120)
 check("an update signed with another key is refused, and says why", refused is not None)
 check("no Install update is offered for it", text_node(r"^Install update$")(screen()) is None)
