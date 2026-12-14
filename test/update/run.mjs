@@ -89,9 +89,8 @@ function stopBootible() {
   spawnSync("taskkill", ["/F", "/T", "/IM", "bootible.exe"], { stdio: "ignore" });
 }
 
-/** The installer, its blockmap and its update file of one build. electron-builder
- *  names the update file for the version's channel: ci.yml for 2.0.0-ci.N, as
- *  latest.yml is for a release. builder-debug.yml is its own notes. */
+/** The installer, its blockmap and its update file (latest.yml, whatever the
+ *  version) of one build. builder-debug.yml is electron-builder's own notes. */
 async function buildFiles(name) {
   const dir = join(builds, name);
   const files = (await readdir(dir)).filter(

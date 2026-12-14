@@ -6,8 +6,9 @@ name: Release
 #   bootible-linux             the AppImage and its update file
 #   bootible-android           the Android app, bootible-android.apk
 #
-# An update file is named for the version's channel: alpha.yml and
-# alpha-linux.yml for 2.0.0-alpha.2, latest.yml for a plain release.
+# The update files are latest.yml and latest-linux.yml for every version,
+# alphas included: electron-builder names them for a channel only for a
+# "generic" update server, not for GitHub releases.
 #
 # The Windows installer attached to the GitHub release is not this one: it is
 # built and signed on the maintainer's PC with the Certum certificate
