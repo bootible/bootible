@@ -432,12 +432,17 @@ if (!before) {
         "Sunshine is not running with its web page on this runner, so there is nothing to keep",
       );
     } else {
-      ps(
-        `Start-Service -Name '${apolloService.Name}' -ErrorAction SilentlyContinue; Start-Sleep -Seconds 20`,
+      const startedAt = new Date().toISOString();
+      const startError = ps(
+        `try { Start-Service -Name '${apolloService.Name}' -ErrorAction Stop } catch { $_.Exception.Message }; Start-Sleep -Seconds 20`,
       );
       const during = streamingHosts();
       const apolloLog = ps(
         "Get-Content 'C:\\Program Files\\Apollo\\config\\sunshine.log' -Tail 200 -ErrorAction SilentlyContinue | Where-Object { $_ -match 'bind|in use|Fatal|Error' } | Select-Object -Last 8",
+      );
+      // What Windows' service manager said about it since the start.
+      const scm = ps(
+        `Get-WinEvent -FilterHashtable @{ LogName = 'System'; ProviderName = 'Service Control Manager'; StartTime = [datetime]'${startedAt}' } -ErrorAction SilentlyContinue | Where-Object { $_.Message -match 'Apollo' } | Select-Object -First 3 | ForEach-Object { $_.Message -replace '\\s+', ' ' }`,
       );
       ps(`Stop-Service -Name '${apolloService.Name}' -Force -ErrorAction SilentlyContinue`);
       if (!during) {
@@ -462,14 +467,26 @@ if (!before) {
         const apolloPorts = [...portOwners(during)]
           .filter(([, set]) => [...set].some((p) => /\\Apollo\\/i.test(p)))
           .map(([port]) => port);
-        record(
-          "13",
-          "Apollo started while Sunshine runs",
-          fight.length ? "failed" : "passed",
-          fight.length
-            ? fight.join("; ")
-            : `Sunshine kept its service and ports; ${apolloService.Name} ${apolloNow?.State ?? "gone"}, holding ${apolloPorts.length ? apolloPorts.join(", ") : "no streaming port"}`,
-        );
+        if (fight.length) {
+          record("13", "Apollo started while Sunshine runs", "failed", fight.join("; "));
+        } else if (apolloNow?.State === "Running" || apolloPorts.length) {
+          record(
+            "13",
+            "Apollo started while Sunshine runs",
+            "passed",
+            `Sunshine kept its service and ports; ${apolloService.Name} ${apolloNow?.State}, holding ${apolloPorts.length ? apolloPorts.join(", ") : "no streaming port"}`,
+          );
+        } else {
+          // Sunshine kept everything, but with Apollo not running that says
+          // nothing about the two together.
+          const why = [startError, scm].filter(Boolean).join("; ") || "no error was given";
+          record(
+            "13",
+            "Apollo started while Sunshine runs",
+            "not checked",
+            `${apolloService.Name} did not run on this runner (${why}), so the two never ran together`,
+          );
+        }
       }
     }
   }
