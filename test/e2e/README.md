@@ -223,7 +223,9 @@ Only needed for VM lifecycle. `ti ssh` and `ti ip` do not require elevation.
 
 ### SteamOS runs under QEMU, not Hyper-V
 
-Real SteamOS has no Hyper-V drivers and cannot run as a `ti` guest. It runs under the `qemu` backend instead (see [Backends](#backends)), in desktop mode only. Gaming Mode, Decky and other real-Deck-only features are checked on a physical Steam Deck and marked as manual in the coverage map.
+Real SteamOS has no Hyper-V drivers and cannot run as a `ti` guest. It runs under the `qemu` backend instead (see [Backends](#backends)), in desktop mode only. Decky's install is checked there (`deck:decky`), but Steam loading a plugin needs Gaming Mode, so that and other real-Deck-only features are checked on a physical Steam Deck. A check inside a case that the VM can't answer is reported as `not checked: <reason>`, never as a failure.
+
+`deck:asks` is the one case where sudo asks for the password. The backend leaves sudo as it is (`pristine(vm, { sudoAsks: true })`), and the case runs the script from bootible.dev in a terminal on the guest (`lib/pty.mts`), answering the sudo and Sunshine password questions.
 
 ## Exit codes
 

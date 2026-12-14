@@ -26,13 +26,14 @@ Most of these are seen in one go by a clean reimage and a full setup run.
    - The sudo password question.
    - The Sunshine password question.
    - The staged EmuDeck, Waydroid and StickDeck launchers run by hand.
-2. [ ] **Game Theme Music pin.** Its install has not run end to end from bootible; it needs the sudo password.
-3. [ ] **Emuchievements pin.** Its install has not run end to end; it needs the sudo password.
+   - The nightly SteamOS VM (L3, from 14 Dec 2026) now checks all of these but the launchers: `deck:decky`, `deck:tailscale`, `deck:static-ip` and `deck:everything-on`, and `deck:asks` for the sudo and Sunshine password questions answered in a terminal. Left for the Deck: the launchers.
+2. [ ] **Game Theme Music pin.** Its install has not run end to end from bootible; it needs the sudo password. The nightly SteamOS VM now runs it end to end with sudo (`deck:decky`). Left for the Deck: Steam loading it in Gaming Mode (item 4).
+3. [ ] **Emuchievements pin.** Its install has not run end to end; it needs the sudo password. Checked the same way as item 2 (`deck:decky`). Left for the Deck: Steam loading it in Gaming Mode.
 4. [ ] **Decky's "Loaded" line.** The line that clears a plugin's load error has not been seen in a real Deck's log. Capture the log after a plugin fails once and then loads.
-5. [ ] **Proton-GE download.** Only the lookup and the "already installed" path have run. A Deck without the newest one is needed, which the reimage gives.
+5. [ ] **Proton-GE download.** Only the lookup and the "already installed" path have run. A Deck without the newest one is needed, which the reimage gives. The nightly SteamOS VM now checks a fresh download (`deck:proton-ge`).
 6. [ ] **A and B for yes and no, in a whole setup script.** Only the prompt code was run. To see from Konsole: the Enter that Steam types for A does not reach the sudo password question that follows. Read on the Deck OLED only; the LCD Deck is assumed the same.
-7. [ ] **Desktop Mode wallpaper from the browser page.** The script carrying a wallpaper has not run on a Deck.
-8. [ ] **Fit the Steam keyboard.** Its known cost to see and judge: Steam's own windows draw at 100% size while the desktop is scaled.
+7. [ ] **Desktop Mode wallpaper from the browser page.** The script carrying a wallpaper has not run on a Deck. The nightly SteamOS VM now runs that script and checks the image lands on the Deck (`deck:asks`). Left for the Deck: seeing the desktop show it, unless the VM shows Desktop Mode.
+8. [ ] **Fit the Steam keyboard.** Its known cost to see and judge: Steam's own windows draw at 100% size while the desktop is scaled. The nightly SteamOS VM now checks it installs, runs on a display change and comes off again (`deck:keyboard-fit`). Left for the Deck: judging it.
 
 ## ROG Ally
 

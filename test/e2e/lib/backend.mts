@@ -16,6 +16,16 @@ export interface Machine {
   pubkey: string;
   /** The guest's network, for cases that pin a static address to the VM's own. */
   net: { ip: string; prefix: number; gateway: string; dns: string };
+  /** The account's password, when the backend knows it (the QEMU bakes set one).
+   *  A case that answers the sudo question needs it. */
+  password?: string;
+}
+
+export interface PristineOptions {
+  /** Leave sudo asking for the password, as on a real Deck. By default the
+   *  backend makes sudo passwordless, because a script run over a plain ssh
+   *  can't answer the question. The ti images are passwordless whatever this says. */
+  sudoAsks?: boolean;
 }
 
 /** Where a VM case runs: Hyper-V through `ti`, or a QEMU overlay of a baked image. */
@@ -24,7 +34,7 @@ export interface Backend {
   /** The OS a VM name stands for, or null when this backend has no such VM. */
   osOf(vm: string): "linux" | "windows" | null;
   /** Bring `vm` to a clean state and wait until it answers SSH. */
-  pristine(vm: string): Promise<Machine>;
+  pristine(vm: string, opts?: PristineOptions): Promise<Machine>;
   /** Stop whatever the backend started. */
   close(): Promise<void>;
 }

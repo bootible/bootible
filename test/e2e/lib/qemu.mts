@@ -17,9 +17,10 @@ const pexec = promisify(execFile);
 /** A baked image the backend can boot, and the account the bake set up in it. */
 export interface QemuVm {
   user: string;
-  /** The bake's test password. The harness uses it once, to turn on
-   *  passwordless sudo as the ti images have, because the provision script
-   *  can't answer a sudo prompt over a non-interactive ssh. */
+  /** The bake's test password. The harness uses it to turn on passwordless
+   *  sudo as the ti images have, because the provision script can't answer a
+   *  sudo prompt over a non-interactive ssh. The one case that keeps the sudo
+   *  question (deck:asks, in a terminal) answers with it. */
   password: string;
 }
 
@@ -167,7 +168,7 @@ export function qemuBackend(env: NodeJS.ProcessEnv = process.env): Backend {
   return {
     name: "qemu",
     osOf: (vm) => (QEMU_VMS[vm] ? "linux" : null),
-    async pristine(vm): Promise<Machine> {
+    async pristine(vm, opts = {}): Promise<Machine> {
       const def = QEMU_VMS[vm];
       if (!def) throw new Error(`qemu backend: no baked image for ${vm} (known: ${Object.keys(QEMU_VMS).join(", ")})`);
       const { image, ovmf } = preflight(vm);
@@ -196,9 +197,11 @@ export function qemuBackend(env: NodeJS.ProcessEnv = process.env): Backend {
         sshOpts: ["-o", `UserKnownHostsFile=${knownHosts}`],
       };
       await waitForSsh(target, cfg.key, 60, 5000);
-      const sudo = await runRemote(target, sudoersCommand(def.user), `${def.password}\n`, cfg.key, 30_000);
-      if (!sudo.out.includes("__sudo_ok__")) {
-        throw new Error(`qemu backend: couldn't turn on passwordless sudo for ${def.user}: ${sudo.out.trim().slice(0, 200)}`);
+      if (!opts.sudoAsks) {
+        const sudo = await runRemote(target, sudoersCommand(def.user), `${def.password}\n`, cfg.key, 30_000);
+        if (!sudo.out.includes("__sudo_ok__")) {
+          throw new Error(`qemu backend: couldn't turn on passwordless sudo for ${def.user}: ${sudo.out.trim().slice(0, 200)}`);
+        }
       }
       return {
         vm,
@@ -206,6 +209,7 @@ export function qemuBackend(env: NodeJS.ProcessEnv = process.env): Backend {
         key: cfg.key,
         pubkey: await publicKey(cfg.key),
         net: { ip: QEMU_NET.guestIp, prefix: QEMU_NET.prefix, gateway: QEMU_NET.hostIp, dns: QEMU_NET.hostIp },
+        password: def.password,
       };
     },
     close: stop,
