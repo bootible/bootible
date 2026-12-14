@@ -54,7 +54,8 @@ function dist(opts: {
   if (opts.android) writeFileSync(join(dir, "bootible-android.apk"), "apk");
   if (opts.mac) {
     // As electron-builder writes it: one file listing a dmg and a zip per architecture.
-    const names = ["bootible-arm64.dmg", "bootible-x64.dmg"];
+    const first = "bootible-arm64.dmg";
+    const names = [first, "bootible-x64.dmg"];
     if (opts.mac !== "no-zip") names.push("bootible-arm64.zip", "bootible-x64.zip");
     const entries = names.map((name) => {
       writeFileSync(join(dir, name), name);
@@ -64,7 +65,7 @@ function dist(opts: {
     });
     writeFileSync(
       join(dir, `${channel}-mac.yml`),
-      `version: ${version}\nfiles:\n${entries.join("")}path: ${names[0]}\nsha512: ${sum(names[0])}\n`,
+      `version: ${version}\nfiles:\n${entries.join("")}path: ${first}\nsha512: ${sum(first)}\n`,
     );
   }
   return { dir, exe };
