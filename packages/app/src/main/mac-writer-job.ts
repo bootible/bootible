@@ -12,8 +12,9 @@ import { join } from "node:path/posix";
 import type { MediaPlan } from "@bootible/core";
 import { type ExtraContents, notWrittenHere, type PlanWriteReport } from "./plan-table";
 import { driverMissNote } from "./update-catalog";
+import { mergeAt, type VolumeDir } from "./volume-files";
 import type { IsoChoice } from "./windows-iso-link";
-import type { InstallImage, WindowsMediaCopy } from "./windows-media";
+import type { InstallImage, WindowsMediaStage } from "./windows-media";
 import { CANCEL_SENTINEL } from "./writer-monitor";
 
 export interface MacWriterJob {
@@ -57,8 +58,10 @@ export interface WindowsMediaDeps {
   convertEsd(image: InstallImage, dir: string, wimlib: string): string;
   driverUrl(query: string): Promise<string>;
   unpackCab(cab: string, into: string): Promise<void>;
-  copyMedia(o: Omit<WindowsMediaCopy, "run">): void;
-  copyFolder(from: string, into: string): void;
+  /** Windows Setup's files, with the install image split into `into`. */
+  stageMedia(o: Omit<WindowsMediaStage, "run">): VolumeDir;
+  /** A folder on this computer and everything under it. */
+  folder(path: string): VolumeDir;
 }
 
 export interface MacWriterDeps {
@@ -80,7 +83,8 @@ export interface MacWriterDeps {
     disk: string;
     baseImage?: string;
     onProgress?: (done: number, total: number) => void;
-    fill?: (mountPoint: string) => ExtraContents;
+    extra?: { root: VolumeDir; contents: ExtraContents };
+    onFiles?: (done: number, total: number) => void;
   }): PlanWriteReport;
   pid: number;
   windows?: WindowsMediaDeps;
@@ -121,17 +125,28 @@ export async function runMacWriterJob(job: MacWriterJob, d: MacWriterDeps): Prom
     if (job.plan.windowsInstaller && job.windows && d.windows) {
       media = await prepareWindowsMedia(job, job.windows, d, d.windows, say, stopIfCancelled);
     }
+    const extra = media ? stageWindows(job, media, d, say) : undefined;
     stopIfCancelled();
 
     erasing = true;
     say(job.eraseFromPct, "Erasing the USB drive");
     let shown = job.eraseFromPct;
-    const prepared = media;
+    const copying = "Copying Windows media to the USB drive";
     d.writePlanToDisk({
       plan: job.plan,
       disk: job.disk,
       baseImage,
-      fill: prepared ? (mnt) => fillWindowsMedia(job, prepared, mnt, say) : undefined,
+      extra,
+      onFiles: extra
+        ? (done, total) => {
+            const pct =
+              job.eraseFromPct + Math.floor((done / Math.max(total, 1)) * (95 - job.eraseFromPct));
+            if (pct > shown) {
+              shown = pct;
+              say(pct, copying);
+            }
+          }
+        : undefined,
       onProgress: (done, total) => {
         const pct =
           job.eraseFromPct + Math.floor((done / Math.max(total, 1)) * (90 - job.eraseFromPct));
@@ -282,42 +297,33 @@ async function driverFor(
   return into;
 }
 
-/** Put Windows Setup's files and the driver on the mounted stick. */
-function fillWindowsMedia(
+/** Windows Setup's files and the driver, gathered on this computer before the
+ *  stick is erased. The install image is split here, so the stick is erased
+ *  only once everything that goes on it is ready. */
+function stageWindows(
   job: MacWriterJob,
   m: PreparedWindowsMedia,
-  usb: string,
+  d: MacWriterDeps,
   say: (pct: number, message: string) => void,
-): ExtraContents {
-  const copying = "Copying Windows media (this takes a few minutes)";
-  say(55, copying);
-  let shown = 55;
-  m.deps.copyMedia({
+): { root: VolumeDir; contents: ExtraContents } {
+  const root = m.deps.stageMedia({
     iso: m.mountPoint,
-    usb,
     image: m.image,
     convertedWim: m.convertedWim,
     splitMb: job.plan.windowsInstaller?.splitMb ?? 0,
     wimlib: m.wimlib,
-    onCopy: (done, total) => {
-      const pct = 55 + Math.floor((done / Math.max(total, 1)) * 14);
-      if (pct > shown) {
-        shown = pct;
-        say(pct, copying);
-      }
-    },
-    onSplit: () => say(70, "Splitting the Windows image onto the USB drive"),
+    into: d.tempDir(),
+    onSplit: () => say(43, "Splitting the Windows image so it fits on the USB drive"),
   });
   let wifiDriver = false;
   if (m.driver && job.plan.wifiDriver) {
-    say(88, "Staging the WiFi driver");
-    m.deps.copyFolder(m.driver, join(usb, job.plan.wifiDriver.into));
+    say(45, "Staging the WiFi driver");
+    mergeAt(root, job.plan.wifiDriver.into, m.deps.folder(m.driver));
     wifiDriver = true;
   } else if (job.plan.wifiDriver) {
-    say(88, "Skipping the WiFi driver (not fetched): connect WiFi after first boot");
+    say(45, "Skipping the WiFi driver (not fetched): connect WiFi after first boot");
   }
-  say(95, "Copying the bootible bundle");
-  return { windowsInstaller: true, wifiDriver };
+  return { root, contents: { windowsInstaller: true, wifiDriver } };
 }
 
 /** The base image to write: the one given, or the download, unzipped. A download

@@ -1,7 +1,6 @@
 import {
   mkdtempSync,
   openSync,
-  readdirSync,
   readFileSync,
   rmSync,
   statSync,
@@ -68,33 +67,23 @@ function image(bytes: number): string {
   return path;
 }
 
-/** An image file stands in for /dev/rdisk9, and its partition "appears" once the table is written. */
-function imageIo(path: string, appears = true): DiskIo {
-  let opened = false;
+/** An image file stands in for /dev/rdisk9. */
+function imageIo(path: string): DiskIo {
   return {
     openRaw: (raw) => {
       expect(raw).toBe("/dev/rdisk9");
-      opened = true;
       return openSync(path, "r+");
     },
-    exists: () => appears && opened,
   };
 }
 
-/** Records each command and answers diskutil info; on sync it notes the files copied to the mount.
- *  With refuseMount, diskutil's mount fails as on a Mac whose management dissents. */
-function fakeRunner(
-  calls: string[][],
-  size: number,
-  copied: string[] = [],
-  refuseMount = false,
-): Runner {
-  let mountPoint = "";
+/** Records each command and answers diskutil info. Mounting is never asked for:
+ *  it fails as on a Mac whose management refuses USB sticks. */
+function fakeRunner(calls: string[][], size: number): Runner {
   return (cmd, args) => {
     calls.push([cmd, ...args]);
-    if (refuseMount && cmd === "diskutil" && args[0] === "mount")
+    if (cmd === "diskutil" && args[0] === "mount")
       throw new Error('Volume on disk9s1 failed to mount: "SUIS premount dissented"');
-    if (cmd === "/sbin/mount_msdos") mountPoint = args[1] ?? "";
     if (cmd === "diskutil" && args[0] === "info") {
       if (args[2] === "/")
         return "<plist><dict><key>ParentWholeDisk</key><string>disk3</string></dict></plist>";
@@ -103,8 +92,6 @@ function fakeRunner(
       }
       return diskPlist({ size });
     }
-    if (cmd === "diskutil" && args[0] === "mount") mountPoint = args[2] ?? "";
-    if (cmd === "sync") copied.push(...readdirSync(mountPoint, { recursive: true }).map(String));
     return "";
   };
 }
@@ -164,101 +151,84 @@ describe("writePlanToDisk", () => {
     expect(calls.every((c) => c[1] === "info")).toBe(true);
   });
 
-  it("writes the plan's table, makes its file system and copies its files", () => {
+  /** The bytes of the partition that starts at `firstLba`. */
+  const partitionBytes = (stick: string, firstLba: number) =>
+    readFileSync(stick).subarray(firstLba * 512);
+  const latin = (b: Uint8Array) => Buffer.from(b).toString("latin1");
+
+  it("writes the plan's table, then a FAT32 file system holding its files, without mounting", () => {
     const calls: string[][] = [];
-    const copied: string[] = [];
     const stick = image(256 * MiB);
-    const plan = { ...allyPlan(), files: [{ path: "a/b.txt", content: "hello" }] };
+    const plan = { ...allyPlan(), files: [{ path: "a/b.txt", content: "hello from the plan" }] };
     const report = writePlanToDisk({
       plan,
       disk: "/dev/disk9",
-      run: fakeRunner(calls, 256 * MiB, copied),
+      run: fakeRunner(calls, 256 * MiB),
       io: imageIo(stick),
     });
     expect(readGptHeader(readFileSync(stick).subarray(512, 1024)).alternateLba).toBe(
       256n * 2048n - 1n,
     );
     expect(report.partition).toEqual({ index: 1, firstLba: 2048, lastLba: 256 * 2048 - 34 });
-    expect(calls).toContainEqual(["newfs_msdos", "-F", "32", "-v", "BOOTIBLE", "/dev/rdisk9s1"]);
-    expect(calls.findIndex((c) => c[0] === "newfs_msdos")).toBeGreaterThan(
-      calls.findIndex((c) => c[1] === "unmountDisk"),
-    );
-    expect(copied).toContain(join("a", "b.txt"));
+    const volume = partitionBytes(stick, 2048);
+    expect(latin(volume.subarray(82, 90))).toBe("FAT32   ");
+    expect(latin(volume.subarray(71, 82))).toBe("BOOTIBLE   ");
+    expect(latin(volume)).toContain("hello from the plan");
+    expect(calls.some((c) => /newfs|mount/.test(c[0] ?? "") || c[1] === "mount")).toBe(false);
     expect(calls.at(-1)).toEqual(["diskutil", "unmountDisk", "/dev/disk9"]);
     expect(report.notWritten).toEqual(["the Windows installer files", "the WiFi driver"]);
   });
 
-  it("mounts with mount_msdos when the Mac's management refuses diskutil's mount", () => {
+  it("puts what the caller gathered beside the plan's files and reports what it was", () => {
     const calls: string[][] = [];
-    const copied: string[] = [];
-    const plan = { ...allyPlan(), files: [{ path: "a/b.txt", content: "hello" }] };
-    writePlanToDisk({
-      plan,
-      disk: "/dev/disk9",
-      run: fakeRunner(calls, 256 * MiB, copied, true),
-      io: imageIo(image(256 * MiB)),
-    });
-    const direct = calls.find((c) => c[0] === "/sbin/mount_msdos");
-    expect(direct?.[1]).toBe("/dev/disk9s1");
-    expect(copied).toContain(join("a", "b.txt"));
-    expect(calls.at(-1)).toEqual(["umount", direct?.[2]]);
-  });
-
-  it("fills the stick before the plan's files and reports what it put there", () => {
-    const calls: string[][] = [];
-    const copied: string[] = [];
     const stick = image(256 * MiB);
+    const setup = join(tempDir(), "setup.exe");
+    writeFileSync(setup, "windows setup");
     const plan = { ...allyPlan(), files: [{ path: "autounattend.xml", content: "<x/>" }] };
-    let filledBeforeFiles = false;
     const report = writePlanToDisk({
       plan,
       disk: "/dev/disk9",
-      run: fakeRunner(calls, 256 * MiB, copied),
+      run: fakeRunner(calls, 256 * MiB),
       io: imageIo(stick),
-      fill: (mnt) => {
-        filledBeforeFiles = readdirSync(mnt).length === 0;
-        writeFileSync(join(mnt, "setup.exe"), "");
-        return { windowsInstaller: true };
+      extra: {
+        root: {
+          kind: "dir",
+          name: "",
+          entries: [{ kind: "file", name: "setup.exe", size: 13, source: setup }],
+        },
+        contents: { windowsInstaller: true },
       },
     });
-    expect(filledBeforeFiles).toBe(true);
-    expect(copied).toEqual(expect.arrayContaining(["setup.exe", "autounattend.xml"]));
+    const volume = latin(partitionBytes(stick, 2048));
+    expect(volume).toContain("SETUP   EXE");
+    expect(volume).toContain("windows setup");
+    expect(volume).toContain("<x/>");
     expect(report.notWritten).toEqual(["the WiFi driver"]);
   });
 
-  it("formats exFAT and leaves the table alone for a setup-only stick", () => {
+  it("writes exFAT into the stick's own first partition for a setup-only stick", () => {
     const calls: string[][] = [];
-    const stick = image(64 * MiB);
+    const stick = image(80 * MiB);
     const plan: MediaPlan = {
       ...deckReimageMediaPlan({}),
       media: "deck-provision-usb",
       base: null,
       table: "keep",
-      files: [],
+      files: [{ path: "bootible/setup.json", content: "{}" }],
     };
     const report = writePlanToDisk({
       plan,
       disk: "/dev/disk9",
-      run: fakeRunner(calls, 64 * MiB),
+      run: fakeRunner(calls, 80 * MiB),
       io: imageIo(stick),
     });
-    expect(readFileSync(stick).some((b) => b !== 0)).toBe(false);
-    expect(calls).toContainEqual(["newfs_exfat", "-v", "BOOTIBLE", "/dev/rdisk9s1"]);
     expect(report.partition).toEqual({ index: 1, firstLba: 2048, lastLba: 2048 + 64 * 2048 - 1 });
-    expect(statSync(stick).size).toBe(64 * MiB);
-  });
-
-  it("stops with a reason when macOS does not find the new partition", () => {
-    const calls: string[][] = [];
-    expect(() =>
-      writePlanToDisk({
-        plan: { ...allyPlan(), files: [] },
-        disk: "/dev/disk9",
-        run: fakeRunner(calls, 256 * MiB),
-        io: imageIo(image(256 * MiB), false),
-        waitMs: 300,
-      }),
-    ).toThrow(/did not find \/dev\/disk9s1/);
-    expect(calls.some((c) => c[0]?.startsWith("newfs"))).toBe(false);
+    expect(
+      readFileSync(stick)
+        .subarray(0, 2048 * 512)
+        .every((b) => b === 0),
+    ).toBe(true);
+    expect(latin(partitionBytes(stick, 2048).subarray(3, 11))).toBe("EXFAT   ");
+    expect(statSync(stick).size).toBe(80 * MiB);
   });
 });

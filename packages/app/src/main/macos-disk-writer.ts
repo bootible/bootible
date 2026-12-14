@@ -2,23 +2,25 @@
  * The macOS writer: carries out a media plan (packages/core/src/media-plan.ts)
  * on a whole disk, a USB stick or a disk image attached with hdiutil.
  *
+ * Everything goes through the raw device /dev/rdiskN and nothing is mounted.
  * The base image and the partition table come from plan-table.ts, the same
- * bytes the Linux writer writes, through the raw device /dev/rdiskN. Writing
- * there and closing it makes macOS read the new table, and the partition
- * appears as /dev/diskNsM. Then newfs makes the file system the plan names and
- * the files are copied on. diskutil is used only to read the disk's details,
- * unmount and mount: its own partitioning adds an EFI partition to every GPT,
- * which the sticks do not have. Where the Mac's management refuses diskutil's
- * mount, the file system's own mount command is used instead.
+ * bytes the Linux writer writes. Then bootible builds the file system the plan
+ * names (fat32-volume.ts, exfat-volume.ts) straight onto the partition, with
+ * the plan's files and whatever the caller gathered beside them already in it.
+ * A Mac whose management refuses to mount USB sticks, and a macOS that no
+ * longer loads its exFAT driver from the command line, still get a complete
+ * stick. diskutil is used only to read the disk's details and to unmount.
  *
  * Opening the raw device needs root. The app runs this in a child process it
  * starts with an administrator prompt; CI runs it under sudo. It refuses the
  * startup disk and internal disks other than disk images.
  */
-import { closeSync, existsSync, fsyncSync, mkdtempSync, openSync, rmSync } from "node:fs";
+import { closeSync, fsyncSync, mkdtempSync, openSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { MediaPlan } from "@bootible/core";
+import { writeExfatVolume } from "./exfat-volume";
+import { writeFat32Volume } from "./fat32-volume";
 import {
   copyPlanFiles,
   type ExtraContents,
@@ -30,20 +32,21 @@ import {
   type WriteProgress,
   writePlanTable,
 } from "./plan-table";
+import {
+  mergeInto,
+  readFolder,
+  type VolumeDir,
+  type VolumeOptions,
+  type VolumeProgress,
+} from "./volume-files";
 
 const WHOLE_DISK = /^\/dev\/disk(\d+)$/;
 
-const NEWFS: Readonly<
-  Record<MediaPlan["partition"]["filesystem"], (label: string, raw: string) => [string, string[]]>
+const WRITE_VOLUME: Readonly<
+  Record<MediaPlan["partition"]["filesystem"], (o: VolumeOptions) => unknown>
 > = {
-  fat32: (label, raw) => ["newfs_msdos", ["-F", "32", "-v", label, raw]],
-  exfat: (label, raw) => ["newfs_exfat", ["-v", label, raw]],
-};
-
-/** Mounts a partition without Disk Arbitration, for Macs whose management refuses it. */
-const MOUNT: Readonly<Record<MediaPlan["partition"]["filesystem"], string>> = {
-  fat32: "/sbin/mount_msdos",
-  exfat: "/sbin/mount_exfat",
+  fat32: writeFat32Volume,
+  exfat: writeExfatVolume,
 };
 
 export interface DiskInfo {
@@ -93,12 +96,10 @@ export function refusals(disk: string, info: DiskInfo, startup: string): string[
 /** File access the writer needs, so tests can stand an image file in for the disk. */
 export interface DiskIo {
   openRaw(path: string): number;
-  exists(path: string): boolean;
 }
 
 const realIo: DiskIo = {
   openRaw: (path) => openSync(path, "r+"),
-  exists: existsSync,
 };
 
 export interface DiskWriteOptions {
@@ -109,16 +110,14 @@ export interface DiskWriteOptions {
   baseImage?: string;
   run?: Runner;
   io?: DiskIo;
-  /** How long to wait for macOS to find the new partition. */
-  waitMs?: number;
   /** Called as the base image is written. */
   onProgress?: WriteProgress;
-  /** Puts what the plan names besides its files (the Windows installer, the
-   *  driver) on the mounted stick, before the plan's files, and says what it put. */
-  fill?: (mountPoint: string) => ExtraContents;
+  /** What the plan names besides its files (the Windows installer, the driver),
+   *  gathered on this computer before the stick is erased, and what it holds. */
+  extra?: { root: VolumeDir; contents: ExtraContents };
+  /** Called as the files are written onto the stick. */
+  onFiles?: VolumeProgress;
 }
-
-const sleep = (ms: number) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
 /** Carry out a plan on a whole disk. Throws before writing if the disk or plan can't be written here. */
 export function writePlanToDisk(opts: DiskWriteOptions): PlanWriteReport {
@@ -133,67 +132,46 @@ export function writePlanToDisk(opts: DiskWriteOptions): PlanWriteReport {
   const reasons = refusals(disk, info, startupDisk(run));
   if (reasons.length > 0) throw new Error(`Nothing was written: ${reasons.join("; ")}.`);
 
-  run("diskutil", ["unmountDisk", "force", disk], true);
-  const raw = disk.replace("/dev/disk", "/dev/rdisk");
-  const fd = io.openRaw(raw);
-  let planned: ReturnType<typeof writePlanTable>;
+  // Everything that goes on the stick, gathered before anything is erased.
+  const folder = mkdtempSync(join(tmpdir(), "bootible-files-"));
   try {
-    planned = writePlanTable(
-      plan,
-      rawDiskOf(fd, info.sizeBytes, info.blockSize),
-      opts.baseImage,
-      opts.onProgress,
-    );
-    fsyncSync(fd);
-  } finally {
-    closeSync(fd);
-  }
-  const index = planned?.index ?? 1;
+    copyPlanFiles(plan.files, folder);
+    const root = readFolder(folder);
+    if (opts.extra) mergeInto(root, opts.extra.root);
+    // A plan that keeps the stick's table fills its first partition, where it is now.
+    const kept = plan.table === "keep" ? sliceSectors(run, `${disk}s1`, info.blockSize) : null;
 
-  // Closing the raw device makes macOS read the new table; wait for the partition to appear.
-  const slice = `${disk}s${index}`;
-  const deadline = Date.now() + (opts.waitMs ?? 15_000);
-  while (!io.exists(slice)) {
-    if (Date.now() > deadline)
-      throw new Error(`macOS did not find ${slice} after the table was written.`);
-    sleep(250);
-  }
-  // It may also have mounted whatever was on the stick before.
-  run("diskutil", ["unmountDisk", "force", disk], true);
-
-  const [newfs, args] = NEWFS[plan.partition.filesystem](plan.partition.label, `${raw}s${index}`);
-  run(newfs, args, true);
-  const mnt = mkdtempSync(join(tmpdir(), "bootible-mnt-"));
-  let wrote: ExtraContents = {};
-  try {
-    // A managed Mac may refuse mounts of removable disks through Disk
-    // Arbitration ("premount dissented"); as root the file system's own mount
-    // command still works, and is what such a Mac's owner types themselves.
-    let direct = false;
+    run("diskutil", ["unmountDisk", "force", disk], true);
+    const raw = disk.replace("/dev/disk", "/dev/rdisk");
+    const fd = io.openRaw(raw);
+    let partition: PlanWriteReport["partition"];
     try {
-      run("diskutil", ["mount", "-mountPoint", mnt, slice], true);
-    } catch {
-      run(MOUNT[plan.partition.filesystem], [slice, mnt], true);
-      direct = true;
-    }
-    try {
-      if (opts.fill) wrote = opts.fill(mnt);
-      copyPlanFiles(plan.files, mnt);
-      run("sync", []);
+      const rawDisk = rawDiskOf(fd, info.sizeBytes, info.blockSize);
+      const planned = writePlanTable(plan, rawDisk, opts.baseImage, opts.onProgress);
+      partition = planned ?? { index: 1, ...(kept as { firstLba: number; lastLba: number }) };
+      WRITE_VOLUME[plan.partition.filesystem]({
+        disk: rawDisk,
+        firstLba: partition.firstLba,
+        sectors: partition.lastLba - partition.firstLba + 1,
+        label: plan.partition.label,
+        root,
+        onProgress: opts.onFiles,
+      });
+      fsyncSync(fd);
     } finally {
-      if (direct) run("umount", [mnt], true);
-      else run("diskutil", ["unmountDisk", disk], true);
+      closeSync(fd);
     }
+    // macOS reads the new table when the raw device closes, and may mount the
+    // new volume: leave the stick unmounted, ready to pull out.
+    try {
+      run("diskutil", ["unmountDisk", disk], true);
+    } catch {
+      // Nothing was mounted.
+    }
+    return { partition, notWritten: notWrittenHere(plan, opts.extra?.contents) };
   } finally {
-    rmSync(mnt, { recursive: true, force: true });
+    rmSync(folder, { recursive: true, force: true });
   }
-
-  return {
-    partition: planned
-      ? { index, firstLba: planned.firstLba, lastLba: planned.lastLba }
-      : { index, ...sliceSectors(run, slice, info.blockSize) },
-    notWritten: notWrittenHere(plan, wrote),
-  };
 }
 
 /** Where a partition the writer did not make sits, from diskutil. */
