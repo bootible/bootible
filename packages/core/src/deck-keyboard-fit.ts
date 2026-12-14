@@ -22,7 +22,7 @@
 
 export const KEYBOARD_FIT_SCRIPT = ".local/share/bootible/steam-keyboard-fit.sh";
 export const KEYBOARD_FIT_UNIT = "bootible-steam-keyboard";
-const AUTOSTART = ".config/autostart/bootible-steam-keyboard.desktop";
+export const KEYBOARD_FIT_AUTOSTART = ".config/autostart/bootible-steam-keyboard.desktop";
 
 /** The script kept on the Deck. No "${" in it: this is a template literal. */
 export const KEYBOARD_FIT_SH = String.raw`#!/usr/bin/env bash
@@ -144,7 +144,7 @@ export function keyboardFitBlock(on: boolean): string {
     return `if [ -f "$HOME/${KEYBOARD_FIT_SCRIPT}" ]; then
   say "Steam keyboard fit: removing"
   systemctl --user disable --now ${unit}.path >/dev/null 2>&1 || true
-  rm -f "$HOME/${KEYBOARD_FIT_SCRIPT}" "$HOME/${AUTOSTART}" "$HOME/.config/systemd/user/${unit}.path" "$HOME/.config/systemd/user/${unit}.service"
+  rm -f "$HOME/${KEYBOARD_FIT_SCRIPT}" "$HOME/${KEYBOARD_FIT_AUTOSTART}" "$HOME/.config/systemd/user/${unit}.path" "$HOME/.config/systemd/user/${unit}.service"
   systemctl --user daemon-reload >/dev/null 2>&1 || true
   ok "Steam keyboard fit removed (the display scale applies to it again after the next login)"
 fi`;
@@ -174,7 +174,7 @@ PathChanged=%h/.config/kwinrc
 [Install]
 WantedBy=default.target
 BOOTIBLE_UNIT
-cat > "$HOME/${AUTOSTART}" <<BOOTIBLE_UNIT
+cat > "$HOME/${KEYBOARD_FIT_AUTOSTART}" <<BOOTIBLE_UNIT
 [Desktop Entry]
 Type=Application
 Name=bootible: Steam keyboard fit

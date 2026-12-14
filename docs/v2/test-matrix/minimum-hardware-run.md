@@ -68,17 +68,15 @@ This covers items 9, 10, 11, 12, 13, 14, 16 (Ally), 31, 32 and the part of 33 CI
    - Scan with your phone and allow it. Type your sync passphrase on the phone, not the Deck.
    - Run it, answering yes and no with A and B.
    - Check that no password was typed on the Deck.
-4. Open the three staged launchers (EmuDeck, Waydroid and StickDeck) once each.
-5. In Gaming Mode, judge the Steam keyboard at the scaled desktop: is it usable?
-6. Open the bootible AppImage in Gaming Mode and do the Deck lines of the [handheld test plan](handheld-test-plan.md).
-7. On your phone, sign in at `api.bootible.dev/account`. Add a passkey, sign out, then sign back in with it.
+4. Look at the Desktop Mode wallpaper: is it the one you chose?
+5. Open the three staged launchers (EmuDeck, Waydroid and StickDeck) once each.
+6. In Gaming Mode, judge the Steam keyboard at the scaled desktop: is it usable?
+7. Open the bootible AppImage in Gaming Mode and do the Deck lines of the [handheld test plan](handheld-test-plan.md).
+8. On your phone, sign in at `api.bootible.dev/account`. Add a passkey, sign out, then sign back in with it.
 
-This covers items 1 to 8, 16 (Deck), 17, 28 and 29. Claude checks over SSH:
-- Decky and its plugins, including the "Loaded" line;
-- Proton-GE;
-- Tailscale;
-- the Deck's name and address;
-- the Sunshine password leaving its file.
+This covers what CI can't of items 1 to 8, and items 16 (Deck), 17, 28 and 29. Claude checks over SSH that Steam loaded Decky's plugins, including the "Loaded" line.
+
+The nightly SteamOS VM now checks the rest of items 1 to 8 (see the table below), so none of it is checked again here.
 
 ## Session 4: AYN Thor
 
@@ -104,6 +102,11 @@ This tests both update paths on real devices. Claude also checks the Windows upd
 
 | Item | How it gets checked without you |
 |---|---|
+| 1. Clean reimage run, without the launchers | The nightly L3 job (`matrix.yml`) on a fresh SteamOS VM: Decky from nothing (`deck:decky`), Tailscale (`deck:tailscale`), the name and a fixed address (`deck:everything-on`, `deck:static-ip`). `deck:asks` runs the script from bootible.dev in a terminal, with sudo asking: it answers the sudo password question and the Sunshine password question, and checks the saved Sunshine password leaves the script's file |
+| 2, 3. Game Theme Music and Emuchievements pins | `deck:decky`: both install end to end with sudo, the fixed build is the one installed while the store's is broken, and Game Theme Music has its yt-dlp. Steam loading them needs Gaming Mode, so that is left to session 3 |
+| 5. Proton-GE download | `deck:proton-ge`: a fresh download into `compatibilitytools.d` |
+| 7. Wallpaper from the browser page | `deck:asks` carries a wallpaper in the script and checks the image lands on the Deck; `deck:wallpaper` does the same for the stick. Whether the desktop shows it is checked only if the VM runs Desktop Mode, so you still look at it once |
+| 8. Fit the Steam keyboard, without judging it | `deck:keyboard-fit`: the script and its watcher are installed, a display change runs it, and setup with the fit off removes it all. How it looks is left to you |
 | 15. Dolphin and 8BitDo with a separate administrator account | A GitHub Windows runner with a second administrator (`windows-real.yml`). It found the bug, which is fixed |
 | 18. Kept downloads | A real Microsoft download kept and reused on a GitHub Windows runner (`windows-real.yml`) |
 | 19. Windows download speed | Measured in that same CI job, on every run: 30.2 MB/s on 13 Dec 2026 |

@@ -129,6 +129,7 @@ export type { BundleFile, UsbBuildSpec } from "./bundle";
 export { buildUsbBundle, imageDevicePath } from "./bundle";
 export type { Bundle } from "./bundles";
 export { bundleModules } from "./bundles";
+export { PASSWORD_REMOVED } from "./carried-password";
 export type {
   AndroidInstall,
   AndroidSource,
@@ -183,6 +184,7 @@ export type {
 export { buildConfig, deepMerge, loadArtifact, serializeConfig } from "./config";
 export type { DeckyStorePlugin, FlatpakApp, PasswordManager } from "./deck-apps";
 export {
+  DECKY_PLUGIN_PINS,
   DECKY_STORE_URL,
   FLATPAK_APPS,
   fetchDeckyPlugins,
@@ -203,7 +205,13 @@ export type {
 export { DEFAULT_DECK_CONFIG, deckWallpaperFile, normalizeDeckConfig } from "./deck-config";
 export type { DeckImage } from "./deck-image";
 export { DECK_IMAGE_INDEX, resolveDeckImage } from "./deck-image";
-export { generateDeckProvision } from "./deck-provision";
+export {
+  KEYBOARD_FIT_AUTOSTART,
+  KEYBOARD_FIT_SCRIPT,
+  KEYBOARD_FIT_UNIT,
+} from "./deck-keyboard-fit";
+export { EMBEDDED_WALLPAPER_FILE, generateDeckProvision } from "./deck-provision";
+export { deckVerifyChecks } from "./deck-verify";
 export type {
   DeviceCapabilities,
   MediaMode,
