@@ -4,6 +4,13 @@
 // Needs a running emulator (ANDROID_SERIAL, or the only device adb lists) and the
 // Android SDK (ANDROID_HOME) for its build tools.
 //
+//   npx tsx test/android/adb-emulator.mts --real
+// The same setup against a real AYN Thor, plugged in with USB debugging allowed:
+// no stand-in settings app, no model or screen size answered for it, and no apps
+// (installing real ones needs their real APKs). It writes the controller settings
+// and the child-process limit, checks them, and puts them back with Undo. It
+// refuses an emulator, and more than one device unless ANDROID_SERIAL names one.
+//
 // The emulator stands in for an AYN Thor. It gets a stand-in of AYN's settings
 // app (com.odin.settings, how bootible tells an AYN device), and the read of its
 // model and screen size is answered with the Thor's. Everything else is the
@@ -11,17 +18,17 @@
 // AYN controller settings and the child-process limit, and putting them back.
 // Apps are stand-in APKs built here with each catalog app's package name, so
 // nothing is downloaded.
-import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { parseArgs } from "node:util";
 import {
   type AndroidConfig,
-  type AndroidStepEvent,
   androidCatalog,
   type DeviceEntry,
   loadRegistry,
   normalizeAndroidConfig,
+  type SetupStepEvent,
 } from "@bootible/core";
 import {
   type AdbResult,
@@ -32,21 +39,20 @@ import {
   type ReceiptEntry,
   undoAndroid,
 } from "../../packages/app/src/main/android-executor.ts";
+import { parseAdbDevices } from "../../packages/core/src/android-device.ts";
 import { androidPackageFor } from "../../packages/core/src/catalog.ts";
+import { adb as realAdb, run } from "./adb.mts";
+import { chooseDevice } from "./thor-capture-lib.ts";
 
 const repo = join(import.meta.dirname, "..", "..");
+const { values: args } = parseArgs({ options: { real: { type: "boolean", default: false } } });
+const real = args.real === true;
 const sdk = process.env.ANDROID_HOME ?? process.env.ANDROID_SDK_ROOT ?? "";
-if (!sdk || !existsSync(join(sdk, "build-tools"))) {
+if (!real && (!sdk || !existsSync(join(sdk, "build-tools")))) {
   console.error("No Android SDK was found. Set ANDROID_HOME to one with build-tools and a platform.");
   process.exit(2);
 }
 const work = mkdtempSync(join(tmpdir(), "bootible-adb-"));
-
-function run(cmd: string, args: string[]): string {
-  const r = spawnSync(cmd, args, { encoding: "utf8" });
-  if (r.status !== 0) throw new Error(`${cmd} ${args.join(" ")}: ${r.stderr || r.stdout || r.error?.message}`);
-  return r.stdout;
-}
 
 function newest(dir: string, has: string): string {
   const found = readdirSync(dir)
@@ -57,16 +63,26 @@ function newest(dir: string, has: string): string {
   return join(dir, last);
 }
 
-const buildTools = newest(join(sdk, "build-tools"), "aapt2");
-const androidJar = join(newest(join(sdk, "platforms"), "android.jar"), "android.jar");
-const keystore = join(work, "stand-in.jks");
-run("keytool", [
-  "-genkeypair", "-keystore", keystore, "-storepass", "stand-in", "-keypass", "stand-in",
-  "-alias", "stand-in", "-keyalg", "RSA", "-keysize", "2048", "-validity", "1", "-dname", "CN=bootible stand-in",
-]);
+/** The SDK tools and a throwaway signing key for stand-in APKs, made on first use. */
+let tools: { buildTools: string; androidJar: string; keystore: string } | undefined;
+function standInTools() {
+  if (tools) return tools;
+  const keystore = join(work, "stand-in.jks");
+  run("keytool", [
+    "-genkeypair", "-keystore", keystore, "-storepass", "stand-in", "-keypass", "stand-in",
+    "-alias", "stand-in", "-keyalg", "RSA", "-keysize", "2048", "-validity", "1", "-dname", "CN=bootible stand-in",
+  ]);
+  tools = {
+    buildTools: newest(join(sdk, "build-tools"), "aapt2"),
+    androidJar: join(newest(join(sdk, "platforms"), "android.jar"), "android.jar"),
+    keystore,
+  };
+  return tools;
+}
 
 /** A signed APK with no code that installs as `pkg`. */
 function standInApk(pkg: string): string {
+  const { buildTools, androidJar, keystore } = standInTools();
   const dir = join(work, pkg);
   mkdirSync(dir, { recursive: true });
   writeFileSync(
@@ -80,12 +96,7 @@ function standInApk(pkg: string): string {
   return apk;
 }
 
-const realAdb = (args: string[]): Promise<AdbResult> => {
-  const r = spawnSync("adb", args, { encoding: "utf8", timeout: 120_000 });
-  return Promise.resolve({ code: r.status ?? 1, stdout: r.stdout ?? "", stderr: r.stderr ?? r.error?.message ?? "" });
-};
-
-/** adb, with the model and screen size read as the Thor's. */
+/** adb, with the model and screen size read as the Thor's. A real Thor answers for itself. */
 const asThor = async (args: string[]): Promise<AdbResult> => {
   const r = await realAdb(args);
   const cmd = args.slice(args.indexOf("shell") + 1).join(" ");
@@ -100,14 +111,20 @@ const asThor = async (args: string[]): Promise<AdbResult> => {
   if (args.includes("shell") && cmd === "wm size") return { ...r, stdout: "Physical size: 1920x1080\n" };
   return r;
 };
+const thorAdb = real ? realAdb : asThor;
 
-const serial =
-  process.env.ANDROID_SERIAL ??
-  run("adb", ["devices"])
-    .split("\n")
-    .map((l) => l.split("\t"))
-    .find((p) => p[1]?.trim() === "device")?.[0];
-if (!serial) throw new Error("No emulator is running.");
+function pickSerial(): string {
+  const attached = parseAdbDevices(run("adb", ["devices", "-l"]));
+  if (real) {
+    const choice = chooseDevice(attached, process.env.ANDROID_SERIAL);
+    if ("error" in choice) throw new Error(choice.error);
+    return choice.serial;
+  }
+  const serial = process.env.ANDROID_SERIAL ?? attached.find((d) => d.state === "device")?.serial;
+  if (!serial) throw new Error("No emulator is running.");
+  return serial;
+}
+const serial = pickSerial();
 
 const registry = loadRegistry(
   join(repo, "registry/devices"),
@@ -115,7 +132,7 @@ const registry = loadRegistry(
 ) as DeviceEntry[];
 
 const receipts = new Map<string, ReceiptEntry[]>();
-const events: AndroidStepEvent[] = [];
+const events: SetupStepEvent[] = [];
 const apks = new Map<string, string>();
 const deps = (adb: ExecutorDeps["adb"]): ExecutorDeps => ({
   adb,
@@ -139,21 +156,25 @@ const check = (ok: boolean, message: string) => {
 const setting = async (key: string) =>
   (await realAdb(["-s", serial, "shell", "settings", "get", ...key.split("/")])).stdout.trim();
 
-// 1. As itself, the emulator is a device bootible doesn't know, so nothing is changed.
 const facts = await probe(deps(realAdb), serial);
-console.log(`emulator: ${facts.model}, Android ${facts.androidVersion} (API ${facts.sdk}), ${facts.abis.join(" ")}`);
-const unknown = await applyAndroid(deps(realAdb), {
-  serial,
-  config: normalizeAndroidConfig({ liftChildProcessLimit: true }),
-  dryRun: false,
-});
-check(Boolean(unknown.blocked) && unknown.ok === 0, `an unknown device is refused (${unknown.blocked})`);
+console.log(`${real ? "device" : "emulator"}: ${facts.model}, Android ${facts.androidVersion} (API ${facts.sdk}), ${facts.abis.join(" ")}`);
+if (!real) {
+  // 1. As itself, the emulator is a device bootible doesn't know, so nothing is changed.
+  const unknown = await applyAndroid(deps(realAdb), {
+    serial,
+    config: normalizeAndroidConfig({ liftChildProcessLimit: true }),
+    dryRun: false,
+  });
+  check(Boolean(unknown.blocked) && unknown.ok === 0, `an unknown device is refused (${unknown.blocked})`);
 
-// 2. Dressed as a Thor: AYN's settings app is there, and the model reads as the Thor's.
-run("adb", ["-s", serial, "install", "-r", standInApk("com.odin.settings")]);
-const apps = androidCatalog()
-  .filter((a) => a.android && ["github", "fdroid"].includes(a.android.source.kind))
-  .slice(0, 3);
+  // 2. Dressed as a Thor: AYN's settings app is there, and the model reads as the Thor's.
+  run("adb", ["-s", serial, "install", "-r", standInApk("com.odin.settings")]);
+}
+const apps = real
+  ? []
+  : androidCatalog()
+      .filter((a) => a.android && ["github", "fdroid"].includes(a.android.source.kind))
+      .slice(0, 3);
 for (const a of apps) {
   const pkg = androidPackageFor(a.android as NonNullable<typeof a.android>, facts.abis);
   apks.set(pkg, standInApk(pkg));
@@ -174,11 +195,11 @@ const before = Object.fromEntries(
   ),
 );
 
-const plan = await planFor(deps(asThor), serial, config);
+const plan = await planFor(deps(thorAdb), serial, config);
 check(plan.device?.id === "ayn-thor", `it is recognised as the AYN Thor (${plan.device?.id ?? "not recognised"})`);
 check(plan.facts?.vendor === "ayn", `AYN's settings app is found (${plan.facts?.vendor ?? "none"})`);
 
-const applied = await applyAndroid(deps(asThor), { serial, config, dryRun: false });
+const applied = await applyAndroid(deps(thorAdb), { serial, config, dryRun: false });
 for (const e of events.filter((e) => e.status !== "running")) console.log(`  ${e.status}: ${e.label}${e.detail ? ` (${e.detail})` : ""}`);
 check(!applied.blocked && applied.failed === 0, `the setup applies with no failed steps (${applied.ok} ok, ${applied.skipped} skipped, ${applied.failed} failed)`);
 const packages = (await realAdb(["-s", serial, "shell", "pm", "list", "packages"])).stdout;
@@ -202,24 +223,24 @@ check(
 
 // 3. Again: nothing fails and every change keeps its first undo.
 events.length = 0;
-const again = await applyAndroid(deps(asThor), { serial, config, dryRun: false });
+const again = await applyAndroid(deps(thorAdb), { serial, config, dryRun: false });
 check(again.failed === 0, `applying again fails nothing (${again.ok} ok, ${again.skipped} skipped)`);
 const receipt = receipts.get(plan.facts?.deviceId ?? "") ?? [];
 check(new Set(receipt.map((r) => r.id)).size === receipt.length, "each change is in the undo list once");
 
 // 4. Undo puts every setting back as it was.
-const undone = await undoAndroid(deps(asThor), serial);
+const undone = await undoAndroid(deps(thorAdb), serial);
 check(undone.failed === 0, `Undo puts everything back (${undone.ok} ok, ${undone.failed} failed)`);
 for (const [key, was] of Object.entries(before)) {
   check((await setting(key)) === was, `${key} is back to ${was}`);
 }
 
-for (const pkg of [...apks.keys(), "com.odin.settings"]) await realAdb(["-s", serial, "uninstall", pkg]);
+if (!real) for (const pkg of [...apks.keys(), "com.odin.settings"]) await realAdb(["-s", serial, "uninstall", pkg]);
 
 const summary = [
-  "### PC app's Android setup on an emulator dressed as the AYN Thor",
+  real ? "### PC app's Android setup on a real AYN Thor" : "### PC app's Android setup on an emulator dressed as the AYN Thor",
   "",
-  `Android ${facts.androidVersion} (API ${facts.sdk}), ${facts.abis.join(" ")}. Apps: ${[...apks.keys()].join(", ")}.`,
+  `Android ${facts.androidVersion} (API ${facts.sdk}), ${facts.abis.join(" ")}. Apps: ${[...apks.keys()].join(", ") || "none"}.`,
   "",
   failures.length === 0 ? "All checks passed." : failures.map((f) => `- FAIL: ${f}`).join("\n"),
 ];
