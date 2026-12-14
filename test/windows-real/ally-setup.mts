@@ -460,10 +460,20 @@ if (!before) {
       const together = tryApollo(`with ${apolloName} started while Sunshine runs`);
       ps("Stop-Service -Name SunshineService -Force -ErrorAction SilentlyContinue");
       const alone = tryApollo(`with ${apolloName} started and Sunshine stopped`);
-      ps(
-        "Start-Service -Name SunshineService -ErrorAction SilentlyContinue; Start-Sleep -Seconds 15",
+      // Give Sunshine back once nothing of Apollo's is left running, as after
+      // a person turns Apollo off.
+      const apolloLeft = ps(
+        "$end = (Get-Date).AddSeconds(30); while ((Get-Date) -lt $end -and (Get-Process | Where-Object { $_.Path -like 'C:\\Program Files\\Apollo\\*' })) { Start-Sleep -Seconds 1 }; (Get-Process | Where-Object { $_.Path -like 'C:\\Program Files\\Apollo\\*' } | ForEach-Object { $_.Name }) -join ', '",
+      );
+      const sunAgainAt = new Date().toISOString();
+      const sunStartError = ps(
+        "try { Start-Service -Name SunshineService -ErrorAction Stop } catch { $_.Exception.Message }; $end = (Get-Date).AddSeconds(30); while ((Get-Date) -lt $end -and -not (Get-NetTCPConnection -LocalPort 47990 -State Listen -ErrorAction SilentlyContinue)) { Start-Sleep -Seconds 1 }",
+      );
+      const sunScm = ps(
+        `Get-WinEvent -FilterHashtable @{ LogName = 'System'; ProviderName = 'Service Control Manager'; StartTime = [datetime]'${sunAgainAt}' } -ErrorAction SilentlyContinue | Where-Object { $_.Message -match 'Sunshine' } | Select-Object -First 2 | ForEach-Object { $_.Message -replace '\\s+', ' ' }`,
       );
       const after = streamingHosts();
+      if (after) notes.push(...hostRows("with Sunshine started again after Apollo", after));
 
       record(
         "13",
@@ -517,7 +527,11 @@ if (!before) {
         alone.ran
           ? back
             ? "SunshineService running with its web page again"
-            : "SunshineService did not get its service and web page back"
+            : `SunshineService did not get its service and web page back (${
+                [apolloLeft && `still running from Apollo: ${apolloLeft}`, sunStartError, sunScm]
+                  .filter(Boolean)
+                  .join("; ") || "no error was given"
+              })`
           : "Apollo never ran, so there was nothing to come back from",
       );
     }
