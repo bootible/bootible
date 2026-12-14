@@ -1,7 +1,8 @@
 name: Windows for real
 
-# Three checks that used to need a person and a handheld (hardware-tasks.md
-# items 15, 18 and 19), run on GitHub's Windows runners instead:
+# Checks that used to need a person and a handheld (hardware-tasks.md items 13,
+# 14, 15, 18 and 19, and the log line in item 9), run on GitHub's Windows
+# runners instead:
 #
 # - two-accounts: Dolphin and 8BitDo installed by a second administrator, as
 #   when someone else approves the permission prompt on a handheld whose person
@@ -9,6 +10,11 @@ name: Windows for real
 # - kept-download: the Ally clean-install stick's real Windows download from
 #   Microsoft, its speed in the summary, and a second write that uses the kept
 #   download instead of fetching it again.
+# - ally-setup: an Ally setup with Apollo and Sunshine, made by core as the app
+#   makes its kit and run to the end. The app's own Verify must find Apollo,
+#   Apollo must sit beside Sunshine without taking its folder, settings, service
+#   or ports, the announce on UDP 24474 must reach a listener as this build, and
+#   the log must name no runstrip.bat.
 #
 # Nothing here writes a USB drive or opens the app. Something the runner can't
 # give (Microsoft refusing a data-centre address, a maker's site refusing the
@@ -20,6 +26,12 @@ on:
       - "packages/core/src/maker-download.ts"
       - "packages/core/src/catalog.ts"
       - "packages/core/src/apps.ts"
+      - "packages/core/src/strip.ts"
+      - "packages/core/src/winget.ts"
+      - "packages/core/src/github-install.ts"
+      - "packages/core/src/ally-modules.ts"
+      - "packages/core/src/windows-verify.ts"
+      - "packages/core/src/beacon.ts"
       - "packages/app/src/main/iso-source.ts"
       - "packages/app/src/main/kept-downloads.ts"
       - "packages/app/src/main/media-staging.ts"
@@ -34,6 +46,12 @@ on:
       - "packages/core/src/maker-download.ts"
       - "packages/core/src/catalog.ts"
       - "packages/core/src/apps.ts"
+      - "packages/core/src/strip.ts"
+      - "packages/core/src/winget.ts"
+      - "packages/core/src/github-install.ts"
+      - "packages/core/src/ally-modules.ts"
+      - "packages/core/src/windows-verify.ts"
+      - "packages/core/src/beacon.ts"
       - "packages/app/src/main/iso-source.ts"
       - "packages/app/src/main/kept-downloads.ts"
       - "packages/app/src/main/media-staging.ts"
@@ -86,3 +104,20 @@ jobs:
         run: npm ci -w @bootible/app -w @bootible/core --include-workspace-root
       - name: Download Windows from Microsoft, then write again from the kept download
         run: npx tsx test/windows-real/kept-download.mts
+
+  ally-setup:
+    name: Ally setup with Apollo, Sunshine and the announce
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+      - name: Install
+        run: npm ci -w @bootible/core --include-workspace-root
+      - name: Run the setup in Windows PowerShell 5.1 and check Apollo, the announce and the log
+        # The script itself starts powershell.exe (5.1), as bootible.bat does on
+        # a handheld. The runner's account is an administrator with no prompt.
+        run: npx tsx test/windows-real/ally-setup.mts

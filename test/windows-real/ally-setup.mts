@@ -1,0 +1,466 @@
+// A ROG Ally setup with Apollo and Sunshine, made by core the way the app makes
+// its kit (packages/app/src/main/strip-kit.ts), run end to end on a GitHub
+// Windows runner. It checks hardware-tasks.md items 13 and 14 and the log line
+// in item 9:
+//
+//   13  Apollo installs, the app's own Verify finds it, and it sits beside
+//       Sunshine: its own folder and service, Sunshine's folder, settings and
+//       service left alone.
+//   14  The end-of-setup announce on UDP port 24474 reaches a listener, and the
+//       app's beacon parser takes it as the device it just built.
+//    9  The setup log names no runstrip.bat, a file neither the kit nor a script
+//       made on bootible.dev has.
+//
+//   npx tsx test/windows-real/ally-setup.mts
+//
+// Run from the repository root, elevated (a runner's account is). It writes the
+// job summary to $GITHUB_STEP_SUMMARY. Anything the runner can't give (no
+// winget, a download refused, broadcasts not looped back) is "not checked" with
+// the reason, never a failure: a failure means the setup is wrong.
+import { spawn, spawnSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { createSocket } from "node:dgram";
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { join } from "node:path";
+import {
+  BEACON_PORT,
+  buildConfig,
+  buildSettings,
+  generateStripLauncher,
+  generateStripScript,
+  parseBeacon,
+  parseVerifyOutput,
+  readProbedManifest,
+  resolveModules,
+  type UsbBuildRequest,
+  type VerifyCheck,
+  verifyPlan,
+} from "@bootible/core";
+
+const ROOT = "C:\\bootible";
+const KIT = "C:\\bootible-prep";
+const SETUP_LIMIT_MS = 45 * 60_000;
+const BEACON_WAIT_MS = 60_000;
+
+type Result = "passed" | "failed" | "not checked";
+const rows: { item: string; check: string; result: Result; detail: string }[] = [];
+const notes: string[] = [];
+const record = (item: string, check: string, result: Result, detail = "") => {
+  rows.push({ item, check, result, detail });
+  const tag = result === "failed" ? "error" : result === "not checked" ? "warning" : "notice";
+  console.log(`::${tag} title=${item}: ${check}::${result}${detail ? `: ${detail}` : ""}`);
+};
+
+/** Run PowerShell 5.1 code from a file (no command-line quoting) and return what it printed. */
+function ps(code: string): string {
+  const file = join(KIT, "probe.ps1");
+  writeFileSync(file, code, "utf8");
+  const r = spawnSync(
+    "powershell.exe",
+    ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", file],
+    {
+      encoding: "utf8",
+      maxBuffer: 32 * 1024 * 1024,
+    },
+  );
+  return `${r.stdout ?? ""}`.trim();
+}
+
+/** A log written by Windows PowerShell 5.1's Tee-Object is UTF-16 with a BOM. */
+function readLog(path: string): string {
+  if (!existsSync(path)) return "";
+  const buf = readFileSync(path);
+  if (buf[0] === 0xff && buf[1] === 0xfe) return buf.subarray(2).toString("utf16le");
+  return buf.toString("utf8").replace(/^\uFEFF/, "");
+}
+
+// It installs apps and wipes C:\bootible, so it runs only on a throwaway runner.
+if (process.env.GITHUB_ACTIONS !== "true") {
+  console.error("ally-setup.mts changes the machine it runs on; it runs only on a GitHub runner.");
+  process.exit(2);
+}
+
+// ── The setup, made by core as the app makes its kit ────────────────────────────
+// Sunshine is the remote-access choice and Apollo comes from the app list. Razer
+// Synapse is left out: its installer is Razer's own window, for a person to
+// finish, and it wants Razer hardware the runner doesn't have.
+const req: UsbBuildRequest = {
+  modules: [],
+  remoteAccess: { sunshine: true },
+  selectedApps: ["apollo"],
+  account: { mode: "local" },
+};
+const buildId = randomBytes(6).toString("hex");
+const config = buildConfig({
+  device: "rog-ally",
+  modules: resolveModules(req),
+  settings: { ...buildSettings(req), build_id: buildId },
+});
+rmSync(KIT, { recursive: true, force: true });
+rmSync(ROOT, { recursive: true, force: true });
+mkdirSync(KIT, { recursive: true });
+const script = join(KIT, "bootible.ps1");
+// The same byte order mark the app writes, so Windows PowerShell 5.1 reads UTF-8.
+writeFileSync(script, `\uFEFF${generateStripScript(config)}`, "utf8");
+writeFileSync(join(KIT, "bootible.bat"), generateStripLauncher(), "ascii");
+notes.push(
+  `- The setup: modules ${config.modules?.join(", ")}; apps ${req.selectedApps?.join(", ")}; build ${buildId}.`,
+);
+
+// ── The listener the app's "Find my device" would be ───────────────────────────
+const beacons: { from: string; mine: boolean; buildId: string; hostname: string }[] = [];
+let selfTestSeen = false;
+const selfTest = `bootible-selftest-${buildId}`;
+const listener = createSocket({ type: "udp4", reuseAddr: true });
+listener.on("message", (buf, from) => {
+  if (buf.toString("utf8") === selfTest) {
+    selfTestSeen = true;
+    return;
+  }
+  const device = parseBeacon(buf, buildId);
+  if (device) {
+    beacons.push({
+      from: from.address,
+      mine: device.mine,
+      buildId: device.buildId,
+      hostname: device.hostname,
+    });
+  }
+});
+const bound = await new Promise<string>((resolve) => {
+  listener.once("error", (e) => resolve(e.message));
+  listener.bind(BEACON_PORT, () => resolve(""));
+});
+
+// Can this runner hear its own broadcast at all? If not, a missing beacon says
+// nothing about the setup.
+if (!bound) {
+  const sender = createSocket("udp4");
+  await new Promise<void>((resolve) => sender.bind(0, () => resolve()));
+  sender.setBroadcast(true);
+  for (let i = 0; i < 5 && !selfTestSeen; i++) {
+    sender.send(selfTest, BEACON_PORT, "255.255.255.255");
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  sender.close();
+}
+
+// ── Run it, as bootible.bat does: elevated, then the user-scope queue ──────────
+console.log(`--- running ${script} ---`);
+const started = Date.now();
+const exit = await new Promise<number | "timeout">((resolve) => {
+  const child = spawn(
+    "powershell.exe",
+    ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script, "-FromLauncher"],
+    { stdio: ["pipe", "inherit", "inherit"], cwd: KIT },
+  );
+  // The kit asks for a GitHub user when no SSH key was chosen; Enter skips it.
+  child.stdin.end("\r\n");
+  const timer = setTimeout(() => {
+    spawnSync("taskkill", ["/PID", String(child.pid), "/T", "/F"]);
+    resolve("timeout");
+  }, SETUP_LIMIT_MS);
+  child.on("close", (code) => {
+    clearTimeout(timer);
+    resolve(code ?? 1);
+  });
+});
+const minutes = ((Date.now() - started) / 60_000).toFixed(1);
+notes.push(`- The setup script ran for ${minutes} minutes and exited ${exit}.`);
+const userInstalls = join(ROOT, "user-installs.ps1");
+if (existsSync(userInstalls)) {
+  console.log("--- user-installs.ps1, as bootible.bat runs it ---");
+  spawnSync("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", userInstalls], {
+    stdio: "inherit",
+  });
+}
+
+const log = readLog(join(ROOT, "strip.log"));
+console.log("--- strip.log ---");
+console.log(log);
+const finished = log.includes("bootible strip complete");
+const wingetMissing =
+  /winget(\.exe)?' is not recognized|The term 'winget'/i.test(log) ||
+  !ps("(Get-Command winget -ErrorAction SilentlyContinue).Source");
+
+if (exit === "timeout") {
+  record(
+    "9, 13, 14",
+    "Setup ran to the end",
+    "failed",
+    `still running after ${SETUP_LIMIT_MS / 60_000} minutes`,
+  );
+} else if (!finished) {
+  record("9, 13, 14", "Setup ran to the end", "failed", "the log has no 'bootible strip complete'");
+} else {
+  record("9, 13, 14", "Setup ran to the end", "passed");
+}
+
+// ── Item 9: the runstrip log line ─────────────────────────────────────────────
+if (!log) {
+  record("9", "The log names no runstrip.bat", "failed", `no log at ${ROOT}\\strip.log`);
+} else if (/runstrip/i.test(log)) {
+  const line = log.split(/\r?\n/).find((l) => /runstrip/i.test(l)) ?? "";
+  record("9", "The log names no runstrip.bat", "failed", line.trim());
+} else {
+  const queued = log.split(/\r?\n/).find((l) => l.includes("install for your account"));
+  record(
+    "9",
+    "The log names no runstrip.bat",
+    "passed",
+    queued
+      ? `queued line: ${queued.replace(/^\[[^\]]*\]\s*/, "")}`
+      : "nothing had to finish in the person's session on this run",
+  );
+}
+
+// ── Item 13: the app's own Verify, from the build.json the setup saved ─────────
+const manifestText = existsSync(join(ROOT, "build.json"))
+  ? readFileSync(join(ROOT, "build.json"), "utf8")
+  : "";
+const manifest = readProbedManifest(manifestText);
+let checks: VerifyCheck[] = [];
+if (!manifest) {
+  record("13", "Verify finds Apollo", "failed", `no build manifest at ${ROOT}\\build.json`);
+} else {
+  const plan = verifyPlan(manifest);
+  if (plan.upload) writeFileSync(plan.upload, plan.script, "ascii");
+  // The app runs it through the device's login shell, which is cmd by default.
+  const v = spawnSync("cmd.exe", ["/c", plan.remote], {
+    encoding: "utf8",
+    maxBuffer: 32 * 1024 * 1024,
+    timeout: 600_000,
+  });
+  checks = parseVerifyOutput(v.stdout ?? "");
+  const apollo = checks.find((c) => c.id === "apps:github:apollo");
+  const fetchLine = log
+    .split(/\r?\n/)
+    .find((l) => /apollo (download failed|elevated install gave)|no asset matched/i.test(l));
+  if (!apollo) {
+    record("13", "Verify finds Apollo", "failed", "Verify has no check for Apollo");
+  } else if (apollo.status === "pass") {
+    record("13", "Verify finds Apollo", "passed");
+  } else if (
+    fetchLine &&
+    /download failed/i.test(fetchLine) &&
+    /\(4\d\d\)|\(5\d\d\)|remote server|Unable to connect|timed out|could not be resolved|underlying connection/i.test(
+      fetchLine,
+    )
+  ) {
+    record(
+      "13",
+      "Verify finds Apollo",
+      "not checked",
+      `GitHub refused the runner: ${fetchLine.replace(/^\[[^\]]*\]\s*/, "")}`,
+    );
+  } else {
+    record(
+      "13",
+      "Verify finds Apollo",
+      "failed",
+      `${apollo.status}: ${apollo.detail}${fetchLine ? ` (log: ${fetchLine.replace(/^\[[^\]]*\]\s*/, "").trim()})` : ""}`,
+    );
+  }
+}
+
+// ── Item 13: Apollo beside Sunshine ───────────────────────────────────────────
+type Facts = {
+  services: { Name: string; State: string; StartMode: string; PathName: string }[];
+  entries: { DisplayName: string; DisplayVersion: string; UninstallString: string }[];
+  tcp: { port: number; path: string }[];
+  udp: { port: number; path: string }[];
+  sunshineExe: boolean;
+  sunshineConf: string[];
+};
+const factsJson = ps(`
+$keys = 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*', 'HKLM:\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*', 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*'
+$ports = 47984, 47989, 47990, 47998, 47999, 48000, 48010
+function Owner($id) { $p = Get-Process -Id $id -ErrorAction SilentlyContinue; if ($p.Path) { $p.Path } else { "pid $id" } }
+[pscustomobject]@{
+  services = @(Get-CimInstance Win32_Service | Where-Object { $_.Name -match 'sunshine|apollo' -or $_.PathName -match 'sunshine|apollo' } | Select-Object Name, State, StartMode, PathName)
+  entries = @(Get-ItemProperty $keys -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -match '^(Sunshine|Apollo)' } | Select-Object DisplayName, DisplayVersion, UninstallString)
+  tcp = @(Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue | Where-Object { $ports -contains $_.LocalPort } | ForEach-Object { [pscustomobject]@{ port = [int]$_.LocalPort; path = (Owner $_.OwningProcess) } } | Sort-Object port, path -Unique)
+  udp = @(Get-NetUDPEndpoint -ErrorAction SilentlyContinue | Where-Object { $ports -contains $_.LocalPort } | ForEach-Object { [pscustomobject]@{ port = [int]$_.LocalPort; path = (Owner $_.OwningProcess) } } | Sort-Object port, path -Unique)
+  sunshineExe = (Test-Path 'C:\\Program Files\\Sunshine\\sunshine.exe')
+  sunshineConf = @(Get-Content 'C:\\Program Files\\Sunshine\\config\\sunshine.conf' -ErrorAction SilentlyContinue)
+} | ConvertTo-Json -Depth 4 -Compress`);
+let facts: Facts | null = null;
+try {
+  facts = JSON.parse(factsJson) as Facts;
+} catch {
+  record(
+    "13",
+    "Apollo beside Sunshine",
+    "not checked",
+    `couldn't read the services and ports: ${factsJson.slice(0, 200)}`,
+  );
+}
+if (facts) {
+  const services = facts.services ?? [];
+  const apolloEntry = (facts.entries ?? []).find((e) => /^Apollo/.test(e.DisplayName));
+  const sunService = services.find((s) => s.Name === "SunshineService");
+  const apolloServices = services.filter((s) => /apollo/i.test(`${s.Name} ${s.PathName}`));
+  const apolloDir =
+    apolloEntry?.UninstallString?.replace(/^"|"$/g, "").replace(/\\[^\\]*$/, "") ?? "";
+  notes.push(
+    "",
+    "Streaming hosts on the runner after the setup:",
+    "",
+    "| What | Seen |",
+    "|---|---|",
+    ...(facts.entries ?? []).map(
+      (e) =>
+        `| Installed | ${e.DisplayName} ${e.DisplayVersion ?? ""} (\`${e.UninstallString}\`) |`,
+    ),
+    ...services.map(
+      (s) => `| Service | ${s.Name}: ${s.State}, starts ${s.StartMode} (\`${s.PathName}\`) |`,
+    ),
+    ...(facts.tcp ?? []).map((t) => `| TCP ${t.port} | \`${t.path}\` |`),
+    ...(facts.udp ?? []).map((t) => `| UDP ${t.port} | \`${t.path}\` |`),
+    "",
+  );
+  const sunshineOrigins = (facts.sunshineConf ?? []).some((l) =>
+    /^\s*csrf_allowed_origins\s*=/.test(l),
+  );
+  if (!facts.sunshineExe) {
+    record(
+      "13",
+      "Apollo beside Sunshine",
+      "not checked",
+      wingetMissing
+        ? "Sunshine installs with winget, and this runner has no winget"
+        : "Sunshine is not installed, so there is nothing for Apollo to sit beside",
+    );
+  } else if (!apolloEntry) {
+    record(
+      "13",
+      "Apollo beside Sunshine",
+      "not checked",
+      "Apollo is not installed (see Verify finds Apollo)",
+    );
+  } else {
+    const problems: string[] = [];
+    if (/\\Sunshine$/i.test(apolloDir))
+      problems.push(`Apollo went into Sunshine's folder (${apolloDir})`);
+    if (!sunService) problems.push("SunshineService is gone");
+    if (apolloServices.length === 0) problems.push("Apollo has no service of its own");
+    if (apolloServices.some((s) => s.Name === "SunshineService"))
+      problems.push("Apollo took over SunshineService");
+    if (!sunshineOrigins)
+      problems.push("Sunshine's settings lost the web page addresses the setup wrote");
+    // Each streaming port has one owner; two programs on one port would be the fight.
+    const owners = new Map<string, Set<string>>();
+    for (const t of [
+      ...(facts.tcp ?? []).map((t) => ({ ...t, p: `TCP ${t.port}` })),
+      ...(facts.udp ?? []).map((t) => ({ ...t, p: `UDP ${t.port}` })),
+    ]) {
+      const set = owners.get(t.p) ?? new Set<string>();
+      set.add(t.path);
+      owners.set(t.p, set);
+    }
+    for (const [port, set] of owners)
+      if (set.size > 1) problems.push(`${port} is held by ${[...set].join(" and ")}`);
+    record(
+      "13",
+      "Apollo beside Sunshine",
+      problems.length ? "failed" : "passed",
+      problems.length
+        ? problems.join("; ")
+        : `Apollo in ${apolloDir} with ${apolloServices.map((s) => `${s.Name} (${s.State})`).join(", ")}; SunshineService ${sunService?.State}`,
+    );
+  }
+}
+
+// ── Item 14: the announce on 24474 ────────────────────────────────────────────
+if (bound) {
+  record(
+    "14",
+    "Announce on port 24474",
+    "not checked",
+    `couldn't listen on UDP ${BEACON_PORT}: ${bound}`,
+  );
+} else if (!selfTestSeen) {
+  record(
+    "14",
+    "Announce on port 24474",
+    "not checked",
+    "this runner doesn't deliver a broadcast to a listener on the same machine",
+  );
+} else {
+  const deadline = Date.now() + BEACON_WAIT_MS;
+  while (!beacons.some((b) => b.mine) && Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+  const mine = beacons.find((b) => b.mine);
+  const beaconLine =
+    log
+      .split(/\r?\n/)
+      .find((l) => /beacon/i.test(l))
+      ?.replace(/^\[[^\]]*\]\s*/, "") ?? "";
+  if (mine) {
+    record(
+      "14",
+      "Announce on port 24474",
+      "passed",
+      `from ${mine.from} as ${mine.hostname}, build ${mine.buildId}`,
+    );
+  } else if (!finished) {
+    record("14", "Announce on port 24474", "failed", "the setup did not reach the announce");
+  } else {
+    const other = beacons.map((b) => b.buildId).join(", ");
+    record(
+      "14",
+      "Announce on port 24474",
+      "failed",
+      `no beacon with build ${buildId} in ${BEACON_WAIT_MS / 1000} s after the setup${other ? ` (heard ${other})` : ""}${beaconLine ? `; log: ${beaconLine}` : ""}`,
+    );
+  }
+}
+listener.close();
+
+// ── The rest of Verify, for the record ────────────────────────────────────────
+if (checks.length) {
+  notes.push(
+    "",
+    "<details><summary>Every Verify check</summary>",
+    "",
+    "| Check | Result | Detail |",
+    "|---|---|---|",
+    ...checks.map((c) => `| ${c.label} | ${c.status} | ${c.detail.replace(/\|/g, "\\|")} |`),
+    "",
+    "The removals pass on a runner because it never had the factory apps; they still need the real Ally.",
+    "",
+    "</details>",
+  );
+}
+
+// ── Summary ───────────────────────────────────────────────────────────────────
+const failed = rows.some((r) => r.result === "failed");
+const summary = [
+  "## Items 13, 14 and 9: an Ally setup with Apollo and Sunshine",
+  "",
+  "| Item | Check | Result | Detail |",
+  "|---|---|---|---|",
+  ...rows.map(
+    (r) =>
+      `| ${r.item} | ${r.check} | ${r.result === "failed" ? "**failed**" : r.result} | ${r.detail.replace(/\|/g, "\\|")} |`,
+  ),
+  "",
+  ...notes,
+  "",
+  failed
+    ? "**Failed:** the setup is wrong somewhere above."
+    : "**Passed**, apart from anything marked not checked.",
+  "",
+].join("\n");
+if (process.env.GITHUB_STEP_SUMMARY)
+  appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary, "utf8");
+console.log(summary);
+process.exit(failed ? 1 : 0);

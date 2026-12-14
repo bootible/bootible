@@ -113,6 +113,18 @@ describe("generateTwoPassInstall", () => {
     expect(block).not.toContain("BootibleUserInstall");
     expect(block).toContain("Not installed:");
   });
+  it("names no runstrip.bat in the log, which neither the kit nor bootible.dev has", () => {
+    const block = generateTwoPassInstall(
+      getWingetInstallCommands(["A"]),
+      "$Root",
+      "Write-Strip",
+      "launcher",
+    );
+    expect(block).not.toMatch(/runstrip/i);
+    expect(block).toContain(
+      'Write-Strip "$($bootRetry.Count) app(s) install for your account when this window is done (no restart)"',
+    );
+  });
 });
 
 function powershell(): string | null {
