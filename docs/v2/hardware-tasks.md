@@ -40,12 +40,12 @@ Most of these are seen in one go by a clean reimage and a full setup run.
    - The first window with A pressed, and the Windows permission prompt.
    - The removals taking apps off (they were already gone).
    - Razer's installer, which was finished by hand.
-   - The log line that still names runstrip.bat in a script made on bootible.dev.
+   - Done: the log line that named runstrip.bat. No setup has one, so since 14 Dec 2026 the line says the apps install for your account when the window is done, and `windows-real.yml` (job `ally-setup`) checks the log on a GitHub Windows runner.
 10. [ ] **A stick written by a build with the media plan.** A Deck stick from such a build ran clean; an Ally stick has not been run.
 11. [ ] **Sign-in install notice.** Seen on a Windows 11 PC. Not seen on a handheld, in a game or in the full-screen Xbox experience.
 12. [ ] **A and B for yes and no.** Not pressed on a real Ally. Two things to see: the Ally's own buttons reach the script when Armoury Crate is in its desktop control mode, and the script's window counts as "in front" in Windows Terminal.
-13. [ ] **Apollo.** Not run on an Ally: the install, the check that finds it afterwards, and Apollo beside Sunshine.
-14. [ ] **Announce on port 24474.** No Ally has announced itself yet.
+13. [x] **Apollo.** The install, the check that finds it afterwards, and Apollo beside Sunshine. Checked on a GitHub Windows runner by `.github/workflows/windows-real.yml`, job `ally-setup` (14 Dec 2026): Apollo installs into its own folder with its own service, Verify finds it, and Sunshine keeps its folder, settings, service and ports, also with Apollo's service started. On one run Apollo's own installer crashed part way, and Verify still called it installed. Fixed: Verify now says it waits for the next sign-in, and the runner plays that sign-in and checks Apollo installs then. Streaming with Apollo is not covered: a runner has no screen to stream.
+14. [x] **Announce on port 24474.** Checked by the same job (14 Dec 2026): a listener on the runner heard the setup's announce, and the app's beacon parser took it as this build.
 15. [x] **Dolphin and 8BitDo with a separate administrator account.** They unpack into the programs folder of whoever approved the permission prompt. Only matters on a handheld with two accounts. Checked on a GitHub Windows runner by `.github/workflows/windows-real.yml` (13 Dec 2026): it was true, and both apps landed in the approver's profile. Fixed: they now go to the folders of the person signed in, with their Start menu shortcuts.
 
 ## Deck and Ally together

@@ -226,23 +226,56 @@ const manifestText = existsSync(join(ROOT, "build.json"))
   ? readFileSync(join(ROOT, "build.json"), "utf8")
   : "";
 const manifest = readProbedManifest(manifestText);
-let checks: VerifyCheck[] = [];
-if (!manifest) {
-  record("13", "Verify finds Apollo", "failed", `no build manifest at ${ROOT}\\build.json`);
-} else {
+/** Verify as the app runs it, through the device's login shell (cmd by default). */
+function runVerify(): VerifyCheck[] {
+  if (!manifest) return [];
   const plan = verifyPlan(manifest);
   if (plan.upload) writeFileSync(plan.upload, plan.script, "ascii");
-  // The app runs it through the device's login shell, which is cmd by default.
   const v = spawnSync("cmd.exe", ["/c", plan.remote], {
     encoding: "utf8",
     maxBuffer: 32 * 1024 * 1024,
     timeout: 600_000,
   });
-  checks = parseVerifyOutput(v.stdout ?? "");
-  const apollo = checks.find((c) => c.id === "apps:github:apollo");
+  return parseVerifyOutput(v.stdout ?? "");
+}
+const APOLLO = "apps:github:apollo";
+const RUN_ONCE = "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce";
+const stamp = (line: string) => line.replace(/^\[[^\]]*\]\s*/, "").trim();
+let checks: VerifyCheck[] = [];
+if (!manifest) {
+  record("13", "Verify finds Apollo", "failed", `no build manifest at ${ROOT}\\build.json`);
+} else {
+  checks = runVerify();
+  // An installer that fails as administrator is queued for the next sign-in.
+  // Verify must say so rather than call it installed; then the sign-in is played
+  // here, as Windows would: the RunOnce value goes, and its command runs.
+  const queued = ps(
+    `(Get-ItemProperty '${RUN_ONCE}' -Name BootibleGithubInstall -ErrorAction SilentlyContinue).BootibleGithubInstall`,
+  );
+  if (queued) {
+    const first = checks.find((c) => c.id === APOLLO);
+    const why = log.split(/\r?\n/).find((l) => /apollo elevated install gave/i.test(l)) ?? "";
+    record(
+      "13",
+      "Verify while Apollo waits for the next sign-in",
+      first?.status === "skip" ? "passed" : "failed",
+      `${stamp(why)}; Verify said ${first?.status ?? "nothing"}${first?.detail ? `: ${first.detail}` : ""}`,
+    );
+    ps(
+      `Remove-ItemProperty -Path '${RUN_ONCE}' -Name BootibleGithubInstall -ErrorAction SilentlyContinue`,
+    );
+    console.log(`--- the next sign-in: ${queued} ---`);
+    spawnSync("cmd.exe", ["/c", queued], { stdio: "inherit", timeout: 600_000 });
+    const signInLog = readLog(join(ROOT, "github-installs.log"));
+    notes.push(
+      `- At the sign-in played after the setup, github-installs.log said: ${signInLog.trim() || "nothing"}.`,
+    );
+    checks = runVerify();
+  }
+  const apollo = checks.find((c) => c.id === APOLLO);
   const fetchLine = log
     .split(/\r?\n/)
-    .find((l) => /apollo (download failed|elevated install gave)|no asset matched/i.test(l));
+    .find((l) => /apollo download failed|no asset matched/i.test(l));
   if (!apollo) {
     record("13", "Verify finds Apollo", "failed", "Verify has no check for Apollo");
   } else if (apollo.status === "pass") {
@@ -258,14 +291,14 @@ if (!manifest) {
       "13",
       "Verify finds Apollo",
       "not checked",
-      `GitHub refused the runner: ${fetchLine.replace(/^\[[^\]]*\]\s*/, "")}`,
+      `GitHub refused the runner: ${stamp(fetchLine)}`,
     );
   } else {
     record(
       "13",
       "Verify finds Apollo",
       "failed",
-      `${apollo.status}: ${apollo.detail}${fetchLine ? ` (log: ${fetchLine.replace(/^\[[^\]]*\]\s*/, "").trim()})` : ""}`,
+      `${apollo.status}: ${apollo.detail}${fetchLine ? ` (log: ${stamp(fetchLine)})` : ""}`,
     );
   }
 }

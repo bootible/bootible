@@ -44,19 +44,18 @@ This covers items 25, 26 and 27. The sticks are used in sessions 2 and 3, so eac
 2. Install bootible with `bootible-setup-2.0.0-alpha.2.exe`.
 3. Put the mouse and keyboard away; use the controller and the screen only. Sign in to your **production** account using the on-screen keyboard (A opens it).
 4. Open **Manage account** and look through it.
-5. Choose a setup with Apollo in it and run it on the Ally:
+5. Choose a setup with Razer Synapse in it and run it on the Ally:
    - Watch the step list.
    - Answer the Windows permission prompt.
    - Answer any yes or no question in the script with A or B.
 6. Turn on Narrator (Win+Ctrl+Enter) for the sign-in screen and the Account screen, and listen for anything missing or wrong. Then Tab onto the **Build USB** tab and listen to how much it reads out. CI's NVDA reads that tab's whole panel, and there are two things it can't judge: whether that is too much to sit through, and whether the "USB ready" title sounds right when a write finishes. If you write a stick this run, listen to that title too.
 7. Do the Ally lines of the [handheld test plan](handheld-test-plan.md) that this run hasn't already covered.
 
-This covers items 9, 10, 11, 12, 13, 14, 16 (Ally), 31, 32 and the part of 33 CI cannot hear. Claude checks over SSH and the network:
+This covers items 9, 10, 11, 12, 16 (Ally), 31, 32 and the part of 33 CI cannot hear. Claude checks over SSH:
 - the removals;
-- Razer;
-- the runstrip log line;
-- Apollo beside Sunshine;
-- the announce on port 24474.
+- Razer.
+
+Apollo, the announce on port 24474 and the runstrip log line are checked in CI now (see the table below). Apollo on a runner has no screen to stream, so streaming with Apollo is not covered; nothing in this run needs it.
 
 ## Session 3: Steam Deck and your phone
 
@@ -107,6 +106,9 @@ This tests both update paths on real devices. Claude also checks the Windows upd
 | 15. Dolphin and 8BitDo with a separate administrator account | A GitHub Windows runner with a second administrator (`windows-real.yml`). It found the bug, which is fixed |
 | 18. Kept downloads | A real Microsoft download kept and reused on a GitHub Windows runner (`windows-real.yml`) |
 | 19. Windows download speed | Measured in that same CI job, on every run: 30.2 MB/s on 13 Dec 2026 |
+| 13. Apollo | A GitHub Windows runner (`windows-real.yml`, job `ally-setup`) runs a setup with Sunshine and Apollo, made as the app makes its kit. The app's own Verify must find Apollo. Apollo must install into its own folder with its own service, and leave Sunshine's folder, settings, service and ports alone, also when Apollo's service is started. If Apollo's installer stops part way, Verify must say it waits for the next sign-in, and it must install at that sign-in |
+| 14. Announce on port 24474 | The same job listens on UDP 24474 and must hear this build's announce, read by the app's own beacon parser |
+| 9. The runstrip log line | The same job: the setup log must not name runstrip.bat. It named a file no setup has; fixed, and the line now says the apps install for your account when the window is done |
 | 33. NVDA speech gaps | NVDA on a GitHub Windows runner on every app pull request (`windows-journeys.yml`, job `screen-reader`); the speech log is an artifact. Three of the five gaps were the test's own log missing late speech, and are gone; the keyboard faults it found are fixed. Two remain, listed in `test/sr/README.md` |
 | The Windows update itself | A GitHub Windows runner (`windows-journeys.yml`, job `windows-update`) installs a test-signed A, serves B from a local feed, and checks that A downloads B, offers "Restart to update", installs B, and refuses a B signed by another certificate. The Qualcomm laptop still checks it against the real release and Certum signature |
 

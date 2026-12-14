@@ -377,9 +377,13 @@ function moduleChecks(module: string, cfg: BootibleConfig): CheckSpec[] {
         return {
           id: `apps:github:${slug}`,
           label: name,
-          body: `$keys = 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*', 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*', 'HKLM:\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*'
+          // The queue first: an installer that stopped part way can leave its
+          // Add/Remove Programs entry behind (Apollo's, on a GitHub runner).
+          body: `$queue = (Get-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce' -Name BootibleGithubInstall -ErrorAction SilentlyContinue).BootibleGithubInstall
+    if ($queue -match '-File "([^"]+)"' -and (Select-String -LiteralPath $Matches[1] -SimpleMatch -Pattern ${psq(`\\${slug}-setup.exe`)} -Quiet -ErrorAction SilentlyContinue)) { return "SKIP: its installer stopped part way; it runs again at the next sign-in" }
+    $keys = 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*', 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*', 'HKLM:\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*'
     if (Get-ItemProperty $keys -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -like ${psq(g.displayName)} }) { return $true }
-    if (Get-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce' -Name BootibleGithubInstall -ErrorAction SilentlyContinue) { return "SKIP: queued to install at the next sign-in" }
+    if ($queue) { return "SKIP: queued to install at the next sign-in" }
     return ${psq(`${name} isn't installed`)}`,
         };
       });

@@ -445,8 +445,10 @@ Left over:
       of the desktop in its session, and the runner checks that weekly.
 - [ ] Not covered on the Ally, so to see on the clean reimage: the first window
       with A pressed and the Windows permission prompt; the removals taking apps
-      off (they were already gone); Razer's installer finished by hand; the log
-      line that still names runstrip.bat in a script made on bootible.dev.
+      off (they were already gone); Razer's installer finished by hand. The log
+      line that named runstrip.bat is fixed (14 Dec 2026): no setup has one, so
+      it now says the apps install for your account when the window is done, and
+      `windows-real.yml` (job `ally-setup`) checks the log on a Windows runner.
       Playnite failed to go back on in run 2 only because the test removed it
       while it was running.
 
@@ -647,8 +649,12 @@ Left over:
         winget lists its installer as a portable program, so winget would copy
         the installer and never run it. The installer's kind (NSIS, silent with
         `/S`) and its name in Windows' installed list ("Apollo") were read from
-        Apollo's source. Not run on an Ally: the install, the check that finds
-        it afterwards, and Apollo beside Sunshine are all unseen. Its login is
+        Apollo's source. The install, the check that finds it afterwards, and
+        Apollo beside Sunshine are checked on a GitHub Windows runner
+        (`windows-real.yml`, job `ally-setup`, 14 Dec 2026). On one run Apollo's
+        installer crashed part way (0xC0000374) after writing its installed-list
+        entry, and Verify called it installed; Verify now says it waits for the
+        next sign-in. Streaming with Apollo is not covered. Its login is
         not set for the person as Sunshine's is; Apollo asks on first open.
 
 ## Stage 5 — macOS, then Linux (the go-live gate)

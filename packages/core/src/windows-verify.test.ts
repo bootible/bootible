@@ -301,6 +301,58 @@ describe.skipIf(!PS)("Verify computer name pending a restart", () => {
   });
 });
 
+describe.skipIf(!PS)(
+  "Verify of an app from a GitHub release whose installer stopped part way",
+  () => {
+    // Seen on a GitHub Windows runner, 14 December 2026: Apollo's installer exited
+    // 0xC0000374 after writing its Add/Remove Programs entry and before making its
+    // service. The setup queued it for the next sign-in, and Verify called it installed.
+    const body = (slug: string) =>
+      windowsVerifyChecks(manifest({ modules: [], selectedApps: [slug] })).find(
+        (c) => c.id === `apps:github:${slug}`,
+      )?.body ?? "";
+    const run = (queued: string[]) => {
+      const dir = mkdtempSync(join(tmpdir(), "bootible-wverify-"));
+      const queue = join(dir, "github-installs.ps1");
+      writeFileSync(
+        queue,
+        queued
+          .map((id) => `try { & "${dir}\\${id}-setup.exe" /S | Out-Null } catch { }`)
+          .join("\n"),
+        "ascii",
+      );
+      const f = join(dir, "check.ps1");
+      writeFileSync(
+        f,
+        [
+          // Stand-ins for the registry: the app's entry is there, and the queue is set.
+          "function Get-ItemProperty {",
+          "  if (\"$args\" -like '*RunOnce*') { return [pscustomobject]@{ BootibleGithubInstall = " +
+            psq(`powershell -NoProfile -ExecutionPolicy Bypass -File "${queue}"`) +
+            " } }",
+          "  return [pscustomobject]@{ DisplayName = 'Apollo' }",
+          "}",
+          `& { ${body("apollo")} }`,
+        ].join("\n"),
+        "ascii",
+      );
+      return spawnSync(PS as string, ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", f], {
+        encoding: "utf8",
+      }).stdout.trim();
+    };
+
+    it("skips it as queued for the next sign-in, though its entry is there", () => {
+      expect(run(["apollo"])).toBe(
+        "SKIP: its installer stopped part way; it runs again at the next sign-in",
+      );
+    });
+
+    it("passes it when the queue holds only other apps", () => {
+      expect(run(["greenlight"])).toBe("True");
+    });
+  },
+);
+
 describe("what a real Ally showed on 11 December 2026", () => {
   const script = generateWindowsVerify(
     manifest({ modules: [], selectedApps: ["chrome", "razersynapse", "vlc"] }, { path: "strip" }),
