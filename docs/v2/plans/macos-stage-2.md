@@ -53,7 +53,7 @@ The app is Windows-only in three places: packaging, the writers (PowerShell, run
 - Secrets Gavin creates in GitHub: the Developer ID certificate and its password, and an App Store Connect API key for notarisation.
 - Turning on the app's own updates on macOS. They are off there until signing works (`updatesEnabled` in `packages/app/src/main/app-update.ts`): Squirrel.Mac installs only signed updates, and it needs a `zip` target beside the `dmg`.
 
-**Done when:** a release tag produces a notarised build that opens on a Mac with no Gatekeeper warning, and the macOS host rows are `supported`.
+**Done when:** a release tag produces a notarised build that a Mac opens after only the usual question for a download, saying Apple checked it, and the macOS host rows are `supported`.
 
 ## Not covered
 

@@ -145,6 +145,32 @@ jobs:
             spctl --assess --type execute --verbose=2 "$app"
             xcrun stapler validate "$app"
           done
+      - name: Open them as someone who downloaded them would
+        if: env.SIGN == 'true'
+        working-directory: packages/app/dist
+        # A browser marks a download with the quarantine attribute, and macOS
+        # runs Gatekeeper on the first open of anything marked. Each app is
+        # taken out of its dmg and its zip, marked the same way, and checked
+        # with Apple's own distribution check, which fails on anything that
+        # would make Gatekeeper refuse it. (The first open still asks once,
+        # as for every download, and says Apple checked it for malicious
+        # software; that question needs a person, so it isn't opened here.)
+        run: |
+          mark() { xattr -r -w com.apple.quarantine "0081;$(printf %x "$(date +%s)");Safari;" "$1"; }
+          for arch in arm64 x64; do
+            mkdir -p "$RUNNER_TEMP/from-zip-$arch" "$RUNNER_TEMP/from-dmg-$arch" "$RUNNER_TEMP/mnt-$arch"
+            mark "bootible-$arch.zip"
+            ditto -x -k "bootible-$arch.zip" "$RUNNER_TEMP/from-zip-$arch"
+            mark "bootible-$arch.dmg"
+            hdiutil attach -nobrowse -readonly -mountpoint "$RUNNER_TEMP/mnt-$arch" "bootible-$arch.dmg"
+            ditto "$RUNNER_TEMP/mnt-$arch/bootible.app" "$RUNNER_TEMP/from-dmg-$arch/bootible.app"
+            hdiutil detach "$RUNNER_TEMP/mnt-$arch"
+            for app in "$RUNNER_TEMP/from-zip-$arch/bootible.app" "$RUNNER_TEMP/from-dmg-$arch/bootible.app"; do
+              mark "$app"
+              syspolicy_check distribution "$app"
+              spctl --assess --type execute --verbose=2 "$app"
+            done
+          done
       - uses: actions/upload-artifact@v4
         with:
           # An unsigned run is named so it can't be mistaken for a release build.

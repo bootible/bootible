@@ -32,7 +32,7 @@ While you work, Claude reads the logs, the network and ADB, so you only do what 
 
 You need the MacBook Pro and two spare USB sticks. **Both sticks get erased.**
 
-1. Open `mac\bootible-arm64.dmg` and drag bootible to Applications, then open it with a double-click. It is signed and notarised, so macOS should open it with no warning. If it warns, stop and tell Claude.
+1. Open `mac\bootible-arm64.dmg` and drag bootible to Applications, then open it with a double-click. macOS asks once whether to open an app downloaded from the Internet; it should say Apple checked it for malicious software and found none. Choose **Open**. If it instead says bootible can't be opened or can't be checked, stop and tell Claude.
 2. Write the **ROG Ally clean install** stick.
 3. Write the **Steam Deck clean install** stick.
 
