@@ -12,6 +12,7 @@ import {
   type WindowsMediaDeps,
 } from "./mac-writer-job";
 import type { ExtraContents } from "./plan-table";
+import type { VolumeDir } from "./volume-files";
 import type { InstallImage } from "./windows-media";
 
 const plan = (): MediaPlan => deckReimageMediaPlan({ hostname: "deck" });
@@ -197,23 +198,36 @@ function windowsHarness(
     unpackCab: async (cab, into) => {
       steps.push(`unpack ${cab} -> ${into}`);
     },
-    copyMedia: (o) => {
-      steps.push(`copy ${o.iso} -> ${o.usb} split ${o.convertedWim ?? o.image.path} ${o.splitMb}`);
-      o.onCopy?.(1, 2);
-      o.onCopy?.(2, 2);
+    stageMedia: (o) => {
+      steps.push(
+        `stage ${o.iso} split ${o.convertedWim ?? o.image.path} ${o.splitMb} -> ${o.into}`,
+      );
       o.onSplit?.();
+      return { kind: "dir", name: "", entries: [] };
     },
-    copyFolder: (from, into) => steps.push(`driver ${from} -> ${into}`),
+    folder: (path) => {
+      steps.push(`driver ${path}`);
+      return {
+        kind: "dir",
+        name: "",
+        entries: [{ kind: "file", name: "a.inf", size: 1, source: `${path}/a.inf` }],
+      };
+    },
     ...over,
   };
   return { deps, steps };
 }
 
-/** writePlanToDisk, faked: mounts the stick at /mnt/usb and runs the fill. */
-function filling(fills: ExtraContents[]): MacWriterDeps["writePlanToDisk"] {
+/** writePlanToDisk, faked: records what it was given to put on the stick, and copies it. */
+function filling(
+  fills: ExtraContents[],
+  trees: VolumeDir[] = [],
+): MacWriterDeps["writePlanToDisk"] {
   return (o) => {
-    const wrote = o.fill?.("/mnt/usb") ?? {};
-    fills.push(wrote);
+    fills.push(o.extra?.contents ?? {});
+    if (o.extra) trees.push(o.extra.root);
+    o.onFiles?.(1, 2);
+    o.onFiles?.(2, 2);
     return { notWritten: [] } as never;
   };
 }
@@ -229,10 +243,11 @@ const windows = (over: Partial<NonNullable<MacWriterJob["windows"]>> = {}) => ({
 });
 
 describe("runMacWriterJob with the Windows installer", () => {
-  it("downloads Microsoft's ISO to where it's kept, then copies, splits and adds the driver", async () => {
+  it("downloads Microsoft's ISO to where it's kept, splits it and adds the driver, then erases and copies", async () => {
     const w = windowsHarness();
     const fills: ExtraContents[] = [];
-    const h = harness({ windows: w.deps, writePlanToDisk: filling(fills) });
+    const trees: VolumeDir[] = [];
+    const h = harness({ windows: w.deps, writePlanToDisk: filling(fills, trees) });
     await runMacWriterJob(job({ plan: allyPlan(), eraseFromPct: 50, windows: windows() }), h.deps);
 
     expect(h.calls).toEqual(
@@ -249,15 +264,30 @@ describe("runMacWriterJob with the Windows installer", () => {
       "image /mnt/iso/sources",
       "driver MediaTek Wi-Fi 6E MT7922",
       "unpack /tmp/work/driver.cab -> /tmp/work/driver",
-      "copy /mnt/iso -> /mnt/usb split /mnt/iso/sources/install.wim 3800",
-      "driver /tmp/work/driver -> /mnt/usb/$WinPEDriver$/WiFi",
+      "stage /mnt/iso split /mnt/iso/sources/install.wim 3800 -> /tmp/work",
+      "driver /tmp/work/driver",
       "detach",
     ]);
     expect(fills).toEqual([{ windowsInstaller: true, wifiDriver: true }]);
+    expect(trees[0]?.entries).toEqual([
+      {
+        kind: "dir",
+        name: "$WinPEDriver$",
+        entries: [
+          {
+            kind: "dir",
+            name: "WiFi",
+            entries: [{ kind: "file", name: "a.inf", size: 1, source: "/tmp/work/driver/a.inf" }],
+          },
+        ],
+      },
+    ]);
     const pcts = h.lines.map((l) => l.pct);
     expect(pcts).toEqual([...pcts].sort((a, b) => a - b));
+    const at = (pattern: RegExp) => h.lines.findIndex((l) => pattern.test(l.message));
+    expect(at(/Splitting the Windows image/)).toBeLessThan(at(/Erasing/));
     expect(h.lines.find((l) => l.pct === 50)?.message).toMatch(/Erasing/);
-    expect(h.lines.find((l) => l.pct === 70)?.message).toMatch(/Splitting the Windows image/);
+    expect(h.lines.find((l) => l.pct === 95)?.message).toMatch(/Copying Windows media/);
     expect(h.lines.at(-1)).toMatchObject({ pct: 100, status: "done" });
   });
 
@@ -296,9 +326,9 @@ describe("runMacWriterJob with the Windows installer", () => {
       h.deps,
     );
     expect(w.steps.indexOf("convert into /tmp/work")).toBeLessThan(
-      w.steps.findIndex((s) => s.startsWith("copy")),
+      w.steps.findIndex((s) => s.startsWith("stage")),
     );
-    expect(w.steps).toContain("copy /mnt/iso -> /mnt/usb split /tmp/work/install.wim 3800");
+    expect(w.steps).toContain("stage /mnt/iso split /tmp/work/install.wim 3800 -> /tmp/work");
   });
 
   it("detaches the ISO when the write fails", async () => {

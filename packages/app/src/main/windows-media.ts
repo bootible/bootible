@@ -8,9 +8,10 @@
  * an install.esd too big to copy is first exported, edition by edition and in
  * order, into a .wim (the answer file picks the edition by its number).
  */
-import { copyFileSync, mkdirSync, readdirSync, statfsSync, statSync } from "node:fs";
-import { join, relative } from "node:path";
+import { statfsSync, statSync } from "node:fs";
+import { join } from "node:path";
 import type { Runner } from "./plan-table";
+import { mergeInto, readFolder, type VolumeDir } from "./volume-files";
 
 /** The largest file FAT32 holds (writer-common.ps1's $Fat32MaxFileBytes). */
 export const FAT32_MAX_FILE_BYTES = 4 * 1024 ** 3 - 1;
@@ -85,22 +86,9 @@ function freeBytesAt(dir: string): number {
   return Number(s.bavail) * Number(s.bsize);
 }
 
-/** Every file under `root`, relative to it, with its size. */
-function filesUnder(root: string, dir = root): { path: string; size: number }[] {
-  const found: { path: string; size: number }[] = [];
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    const full = join(dir, entry.name);
-    if (entry.isDirectory()) found.push(...filesUnder(root, full));
-    else if (entry.isFile()) found.push({ path: relative(root, full), size: statSync(full).size });
-  }
-  return found;
-}
-
-export interface WindowsMediaCopy {
+export interface WindowsMediaStage {
   /** The mounted ISO. */
   iso: string;
-  /** The mounted stick. */
-  usb: string;
   image: InstallImage;
   /** The .wim to split, for an install.esd that was converted. */
   convertedWim?: string;
@@ -108,55 +96,54 @@ export interface WindowsMediaCopy {
   splitMb: number;
   wimlib: string;
   run: Runner;
-  /** Called as files are copied, with bytes done and total. */
-  onCopy?: (done: number, total: number) => void;
+  /** An empty folder on this computer for the install.swm parts. */
+  into: string;
   /** Called just before the image is split. */
   onSplit?: () => void;
+  freeBytes?: (dir: string) => number;
 }
 
-/** Copy the ISO's files onto the stick, all but the install image, then split the
- *  image onto it as install.swm parts. */
-export function copyWindowsMedia(o: WindowsMediaCopy): void {
-  const skip = new Set(["sources/install.wim"]);
-  if (o.image.kind === "esd-convert") skip.add("sources/install.esd");
-  const files = filesUnder(o.iso).filter(
-    (f) => !skip.has(f.path.split(/[\\/]/).join("/").toLowerCase()),
+/**
+ * Windows Setup's files, ready to write: the ISO's files, all but the install
+ * image, read where they are, and the image split into install.swm parts in
+ * `into`. Done before the stick is erased, so a split that fails leaves the
+ * stick as it was.
+ */
+export function stageWindowsMedia(o: WindowsMediaStage): VolumeDir {
+  const media = readFolder(o.iso);
+  const sources = media.entries.find(
+    (e): e is VolumeDir => e.kind === "dir" && e.name.toLowerCase() === "sources",
   );
-  const total = files.reduce((sum, f) => sum + f.size, 0);
-  let done = 0;
-  for (const f of files) {
-    const dest = join(o.usb, f.path);
-    mkdirSync(join(dest, ".."), { recursive: true });
-    copyFileSync(join(o.iso, f.path), dest);
-    done += f.size;
-    o.onCopy?.(done, total);
-  }
+  if (!sources) throw new Error("The Windows ISO has no sources folder.");
+  const skip = new Set(["install.wim"]);
+  if (o.image.kind === "esd-convert") skip.add("install.esd");
+  sources.entries = sources.entries.filter((e) => !skip.has(e.name.toLowerCase()));
 
   const wim = o.image.kind === "wim" ? o.image.path : o.convertedWim;
   if (o.image.kind === "esd-convert" && !wim) {
     throw new Error("The Windows image wasn't converted before the copy.");
   }
-  if (wim) {
-    o.onSplit?.();
-    try {
-      o.run(o.wimlib, ["split", wim, join(o.usb, "sources", "install.swm"), String(o.splitMb)]);
-    } catch (error) {
-      throw new Error(`Splitting the Windows image onto the USB drive failed: ${failure(error)}`);
-    }
+  if (!wim) return media;
+
+  const free = (o.freeBytes ?? freeBytesAt)(o.into);
+  const need = o.image.kind === "wim" ? o.image.size : statSync(wim).size;
+  if (free < need) {
+    throw new Error(
+      `Not enough free space on this computer to split the Windows image: ${Math.ceil(need / 1024 ** 3)} GB needed, ${Math.floor(free / 1024 ** 3)} GB free. Free some space and try again.`,
+    );
   }
+  o.onSplit?.();
+  try {
+    o.run(o.wimlib, ["split", wim, join(o.into, "install.swm"), String(o.splitMb)]);
+  } catch (error) {
+    throw new Error(`Splitting the Windows image failed: ${failure(error)}`);
+  }
+  mergeInto(sources, readFolder(o.into));
+  return media;
 }
 
 /** What a failed command said: its error output, or its message. */
 function failure(error: unknown): string {
   const said = String((error as { stderr?: unknown }).stderr ?? "").trim();
   return (said || (error as Error).message).split(/\r?\n/).filter(Boolean).at(-1) ?? "";
-}
-
-/** Copy a folder's files into `into`, keeping the folders under it. */
-export function copyFolder(from: string, into: string): void {
-  for (const f of filesUnder(from)) {
-    const dest = join(into, f.path);
-    mkdirSync(join(dest, ".."), { recursive: true });
-    copyFileSync(join(from, f.path), dest);
-  }
 }

@@ -1,15 +1,15 @@
-import { mkdirSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { Runner } from "./plan-table";
+import type { VolumeDir } from "./volume-files";
 import {
   convertEsd,
-  copyFolder,
-  copyWindowsMedia,
   FAT32_MAX_FILE_BYTES,
   type InstallImage,
   installImageOf,
+  stageWindowsMedia,
 } from "./windows-media";
 
 const GiB = 1024 ** 3;
@@ -25,11 +25,6 @@ function isoTree(image: "install.wim" | "install.esd"): string {
   writeFileSync(join(iso, "efi", "boot", "bootx64.efi"), "efi");
   return iso;
 }
-
-const files = (dir: string) =>
-  readdirSync(dir, { recursive: true })
-    .map((f) => String(f).split("\\").join("/"))
-    .sort();
 
 describe("installImageOf", () => {
   const sizes = (map: Record<string, number>) => (p: string) =>
@@ -55,108 +50,134 @@ describe("installImageOf", () => {
   });
 });
 
-describe("copyWindowsMedia", () => {
-  it("copies everything but install.wim, then splits it onto the stick", () => {
+/** Every file in a staged tree, by its path. */
+function treeFiles(dir: VolumeDir, prefix = ""): string[] {
+  return dir.entries.flatMap((e) =>
+    e.kind === "dir" ? treeFiles(e, `${prefix}${e.name}/`) : [`${prefix}${e.name}`],
+  );
+}
+
+describe("stageWindowsMedia", () => {
+  /** wimlib, faked: records the call and writes the parts it would make. */
+  const wimlib =
+    (calls: string[][]): Runner =>
+    (cmd, args) => {
+      calls.push([cmd, ...args]);
+      const into = String(args[2]).replace(/install\.swm$/, "");
+      writeFileSync(join(into, "install.swm"), "part1");
+      writeFileSync(join(into, "install2.swm"), "part2");
+      return "";
+    };
+  const room = () => 100 * GiB;
+
+  it("takes the ISO's files where they are, all but install.wim, and splits it into parts", () => {
     const iso = isoTree("install.wim");
-    const usb = mkdtempSync(join(tmpdir(), "bootible-usb-"));
+    const into = mkdtempSync(join(tmpdir(), "bootible-swm-"));
     const calls: string[][] = [];
-    const progress: number[] = [];
     let splitSaid = false;
-    copyWindowsMedia({
+    const tree = stageWindowsMedia({
       iso,
-      usb,
       image: { kind: "wim", path: join(iso, "sources", "install.wim"), size: 5 },
       splitMb: 3800,
       wimlib: "/app/wimlib-imagex",
-      run: (cmd, args) => {
-        calls.push([cmd, ...args]);
-        return "";
-      },
-      onCopy: (done, total) => progress.push(done / total),
+      run: wimlib(calls),
+      into,
+      freeBytes: room,
       onSplit: () => {
         splitSaid = true;
       },
     });
-    expect(files(usb)).toEqual([
-      "efi",
-      "efi/boot",
+    expect(treeFiles(tree).sort()).toEqual([
       "efi/boot/bootx64.efi",
       "setup.exe",
-      "sources",
       "sources/boot.wim",
+      "sources/install.swm",
+      "sources/install2.swm",
     ]);
     expect(calls).toEqual([
       [
         "/app/wimlib-imagex",
         "split",
         join(iso, "sources", "install.wim"),
-        join(usb, "sources", "install.swm"),
+        join(into, "install.swm"),
         "3800",
       ],
     ]);
     expect(splitSaid).toBe(true);
-    expect(progress.at(-1)).toBe(1);
   });
 
-  it("copies a small install.esd as it is, with nothing to split", () => {
+  it("keeps a small install.esd as it is, with nothing to split", () => {
     const iso = isoTree("install.esd");
-    const usb = mkdtempSync(join(tmpdir(), "bootible-usb-"));
     const calls: string[][] = [];
-    copyWindowsMedia({
+    const tree = stageWindowsMedia({
       iso,
-      usb,
       image: { kind: "esd-copy", path: join(iso, "sources", "install.esd"), size: 5 },
       splitMb: 3800,
       wimlib: "wimlib-imagex",
-      run: (cmd, args) => {
-        calls.push([cmd, ...args]);
-        return "";
-      },
+      run: wimlib(calls),
+      into: mkdtempSync(join(tmpdir(), "bootible-swm-")),
+      freeBytes: room,
     });
-    expect(files(usb)).toContain("sources/install.esd");
+    expect(treeFiles(tree)).toContain("sources/install.esd");
     expect(calls).toEqual([]);
   });
 
   it("leaves a converted install.esd behind and splits the .wim made from it", () => {
     const iso = isoTree("install.esd");
-    const usb = mkdtempSync(join(tmpdir(), "bootible-usb-"));
+    const work = mkdtempSync(join(tmpdir(), "bootible-work-"));
+    writeFileSync(join(work, "install.wim"), "converted");
     const calls: string[][] = [];
-    copyWindowsMedia({
+    const tree = stageWindowsMedia({
       iso,
-      usb,
       image: { kind: "esd-convert", path: join(iso, "sources", "install.esd"), size: 5 * GiB },
-      convertedWim: "/tmp/work/install.wim",
+      convertedWim: join(work, "install.wim"),
       splitMb: 3800,
       wimlib: "wimlib-imagex",
-      run: (cmd, args) => {
-        calls.push([cmd, ...args]);
-        return "";
-      },
+      run: wimlib(calls),
+      into: mkdtempSync(join(tmpdir(), "bootible-swm-")),
+      freeBytes: room,
     });
-    expect(files(usb)).not.toContain("sources/install.esd");
-    expect(calls[0]?.slice(1, 3)).toEqual(["split", "/tmp/work/install.wim"]);
+    expect(treeFiles(tree)).not.toContain("sources/install.esd");
+    expect(calls[0]?.slice(1, 3)).toEqual(["split", join(work, "install.wim")]);
+  });
+
+  it("refuses before splitting when this computer hasn't room for the parts", () => {
+    const iso = isoTree("install.wim");
+    const calls: string[][] = [];
+    expect(() =>
+      stageWindowsMedia({
+        iso,
+        image: { kind: "wim", path: join(iso, "sources", "install.wim"), size: 6 * GiB },
+        splitMb: 3800,
+        wimlib: "wimlib-imagex",
+        run: wimlib(calls),
+        into: mkdtempSync(join(tmpdir(), "bootible-swm-")),
+        freeBytes: () => 2 * GiB,
+      }),
+    ).toThrow(
+      /Not enough free space on this computer to split the Windows image: 6 GB needed, 2 GB free/,
+    );
+    expect(calls).toEqual([]);
   });
 
   it("says the split failed, with wimlib's own last line", () => {
     const iso = isoTree("install.wim");
-    const usb = mkdtempSync(join(tmpdir(), "bootible-usb-"));
     const failing: Runner = () => {
       throw Object.assign(new Error("Command failed"), {
         stderr: "Writing data\nERROR: Write error: No space left on device\n",
       });
     };
     expect(() =>
-      copyWindowsMedia({
+      stageWindowsMedia({
         iso,
-        usb,
         image: { kind: "wim", path: join(iso, "sources", "install.wim"), size: 5 },
         splitMb: 3800,
         wimlib: "wimlib-imagex",
         run: failing,
+        into: mkdtempSync(join(tmpdir(), "bootible-swm-")),
+        freeBytes: room,
       }),
-    ).toThrow(
-      "Splitting the Windows image onto the USB drive failed: ERROR: Write error: No space left on device",
-    );
+    ).toThrow("Splitting the Windows image failed: ERROR: Write error: No space left on device");
   });
 });
 
@@ -198,17 +219,5 @@ describe("convertEsd", () => {
       ),
     ).toThrow("Not enough free space on this Mac to prepare this ISO: 10 GB needed, 6 GB free");
     expect(ran).toBe(false);
-  });
-});
-
-describe("copyFolder", () => {
-  it("copies a folder's files, keeping the folders under it", () => {
-    const from = mkdtempSync(join(tmpdir(), "bootible-drv-"));
-    mkdirSync(join(from, "x64"));
-    writeFileSync(join(from, "mtkwl.inf"), "inf");
-    writeFileSync(join(from, "x64", "mtkwl.sys"), "sys");
-    const into = join(mkdtempSync(join(tmpdir(), "bootible-usb-")), "$WinPEDriver$", "WiFi");
-    copyFolder(from, into);
-    expect(files(into)).toEqual(["mtkwl.inf", "x64", "x64/mtkwl.sys"]);
   });
 });

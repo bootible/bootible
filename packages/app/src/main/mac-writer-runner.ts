@@ -31,8 +31,9 @@ import { type MacWriterJob, runMacWriterJob } from "./mac-writer-job";
 import { writePlanToDisk } from "./macos-disk-writer";
 import { runCommand } from "./plan-table";
 import { catalogDriverUrl } from "./update-catalog";
+import { readFolder } from "./volume-files";
 import { currentFidoData, windowsIsoLink } from "./windows-iso-link";
-import { convertEsd, copyFolder, copyWindowsMedia, installImageOf } from "./windows-media";
+import { convertEsd, installImageOf, stageWindowsMedia } from "./windows-media";
 
 const temps: string[] = [];
 
@@ -109,8 +110,8 @@ async function main(): Promise<void> {
           mkdirSync(into, { recursive: true });
           execFileSync("tar", ["-xf", cab, "-C", into], { stdio: ["ignore", "ignore", "pipe"] });
         },
-        copyMedia: (o) => copyWindowsMedia({ ...o, run: runQuiet }),
-        copyFolder,
+        stageMedia: (o) => stageWindowsMedia({ ...o, run: runQuiet }),
+        folder: (path) => readFolder(path),
       },
     });
   } finally {

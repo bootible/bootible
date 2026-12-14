@@ -100,6 +100,16 @@ function checkDisk(
     check(fat === "FAT32   ", "BOOTIBLE is not FAT32");
   }
 
+  // bootible writes the file system itself, so macOS's own checker reads it first.
+  const fsck = partition.filesystem === "fat32" ? "fsck_msdos" : "fsck_exfat";
+  const rawSlice = slice.replace("/dev/disk", "/dev/rdisk");
+  try {
+    run(fsck, ["-n", rawSlice]);
+  } catch (error) {
+    const said = String((error as { stdout?: unknown }).stdout ?? "") + String((error as { stderr?: unknown }).stderr ?? "");
+    check(false, `${fsck} found problems on BOOTIBLE:\n${said.trim()}`);
+  }
+
   const at = join(work, "mnt");
   mkdirSync(at, { recursive: true });
   run("diskutil", ["mount", "readOnly", "-mountPoint", at, slice]);
