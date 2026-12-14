@@ -8,8 +8,9 @@ name: Release
 #   bootible-mac               the dmgs and zips (arm64, x64), their .blockmaps
 #                              and update file, signed and notarised
 #
-# An update file is named for the version's channel: alpha.yml, alpha-linux.yml
-# and alpha-mac.yml for 2.0.0-alpha.2, latest.yml for a plain release.
+# The update files are latest.yml, latest-linux.yml and latest-mac.yml for
+# every version, alphas included: electron-builder names them for a channel
+# only for a "generic" update server, not for GitHub releases.
 #
 # The Windows installer attached to the GitHub release is not this one: it is
 # built and signed on the maintainer's PC with the Certum certificate

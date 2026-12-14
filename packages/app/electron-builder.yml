@@ -12,7 +12,9 @@ asar: true
 npmRebuild: false
 # Where the app looks for updates (src/main/app-update.ts). electron-builder
 # writes this into app-update.yml inside the app, and writes an update file
-# named for the channel (alpha.yml, alpha-linux.yml) beside each build.
+# beside each build: latest.yml and latest-linux.yml for every version, since
+# for GitHub it never names them for a channel. An app on an alpha asks for
+# alpha.yml first and then latest.yml.
 # Builds pass --publish never: nothing is uploaded from here. Releases are uploaded by hand with
 # scripts/release-upload.mjs once the Windows installer is signed
 # (CODE_SIGNING_POLICY.md). The repository is public, so no token is needed.
