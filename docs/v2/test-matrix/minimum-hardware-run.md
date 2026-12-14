@@ -18,7 +18,7 @@ This is everything that still needs a person's hands on a real device. CI checks
 
 A real Snapdragon laptop in Qualcomm Device Cloud has also run the Windows on Arm build.
 
-The run is five sessions. Two of the 33 items in [hardware-tasks.md](../hardware-tasks.md) are not tests (one is blocked on Apple, one is not built). The other 31 either fold into these five sessions or move to automation. The table at the end shows where each one went.
+The run is five sessions. One of the 33 items in [hardware-tasks.md](../hardware-tasks.md) is not a test (it is not built yet). The other 32 either fold into these five sessions or move to automation. The table at the end shows where each one went.
 
 While you work, Claude reads the logs, the network and ADB, so you only do what needs hands, eyes or ears. Each session ends with **Report back**: tell Claude it's done and anything that looked wrong. Claude checks the rest.
 
@@ -26,17 +26,17 @@ While you work, Claude reads the logs, the network and ADB, so you only do what 
 
 - **Make release `v2.0.0-alpha.2`** with the steps in [CODE_SIGNING_POLICY.md](../../../CODE_SIGNING_POLICY.md). This is the first use of the signed installer and the private Android key, so it's also their first test. Claude checks the release's files before you publish.
 - **Uninstall test copies.** Remove any test build of the Android app from the Thor and your phone, because a test copy is signed with a different key. On Windows machines, delete the old portable `bootible.exe`.
-- Claude puts current builds in `Downloads\bootible-test-builds`, one folder per system.
+- Claude puts current builds in `Downloads\bootible-alpha.2`, one folder per system, with a README.
 
 ## Session 1: the Mac writes both reimage sticks
 
 You need the MacBook Pro and two spare USB sticks. **Both sticks get erased.**
 
-1. Open the Mac build: right-click it, then **Open**. It isn't notarised yet.
+1. Open `mac\bootible-arm64.dmg` and drag bootible to Applications, then open it with a double-click. It is signed and notarised, so macOS should open it with no warning. If it warns, stop and tell Claude.
 2. Write the **ROG Ally clean install** stick.
 3. Write the **Steam Deck clean install** stick.
 
-This covers items 25 and 26. The sticks are used in sessions 2 and 3, so each stick is checked by booting it.
+This covers items 25, 26 and 27. The sticks are used in sessions 2 and 3, so each stick is checked by booting it.
 
 ## Session 2: ROG Ally
 
@@ -113,4 +113,3 @@ This tests both update paths on real devices. Claude also checks the Windows upd
 ## Not tests
 
 - **22. Performance and fan modes:** not built yet. This is a feature to build after session 4 shows the fan can be read.
-- **27. Mac signing:** blocked on Apple support.
