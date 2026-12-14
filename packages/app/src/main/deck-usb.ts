@@ -21,6 +21,7 @@ import { lastBuild, rememberBuild } from "./build-state";
 import { diskLabel } from "./disk-target";
 import { registerWriteCancel, runElevatedWriter, sendProgress } from "./elevated-writer";
 import { explain } from "./errors";
+import { imageRefusal } from "./images";
 import { jobs } from "./jobs";
 import { findKept, keptPath, pruneDeckImages } from "./kept-downloads";
 import { type StagedPlan, stageMediaPlan } from "./media-staging";
@@ -57,6 +58,9 @@ export async function writeDeckProvisionUsb(
   sender: WebContents,
   req: DeckProvisionUsbRequest,
 ): Promise<WriteStartResult> {
+  // Before any writer: a profile from another computer can name a wallpaper that isn't here.
+  const missing = imageRefusal({ wallpaperPath: req.config.wallpaperPath });
+  if (missing) return { started: false, error: { message: missing } };
   if (onMac() || onLinux()) return writeDeckProvisionUsbOnMac(sender, req);
   const letter = (req.driveLetter.replace(/[:\\]/g, "")[0] ?? "").toUpperCase();
   if (!/^[A-Z]$/.test(letter)) {
@@ -209,6 +213,8 @@ async function writeDeckProvisionUsbOnMac(
   sender: WebContents,
   req: DeckProvisionUsbRequest,
 ): Promise<WriteStartResult> {
+  const missing = imageRefusal({ wallpaperPath: req.config.wallpaperPath });
+  if (missing) return { started: false, error: { message: missing } };
   const diskNumber = validDiskNumber(req.diskNumber);
   if (diskNumber === null) {
     return { started: false, error: { message: "Choose a USB drive first." } };
@@ -301,6 +307,8 @@ export async function writeDeckReimageUsb(
   sender: WebContents,
   req: DeckReimageUsbRequest,
 ): Promise<WriteStartResult> {
+  const missing = imageRefusal({ wallpaperPath: req.config.wallpaperPath });
+  if (missing) return { started: false, error: { message: missing } };
   const diskNumber = validDiskNumber(req.diskNumber);
   if (diskNumber === null) {
     return { started: false, error: { message: "Choose a USB drive first." } };
