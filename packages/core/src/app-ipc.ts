@@ -175,6 +175,8 @@ export interface UsbBuildRequest {
   /** Catalog id of the browser to set as default (must also be in selectedApps);
    *  undefined/"" leaves Windows' default alone. See catalog "Browser" apps. */
   defaultBrowser?: string;
+  /** With both Sunshine and Apollo picked, the one that starts with Windows. */
+  streamingServer?: "sunshine" | "apollo";
   /** Removal-catalog ids the user opted into stripping (Full ROG). */
   selectedRemovals?: string[];
   account: { mode: "local" | "microsoft"; username?: string; password?: string };

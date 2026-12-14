@@ -147,4 +147,32 @@ describe("StreamingSettings: labelled by role, not product (ui-ux standard §3)"
       moonlightHost: true,
     });
   });
+
+  it("asks which server starts with Windows only when Apollo is picked too", () => {
+    const sunshineOn = { ...base, sunshineEnabled: true };
+    expect(
+      StreamingSettings({ value: sunshineOn, onChange: vi.fn() }).querySelector(
+        "[data-field=starts-with-windows]",
+      ),
+    ).toBeNull();
+    expect(
+      StreamingSettings({ value: base, alsoApollo: true, onChange: vi.fn() }).querySelector(
+        "[data-field=starts-with-windows]",
+      ),
+    ).toBeNull();
+
+    const onChange = vi.fn();
+    const root = StreamingSettings({ value: sunshineOn, alsoApollo: true, onChange });
+    const group = get<HTMLElement>(root, "[data-field=starts-with-windows]");
+    expect(group.querySelector("legend")?.textContent).toBe("Starts with Windows");
+    const radios = [...group.querySelectorAll<HTMLInputElement>("input[type=radio]")];
+    expect(radios.map((r) => r.value)).toEqual(["sunshine", "apollo"]);
+    expect(radios[0]?.checked).toBe(true);
+    const pick = get<HTMLInputElement>(group, "input[value=apollo]");
+    pick.checked = true;
+    fire(pick, "change");
+    expect(onChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({ startsWithWindows: "apollo" }),
+    );
+  });
 });

@@ -59,6 +59,7 @@ export function gatherUsbRequest(): UsbBuildRequest {
     disabledModules: rog.disabledModules.size ? [...rog.disabledModules] : undefined,
     selectedApps: rog.selectedApps.size ? [...rog.selectedApps] : undefined,
     defaultBrowser: rog.defaultBrowser || undefined,
+    streamingServer: rog.streamingServer,
     selectedRemovals: rog.selectedRemovals.size ? [...rog.selectedRemovals] : undefined,
     account,
     wifi,

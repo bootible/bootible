@@ -34,6 +34,7 @@ function capture(name: string): Profile {
       wifiSsid: rog.wifiSsid,
       ra: { sunshine: rog.sunshineEnabled, moonlight: rog.moonlight, rdp: rog.rdp },
       raHost: { sunshine: rog.sunshineHost, moonlight: rog.moonlightHost },
+      streamingServer: rog.streamingServer,
       wallpaperPath: rog.wallpaperPath,
       lockscreenPath: rog.lockscreenPath,
     },
@@ -103,6 +104,7 @@ function apply(p: Profile): string | undefined {
   const raHost = (ui.raHost ?? {}) as Record<string, unknown>;
   rog.sunshineHost = Boolean(raHost.sunshine);
   rog.moonlightHost = Boolean(raHost.moonlight);
+  rog.streamingServer = ui.streamingServer === "apollo" ? "apollo" : "sunshine";
   rog.sunshinePromptPass = Boolean(ui.sunshinePromptPass);
   rog.sunshinePass = rog.sunshinePromptPass ? "" : (p.secrets?.sunshinePass ?? "");
   rog.acctPass = p.secrets?.acctPass ?? "";

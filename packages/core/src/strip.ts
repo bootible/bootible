@@ -47,6 +47,7 @@ import {
   wrongDevice,
 } from "./standalone";
 import { normalizeStaticIp, type StaticIp } from "./static-ip";
+import { generateStreamingServerChoice } from "./streaming-server";
 import {
   generateAppInstallerUpdate,
   generateTwoPassInstall,
@@ -297,6 +298,7 @@ if ($env:COMPUTERNAME -ne $bootName) {
       "Write-Strip",
     ),
     generateMakerDownloadInstall(getSelectedMakerDownloads(selectedAppSlugs), "Write-Strip"),
+    generateStreamingServerChoice(config, "Write-Strip"),
   ]
     .filter(Boolean)
     .join("\n\n");

@@ -30,6 +30,8 @@ export const rog = {
   sunshinePass: "", // held in JS; the shared PasswordField owns the input
   sunshinePromptPass: false, // defer — set on the device instead of baking onto the USB
   sunshineHost: false, // also install the Sunshine host on this PC
+  // With Apollo also picked in the app list, the server that starts with Windows.
+  streamingServer: "sunshine" as "sunshine" | "apollo",
   moonlight: false,
   moonlightHost: false, // also install the Moonlight client on this PC
   rdp: false, // Windows Remote Desktop (Pro only)
