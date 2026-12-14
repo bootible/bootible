@@ -671,7 +671,9 @@ Left over:
       tags, with the shipped `wimlib-imagex` signed inside the app, and the
       app's own updates on macOS. Built; Gavin's Developer ID (team 22QHPCRB6C)
       and App Store Connect key are in hand. Needs a release tag's Mac build
-      opened on a real Mac with no warning to finish.
+      opened on a real Mac to finish: one "downloaded from the Internet"
+      question saying Apple checked it, then it opens. CI already checks a
+      quarantined copy from each dmg and zip with `syspolicy_check`.
 - [ ] Linux app, with packaging, so bootible can run on the handheld itself.
 - [ ] Controller navigation, 44px targets and the admin prompt with a controller
       (UI review findings 80–85), which arrive with the on-device build.

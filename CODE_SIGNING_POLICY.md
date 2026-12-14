@@ -36,8 +36,11 @@ each as a dmg and a zip) with the Developer ID certificate and has Apple
 notarise it, on a release tag only, never on a pull request. Everything inside
 the app is signed with it, including the bundled `wimlib-imagex`. The workflow
 then checks each app is signed by team `22QHPCRB6C`, that Gatekeeper accepts
-it, and that the notarisation ticket is stapled to it, so it opens on a Mac
-with no warning, offline too.
+it, and that the notarisation ticket is stapled to it. It then marks a copy
+from each dmg and zip as downloaded, as a browser does, and runs Apple's
+`syspolicy_check distribution` on it. So on a Mac, offline too, the first open
+asks only the question every download gets, which for a notarised app says
+Apple checked it for malicious software, and then opens it.
 
 It takes five repository secrets. A tag without them fails rather than
 releasing an unsigned Mac app.
