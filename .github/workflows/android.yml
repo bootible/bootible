@@ -166,7 +166,9 @@ jobs:
           build_tools="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
           "$build_tools/apksigner" sign --ks build/self-update/other.jks --ks-pass pass:other-key \
             --out build/self-update/other.apk build/self-update/b.apk
-          "$build_tools/apksigner" verify --print-certs build/self-update/a.apk build/self-update/other.apk | grep 'SHA-256'
+          for apk in a b other; do
+            echo "$apk.apk: $("$build_tools/apksigner" verify --print-certs "build/self-update/$apk.apk" | grep 'SHA-256')"
+          done
       - name: Update A to B on the emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
