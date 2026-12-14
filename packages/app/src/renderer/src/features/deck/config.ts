@@ -38,6 +38,17 @@ function apply(p: Profile): undefined {
   return undefined;
 }
 
+/** A profile keeps the wallpaper path of the computer that saved it. Clear it
+ *  when it is not on this one, so the stick is never written without it. */
+async function afterApply(): Promise<string | undefined> {
+  const chosen = deckState.wallpaperPath;
+  if (!chosen) return undefined;
+  const missing = (await window.bootible?.missingImages?.([chosen])) ?? [];
+  if (!missing.includes(chosen)) return undefined;
+  deckState.wallpaperPath = undefined;
+  return "its wallpaper is not on this computer, so choose it again";
+}
+
 const state: ProfileState = { loadedName: "", status: "", statusKind: "success", baseline: null };
 
-export const deckProfile: ProfileBinding = { capture, apply, state };
+export const deckProfile: ProfileBinding = { capture, apply, afterApply, state };
