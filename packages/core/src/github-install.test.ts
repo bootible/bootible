@@ -52,6 +52,17 @@ describe("generateGithubReleaseInstall", () => {
     expect(s).toContain("/S");
   });
 
+  it("makes the RunOnce key first, since New-ItemProperty won't and a fresh profile can lack it", () => {
+    // A GitHub Windows runner's profile had no RunOnce key (14 December 2026):
+    // Apollo's retry was never queued, and the log still said it was.
+    const s = generateGithubReleaseInstall([greenlight], "$Root");
+    const guard = s.indexOf(
+      "if (-not (Test-Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce')) { New-Item -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce' -Force | Out-Null }",
+    );
+    expect(guard).toBeGreaterThan(-1);
+    expect(guard).toBeLessThan(s.indexOf("-Name 'BootibleGithubInstall'"));
+  });
+
   it("single-quote-escapes embedded values", () => {
     const s = generateGithubReleaseInstall(
       [{ id: "x", repo: "a/b", assetPattern: "it's.exe", silentArgs: "/S" }],

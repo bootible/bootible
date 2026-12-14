@@ -57,9 +57,10 @@ describe("generateStripScript without the standalone option", () => {
     // addresses Sunshine's web page is allowed from. `full` chooses Sunshine.
     // And on purpose again, 10 December 2026: the installs left for the
     // non-elevated run say per app how they went, in a log with one encoding.
-    // And on 12 December 2026, with the port above.
+    // And on 12 December 2026, with the port above. And on 14 December 2026: the
+    // line for apps left for the person's session no longer names runstrip.bat.
     expect(sha(generateStripScript(full))).toBe(
-      "791c00b0c770a753b9c2975870928cdb40211001d7418f1f6af68a3b15f8f1bc",
+      "8093bbe55c7c0d5b90026d6d9b0fa3990720a816ea0bdb55813c8312d7d996c8",
     );
   });
 });

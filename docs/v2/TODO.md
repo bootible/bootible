@@ -445,8 +445,10 @@ Left over:
       of the desktop in its session, and the runner checks that weekly.
 - [ ] Not covered on the Ally, so to see on the clean reimage: the first window
       with A pressed and the Windows permission prompt; the removals taking apps
-      off (they were already gone); Razer's installer finished by hand; the log
-      line that still names runstrip.bat in a script made on bootible.dev.
+      off (they were already gone); Razer's installer finished by hand. The log
+      line that named runstrip.bat is fixed (14 Dec 2026): no setup has one, so
+      it now says the apps install for your account when the window is done, and
+      `windows-real.yml` (job `ally-setup`) checks the log on a Windows runner.
       Playnite failed to go back on in run 2 only because the test removed it
       while it was running.
 
@@ -647,8 +649,18 @@ Left over:
         winget lists its installer as a portable program, so winget would copy
         the installer and never run it. The installer's kind (NSIS, silent with
         `/S`) and its name in Windows' installed list ("Apollo") were read from
-        Apollo's source. Not run on an Ally: the install, the check that finds
-        it afterwards, and Apollo beside Sunshine are all unseen. Its login is
+        Apollo's source. The install, the check that finds it afterwards, and
+        Apollo beside Sunshine are checked on a GitHub Windows runner
+        (`windows-real.yml`, job `ally-setup`, 14 Dec 2026). On some runs
+        Apollo's own installer crashes part way (0xC0000374) after writing its
+        installed-list entry. That showed two faults, both fixed: the retry at
+        the next sign-in was not queued when the profile had no RunOnce key,
+        though the log said it was; and Verify called the half-installed Apollo
+        installed. The runner also showed the two run one at a time: Apollo's
+        service will not start while Sunshine's runs, and runs on Sunshine's
+        ports when alone. Both start with Windows, so after a restart either
+        may win. Open: should the setup set the one not chosen as main to
+        start by hand? Streaming with Apollo is not covered. Its login is
         not set for the person as Sunshine's is; Apollo asks on first open.
 
 ## Stage 5 — macOS, then Linux (the go-live gate)

@@ -4,6 +4,15 @@ const INSTALL_LIMIT_SECONDS = 1200;
 /** How many sign-ins the installs left for sign-in are tried at before stopping. */
 const SIGN_IN_TRIES = 3;
 
+/** The current user's RunOnce key, as PowerShell writes it. */
+const RUN_ONCE_KEY = "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce";
+
+/** Makes the RunOnce key when it is missing. New-ItemProperty does not, and a
+ *  fresh profile can lack it: a GitHub Windows runner's did, so a queued retry
+ *  was never written though the log said it was. Not New-Item -Force on its own,
+ *  which would empty a key that is there. */
+export const ENSURE_RUN_ONCE = `if (-not (Test-Path '${RUN_ONCE_KEY}')) { New-Item -Path '${RUN_ONCE_KEY}' -Force | Out-Null }`;
+
 /** What the handheld says when apps left for sign-in still have not installed.
  *  APPS is replaced on the device with the apps' winget ids. */
 export const INSTALL_NOTICE_TEXT =
@@ -57,8 +66,9 @@ export function generateTwoPassInstall(
   commands: string[][],
   rootExpr: string,
   logFn = "Write-Strip",
-  // "launcher": runstrip.bat runs user-installs.ps1 in its non-elevated session
-  // straight after the elevated strip (no reboot). "runonce": the bootstrap runs
+  // "launcher": the window that started the elevated setup (bootible.bat, or the
+  // first window of a script made on bootible.dev) runs user-installs.ps1 in its
+  // non-elevated session straight after (no reboot). "runonce": the bootstrap runs
   // at first logon with no such sibling, so defer to RunOnce at next sign-in.
   deferVia: "launcher" | "runonce" = "runonce",
   limitSeconds = INSTALL_LIMIT_SECONDS,
@@ -93,8 +103,8 @@ export function generateTwoPassInstall(
   const arrays = commands.map((c) => `  ,@(${c.slice(2).map(q).join(", ")})`).join("\n");
   return `# App installs: elevated first (machine-scope land). Anything that rejects an
 # admin context (user-scope installers like Spotify, winget exit 0x8a150046) is
-# written to user-installs.ps1 and run NON-elevated — by runstrip.bat in this
-# session (no reboot), or via RunOnce at next sign-in for the first-logon bootstrap.
+# written to user-installs.ps1 and run NON-elevated — by the window that started
+# this one (no reboot), or via RunOnce at next sign-in for the first-logon bootstrap.
 $bootInstalls = @(
 ${arrays}
 )
@@ -150,6 +160,7 @@ ${
   $rFailed = Join-Path $rRoot 'user-installs.failed'
   $rNotice = Join-Path $rRoot 'install-notice.ps1'
   $rLines += 'if ($failed.Count -gt 0 -and $try -lt ${SIGN_IN_TRIES}) {'
+  $rLines += '  ${ENSURE_RUN_ONCE.replace(/'/g, '"')}'
   $rLines += '  New-ItemProperty -Path "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce" -Name "BootibleUserInstall" -Value ("powershell -NoProfile -ExecutionPolicy Bypass -File " + [char]34 + $PSCommandPath + [char]34) -PropertyType String -Force | Out-Null'
   $rLines += '  "Trying again at the next sign-in: $($failed -join ", ")" | Add-Content $log'
   $rLines += '} elseif ($failed.Count -gt 0) {'
@@ -170,9 +181,10 @@ ${generateInstallNotice()}`
 ${
   deferVia === "runonce"
     ? `  $runCmd = 'powershell -NoProfile -ExecutionPolicy Bypass -File "' + $rScript + '"'
+  ${ENSURE_RUN_ONCE}
   New-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce' -Name 'BootibleUserInstall' -Value $runCmd -PropertyType String -Force | Out-Null
   ${logFn} "$($bootRetry.Count) user-scope app(s) will finish installing at your next sign-in (sign out/in or reboot)"`
-    : `  ${logFn} "$($bootRetry.Count) user-scope app(s) queued -- runstrip.bat finishes them in your session (no reboot)"`
+    : `  ${logFn} "$($bootRetry.Count) app(s) install for your account when this window is done (no restart)"`
 }
 }`;
 }
