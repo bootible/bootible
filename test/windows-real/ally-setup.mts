@@ -279,9 +279,11 @@ type Facts = {
   sunshineExe: boolean;
   sunshineConf: string[];
   configFiles: string[];
-  apolloInstalled: string | null;
 };
-const factsJson = ps(`
+/** The two streaming hosts as Windows sees them: installs, services, settings
+ *  and who holds each streaming port. Null when it can't be read. */
+function streamingHosts(): Facts | null {
+  const json = ps(`
 $keys = 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*', 'HKLM:\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*', 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*'
 $ports = 47984, 47989, 47990, 47998, 47999, 48000, 48010
 function Owner($id) { $p = Get-Process -Id $id -ErrorAction SilentlyContinue; if ($p.Path) { $p.Path } else { "pid $id" } }
@@ -291,59 +293,67 @@ function Owner($id) { $p = Get-Process -Id $id -ErrorAction SilentlyContinue; if
   tcp = @(Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue | Where-Object { $ports -contains $_.LocalPort } | ForEach-Object { [pscustomobject]@{ port = [int]$_.LocalPort; path = (Owner $_.OwningProcess) } } | Sort-Object port, path -Unique)
   udp = @(Get-NetUDPEndpoint -ErrorAction SilentlyContinue | Where-Object { $ports -contains $_.LocalPort } | ForEach-Object { [pscustomobject]@{ port = [int]$_.LocalPort; path = (Owner $_.OwningProcess) } } | Sort-Object port, path -Unique)
   sunshineExe = (Test-Path 'C:\\Program Files\\Sunshine\\sunshine.exe')
-  sunshineConf = @(Get-Content 'C:\\Program Files\\Sunshine\\config\\sunshine.conf' -ErrorAction SilentlyContinue)
-  configFiles = @(Get-ChildItem 'C:\\Program Files\\Sunshine\\config', 'C:\\Program Files\\Apollo\\config' -File -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName + ' written ' + $_.LastWriteTimeUtc.ToString('o') + ', ' + $_.Length + ' bytes' })
-  apolloInstalled = (Get-Item 'C:\\Program Files\\Apollo\\Uninstall.exe' -ErrorAction SilentlyContinue).LastWriteTimeUtc.ToString('o')
+  # As plain strings: Get-Content's lines carry properties ConvertTo-Json would write out.
+  sunshineConf = @(Get-Content 'C:\\Program Files\\Sunshine\\config\\sunshine.conf' -ErrorAction SilentlyContinue | ForEach-Object { [string]$_ })
+  configFiles = @(Get-ChildItem 'C:\\Program Files\\Sunshine\\config', 'C:\\Program Files\\Apollo\\config' -File -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName + ' written ' + $_.LastWriteTimeUtc.ToString('o') })
 } | ConvertTo-Json -Depth 4 -Compress`);
-console.log("--- streaming hosts ---");
-console.log(factsJson);
-console.log("--- the end of Sunshine's own log ---");
-console.log(
-  ps(
-    "Get-Content 'C:\\Program Files\\Sunshine\\config\\sunshine.log' -Tail 60 -ErrorAction SilentlyContinue",
-  ),
-);
-let facts: Facts | null = null;
-try {
-  facts = JSON.parse(factsJson) as Facts;
-} catch {
-  record(
-    "13",
-    "Apollo beside Sunshine",
-    "not checked",
-    `couldn't read the services and ports: ${factsJson.slice(0, 200)}`,
-  );
+  try {
+    return JSON.parse(json) as Facts;
+  } catch {
+    console.log(`couldn't read the streaming hosts: ${json}`);
+    return null;
+  }
 }
-if (facts) {
-  const services = facts.services ?? [];
-  const apolloEntry = (facts.entries ?? []).find((e) => /^Apollo/.test(e.DisplayName));
-  const sunService = services.find((s) => s.Name === "SunshineService");
-  const apolloServices = services.filter((s) => /apollo/i.test(`${s.Name} ${s.PathName}`));
-  const apolloDir =
-    apolloEntry?.UninstallString?.replace(/^"|"$/g, "").replace(/\\[^\\]*$/, "") ?? "";
-  notes.push(
+
+/** "TCP 47990" -> the programs holding it. */
+function portOwners(f: Facts): Map<string, Set<string>> {
+  const owners = new Map<string, Set<string>>();
+  for (const t of [
+    ...(f.tcp ?? []).map((t) => ({ ...t, p: `TCP ${t.port}` })),
+    ...(f.udp ?? []).map((t) => ({ ...t, p: `UDP ${t.port}` })),
+  ]) {
+    const set = owners.get(t.p) ?? new Set<string>();
+    set.add(t.path);
+    owners.set(t.p, set);
+  }
+  return owners;
+}
+
+function hostRows(when: string, f: Facts): string[] {
+  return [
     "",
-    "Streaming hosts on the runner after the setup:",
+    `Streaming hosts ${when}:`,
     "",
     "| What | Seen |",
     "|---|---|",
-    ...(facts.entries ?? []).map(
+    ...(f.entries ?? []).map(
       (e) =>
         `| Installed | ${e.DisplayName} ${e.DisplayVersion ?? ""} (\`${e.UninstallString}\`) |`,
     ),
-    ...services.map(
+    ...(f.services ?? []).map(
       (s) => `| Service | ${s.Name}: ${s.State}, starts ${s.StartMode} (\`${s.PathName}\`) |`,
     ),
-    ...(facts.tcp ?? []).map((t) => `| TCP ${t.port} | \`${t.path}\` |`),
-    ...(facts.udp ?? []).map((t) => `| UDP ${t.port} | \`${t.path}\` |`),
-    ...(facts.configFiles ?? []).map((f) => `| Settings file | \`${f}\` |`),
-    `| Apollo installed at | ${facts.apolloInstalled ?? "-"} |`,
+    ...[...portOwners(f)].map(([port, set]) => `| ${port} | \`${[...set].join("`, `")}\` |`),
+    ...(f.configFiles ?? []).map((file) => `| Settings file | \`${file}\` |`),
     "",
-  );
-  const sunshineOrigins = (facts.sunshineConf ?? []).some((l) =>
-    /^\s*csrf_allowed_origins\s*=/.test(l),
-  );
-  if (!facts.sunshineExe) {
+  ];
+}
+
+const sunshineHolds = (f: Facts, port: string) =>
+  [...(portOwners(f).get(port) ?? [])].some((p) => /\\Sunshine\\sunshine\.exe$/i.test(p));
+
+const before = streamingHosts();
+if (!before) {
+  record("13", "Apollo beside Sunshine", "not checked", "couldn't read the services and ports");
+} else {
+  notes.push(...hostRows("after the setup", before));
+  const services = before.services ?? [];
+  const apolloEntry = (before.entries ?? []).find((e) => /^Apollo/.test(e.DisplayName));
+  const sunService = services.find((s) => s.Name === "SunshineService");
+  const apolloService = services.find((s) => /apollo/i.test(`${s.Name} ${s.PathName}`));
+  const apolloDir =
+    apolloEntry?.UninstallString?.replace(/^"|"$/g, "").replace(/\\[^\\]*$/, "") ?? "";
+  if (!before.sunshineExe) {
     record(
       "13",
       "Apollo beside Sunshine",
@@ -352,43 +362,83 @@ if (facts) {
         ? "Sunshine installs with winget, and this runner has no winget"
         : "Sunshine is not installed, so there is nothing for Apollo to sit beside",
     );
-  } else if (!apolloEntry) {
+  } else if (!apolloEntry || !apolloService) {
     record(
       "13",
       "Apollo beside Sunshine",
       "not checked",
-      "Apollo is not installed (see Verify finds Apollo)",
+      "Apollo or its service is not installed (see Verify finds Apollo)",
     );
   } else {
+    // Installed side by side: Apollo in its own folder with its own service, and
+    // Sunshine's folder, settings and service as the setup left them.
     const problems: string[] = [];
     if (/\\Sunshine$/i.test(apolloDir))
       problems.push(`Apollo went into Sunshine's folder (${apolloDir})`);
     if (!sunService) problems.push("SunshineService is gone");
-    if (apolloServices.length === 0) problems.push("Apollo has no service of its own");
-    if (apolloServices.some((s) => s.Name === "SunshineService"))
-      problems.push("Apollo took over SunshineService");
-    if (!sunshineOrigins)
+    if (apolloService.Name === "SunshineService") problems.push("Apollo took over SunshineService");
+    if (!(before.sunshineConf ?? []).some((l) => /^\s*csrf_allowed_origins\s*=/.test(l)))
       problems.push("Sunshine's settings lost the web page addresses the setup wrote");
-    // Each streaming port has one owner; two programs on one port would be the fight.
-    const owners = new Map<string, Set<string>>();
-    for (const t of [
-      ...(facts.tcp ?? []).map((t) => ({ ...t, p: `TCP ${t.port}` })),
-      ...(facts.udp ?? []).map((t) => ({ ...t, p: `UDP ${t.port}` })),
-    ]) {
-      const set = owners.get(t.p) ?? new Set<string>();
-      set.add(t.path);
-      owners.set(t.p, set);
-    }
-    for (const [port, set] of owners)
-      if (set.size > 1) problems.push(`${port} is held by ${[...set].join(" and ")}`);
     record(
       "13",
-      "Apollo beside Sunshine",
+      "Apollo installed beside Sunshine",
       problems.length ? "failed" : "passed",
       problems.length
         ? problems.join("; ")
-        : `Apollo in ${apolloDir} with ${apolloServices.map((s) => `${s.Name} (${s.State})`).join(", ")}; SunshineService ${sunService?.State}`,
+        : `Apollo in ${apolloDir} with ${apolloService.Name} (${apolloService.State}); SunshineService ${sunService?.State}`,
     );
+
+    // Running side by side: start Apollo while Sunshine runs. Sunshine was set
+    // up first and must keep its service and its ports; two programs on one
+    // port would be the fight.
+    if (sunService?.State !== "Running" || !sunshineHolds(before, "TCP 47990")) {
+      record(
+        "13",
+        "Apollo started while Sunshine runs",
+        "not checked",
+        "Sunshine is not running with its web page on this runner, so there is nothing to keep",
+      );
+    } else {
+      ps(
+        `Start-Service -Name '${apolloService.Name}' -ErrorAction SilentlyContinue; Start-Sleep -Seconds 20`,
+      );
+      const during = streamingHosts();
+      const apolloLog = ps(
+        "Get-Content 'C:\\Program Files\\Apollo\\config\\sunshine.log' -Tail 200 -ErrorAction SilentlyContinue | Where-Object { $_ -match 'bind|in use|Fatal|Error' } | Select-Object -Last 8",
+      );
+      ps(`Stop-Service -Name '${apolloService.Name}' -Force -ErrorAction SilentlyContinue`);
+      if (!during) {
+        record(
+          "13",
+          "Apollo started while Sunshine runs",
+          "not checked",
+          "couldn't read the services and ports",
+        );
+      } else {
+        notes.push(...hostRows(`with ${apolloService.Name} started as well`, during));
+        if (apolloLog) notes.push("Apollo's own log, its errors:", "", "```", apolloLog, "```", "");
+        const fight: string[] = [];
+        const sunNow = (during.services ?? []).find((s) => s.Name === "SunshineService");
+        if (sunNow?.State !== "Running")
+          fight.push(`SunshineService is ${sunNow?.State ?? "gone"}`);
+        for (const port of ["TCP 47989", "TCP 47990"])
+          if (!sunshineHolds(during, port)) fight.push(`Sunshine lost ${port}`);
+        for (const [port, set] of portOwners(during))
+          if (set.size > 1) fight.push(`${port} is held by ${[...set].join(" and ")}`);
+        const apolloNow = (during.services ?? []).find((s) => s.Name === apolloService.Name);
+        const apolloPorts = [...portOwners(during)]
+          .filter(([, set]) => [...set].some((p) => /\\Apollo\\/i.test(p)))
+          .map(([port]) => port);
+        record(
+          "13",
+          "Apollo started while Sunshine runs",
+          fight.length ? "failed" : "passed",
+          fight.length
+            ? fight.join("; ")
+            : `Sunshine kept its service and ports; ${apolloService.Name} ${apolloNow?.State ?? "gone"}, holding ${apolloPorts.length ? apolloPorts.join(", ") : "no streaming port"}`,
+        );
+      }
+    }
   }
 }
 
