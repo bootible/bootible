@@ -1,3 +1,5 @@
+import { ENSURE_RUN_ONCE } from "./winget";
+
 /**
  * Install Windows apps that aren't on winget or the Store, from their GitHub
  * releases (e.g. Greenlight). Emits a PowerShell block that — run elevated in the
@@ -77,6 +79,7 @@ if ($ghLines.Count -gt 0) {
   $ghScript = Join-Path $ghRoot 'github-installs.ps1'
   Set-Content -Path $ghScript -Value $ghLines -Encoding ascii
   $ghCmd = 'powershell -NoProfile -ExecutionPolicy Bypass -File "' + $ghScript + '"'
+  ${ENSURE_RUN_ONCE}
   New-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce' -Name 'BootibleGithubInstall' -Value $ghCmd -PropertyType String -Force | Out-Null
   ${logFn} "$($ghLines.Count) GitHub app(s) install at your next sign-in"
 }`;

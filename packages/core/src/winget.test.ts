@@ -75,6 +75,22 @@ describe("generateTwoPassInstall", () => {
     expect(deferred).toBeGreaterThan(-1);
     expect(deferred).toBeLessThan(block.indexOf("$rLines += ('& $wg install '"));
   });
+  it("makes the RunOnce key before each write to it, since a fresh profile can lack it", () => {
+    const block = generateTwoPassInstall(getWingetInstallCommands(["Spotify.Spotify"]), "$Root");
+    const key = "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce";
+    // In the setup script itself.
+    const guard = block.indexOf(
+      `if (-not (Test-Path '${key}')) { New-Item -Path '${key}' -Force | Out-Null }`,
+    );
+    expect(guard).toBeGreaterThan(-1);
+    expect(guard).toBeLessThan(block.indexOf(`New-ItemProperty -Path '${key}'`));
+    // In the queue it writes, which sets RunOnce again after a failed try.
+    const queued = block.indexOf(
+      `$rLines += '  if (-not (Test-Path "${key}")) { New-Item -Path "${key}" -Force | Out-Null }'`,
+    );
+    expect(queued).toBeGreaterThan(-1);
+    expect(queued).toBeLessThan(block.indexOf(`$rLines += '  New-ItemProperty -Path "${key}"`));
+  });
   it("is empty when there's nothing to install", () => {
     expect(generateTwoPassInstall([], "$Root")).toBe("");
   });

@@ -651,10 +651,12 @@ Left over:
         `/S`) and its name in Windows' installed list ("Apollo") were read from
         Apollo's source. The install, the check that finds it afterwards, and
         Apollo beside Sunshine are checked on a GitHub Windows runner
-        (`windows-real.yml`, job `ally-setup`, 14 Dec 2026). On one run Apollo's
-        installer crashed part way (0xC0000374) after writing its installed-list
-        entry, and Verify called it installed; Verify now says it waits for the
-        next sign-in. Streaming with Apollo is not covered. Its login is
+        (`windows-real.yml`, job `ally-setup`, 14 Dec 2026). On some runs
+        Apollo's own installer crashes part way (0xC0000374) after writing its
+        installed-list entry. That showed two faults, both fixed: the retry at
+        the next sign-in was not queued when the profile had no RunOnce key,
+        though the log said it was; and Verify called the half-installed Apollo
+        installed. Streaming with Apollo is not covered. Its login is
         not set for the person as Sunshine's is; Apollo asks on first open.
 
 ## Stage 5 — macOS, then Linux (the go-live gate)
