@@ -15,6 +15,7 @@ import { generateNoQuickEdit, psQuote, psStep } from "./ps-command";
 import type { DeviceEntry } from "./registry";
 import { generateCheckpointOrDefer } from "./restore-points";
 import type { Exec } from "./secrets";
+import { generateStreamingServerChoice } from "./streaming-server";
 import {
   generateAppInstallerUpdate,
   generateTwoPassInstall,
@@ -151,6 +152,7 @@ export function buildBootstrap(opts: BootstrapOptions): Bootstrap {
       "Write-Bootible",
     ),
     generateMakerDownloadInstall(getSelectedMakerDownloads(selectedAppSlugs), "Write-Bootible"),
+    generateStreamingServerChoice(opts.config, "Write-Bootible"),
   ]
     .filter(Boolean)
     .join("\n\n");

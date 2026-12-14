@@ -6,6 +6,7 @@ import { deviceProfile } from "./profiles";
 import type { DeviceEntry } from "./registry";
 import { DEFERRED_RESTORE_TASK } from "./restore-points";
 import type { Exec } from "./secrets";
+import { streamingServers } from "./streaming-server";
 import { KEEP_GUARD, REMOVAL_CATALOG, stripModuleIds } from "./strip";
 import { CHECK_MARKER, type CheckSpec } from "./verify";
 
@@ -339,7 +340,11 @@ function moduleChecks(module: string, cfg: BootibleConfig): CheckSpec[] {
         {
           id: "sunshine-creds:service",
           label: "Sunshine service running",
-          body: `$v = Get-Service SunshineService -ErrorAction SilentlyContinue
+          // Apollo chosen to start with Windows: Sunshine is stopped on purpose.
+          body:
+            streamingServers(cfg)?.starts.name === "Apollo"
+              ? `return "SKIP: Apollo starts with Windows instead; Sunshine runs only when you start it"`
+              : `$v = Get-Service SunshineService -ErrorAction SilentlyContinue
     if (-not $v) { return "SunshineService isn't installed" }
     if ("$($v.Status)" -ne 'Running') { return "SunshineService is $($v.Status)" }
     $true`,
@@ -504,6 +509,23 @@ export function windowsVerifyChecks(m: WindowsBuildManifest): CheckSpec[] {
         checks.push(c);
       }
     }
+  }
+
+  const servers = streamingServers(cfg);
+  if (servers) {
+    const { starts, byHand } = servers;
+    add(
+      "streaming:starts-with-windows",
+      `Only ${starts.name} starts with Windows`,
+      `$on = Get-Service -Name '${starts.service}' -ErrorAction SilentlyContinue
+    $off = Get-Service -Name '${byHand.service}' -ErrorAction SilentlyContinue
+    if (-not $on) { return "SKIP: ${starts.service} isn't installed (see ${starts.name}'s own check)" }
+    if (-not $off) { return "SKIP: ${byHand.service} isn't installed, so it can't start with Windows" }
+    if ("$($off.StartType)" -ne 'Manual') { return "${byHand.service} starts $($off.StartType), so after a restart either may run" }
+    if ("$($on.StartType)" -ne 'Automatic') { return "${starts.service} starts $($on.StartType)" }
+    if ("$($on.Status)" -ne 'Running') { return "${starts.service} is $($on.Status)" }
+    $true`,
+    );
   }
 
   if (m.path === "strip") {

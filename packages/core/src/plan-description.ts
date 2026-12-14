@@ -10,6 +10,7 @@ import { passwordManagers } from "./deck-apps";
 import { type DeckConfig, normalizeDeckConfig } from "./deck-config";
 import { REMOVAL_CATALOG } from "./removals";
 import type { StaticIp } from "./static-ip";
+import { streamingServers } from "./streaming-server";
 
 export type PlanHeading = "Install" | "Change" | "Remove" | "Set up";
 
@@ -115,6 +116,8 @@ export function describeWindowsPlan(
   if (browser && chosen.has("apps") && selectedApps.includes(browser)) {
     plan.add("Change", `Default browser: ${appName(browser)}`);
   }
+  const servers = streamingServers(config);
+  if (servers) plan.add("Change", `Only ${servers.starts.name} starts with Windows`);
 
   // The script clears the icons installers drop on the desktop while it runs.
   if (plan.has("Install")) plan.add("Remove", "Desktop shortcuts the installers add");

@@ -174,6 +174,8 @@ export interface StreamingBinding {
   set(next: StreamingValue): void;
   /** Offer "also install on this computer". */
   showHost: boolean;
+  /** Apollo is picked too, so ask which server starts with Windows. */
+  alsoApollo?: () => boolean;
 }
 
 export interface RemoteAccessBinding {

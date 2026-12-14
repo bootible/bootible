@@ -614,6 +614,7 @@ function streamingSection(binding: StreamingBinding, ctx: ScreenContext): Sectio
     mount.replaceChildren(
       StreamingSettings({
         showHost: binding.showHost,
+        alsoApollo: binding.alsoApollo?.() ?? false,
         value: before,
         onChange: (next) => {
           // Re-mount only when a toggle changes which fields show, so typing a

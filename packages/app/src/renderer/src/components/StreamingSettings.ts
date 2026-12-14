@@ -1,5 +1,6 @@
 import { el } from "../lib/dom";
 import { surface } from "../lib/surface";
+import { ChoiceCards } from "./ChoiceCards";
 import { Field, textInput } from "./Field";
 import { PasswordField } from "./PasswordField";
 import { ToggleRow } from "./ToggleRow";
@@ -15,6 +16,8 @@ export interface StreamingValue {
   moonlight: boolean;
   /** Also set up Moonlight on THIS PC (host) — only meaningful when showHost. */
   moonlightHost?: boolean;
+  /** With Apollo also picked, the server that starts with Windows. */
+  startsWithWindows?: "sunshine" | "apollo";
 }
 
 export interface StreamingSettingsOptions {
@@ -22,6 +25,9 @@ export interface StreamingSettingsOptions {
   /** Offer "also install on this computer" (the ROG is set up from the computer
    *  it will stream with; the Deck's other end is a separate machine). */
   showHost?: boolean;
+  /** Apollo is picked in the app list. It can't run beside Sunshine, so the
+   *  person chooses which one starts with Windows. */
+  alsoApollo?: boolean;
   onChange(next: StreamingValue): void;
 }
 
@@ -89,6 +95,32 @@ export function StreamingSettings(o: StreamingSettingsOptions): HTMLElement {
       );
     }
     root.append(creds);
+    if (o.alsoApollo) {
+      const choice = ChoiceCards({
+        legend: "Starts with Windows",
+        options: [
+          {
+            id: "sunshine",
+            title: "Sunshine",
+            description: "Apollo stays off until you start it.",
+          },
+          { id: "apollo", title: "Apollo", description: "Sunshine stays off until you start it." },
+        ],
+        selected: v.startsWithWindows ?? "sunshine",
+        onChange: (id) => emit({ startsWithWindows: id === "apollo" ? "apollo" : "sunshine" }),
+      });
+      const wrap = el("div", "span-all streaming-server");
+      wrap.dataset.field = "starts-with-windows";
+      wrap.append(
+        el(
+          "p",
+          "form-field-help",
+          "Apollo is in your apps too. Apollo and Sunshine can't run at the same time, so only one starts with Windows.",
+        ),
+        choice.root,
+      );
+      root.append(wrap);
+    }
   }
 
   root.append(

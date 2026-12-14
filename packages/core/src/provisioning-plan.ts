@@ -26,6 +26,9 @@ export type BuildChoice = {
   selectedRemovals?: string[];
   /** Catalog id of the browser to set as default (settings.default_browser). */
   defaultBrowser?: string;
+  /** With both Sunshine and Apollo picked, the one that starts with Windows
+   *  (settings.streaming_server). Sunshine when not given. */
+  streamingServer?: "sunshine" | "apollo";
 };
 
 /** The universal power/display floor every build starts from. */
@@ -79,6 +82,10 @@ export function buildSettings(req: BuildChoice): Record<string, unknown> {
     settings.default_browser = req.defaultBrowser;
   }
   if (req.staticIp?.ip) settings.static_ip = req.staticIp;
+  // Apollo and Sunshine can't run at the same time, so one starts with Windows.
+  if (req.remoteAccess?.sunshine && req.selectedApps?.includes("apollo")) {
+    settings.streaming_server = req.streamingServer === "apollo" ? "apollo" : "sunshine";
+  }
   if (req.remoteAccess?.sunshine && req.sunshineUser && req.sunshinePass) {
     settings.sunshine_user = req.sunshineUser;
     settings.sunshine_pass = req.sunshinePass;

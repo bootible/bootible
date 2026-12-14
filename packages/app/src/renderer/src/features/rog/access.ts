@@ -165,6 +165,8 @@ export function rogAccess(): Partial<Capabilities> {
     out.streaming = {
       // "Also on this computer" installs through the desktop app.
       showHost: !surface.web,
+      // Apollo comes from the app list and can't run beside Sunshine.
+      alsoApollo: () => rog.selectedApps.has("apollo"),
       value: () => ({
         sunshineEnabled: rog.sunshineEnabled,
         sunshineUser: rog.sunshineUser || undefined,
@@ -173,6 +175,7 @@ export function rogAccess(): Partial<Capabilities> {
         sunshineHost: rog.sunshineHost,
         moonlight: rogAccessTools.moonlight.on(),
         moonlightHost: rog.moonlightHost,
+        startsWithWindows: rog.streamingServer,
       }),
       set: (next) => {
         rog.sunshineEnabled = next.sunshineEnabled;
@@ -182,6 +185,7 @@ export function rogAccess(): Partial<Capabilities> {
         rog.sunshineHost = Boolean(next.sunshineHost);
         rogAccessTools.moonlight.set(next.moonlight);
         rog.moonlightHost = Boolean(next.moonlightHost);
+        rog.streamingServer = next.startsWithWindows === "apollo" ? "apollo" : "sunshine";
       },
     };
   }

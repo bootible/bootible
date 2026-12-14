@@ -303,6 +303,19 @@ if (!manifest) {
   }
 }
 
+// Apollo and Sunshine can't run at once, so the setup lets only the chosen one
+// (Sunshine, the default) start with Windows; Verify checks it.
+if (checks.length) {
+  const starts = checks.find((c) => c.id === "streaming:starts-with-windows");
+  if (!starts) {
+    record("13", "Only Sunshine starts with Windows", "failed", "Verify has no check for it");
+  } else {
+    const result =
+      starts.status === "pass" ? "passed" : starts.status === "skip" ? "not checked" : "failed";
+    record("13", starts.label, result, starts.detail);
+  }
+}
+
 // ── Item 13: Apollo beside Sunshine ───────────────────────────────────────────
 type Facts = {
   services: { Name: string; State: string; StartMode: string; PathName: string }[];

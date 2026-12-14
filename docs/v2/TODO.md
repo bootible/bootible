@@ -659,8 +659,13 @@ Left over:
         installed. The runner also showed the two run one at a time: Apollo's
         service will not start while Sunshine's runs, and runs on Sunshine's
         ports when alone. Both start with Windows, so after a restart either
-        may win. Open: should the setup set the one not chosen as main to
-        start by hand? Streaming with Apollo is not covered. Its login is
+        could win. Gavin chose on 15 Dec 2026: with both picked, the streaming
+        section asks which one "Starts with Windows" (Sunshine unless Apollo
+        is chosen); the setup stops the other and sets it to start by hand,
+        and Verify checks "Only <chosen> starts with Windows". If Apollo's
+        installer is put off to the next sign-in, its service can't be set
+        then, and Verify says so. Not yet run on the runner or an Ally.
+        Streaming with Apollo is not covered. Its login is
         not set for the person as Sunshine's is; Apollo asks on first open.
 
 ## Stage 5 — macOS, then Linux (the go-live gate)
