@@ -656,7 +656,11 @@ Left over:
         installed-list entry. That showed two faults, both fixed: the retry at
         the next sign-in was not queued when the profile had no RunOnce key,
         though the log said it was; and Verify called the half-installed Apollo
-        installed. Streaming with Apollo is not covered. Its login is
+        installed. The runner also showed the two run one at a time: Apollo's
+        service will not start while Sunshine's runs, and runs on Sunshine's
+        ports when alone. Both start with Windows, so after a restart either
+        may win. Open: should the setup set the one not chosen as main to
+        start by hand? Streaming with Apollo is not covered. Its login is
         not set for the person as Sunshine's is; Apollo asks on first open.
 
 ## Stage 5 — macOS, then Linux (the go-live gate)
