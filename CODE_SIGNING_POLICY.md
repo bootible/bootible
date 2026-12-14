@@ -2,8 +2,10 @@
 
 The bootible installer, `bootible-setup-<version>.exe`, is signed with a Certum
 Open Source Code Signing certificate issued to "Open Source Developer Gavin
-McFall". Windows shows that name as the publisher. Download it only from this
-repository's [GitHub releases](https://github.com/bootible/bootible/releases).
+McFall". Windows shows that name as the publisher. The Mac app is signed with
+the Apple Developer ID "Developer ID Application: Gavin McFall (22QHPCRB6C)"
+and notarised by Apple. Download them only from this repository's
+[GitHub releases](https://github.com/bootible/bootible/releases).
 
 ## What gets signed
 
@@ -27,6 +29,32 @@ The [Release workflow](.github/workflows/release.yml) also builds each tag on
 GitHub Actions, unsigned, to show the tag builds from source. Its installer is
 never uploaded to a release.
 
+### The Mac app
+
+The Release workflow signs the Mac app (`bootible-arm64` and `bootible-x64`,
+each as a dmg and a zip) with the Developer ID certificate and has Apple
+notarise it, on a release tag only, never on a pull request. Everything inside
+the app is signed with it, including the bundled `wimlib-imagex`. The workflow
+then checks each app is signed by team `22QHPCRB6C`, that Gatekeeper accepts
+it, and that the notarisation ticket is stapled to it, so it opens on a Mac
+with no warning, offline too.
+
+It takes five repository secrets. A tag without them fails rather than
+releasing an unsigned Mac app.
+
+| Secret | What it is |
+|---|---|
+| `BOOTIBLE_MAC_CERT_P12_B64` | The Developer ID Application certificate and its private key, as a .p12, in base64 |
+| `BOOTIBLE_MAC_CERT_PASSWORD` | The .p12's password |
+| `BOOTIBLE_APPLE_API_KEY_P8` | The App Store Connect API key (.p8), with Developer access, for notarisation |
+| `BOOTIBLE_APPLE_API_KEY_ID` | That key's ID |
+| `BOOTIBLE_APPLE_API_ISSUER` | The team's App Store Connect issuer ID |
+
+The maintainer keeps the certificate's private key and the .p8 outside GitHub
+as well. The certificate expires in January 2028; a new one from the same
+Apple team keeps updates working, because the Mac checks the team, not the
+certificate.
+
 ## Updates
 
 The installed app keeps itself up to date from this repository's GitHub
@@ -45,8 +73,10 @@ anyone else, is not installed.
 
 On Linux the AppImage updates itself the same way. It is not signed; the app
 checks each download against the sha512 in its update file (`latest-linux.yml`), fetched over
-HTTPS from the release. On macOS the app does not update itself until it is
-signed and notarised with an Apple certificate.
+HTTPS from the release. On macOS the app updates itself from the zip for its
+architecture (listed in `latest-mac.yml`), and the Mac installs it only when it
+is signed by the same Apple team as the copy running, so a test build never
+updates.
 
 Until launch every release is an alpha or beta, published as a GitHub
 pre-release, and the app takes pre-releases. At launch stable releases get
@@ -83,8 +113,8 @@ On the maintainer's Windows PC, in PowerShell, from the repository:
 
 1. Set `version` in `packages/app/package.json` (for example `2.0.0-alpha.2`)
    and merge it to `main`.
-2. Tag it. The Release workflow builds the unsigned installer, the AppImage
-   and the Android app.
+2. Tag it. The Release workflow builds the unsigned installer, the AppImage,
+   the signed and notarised Mac app, and the Android app.
 
    ```powershell
    git switch main; git pull
@@ -106,17 +136,19 @@ On the maintainer's Windows PC, in PowerShell, from the repository:
    npm run dist -w @bootible/app
    ```
 
-5. Put the Linux and Android builds beside it, from the Release workflow's run
-   for the tag.
+5. Put the Linux, Mac and Android builds beside it, from the Release
+   workflow's run for the tag.
 
    ```powershell
    $run = gh run list --repo bootible/bootible --workflow release.yml --branch v2.0.0-alpha.2 --limit 1 --json databaseId --jq '.[0].databaseId'
    gh run download $run --repo bootible/bootible --name bootible-linux --dir packages\app\dist
+   gh run download $run --repo bootible/bootible --name bootible-mac --dir packages\app\dist
    gh run download $run --repo bootible/bootible --name bootible-android --dir packages\app\dist
    ```
 
 6. Check, then upload. The script refuses an installer that is not signed by
-   this certificate, or whose update file (`latest.yml`) does not match it or the tag.
+   this certificate, or any update file (`latest.yml`, `latest-linux.yml`,
+   `latest-mac.yml`) that does not match its files or the tag.
 
    ```powershell
    node packages\app\scripts\release-upload.mjs v2.0.0-alpha.2 --dry-run

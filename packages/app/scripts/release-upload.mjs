@@ -11,6 +11,9 @@
 //     its update file;
 //   - the Linux AppImage and its update file, when they are in the folder too
 //     (from the Release workflow's bootible-linux artifact);
+//   - the Mac dmgs and zips, their .blockmaps and their update file, when they
+//     are in the folder too (from the bootible-mac artifact, signed and
+//     notarised by the Release workflow);
 //   - the Android app, bootible-android.apk, when it is in the folder too (from
 //     the bootible-android artifact). The Android app looks for that name.
 //
@@ -20,10 +23,10 @@
 // installer that is not signed by that certificate, so uploading one would only
 // stop updates. See CODE_SIGNING_POLICY.md for the whole release.
 //
-// The update files are latest.yml and latest-linux.yml for every version,
-// alphas included: electron-builder names them for a channel only for a
-// "generic" update server, never for GitHub. An app on an alpha asks for
-// alpha.yml first and then latest.yml.
+// The update files are latest.yml, latest-linux.yml and latest-mac.yml for
+// every version, alphas included: electron-builder names them for a channel
+// only for a "generic" update server, never for GitHub. An app on an alpha
+// asks for alpha.yml first and then latest.yml.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createReadStream, existsSync, readFileSync } from "node:fs";
@@ -42,6 +45,7 @@ export const SUBJECT = createRequire(import.meta.url)(join(here, "../build/sign.
 /** The update files electron-builder writes beside a build for GitHub releases. */
 export const WINDOWS_INFO = "latest.yml";
 export const LINUX_INFO = "latest-linux.yml";
+export const MAC_INFO = "latest-mac.yml";
 
 /** A file's sha512, base64, as electron-builder writes it into its update file. */
 export function sha512(file) {
@@ -81,11 +85,40 @@ async function checkUpdateFile(dist, name, version, hash) {
   return { files, problems, target };
 }
 
+/** Check the Mac update file, which lists every Mac build (a dmg and a zip for
+ *  each architecture), against those files and the tag. */
+async function checkMacUpdateFile(dist, name, version, hash) {
+  const files = [join(dist, name)];
+  const problems = [];
+  const info = parse(readFileSync(join(dist, name), "utf8"));
+  if (info?.version !== version) {
+    problems.push(`${name} is for version ${info?.version}, not ${version}.`);
+  }
+  const listed = Array.isArray(info?.files) ? info.files : [];
+  if (!listed.some((f) => typeof f?.url === "string" && f.url.endsWith(".zip"))) {
+    problems.push(`${name} lists no zip, and the Mac app updates only from a zip. Build it again.`);
+  }
+  for (const entry of listed) {
+    const file = join(dist, String(entry?.url));
+    if (!existsSync(file)) {
+      problems.push(`${name} names ${entry?.url}, which is not in ${dist}.`);
+      continue;
+    }
+    files.push(file);
+    if ((await hash(file)) !== entry.sha512) {
+      problems.push(`${name} does not match ${entry.url}: the file changed after the build. Build it again.`);
+    }
+    if (existsSync(`${file}.blockmap`)) files.push(`${file}.blockmap`);
+  }
+  return { files, problems };
+}
+
 /** What to upload from `dist` for `tag`, and what is wrong with it. */
 export async function planUpload(dist, tag, hash = sha512) {
   const version = tag.replace(/^v/, "");
   const winInfo = WINDOWS_INFO;
   const linuxInfo = LINUX_INFO;
+  const macInfo = MAC_INFO;
   const files = [];
   const problems = [];
   let installer = null;
@@ -108,6 +141,12 @@ export async function planUpload(dist, tag, hash = sha512) {
     const linux = await checkUpdateFile(dist, linuxInfo, version, hash);
     files.push(...linux.files);
     problems.push(...linux.problems);
+  }
+
+  if (existsSync(join(dist, macInfo))) {
+    const mac = await checkMacUpdateFile(dist, macInfo, version, hash);
+    files.push(...mac.files);
+    problems.push(...mac.problems);
   }
 
   if (existsSync(join(dist, ANDROID_APK))) files.push(join(dist, ANDROID_APK));

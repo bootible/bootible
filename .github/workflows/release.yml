@@ -5,10 +5,12 @@ name: Release
 #   bootible-windows-unsigned  the NSIS installer, its .blockmap and update file
 #   bootible-linux             the AppImage and its update file
 #   bootible-android           the Android app, bootible-android.apk
+#   bootible-mac               the dmgs and zips (arm64, x64), their .blockmaps
+#                              and update file, signed and notarised
 #
-# The update files are latest.yml and latest-linux.yml for every version,
-# alphas included: electron-builder names them for a channel only for a
-# "generic" update server, not for GitHub releases.
+# The update files are latest.yml, latest-linux.yml and latest-mac.yml for
+# every version, alphas included: electron-builder names them for a channel
+# only for a "generic" update server, not for GitHub releases.
 #
 # The Windows installer attached to the GitHub release is not this one: it is
 # built and signed on the maintainer's PC with the Certum certificate
@@ -19,12 +21,20 @@ name: Release
 # The Android app is signed with the same key as every other build of it (in
 # android/), versioned from the tag, and uploaded from the bootible-android
 # artifact by the same script; the app looks for bootible-android.apk.
+# The Mac builds are signed with bootible's Developer ID and notarised here, on a
+# tag (or when run by hand with "sign" ticked), from repository secrets; the
+# same script uploads them from the bootible-mac artifact.
 # See CODE_SIGNING_POLICY.md.
 
 on:
   push:
     tags: ["v2.*"]
   workflow_dispatch:
+    inputs:
+      sign:
+        description: Sign and notarise the Mac builds, to try it without a tag
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -72,6 +82,78 @@ jobs:
           path: |
             packages/app/dist/bootible-x86_64.AppImage
             packages/app/dist/*-linux.yml
+          if-no-files-found: error
+
+  mac-app:
+    # Both architectures on one Apple Silicon runner, so electron-builder writes
+    # one update file listing both. Apple's notary service can take a while.
+    runs-on: macos-latest
+    timeout-minutes: 60
+    env:
+      # A tag is a release. Run by hand, it signs only when "sign" is ticked.
+      SIGN: ${{ github.ref_type == 'tag' || inputs.sign == true }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+      - run: npm ci
+      - run: npm run build:app -w @bootible/app
+      - name: Build wimlib for both architectures
+        # The x64 build runs its own --version check, which needs Rosetta.
+        run: |
+          softwareupdate --install-rosetta --agree-to-license
+          bash packages/app/scripts/build-wimlib.sh arm64
+          bash packages/app/scripts/build-wimlib.sh x64
+      # Signing comes from five repository secrets: the Developer ID certificate
+      # and its key (a .p12, in base64) and the .p12's password, and the App
+      # Store Connect API key (.p8) with its key ID and issuer ID. A signed run
+      # without them fails rather than shipping an unsigned Mac app.
+      - name: Package, sign and notarise the Mac app
+        working-directory: packages/app
+        env:
+          P12_B64: ${{ secrets.BOOTIBLE_MAC_CERT_P12_B64 }}
+          P12_PASSWORD: ${{ secrets.BOOTIBLE_MAC_CERT_PASSWORD }}
+          API_KEY_P8: ${{ secrets.BOOTIBLE_APPLE_API_KEY_P8 }}
+          API_KEY_ID: ${{ secrets.BOOTIBLE_APPLE_API_KEY_ID }}
+          API_ISSUER: ${{ secrets.BOOTIBLE_APPLE_API_ISSUER }}
+        run: |
+          if [ "$SIGN" != "true" ]; then
+            CSC_IDENTITY_AUTO_DISCOVERY=false npx electron-builder --mac dmg zip --arm64 --x64 --publish never -c.mac.identity=null
+            exit 0
+          fi
+          for name in P12_B64 P12_PASSWORD API_KEY_P8 API_KEY_ID API_ISSUER; do
+            if [ -z "${!name}" ]; then
+              echo "::error::A Mac signing secret ($name) is not set, so this release can't be signed"
+              exit 1
+            fi
+          done
+          printf '%s\n' "$API_KEY_P8" > "$RUNNER_TEMP/bootible-notary.p8"
+          CSC_LINK="$P12_B64" CSC_KEY_PASSWORD="$P12_PASSWORD" \
+            APPLE_API_KEY="$RUNNER_TEMP/bootible-notary.p8" APPLE_API_KEY_ID="$API_KEY_ID" APPLE_API_ISSUER="$API_ISSUER" \
+            npx electron-builder --mac dmg zip --arm64 --x64 --publish never
+      - name: Check both apps are signed by bootible and notarised
+        if: env.SIGN == 'true'
+        working-directory: packages/app/dist
+        # spctl accepts only a Developer ID app Apple has notarised, and the
+        # ticket is stapled so it opens offline too.
+        run: |
+          for app in mac-arm64/bootible.app mac/bootible.app; do
+            codesign --verify --deep --strict --verbose=2 "$app"
+            codesign -dv "$app" 2>&1 | grep -q '^TeamIdentifier=22QHPCRB6C$'
+            spctl --assess --type execute --verbose=2 "$app"
+            xcrun stapler validate "$app"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          # An unsigned run is named so it can't be mistaken for a release build.
+          name: ${{ env.SIGN == 'true' && 'bootible-mac' || 'bootible-mac-unsigned' }}
+          path: |
+            packages/app/dist/bootible-*.dmg
+            packages/app/dist/bootible-*.zip
+            packages/app/dist/bootible-*.blockmap
+            packages/app/dist/*-mac.yml
           if-no-files-found: error
 
   android-apk:

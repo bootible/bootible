@@ -69,7 +69,7 @@ Shipped 5 Dec 2026. The capture session comes first; the rest waits on it.
 
 25. [ ] **Deck sticks written on a Mac.** Needs a real Mac and a spare stick.
 26. [ ] **The Windows installer written on a Mac.** Needs a real Mac, a spare stick and an Ally.
-27. [ ] **Signing and notarisation.** Needs an Apple Developer ID and App Store Connect key; blocked on Apple support.
+27. [ ] **Signing and notarisation.** Built; open a release tag's Mac build on a real Mac and check it opens with no warning.
 
 ## Phone and accounts
 
