@@ -45,16 +45,17 @@ export interface Updater {
 }
 
 /** Whether this copy of the app updates itself. Only a packaged build does: a
- *  dev run or a test never updates. macOS is off until the app is signed and
- *  notarised with an Apple certificate, which Squirrel.Mac needs to install an
- *  update. On Linux only the AppImage can replace itself. */
+ *  dev run or a test never updates. On macOS Squirrel.Mac installs an update
+ *  only when it is signed by the same Developer ID as the copy running, so an
+ *  unsigned test build finds nothing to install. On Linux only the AppImage can
+ *  replace itself. */
 export function updatesEnabled(env: {
   isPackaged: boolean;
   platform: NodeJS.Platform;
   appImage?: string;
 }): boolean {
   if (!env.isPackaged) return false;
-  if (env.platform === "win32") return true;
+  if (env.platform === "win32" || env.platform === "darwin") return true;
   if (env.platform === "linux") return Boolean(env.appImage);
   return false;
 }

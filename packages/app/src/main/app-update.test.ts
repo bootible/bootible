@@ -72,8 +72,8 @@ describe("updatesEnabled", () => {
     expect(updatesEnabled({ isPackaged: true, platform: "linux" })).toBe(false);
   });
 
-  it("is off on macOS until the app is signed for Apple", () => {
-    expect(updatesEnabled({ isPackaged: true, platform: "darwin" })).toBe(false);
+  it("updates a packaged copy on macOS", () => {
+    expect(updatesEnabled({ isPackaged: true, platform: "darwin" })).toBe(true);
   });
 });
 

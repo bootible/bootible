@@ -23,13 +23,14 @@ const load = () => import(script) as Promise<ReleaseUpload>;
 
 const sum = (text: string) => createHash("sha512").update(text).digest("base64");
 
-/** A dist folder holding what a Windows build writes (and Linux, when asked). */
+/** A dist folder holding what a Windows build writes (and Linux, Android and Mac, when asked). */
 function dist(opts: {
   version?: string;
   tamper?: boolean;
   blockmap?: boolean;
   linux?: boolean;
   android?: boolean;
+  mac?: "ok" | "tamper" | "no-zip";
 }) {
   const dir = mkdtempSync(join(tmpdir(), "bootible-release-"));
   const version = opts.version ?? "2.0.0-alpha.2";
@@ -51,6 +52,21 @@ function dist(opts: {
     );
   }
   if (opts.android) writeFileSync(join(dir, "bootible-android.apk"), "apk");
+  if (opts.mac) {
+    // As electron-builder writes it: one file listing a dmg and a zip per architecture.
+    const names = ["bootible-arm64.dmg", "bootible-x64.dmg"];
+    if (opts.mac !== "no-zip") names.push("bootible-arm64.zip", "bootible-x64.zip");
+    const entries = names.map((name) => {
+      writeFileSync(join(dir, name), name);
+      writeFileSync(join(dir, `${name}.blockmap`), "blockmap");
+      const listed = opts.mac === "tamper" && name.endsWith("x64.zip") ? "other" : name;
+      return `  - url: ${name}\n    sha512: ${sum(listed)}\n    size: 9\n`;
+    });
+    writeFileSync(
+      join(dir, `${channel}-mac.yml`),
+      `version: ${version}\nfiles:\n${entries.join("")}path: ${names[0]}\nsha512: ${sum(names[0])}\n`,
+    );
+  }
   return { dir, exe };
 }
 
@@ -99,6 +115,37 @@ describe("release-upload planUpload", () => {
     const plan = await planUpload(dir, "v2.0.0-alpha.2");
     expect(plan.problems).toEqual([]);
     expect(plan.files).toContain(join(dir, "bootible-android.apk"));
+  });
+
+  it("adds every Mac build, its blockmap and alpha-mac.yml when they are there", async () => {
+    const { planUpload } = await load();
+    const { dir } = dist({ mac: "ok" });
+    const plan = await planUpload(dir, "v2.0.0-alpha.2");
+    expect(plan.problems).toEqual([]);
+    expect(plan.files).toContain(join(dir, "alpha-mac.yml"));
+    for (const name of [
+      "bootible-arm64.dmg",
+      "bootible-x64.dmg",
+      "bootible-arm64.zip",
+      "bootible-x64.zip",
+    ]) {
+      expect(plan.files).toContain(join(dir, name));
+      expect(plan.files).toContain(join(dir, `${name}.blockmap`));
+    }
+  });
+
+  it("refuses a Mac build that changed after alpha-mac.yml was written", async () => {
+    const { planUpload } = await load();
+    const { dir } = dist({ mac: "tamper" });
+    const plan = await planUpload(dir, "v2.0.0-alpha.2");
+    expect(plan.problems.join(" ")).toMatch(/alpha-mac\.yml does not match bootible-x64\.zip/);
+  });
+
+  it("refuses Mac builds with no zip, which the Mac app updates from", async () => {
+    const { planUpload } = await load();
+    const { dir } = dist({ mac: "no-zip" });
+    const plan = await planUpload(dir, "v2.0.0-alpha.2");
+    expect(plan.problems.join(" ")).toMatch(/lists no zip/);
   });
 
   it("refuses when the update file's sha512 is not the installer's", async () => {

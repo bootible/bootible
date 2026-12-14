@@ -83,7 +83,7 @@ No code. Each is one look during or after the reimage.
 | Item | Waits on |
 |---|---|
 | macOS sticks on a real Mac (B1, B2) | A Mac, a spare stick, the Ally |
-| macOS signing and notarisation (C) | Gavin's Apple Developer ID and App Store Connect key |
+| macOS signing and notarisation (C) | A release tag's Mac build opened on a real Mac |
 | Linux app, controller navigation, auto-update | Planned in the main chat, after macOS |
 | `RESEND_API_KEY` on production | Gavin sets it |
 | Production migrate and deploy, promote `/preview` | The go-live gate: macOS and Linux done |

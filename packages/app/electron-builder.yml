@@ -42,14 +42,17 @@ mac:
   # electron-builder makes the .icns from the 512 px mark.
   icon: build/icon-512.png
   category: public.app-category.utilities
-  # One build per architecture, each made on its own runner (mac-arm64, mac-x64).
-  target: dmg
+  # One build per architecture (arm64, x64). The dmg is what people download;
+  # the zip is what the app's own updates install (Squirrel.Mac takes only a zip).
+  target: [dmg, zip]
   artifactName: ${productName}-${arch}.${ext}
-  # Required for notarisation. Signing and notarising come with release builds
-  # (docs/v2/plans/macos-stage-2.md, pull request C); CI builds pass
-  # -c.mac.identity=null and are unsigned.
+  # Release builds are signed with bootible's Developer ID and notarised when the
+  # Release workflow provides the certificate (CSC_LINK) and the App Store
+  # Connect key (APPLE_API_KEY, APPLE_API_KEY_ID, APPLE_API_ISSUER); see
+  # CODE_SIGNING_POLICY.md. CI builds pass -c.mac.identity=null and are unsigned,
+  # and an unsigned build is never notarised. Notarisation needs the hardened
+  # runtime.
   hardenedRuntime: true
-  notarize: false
   # wimlib-imagex splits the Windows image onto the stick (windows-media.ts).
   # scripts/build-wimlib.sh builds it into vendor/ first; it is GPLv3, so its
   # licence and source ship beside it.

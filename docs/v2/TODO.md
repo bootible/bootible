@@ -667,9 +667,11 @@ Left over:
       Windows installer on a Mac (the
       ISO download without Fido, and `wimlib`, built from source and shipped with
       its licence and source, to split the install image); needs a real Mac, a
-      spare stick and an Ally to finish. C: signing and notarisation, which needs
-      an Apple Developer ID and App Store Connect key from Gavin. C must also sign
-      the shipped `wimlib-imagex`.
+      spare stick and an Ally to finish. C: signing and notarisation on release
+      tags, with the shipped `wimlib-imagex` signed inside the app, and the
+      app's own updates on macOS. Built; Gavin's Developer ID (team 22QHPCRB6C)
+      and App Store Connect key are in hand. Needs a release tag's Mac build
+      opened on a real Mac with no warning to finish.
 - [ ] Linux app, with packaging, so bootible can run on the handheld itself.
 - [ ] Controller navigation, 44px targets and the admin prompt with a controller
       (UI review findings 80–85), which arrive with the on-device build.
