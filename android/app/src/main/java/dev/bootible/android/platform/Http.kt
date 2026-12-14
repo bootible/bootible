@@ -51,8 +51,14 @@ private fun fetch(url: String, accept: String? = null): Page {
  * Finds each app's APK on the network: the same order as the PC app's
  * apk-resolve.ts. GitHub's API first, its release pages when the API refuses.
  * A network error is "couldn't check": a skip, never a failure.
+ *
+ * `githubApi` and `githubWeb` are GitHub's; only the self-update emulator test
+ * points them at its own feed (a debug build, see Bootible.kt).
  */
-class HttpApkResolver : ApkResolver {
+class HttpApkResolver(
+    private val githubApi: String = "https://api.github.com",
+    private val githubWeb: String = "https://github.com",
+) : ApkResolver {
     override suspend fun resolve(app: CatalogApp, pkg: String, abis: List<String>): Resolution =
         withContext(Dispatchers.IO) {
             try {
@@ -70,7 +76,7 @@ class HttpApkResolver : ApkResolver {
 
     private fun github(source: Source.Github, abis: List<String>): Resolution {
         val api = runCatching {
-            fetch("https://api.github.com/repos/${source.repo}/releases?per_page=20", "application/vnd.github+json")
+            fetch("$githubApi/repos/${source.repo}/releases?per_page=20", "application/vnd.github+json")
         }.getOrNull()
         if (api?.text != null) {
             val hit = pickGithubAsset(parseGithubReleases(api.text), source.assetPattern, source.prerelease, abis)
@@ -79,7 +85,7 @@ class HttpApkResolver : ApkResolver {
         }
         // The API refused (60 calls an hour per address): read the latest
         // release's page instead.
-        val latest = open("https://github.com/${source.repo}/releases/latest", followRedirects = false)
+        val latest = open("$githubWeb/${source.repo}/releases/latest", followRedirects = false)
         val location = try {
             latest.responseCode
             latest.getHeaderField("Location")
@@ -88,7 +94,7 @@ class HttpApkResolver : ApkResolver {
         }
         val tag = location?.substringAfter("/tag/", "")?.takeIf { it.isNotEmpty() }
             ?: return Resolution.Unavailable("GitHub didn't say which release of ${source.repo} is the latest")
-        val page = fetch("https://github.com/${source.repo}/releases/expanded_assets/$tag")
+        val page = fetch("$githubWeb/${source.repo}/releases/expanded_assets/$tag")
         val html = page.text
             ?: return Resolution.Unavailable("GitHub answered ${page.status} for ${source.repo}'s release")
         val release = GithubRelease(tag = tag, assets = parseGithubAssetLinks(html))

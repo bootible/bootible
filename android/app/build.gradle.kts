@@ -23,6 +23,20 @@ if (releaseTag != null && releaseKeystore == null) {
     error("Release $releaseTag needs the release key: BOOTIBLE_ANDROID_KEYSTORE is not set")
 }
 
+// A test feed that a debug build looks at for its own update instead of GitHub:
+// the self-update emulator test (ci/self-update-test.py) serves it on the CI
+// machine, which the emulator reaches at 10.0.2.2. Debug builds only, and only an
+// address on the test machine; a release build never takes it.
+val selfUpdateFeed = providers.environmentVariable("BOOTIBLE_CI_SELF_UPDATE_FEED").orNull?.takeIf { it.isNotBlank() }
+if (selfUpdateFeed != null) {
+    if (releaseTag != null) {
+        error("Release $releaseTag can't use a test update feed: unset BOOTIBLE_CI_SELF_UPDATE_FEED")
+    }
+    require(Regex("""^http://(10\.0\.2\.2|127\.0\.0\.1):\d+$""").matches(selfUpdateFeed)) {
+        "BOOTIBLE_CI_SELF_UPDATE_FEED must be http://10.0.2.2:PORT or http://127.0.0.1:PORT, not $selfUpdateFeed"
+    }
+}
+
 /**
  * A version code that rises with each release and stays above every CI build's
  * run number: major, minor and patch, then alpha (1), beta (2), rc (3) or the
@@ -59,10 +73,6 @@ android {
         versionCode = releaseTag?.let(::releaseVersionCode) ?: buildNumber
         versionName = releaseTag?.removePrefix("v") ?: "0.1.$buildNumber"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        // Only copies signed with the release key update themselves (see
-        // Bootible.kt): a test build signed with the debug key would be offered a
-        // release it can't install over.
-        buildConfigField("boolean", "SELF_UPDATE", (releaseKeystore != null).toString())
     }
 
     signingConfigs {
@@ -85,12 +95,20 @@ android {
         }
     }
 
+    // Only copies signed with the release key update themselves (see Bootible.kt):
+    // a test build signed with the debug key would be offered a release it can't
+    // install over. The exception is a debug build given the test feed, which
+    // offers it debug-signed builds.
     buildTypes {
         getByName("debug") {
             signingConfig = signingConfigs.getByName("debug")
+            buildConfigField("boolean", "SELF_UPDATE", (releaseKeystore != null || selfUpdateFeed != null).toString())
+            buildConfigField("String", "SELF_UPDATE_FEED", "\"${selfUpdateFeed.orEmpty()}\"")
         }
         getByName("release") {
             signingConfig = signingConfigs.getByName(if (releaseKeystore != null) "release" else "debug")
+            buildConfigField("boolean", "SELF_UPDATE", (releaseKeystore != null).toString())
+            buildConfigField("String", "SELF_UPDATE_FEED", "\"\"")
         }
     }
 

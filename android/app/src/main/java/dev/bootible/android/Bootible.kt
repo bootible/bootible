@@ -63,12 +63,15 @@ object Bootible {
         val back = ReturnSignal()
         val downloader = HttpDownloader(context)
         // Only copies signed with the release key update themselves: a test build
-        // (debug key) couldn't install a release over itself anyway.
+        // (debug key) couldn't install a release over itself anyway. A debug build
+        // made for the self-update emulator test looks at the test's feed instead
+        // of GitHub; SELF_UPDATE_FEED is always empty in a release build.
+        val feed = BuildConfig.SELF_UPDATE_FEED
         val selfUpdater = if (BuildConfig.SELF_UPDATE) {
             SelfUpdater(
                 pkg = context.packageName,
                 installed = installed,
-                resolver = HttpApkResolver(),
+                resolver = if (feed.isEmpty()) HttpApkResolver() else HttpApkResolver(githubApi = feed, githubWeb = feed),
                 downloader = downloader,
                 installer = SessionInstaller(context, alwaysConfirm = true),
                 signing = PackageSigning(context),

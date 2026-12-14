@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Debug builds only: lets the self-update emulator test's feed be read over
+     plain HTTP from the CI machine. Release builds keep Android's default, which
+     refuses cleartext. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application android:networkSecurityConfig="@xml/debug_network_security_config" />
+</manifest>

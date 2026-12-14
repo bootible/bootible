@@ -98,6 +98,8 @@ Make release `v2.0.0-alpha.3`, with any small change in it.
 
 This tests both update paths on real devices. Claude also checks the Windows update on the Qualcomm laptop.
 
+The Android update is also checked on an emulator in CI (`android.yml`, job self-update): a debug build updates itself from a feed on the CI machine, confirms in Android's installer, and refuses an update signed with another key. A real Thor and a release-signed build are still this session's job.
+
 ## What moved to automation (Claude builds these)
 
 | Item | How it gets checked without you |

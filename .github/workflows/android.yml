@@ -119,3 +119,69 @@ jobs:
             android/app/build/reports/androidTests/
             android/app/build/outputs/androidTest-results/
           if-no-files-found: ignore
+
+  # bootible updating itself (core/SelfUpdate.kt) on one emulator: version A
+  # finds B on a feed on this machine, offers "Install update", and after the
+  # person confirms in Android's installer B is installed. Before that A is
+  # served a B signed with another key, which it must refuse. The builds are
+  # debug builds given the feed's address (BOOTIBLE_CI_SELF_UPDATE_FEED); a
+  # release build can't take it. See ci/self-update-test.py.
+  self-update:
+    name: self-update (API 33)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: "npm"
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: "9.9.4"
+      - run: npm ci
+      - name: Export the catalog from @bootible/core
+        run: npm run export:android
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Build A and B, and B signed with another key
+        working-directory: android
+        env:
+          BOOTIBLE_CI_SELF_UPDATE_FEED: http://10.0.2.2:8765
+        run: |
+          mkdir -p build/self-update
+          GITHUB_RUN_NUMBER=1000 gradle assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk build/self-update/a.apk
+          GITHUB_RUN_NUMBER=1001 gradle assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk build/self-update/b.apk
+          keytool -genkeypair -keystore build/self-update/other.jks -storepass other-key -keypass other-key \
+            -alias other -keyalg RSA -keysize 2048 -validity 1 -dname "CN=not bootible"
+          build_tools="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          "$build_tools/apksigner" sign --ks build/self-update/other.jks --ks-pass pass:other-key \
+            --out build/self-update/other.apk build/self-update/b.apk
+          for apk in a b other; do
+            echo "$apk.apk: $("$build_tools/apksigner" verify --print-certs "build/self-update/$apk.apk" | grep 'SHA-256')"
+          done
+      - name: Update A to B on the emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          disable-animations: true
+          working-directory: android
+          script: python3 ci/self-update-test.py build/self-update 1000 1001
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: android-self-update-reports
+          path: android/build-reports/self-update/
+          if-no-files-found: ignore
