@@ -4,6 +4,7 @@ export default defineConfig({
   test: {
     include: [
       "packages/*/src/**/*.test.ts",
+      "test/android/**/*.test.ts",
       "test/e2e/**/*.test.ts",
       "test/matrix/**/*.test.ts",
       "test/site/**/*.test.js",

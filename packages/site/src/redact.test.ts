@@ -256,3 +256,19 @@ describe("redactReport: dumpsys display", () => {
     expect(kept).toContain(`{"${REMOVED}": 1920 x 1080, density 320}`);
   });
 });
+
+describe("redactReport: account and user names", () => {
+  const report = redactReport({
+    secure:
+      "sync_account_email=someone@example.com\nretro_username=retro_fan_77\nscreensaver_enabled=1\n",
+    global: "note=owner is someone@example.com\n",
+  });
+
+  it("removes user and account names by key, and email addresses wherever they are", () => {
+    expect(report).toContain("sync_account_email=[removed]");
+    expect(report).toContain("retro_username=[removed]");
+    expect(report).not.toContain("someone@example.com");
+    expect(report).not.toContain("retro_fan_77");
+    expect(report).toContain("screensaver_enabled=1");
+  });
+});

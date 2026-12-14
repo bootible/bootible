@@ -17,17 +17,22 @@ const IDENTIFYING_KEYS: readonly RegExp[] = [
   /\.sn$/i,
   /^dhcp\./i,
   /^net\.dns/i,
+  // Seen in emulator settings files and controller listings (thor-capture reads both).
+  /nickname|user_?name|login|e_?mail|unique_?id|descriptor|gsf_?id/i,
 ];
 
 /** Service states ("running", "stopped") say nothing about the unit, whatever the service is called. */
 const SERVICE_STATE = /^init\.svc\./;
 
-const identifying = (key: string) =>
+export const identifyingKey = (key: string) =>
   !SERVICE_STATE.test(key) && IDENTIFYING_KEYS.some((pattern) => pattern.test(key));
 
 /** Colon and dash separated MACs, and a bare run of twelve hex digits with a letter and a digit in it. */
 const MAC_ADDRESS =
   /\b[0-9a-f]{2}(?::[0-9a-f]{2}){5}\b|\b[0-9a-f]{2}(?:-[0-9a-f]{2}){5}\b|\b(?=[0-9a-f]*[a-f])(?=[0-9a-f]*\d)[0-9a-f]{12}\b/gi;
+
+/** An account name shown as an email address. */
+const EMAIL_ADDRESS = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g;
 
 /** Values shorter than this are not hunted for elsewhere in the report. */
 const MIN_VALUE_LENGTH = 6;
@@ -42,13 +47,13 @@ const GETPROP_END = /\]\s*$/;
 /** A settings entry runs from its "key=" line to the next one. */
 const SETTINGS_START = /^([^=\s]+)=/;
 
-interface Redacted {
+export interface Redacted {
   text: string;
   /** Values removed by key, to be hunted for in every section. */
   removed: string[];
 }
 
-type Redactor = (text: string) => Redacted;
+export type Redactor = (text: string) => Redacted;
 
 /** One entry of command output: its key (none for lines before the first entry) and its lines. */
 interface Entry {
@@ -94,7 +99,7 @@ function byKey(
     const removed: string[] = [];
     const out = split(text.split(/\r?\n/)).map(({ key, lines }) => {
       const entry = lines.join("\n");
-      if (!key || !identifying(key)) return entry;
+      if (!key || !identifyingKey(key)) return entry;
       removed.push(value(entry, key).trim());
       return render(key);
     });
@@ -102,13 +107,13 @@ function byKey(
   };
 }
 
-const redactGetprop = byKey(
+export const redactGetprop = byKey(
   getpropEntries,
   (entry, key) => entry.slice(`[${key}]: [`.length).replace(GETPROP_END, ""),
   (key) => `[${key}]: [${REMOVED}]`,
 );
 
-const redactSettings = byKey(
+export const redactSettings = byKey(
   settingsEntries,
   (entry, key) => entry.slice(`${key}=`.length),
   (key) => `${key}=${REMOVED}`,
@@ -148,7 +153,7 @@ const COMMANDS: readonly [keyof Outputs, string][] = [
 ].map(([key, command]) => [key as keyof Outputs, command]);
 
 /** The device's own serial numbers, which also turn up inside other values. */
-function serialValues(getprop: string): string[] {
+export function serialValues(getprop: string): string[] {
   const props = parseGetprop(getprop);
   return [props["ro.serialno"], props["ro.boot.serialno"]].filter(
     (v): v is string => (v?.length ?? 0) >= MIN_VALUE_LENGTH,
@@ -163,22 +168,31 @@ function valueMatcher(values: readonly string[]): RegExp | undefined {
   return unique.length ? new RegExp(unique.map(escapeRegExp).join("|"), "gi") : undefined;
 }
 
+/** Removes the given values (those removed by key, and the serial numbers) wherever they
+ *  appear, then anything shaped like a MAC or an email address. Trivially common values
+ *  are not hunted for. */
+export function scrubber(values: readonly string[]): (text: string) => string {
+  const hunted = valueMatcher(
+    values.filter(
+      (v) => v.length >= MIN_VALUE_LENGTH && !COMMON_VALUE.test(v) && !PLAIN_WORD.test(v),
+    ),
+  );
+  return (text) =>
+    (hunted ? text.replace(hunted, REMOVED) : text)
+      .replace(MAC_ADDRESS, REMOVED)
+      .replace(EMAIL_ADDRESS, REMOVED);
+}
+
 /** One text file: a header, then each command's output under its own heading, with unit-identifying values removed. */
 export function redactReport(outputs: Outputs): string {
   const byKeyed = COMMANDS.map(([key, command]) => {
     const raw = outputs[key];
     return { key, command, redacted: raw === undefined ? undefined : REDACTORS[key](raw) };
   });
-  const hunted = valueMatcher([
+  const scrub = scrubber([
     ...serialValues(outputs.getprop ?? ""),
-    ...byKeyed
-      .flatMap(({ redacted }) => redacted?.removed ?? [])
-      .filter((v) => v.length >= MIN_VALUE_LENGTH && !COMMON_VALUE.test(v) && !PLAIN_WORD.test(v)),
+    ...byKeyed.flatMap(({ redacted }) => redacted?.removed ?? []),
   ]);
-  const scrub = (text: string) => {
-    const out = hunted ? text.replace(hunted, REMOVED) : text;
-    return out.replace(MAC_ADDRESS, REMOVED);
-  };
   const sections = byKeyed.map(({ key, command, redacted }) => {
     const body = redacted === undefined ? "not read" : scrub(redacted.text).trim() || "(no output)";
     return `## ${key}: ${command}\n${body}`;
