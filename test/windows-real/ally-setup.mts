@@ -278,6 +278,8 @@ type Facts = {
   udp: { port: number; path: string }[];
   sunshineExe: boolean;
   sunshineConf: string[];
+  configFiles: string[];
+  apolloInstalled: string | null;
 };
 const factsJson = ps(`
 $keys = 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*', 'HKLM:\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*', 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*'
@@ -290,7 +292,17 @@ function Owner($id) { $p = Get-Process -Id $id -ErrorAction SilentlyContinue; if
   udp = @(Get-NetUDPEndpoint -ErrorAction SilentlyContinue | Where-Object { $ports -contains $_.LocalPort } | ForEach-Object { [pscustomobject]@{ port = [int]$_.LocalPort; path = (Owner $_.OwningProcess) } } | Sort-Object port, path -Unique)
   sunshineExe = (Test-Path 'C:\\Program Files\\Sunshine\\sunshine.exe')
   sunshineConf = @(Get-Content 'C:\\Program Files\\Sunshine\\config\\sunshine.conf' -ErrorAction SilentlyContinue)
+  configFiles = @(Get-ChildItem 'C:\\Program Files\\Sunshine\\config', 'C:\\Program Files\\Apollo\\config' -File -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName + ' written ' + $_.LastWriteTimeUtc.ToString('o') + ', ' + $_.Length + ' bytes' })
+  apolloInstalled = (Get-Item 'C:\\Program Files\\Apollo\\Uninstall.exe' -ErrorAction SilentlyContinue).LastWriteTimeUtc.ToString('o')
 } | ConvertTo-Json -Depth 4 -Compress`);
+console.log("--- streaming hosts ---");
+console.log(factsJson);
+console.log("--- the end of Sunshine's own log ---");
+console.log(
+  ps(
+    "Get-Content 'C:\\Program Files\\Sunshine\\config\\sunshine.log' -Tail 60 -ErrorAction SilentlyContinue",
+  ),
+);
 let facts: Facts | null = null;
 try {
   facts = JSON.parse(factsJson) as Facts;
@@ -324,6 +336,8 @@ if (facts) {
     ),
     ...(facts.tcp ?? []).map((t) => `| TCP ${t.port} | \`${t.path}\` |`),
     ...(facts.udp ?? []).map((t) => `| UDP ${t.port} | \`${t.path}\` |`),
+    ...(facts.configFiles ?? []).map((f) => `| Settings file | \`${f}\` |`),
+    `| Apollo installed at | ${facts.apolloInstalled ?? "-"} |`,
     "",
   );
   const sunshineOrigins = (facts.sunshineConf ?? []).some((l) =>
