@@ -20,10 +20,10 @@
 // installer that is not signed by that certificate, so uploading one would only
 // stop updates. See CODE_SIGNING_POLICY.md for the whole release.
 //
-// The update files are named for the version's channel, as electron-builder
-// writes them and electron-updater asks for them: alpha.yml and
-// alpha-linux.yml for 2.0.0-alpha.2, latest.yml and latest-linux.yml for a
-// release with no pre-release part.
+// The update files are latest.yml and latest-linux.yml for every version,
+// alphas included: electron-builder names them for a channel only for a
+// "generic" update server, never for GitHub. An app on an alpha asks for
+// alpha.yml first and then latest.yml.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createReadStream, existsSync, readFileSync } from "node:fs";
@@ -39,12 +39,9 @@ export const ANDROID_APK = "bootible-android.apk";
 /** The certificate subject the sign hook signs with, and devices check for. */
 export const SUBJECT = createRequire(import.meta.url)(join(here, "../build/sign.cjs")).SUBJECT;
 
-/** The update channel of a version: its first pre-release part, or "latest".
- *  electron-builder takes it from the version and electron-updater asks for
- *  the same name, so 2.0.0-alpha.2 is "alpha". */
-export function channelOf(version) {
-  return /^\d+\.\d+\.\d+-([0-9A-Za-z-]+)/.exec(version)?.[1] ?? "latest";
-}
+/** The update files electron-builder writes beside a build for GitHub releases. */
+export const WINDOWS_INFO = "latest.yml";
+export const LINUX_INFO = "latest-linux.yml";
 
 /** A file's sha512, base64, as electron-builder writes it into its update file. */
 export function sha512(file) {
@@ -57,7 +54,7 @@ export function sha512(file) {
   });
 }
 
-/** Check one update file (such as alpha.yml or alpha-linux.yml) against the file it
+/** Check one update file (latest.yml or latest-linux.yml) against the file it
  *  names and the tag. Returns the files to upload and any problems found. */
 async function checkUpdateFile(dist, name, version, hash) {
   const files = [];
@@ -87,9 +84,8 @@ async function checkUpdateFile(dist, name, version, hash) {
 /** What to upload from `dist` for `tag`, and what is wrong with it. */
 export async function planUpload(dist, tag, hash = sha512) {
   const version = tag.replace(/^v/, "");
-  const channel = channelOf(version);
-  const winInfo = `${channel}.yml`;
-  const linuxInfo = `${channel}-linux.yml`;
+  const winInfo = WINDOWS_INFO;
+  const linuxInfo = LINUX_INFO;
   const files = [];
   const problems = [];
   let installer = null;
