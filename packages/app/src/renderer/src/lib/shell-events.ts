@@ -48,9 +48,12 @@ export function wireShell(openExternal: (url: string) => void): void {
     }
   });
 
-  // Links out never replace the wizard: the choices live in this page.
+  // Links out never replace the wizard: the choices live in this page. A link to
+  // a macOS settings pane goes the same way; main opens it only on a Mac.
   document.addEventListener("click", (event) => {
-    const link = (event.target as HTMLElement).closest<HTMLAnchorElement>('a[href^="http"]');
+    const link = (event.target as HTMLElement).closest<HTMLAnchorElement>(
+      'a[href^="http"], a[href^="x-apple.systempreferences:"]',
+    );
     if (!link) return;
     event.preventDefault();
     openExternal(link.href);

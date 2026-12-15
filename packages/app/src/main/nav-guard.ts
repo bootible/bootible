@@ -1,8 +1,10 @@
 /**
  * Where the window may go. The app is one page: it never navigates away from
- * the file (or dev-server URL) it was loaded from, and only http(s) links are
- * handed to the system browser. Pure, so it runs under vitest.
+ * the file (or dev-server URL) it was loaded from. http(s) links go to the system
+ * browser, and the one settings link the Mac writer's error offers goes to System
+ * Settings. Pure, so it runs under vitest.
  */
+import { MAC_FULL_DISK_ACCESS } from "./errors";
 
 /** True for a link that is safe to hand to the system browser. */
 export function isExternalHttpUrl(url: string): boolean {
@@ -12,6 +14,17 @@ export function isExternalHttpUrl(url: string): boolean {
   } catch {
     return false;
   }
+}
+
+/** Settings pages a link may open besides web pages: only macOS's Full Disk
+ *  Access pane, which the Mac writer's error links to, and only on a Mac. */
+const SETTINGS_LINKS: Partial<Record<NodeJS.Platform, readonly string[]>> = {
+  darwin: [MAC_FULL_DISK_ACCESS.url],
+};
+
+/** True for a link the system may open: a web page, or a settings page named above. */
+export function isOpenableLink(url: string, platform: NodeJS.Platform = process.platform): boolean {
+  return isExternalHttpUrl(url) || (SETTINGS_LINKS[platform]?.includes(url) ?? false);
 }
 
 /**

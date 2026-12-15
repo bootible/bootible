@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { isExternalHttpUrl, isSameAppPage } from "./nav-guard";
+import { MAC_FULL_DISK_ACCESS } from "./errors";
+import { isExternalHttpUrl, isOpenableLink, isSameAppPage } from "./nav-guard";
 
 describe("isExternalHttpUrl", () => {
   it("allows http and https only", () => {
@@ -9,6 +10,20 @@ describe("isExternalHttpUrl", () => {
     expect(isExternalHttpUrl("ms-settings:network")).toBe(false);
     expect(isExternalHttpUrl("javascript:alert(1)")).toBe(false);
     expect(isExternalHttpUrl("not a url")).toBe(false);
+  });
+});
+
+describe("isOpenableLink", () => {
+  it("opens web pages anywhere and the Full Disk Access pane only on a Mac", () => {
+    expect(isOpenableLink("https://bootible.dev/docs", "win32")).toBe(true);
+    expect(isOpenableLink(MAC_FULL_DISK_ACCESS.url, "darwin")).toBe(true);
+    expect(isOpenableLink(MAC_FULL_DISK_ACCESS.url, "win32")).toBe(false);
+    expect(isOpenableLink(MAC_FULL_DISK_ACCESS.url, "linux")).toBe(false);
+    // No other settings pane, and nothing else of that scheme.
+    expect(
+      isOpenableLink("x-apple.systempreferences:com.apple.preference.security", "darwin"),
+    ).toBe(false);
+    expect(isOpenableLink("file:///Applications/Calculator.app", "darwin")).toBe(false);
   });
 });
 

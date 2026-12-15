@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   explain,
   isPortTaken,
+  MAC_FULL_DISK_ACCESS,
   portTakenMessage,
   rawText,
   UAC_DECLINED,
@@ -10,7 +11,11 @@ import {
 
 describe("explain", () => {
   it("maps a declined admin prompt to a next step and keeps the raw text", () => {
-    const e = explain("usb-write", "Start-Process : The operation was canceled by the user.");
+    const e = explain(
+      "usb-write",
+      "Start-Process : The operation was canceled by the user.",
+      "windows",
+    );
     expect(e.message).toBe(UAC_DECLINED);
     expect(e.detail).toContain("canceled by the user");
   });
@@ -59,7 +64,8 @@ describe("explain", () => {
       /no longer connected/,
     );
     expect(
-      explain("save-files", { code: "EPERM", message: "operation not permitted" }).message,
+      explain("save-files", { code: "EPERM", message: "operation not permitted" }, "windows")
+        .message,
     ).toMatch(/Windows blocked access/);
     expect(
       explain("save-files", { code: "ENOENT", message: "no such file or directory" }).message,
@@ -98,8 +104,45 @@ describe("explain", () => {
       /drive or folder/,
     );
     expect(
-      explain("host-install", { code: "ENOENT", message: "spawn winget ENOENT" }).message,
+      explain("host-install", { code: "ENOENT", message: "spawn winget ENOENT" }, "windows")
+        .message,
     ).toMatch(/App Installer/);
+  });
+
+  it("names each system's own tools and never Windows on a Mac or Linux", () => {
+    const blocked = { code: "EBUSY", message: "EBUSY: resource busy or locked" };
+    expect(explain("save-files", blocked, "windows").message).toMatch(/^Windows .*Explorer/);
+    expect(explain("save-files", blocked, "mac").message).toMatch(/^macOS .*Finder/);
+    expect(explain("save-files", blocked, "linux").message).toMatch(/^Linux .*file manager/);
+    for (const os of ["mac", "linux"] as const) {
+      for (const raw of [
+        blocked,
+        "Start-Process : The operation was canceled by the user.",
+        "device unauthorized",
+        { code: "ENOENT", message: "spawn winget ENOENT" },
+      ]) {
+        for (const context of ["usb-write", "adb", "host-install", "adb-install"] as const) {
+          expect(explain(context, raw, os).message).not.toMatch(/Windows|Explorer|this PC|winget/);
+        }
+      }
+    }
+    expect(explain("adb", "device unauthorized", "mac").message).toMatch(/allowed this Mac/);
+    expect(explain("adb", "device unauthorized", "windows").message).toMatch(/allowed this PC/);
+  });
+
+  it("sends a Mac that refused the raw drive to Full Disk Access, before anything was written", () => {
+    const raw = { code: "EPERM", message: "EPERM: operation not permitted, open '/dev/rdisk6'" };
+    const e = explain("deck-write", raw, "mac");
+    expect(e.message).toMatch(/^macOS didn't let bootible write to the USB drive/);
+    expect(e.message).toMatch(/nothing on it was changed/);
+    expect(e.link).toEqual(MAC_FULL_DISK_ACCESS);
+    expect(explain("usb-write", raw, "mac").link).toEqual(MAC_FULL_DISK_ACCESS);
+    // Only a whole drive, and only on a Mac.
+    expect(explain("save-files", raw, "mac").link).toBeUndefined();
+    expect(
+      explain("deck-write", "EPERM: operation not permitted, open '/Volumes/X/a'", "mac").link,
+    ).toBeUndefined();
+    expect(explain("deck-write", raw, "linux").link).toBeUndefined();
   });
 
   it("falls back per context and omits detail when there is no raw text", () => {

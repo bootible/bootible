@@ -48,6 +48,7 @@ import { missingImages } from "./images";
 import { browseIso } from "./iso";
 import { jobs } from "./jobs";
 import { findKept, removeKept } from "./kept-downloads";
+import { isOpenableLink } from "./nav-guard";
 import { downloadsDir } from "./paths";
 // Config profiles (save/load the whole setup, DPAPI-encrypted secrets) + the
 // cloud-sync LocalStore now live in ./profiles-store.
@@ -298,8 +299,9 @@ export function registerIpc(): void {
     return win ? browseIso(win) : null;
   });
   ipcMain.handle(CHANNELS.shellOpen, (_event, path: string) =>
-    // A URL opens in the system browser; a filesystem path in the file manager.
-    /^https?:\/\//.test(path) ? shell.openExternal(path).then(() => "") : shell.openPath(path),
+    // A web page opens in the system browser, an allowed settings link in System
+    // Settings, and a filesystem path in the file manager.
+    isOpenableLink(path) ? shell.openExternal(path).then(() => "") : shell.openPath(path),
   );
   ipcMain.handle(CHANNELS.deviceApply, (event, req: UsbBuildRequest) => {
     const win = BrowserWindow.fromWebContents(event.sender);
