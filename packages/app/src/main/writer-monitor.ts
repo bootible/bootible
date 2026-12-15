@@ -12,7 +12,13 @@ import {
   type UsbProgress,
   type UsbWriterKind,
 } from "@bootible/core";
-import { type ErrorContext, explain, MAC_PASSWORD_DECLINED, UAC_DECLINED } from "./errors";
+import {
+  type ErrorContext,
+  explain,
+  type HostOs,
+  MAC_PASSWORD_DECLINED,
+  UAC_DECLINED,
+} from "./errors";
 import type { JobOutcome } from "./jobs";
 
 /** What a writer script throws when it sees the cancel flag (see resources/*.ps1). */
@@ -228,7 +234,7 @@ export interface WriterMonitor {
 }
 
 /** The system the writer runs on: Windows asks with UAC, macOS asks for a password. */
-export type WriterHost = "windows" | "mac" | "linux";
+export type WriterHost = HostOs;
 
 /** The words that name the permission prompt, per host. */
 const PROMPT_COPY: Record<
@@ -316,7 +322,11 @@ export function createWriterMonitor(o: WriterMonitorOptions): WriterMonitor {
           end("cancelled", { pct: lastPct, message: line.message, status: "cancelled" });
         } else {
           const raw = line.message.replace(/^Failed: /, "");
-          end("failed", { pct: lastPct, status: "error", ...explain(o.context, raw) });
+          end("failed", {
+            pct: lastPct,
+            status: "error",
+            ...explain(o.context, raw, o.host ?? "windows"),
+          });
         }
       }
     },
