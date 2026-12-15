@@ -34,6 +34,7 @@ import { ISO_CATALOG, windowsIsoArgs } from "./iso-source";
 import { jobs } from "./jobs";
 import { findKept, keptPath } from "./kept-downloads";
 import { diskNameBySeq, ejectLinuxDisk, listLinuxUsbDisks } from "./linux-disks";
+import { fullDiskAccessRefusal } from "./mac-access";
 import { ejectMacDisk, listMacUsbDisks } from "./mac-disks";
 import type { MacWriterJob } from "./mac-writer-job";
 import { type StagedPlan, stageMediaPlan } from "./media-staging";
@@ -306,6 +307,10 @@ export async function writeUsb(
   // Before either writer: the Mac copies the images only after erasing the stick.
   const missing = imageRefusal(req);
   if (missing) return { started: false, error: { message: missing } };
+  if (onMac()) {
+    const noAccess = fullDiskAccessRefusal();
+    if (noAccess) return { started: false, error: noAccess };
+  }
   if (onMac()) return writeUsbOnMac(sender, req);
   if (onLinux()) {
     return {

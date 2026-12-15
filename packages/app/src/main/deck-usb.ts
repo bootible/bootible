@@ -24,6 +24,7 @@ import { explain } from "./errors";
 import { imageRefusal } from "./images";
 import { jobs } from "./jobs";
 import { findKept, keptPath, pruneDeckImages } from "./kept-downloads";
+import { fullDiskAccessRefusal } from "./mac-access";
 import { type StagedPlan, stageMediaPlan } from "./media-staging";
 import { downloadsDir, prepareDeckUsbScript } from "./paths";
 import {
@@ -61,6 +62,10 @@ export async function writeDeckProvisionUsb(
   // Before any writer: a profile from another computer can name a wallpaper that isn't here.
   const missing = imageRefusal({ wallpaperPath: req.config.wallpaperPath });
   if (missing) return { started: false, error: { message: missing } };
+  if (onMac()) {
+    const noAccess = fullDiskAccessRefusal();
+    if (noAccess) return { started: false, error: noAccess };
+  }
   if (onMac() || onLinux()) return writeDeckProvisionUsbOnMac(sender, req);
   const letter = (req.driveLetter.replace(/[:\\]/g, "")[0] ?? "").toUpperCase();
   if (!/^[A-Z]$/.test(letter)) {
@@ -215,6 +220,10 @@ async function writeDeckProvisionUsbOnMac(
 ): Promise<WriteStartResult> {
   const missing = imageRefusal({ wallpaperPath: req.config.wallpaperPath });
   if (missing) return { started: false, error: { message: missing } };
+  if (onMac()) {
+    const noAccess = fullDiskAccessRefusal();
+    if (noAccess) return { started: false, error: noAccess };
+  }
   const diskNumber = validDiskNumber(req.diskNumber);
   if (diskNumber === null) {
     return { started: false, error: { message: "Choose a USB drive first." } };
