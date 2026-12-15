@@ -98,9 +98,16 @@ export interface DiskIo {
   openRaw(path: string): number;
 }
 
-const realIo: DiskIo = {
-  openRaw: (path) => openSync(path, "r+"),
-};
+/** The drive bootible-authopen opened for this run (native/bootible-authopen.c),
+ *  handed over as a descriptor; any other path is opened here. */
+export function openRaw(path: string, env: NodeJS.ProcessEnv = process.env): number {
+  const fd = Number(env.BOOTIBLE_RAW_FD);
+  return env.BOOTIBLE_RAW_DEVICE === path && Number.isInteger(fd) && fd > 2
+    ? fd
+    : openSync(path, "r+");
+}
+
+const realIo: DiskIo = { openRaw: (path) => openRaw(path) };
 
 export interface DiskWriteOptions {
   plan: MediaPlan;

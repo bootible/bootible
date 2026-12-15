@@ -42,8 +42,13 @@ const world = vi.hoisted(() => ({
   testOver: false,
   dialogAnswers: [] as number[],
   dialogs: [] as { message: string; detail: string; buttons: string[] }[],
-  /** What a Mac write handed to osascript, and the job file it pointed at. */
-  macLaunch: null as { args: string[]; job: Record<string, unknown>; mode: number } | null,
+  /** What a Mac write handed to bootible-authopen, and the job file it pointed at. */
+  macLaunch: null as {
+    args: string[];
+    env: Record<string, string | undefined>;
+    job: Record<string, unknown>;
+    mode: number;
+  } | null,
   linuxLaunch: null as {
     command: string;
     args: string[];
@@ -112,13 +117,14 @@ vi.mock("node:child_process", () => ({
         job: JSON.parse(readFileSync(`${linuxJob[1]}.job.json`, "utf8")),
       };
     }
-    // A Mac write: osascript runs the runner on a job file, named in the command.
-    const jobFile =
-      command === "osascript" ? /'([^']+)\.job\.json'$/.exec(args.at(-2) ?? "") : linuxJob;
-    if (command === "osascript" && jobFile?.[1]) {
+    // A Mac write: bootible-authopen opens the drive, then runs the runner on a job file.
+    const onMac = /bootible-authopen$/.test(command);
+    const jobFile = onMac ? /^(.+)\.job\.json$/.exec(args.at(-1) ?? "") : linuxJob;
+    if (onMac && jobFile?.[1]) {
       const path = `${jobFile[1]}.job.json`;
       world.macLaunch = {
         args,
+        env: options?.env ?? {},
         job: JSON.parse(readFileSync(path, "utf8")),
         mode: statSync(path).mode & 0o777,
       };
@@ -288,19 +294,17 @@ beforeEach(async () => {
 });
 
 describe("a write on a Mac", () => {
-  it("asks for the Mac's password once, runs the bundled writer as root and watches it to the end", async () => {
+  it("opens the drive through authopen, runs the bundled writer and watches it to the end", async () => {
     const write = await startWrite("mac");
     await write.over();
 
     expect(write.ended).toEqual([{ outcome: "done", summary: "Done. The USB drive is ready." }]);
     const launch = world.macLaunch;
-    if (!launch) throw new Error("The Mac write never started osascript.");
-    expect(launch.args).toContain(
-      "do shell script (item 1 of argv) with prompt (item 2 of argv) with administrator privileges",
-    );
-    expect(launch.args.at(-2)).toMatch(
-      /^ELECTRON_RUN_AS_NODE=1 '.+' '.+mac-writer-runner\.js' '.+\.job\.json'$/,
-    );
+    if (!launch) throw new Error("The Mac write never started bootible-authopen.");
+    expect(launch.args[0]).toBe("/dev/rdisk9");
+    expect(launch.args[1]).toBe(process.execPath);
+    expect(launch.args[2]).toMatch(/mac-writer-runner\.js$/);
+    expect(launch.env.ELECTRON_RUN_AS_NODE).toBe("1");
     expect(launch.job).toMatchObject({
       disk: "/dev/disk9",
       eraseFromPct: ERASE_FROM,

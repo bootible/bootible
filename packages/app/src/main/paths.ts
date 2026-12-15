@@ -16,6 +16,11 @@ export const prepareUsbScript = app.isPackaged
 export const wimlibImagex = app.isPackaged
   ? join(process.resourcesPath, "wimlib", "wimlib-imagex")
   : join(repoRoot, `packages/app/vendor/wimlib/darwin-${process.arch}/wimlib-imagex`);
+/** bootible-authopen, which opens a USB drive through macOS's authopen for the
+ *  writer. Built from native/bootible-authopen.c into vendor/, shipped in the app's resources. */
+export const authopenHelper = app.isPackaged
+  ? join(process.resourcesPath, "authopen", "bootible-authopen")
+  : join(repoRoot, "packages/app/vendor/authopen/bootible-authopen");
 export const prepareDeckUsbScript = app.isPackaged
   ? join(process.resourcesPath, "prepare-deck-usb.ps1")
   : join(repoRoot, "packages/app/resources/prepare-deck-usb.ps1");

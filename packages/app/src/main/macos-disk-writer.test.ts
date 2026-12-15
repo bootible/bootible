@@ -17,7 +17,13 @@ import {
   readGptHeader,
 } from "@bootible/core";
 import { afterEach, describe, expect, it } from "vitest";
-import { type DiskIo, parseDiskInfo, refusals, writePlanToDisk } from "./macos-disk-writer";
+import {
+  type DiskIo,
+  openRaw,
+  parseDiskInfo,
+  refusals,
+  writePlanToDisk,
+} from "./macos-disk-writer";
 import type { Runner } from "./plan-table";
 
 const MiB = 1024 * 1024;
@@ -95,6 +101,24 @@ function fakeRunner(calls: string[][], size: number): Runner {
     return "";
   };
 }
+
+describe("openRaw", () => {
+  const env = { BOOTIBLE_RAW_FD: "3", BOOTIBLE_RAW_DEVICE: "/dev/rdisk6" };
+
+  it("uses the descriptor authopen opened for that drive", () => {
+    expect(openRaw("/dev/rdisk6", env)).toBe(3);
+  });
+
+  it("opens any other path itself", () => {
+    expect(() => openRaw("/dev/rdisk7-not-here", env)).toThrow(/ENOENT/);
+    expect(() =>
+      openRaw("/dev/rdisk6-not-here", {
+        BOOTIBLE_RAW_FD: "1",
+        BOOTIBLE_RAW_DEVICE: "/dev/rdisk6-not-here",
+      }),
+    ).toThrow(/ENOENT/);
+  });
+});
 
 describe("parseDiskInfo and refusals", () => {
   it("reads the size, block size and kind of disk", () => {

@@ -17,6 +17,7 @@
  * - Every run has its own files, so a late-approved prompt from a cancelled run
  *   (its flag file is left in place) or a second copy of the app can't collide.
  */
+
 import { type ChildProcess, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { rmSync } from "node:fs";
@@ -31,8 +32,8 @@ import {
 import { app, type WebContents } from "electron";
 import type { ErrorContext } from "./errors";
 import type { JobHandle, JobKind } from "./jobs";
-import { osascriptArgs, runnerCommand } from "./mac-launcher";
 import type { MacWriterJob } from "./mac-writer-job";
+import { authopenHelper } from "./paths";
 import { serializeRunRecord } from "./run-record";
 import {
   buildLauncherCommand,
@@ -138,8 +139,16 @@ export async function runElevatedWriter(o: ElevatedWriterOptions): Promise<Eleva
             env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
           }
         : {
-            cmd: "osascript",
-            args: osascriptArgs(runnerCommand(process.execPath, macRunnerScript(), runnerPath)),
+            // authopen asks for the password and opens the drive; the runner
+            // then runs as the person and writes through that descriptor.
+            cmd: authopenHelper,
+            args: [
+              o.mac.disk.replace("/dev/disk", "/dev/rdisk"),
+              process.execPath,
+              macRunnerScript(),
+              runnerPath,
+            ],
+            env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
           };
   } else {
     if (!o.call) throw new Error("The Windows writer was started without its command.");
