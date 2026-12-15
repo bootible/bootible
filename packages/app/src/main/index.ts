@@ -9,7 +9,7 @@ import { attachJobShell, claimSingleInstance } from "./job-shell";
 import { jobs } from "./jobs";
 import { sweepTemp } from "./kept-downloads";
 import { attachContextMenu, installAppMenu } from "./menu";
-import { isExternalHttpUrl, isSameAppPage } from "./nav-guard";
+import { isOpenableLink, isSameAppPage } from "./nav-guard";
 import { repoRoot } from "./paths";
 import { loadTheme, WINDOW_BACKGROUND } from "./theme";
 import {
@@ -55,13 +55,13 @@ function persistBounds(win: BrowserWindow): void {
  *  (a dropped file, a middle-click) may replace the page or open a bare window. */
 function guardNavigation(win: BrowserWindow): void {
   win.webContents.setWindowOpenHandler(({ url }) => {
-    if (isExternalHttpUrl(url)) void shell.openExternal(url);
+    if (isOpenableLink(url)) void shell.openExternal(url);
     return { action: "deny" };
   });
   win.webContents.on("will-navigate", (event, url) => {
     if (isSameAppPage(url, win.webContents.getURL())) return;
     event.preventDefault();
-    if (isExternalHttpUrl(url)) void shell.openExternal(url);
+    if (isOpenableLink(url)) void shell.openExternal(url);
   });
 }
 

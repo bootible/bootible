@@ -19,7 +19,20 @@ export type ErrorContext =
   | "save-files"
   | "discovery";
 
-const FALLBACK: Record<ErrorContext, string> = {
+/** The computer bootible is running on. Copy names its own system and tools:
+ *  Explorer and "this PC" on Windows, Finder and "this Mac" on a Mac. */
+export type HostOs = "windows" | "mac" | "linux";
+
+export function hostOs(platform: NodeJS.Platform = process.platform): HostOs {
+  return platform === "darwin" ? "mac" : platform === "linux" ? "linux" : "windows";
+}
+
+/** How the copy names the computer bootible runs on. */
+export function thisComputer(os: HostOs): string {
+  return os === "windows" ? "this PC" : os === "mac" ? "this Mac" : "this computer";
+}
+
+const FALLBACK: Record<ErrorContext, string | ((os: HostOs) => string)> = {
   "usb-write":
     "Writing the USB drive failed. Check the drive is still plugged in, then press Write again.",
   "deck-write":
@@ -27,10 +40,11 @@ const FALLBACK: Record<ErrorContext, string> = {
   format:
     "Formatting the drive failed. Close anything using it, check it isn't write-protected, then try again.",
   "disk-list": "Couldn't read the connected drives. Press Retry.",
-  "host-install":
-    "Installing on this PC failed. You can install it yourself later; it doesn't affect your device.",
+  "host-install": (os) =>
+    `Installing on ${thisComputer(os)} failed. You can install it yourself later; it doesn't affect your device.`,
   adb: "ADB couldn't talk to the device. Unplug it, plug it back in, then check again.",
-  "adb-install": "Couldn't set up ADB on this PC. Check your connection and try again.",
+  "adb-install": (os) =>
+    `Couldn't set up ADB on ${thisComputer(os)}. Check your connection and try again.`,
   download: "The download failed. Check your connection and try again.",
   "save-files": "Couldn't save the files there. Choose a different folder or drive and try again.",
   discovery:
@@ -47,17 +61,19 @@ export function isPortTaken(error: unknown): boolean {
 
 /** What to say when the port bootible listens on for devices is taken: by the
  *  named program when Windows could say which, otherwise in general. */
-export function portTakenMessage(program: string | null): string {
+export function portTakenMessage(program: string | null, os: HostOs = hostOs()): string {
   return program
     ? `${program} is using the network port bootible listens on for your device. Close ${program}, then press Retry.`
-    : "Another program is already listening for devices on this PC (often a second copy of bootible). Close it, then try again.";
+    : `Another program is already listening for devices on ${thisComputer(os)} (often a second copy of bootible). Close it, then try again.`;
 }
 
 interface Rule {
   test: RegExp;
   /** Only for these contexts; all when omitted. */
   only?: ErrorContext[];
-  message: string | ((raw: string) => string);
+  /** Only on these systems; all when omitted. */
+  on?: HostOs[];
+  message: string | ((raw: string, os: HostOs) => string);
   /** A page that is the next step, shown as a button. */
   link?: ErrorLink;
 }
@@ -75,6 +91,13 @@ const USE_LOCAL_ISO =
 export const UAC_DECLINED =
   "Windows permission was declined, so nothing was written. Press Write again and choose Yes.";
 
+/** Where macOS lets an app write to a whole drive. Opened from the error below;
+ *  the one link out that is not a web page (see nav-guard). */
+export const MAC_FULL_DISK_ACCESS: ErrorLink = {
+  label: "Open Full Disk Access settings",
+  url: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles",
+};
+
 /** The macOS password prompt was cancelled. */
 export const MAC_PASSWORD_DECLINED =
   "The macOS password prompt was cancelled, so nothing was written. Press Write again and enter your Mac's password.";
@@ -84,7 +107,19 @@ const RULES: Rule[] = [
   {
     test: /cancell?ed by the user|operation was cancell?ed|\b1223\b/i,
     only: ["usb-write", "deck-write", "format"],
+    on: ["windows"],
     message: UAC_DECLINED,
+  },
+  {
+    // Root is not enough on a Mac: macOS refuses to let a program write to a whole
+    // drive until the app is given Full Disk Access. The writer opens the drive
+    // before it writes anything, so the drive is as it was.
+    test: /(EPERM|operation not permitted).*\/dev\/r?disk\d/i,
+    only: ["usb-write", "deck-write", "format"],
+    on: ["mac"],
+    message:
+      "macOS didn't let bootible write to the USB drive, so nothing on it was changed. Open Full Disk Access settings, turn on bootible (add it with + if it isn't listed), then quit bootible, open it again and press Write USB.",
+    link: MAC_FULL_DISK_ACCESS,
   },
   {
     // Microsoft turning automated downloads away: its Sentinel check, or the
@@ -133,8 +168,12 @@ const RULES: Rule[] = [
   },
   {
     test: /EBUSY|being used by another process|in use by another|EPERM|EACCES|access (is|to the path .* is) denied|UnauthorizedAccess/i,
-    message:
-      "Windows blocked access to the drive or folder. Close any Explorer windows or apps using it, then try again.",
+    message: (_raw, os) =>
+      os === "windows"
+        ? "Windows blocked access to the drive or folder. Close any Explorer windows or apps using it, then try again."
+        : os === "mac"
+          ? "macOS blocked access to the drive or folder. Close any Finder windows or apps using it, then try again."
+          : "Linux blocked access to the drive or folder. Close any file manager windows or apps using it, then try again.",
   },
   {
     test: /ENOENT|cannot find (the )?(path|drive)|device is not ready|no such file/i,
@@ -145,6 +184,7 @@ const RULES: Rule[] = [
   {
     test: /ENOENT|is not recognized|cannot find the file/i,
     only: ["host-install"],
+    on: ["windows"],
     message:
       "winget isn't available on this PC. Install “App Installer” from the Microsoft Store, then try again.",
   },
@@ -163,8 +203,8 @@ const RULES: Rule[] = [
   {
     test: /unauthorized/i,
     only: ["adb"],
-    message:
-      "The device hasn't allowed this PC yet. Unlock it and accept the “Allow USB debugging” prompt, then check again.",
+    message: (_raw, os) =>
+      `The device hasn't allowed ${thisComputer(os)} yet. Unlock it and accept the “Allow USB debugging” prompt, then check again.`,
   },
   {
     test: /no permissions|offline/i,
@@ -190,14 +230,20 @@ export function rawText(error: unknown): string {
 }
 
 /** Map a failure to user copy with a next step, keeping the raw text as `detail`. */
-export function explain(context: ErrorContext, error: unknown): UserError {
+export function explain(context: ErrorContext, error: unknown, os: HostOs = hostOs()): UserError {
   const raw = rawText(error);
-  const rule = RULES.find((r) => (!r.only || r.only.includes(context)) && r.test.test(raw));
+  const rule = RULES.find(
+    (r) =>
+      (!r.only || r.only.includes(context)) && (!r.on || r.on.includes(os)) && r.test.test(raw),
+  );
+  const fallback = FALLBACK[context];
   const message = rule
     ? typeof rule.message === "string"
       ? rule.message
-      : rule.message(raw)
-    : FALLBACK[context];
+      : rule.message(raw, os)
+    : typeof fallback === "string"
+      ? fallback
+      : fallback(os);
   return {
     message,
     ...(raw && raw !== message ? { detail: raw } : {}),
