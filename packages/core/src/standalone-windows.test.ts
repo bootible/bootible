@@ -51,8 +51,9 @@ describe("generateStripScript without the standalone option", () => {
     // On 12 December 2026 the port the device announces on moved from 50474 to
     // 24474, on purpose: the first was inside the range Windows hands out.
     // And on 16 December 2026 the messages say "your computer", not "your PC".
+    // And on 17 December 2026 the game settings are written again at the end.
     expect(sha(generateStripScript(bare))).toBe(
-      "b4e7b5cedb738f3c71d0c2e1bb2335743b5a6b657074122b9476e4bf7daffe25",
+      "7ddb3253564585af5f74181d0b7daa73bbe8a0b3c8b1fcac4669985c4ce9dc5e",
     );
     // Changed once on purpose, 7 December 2026: the kit's script also sets the
     // addresses Sunshine's web page is allowed from. `full` chooses Sunshine.
