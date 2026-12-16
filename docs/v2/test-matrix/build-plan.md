@@ -68,7 +68,9 @@ flowchart LR
 | `packages/app/src/main/windows-iso-link.ts` | The Windows 11 ISO link from Microsoft's download service, the requests Fido makes, for the Mac writer |
 | `packages/app/src/main/update-catalog.ts` | The WiFi driver's address from the Microsoft Update Catalog, for the Mac writer |
 | `packages/app/src/main/windows-media.ts` | Windows Setup's files on a FAT32 stick without DISM: the ISO's files copied and the install image split by `wimlib-imagex` |
-| `packages/app/scripts/build-wimlib.sh` | Builds `wimlib-imagex` for the Mac app from wimlib's checked source, into `packages/app/vendor/` |
+| `packages/app/scripts/build-wimlib.sh` | Builds `wimlib-imagex` for the Mac and Linux apps from wimlib's checked source, into `packages/app/vendor/` |
+| `packages/app/scripts/build-cabextract.sh` | Builds `cabextract` for the Linux app, which unpacks the WiFi driver with it, the same way |
+| `packages/app/src/main/linux-iso.ts` | Opens a Windows ISO on Linux through udisks, without administrator rights |
 | `test/matrix/stand-in.mts` | Image-file helpers and the stand-in SteamOS recovery image, shared by L1 and the macOS writer test |
 | `.github/workflows/matrix.yml` (`host` job) | App build, smoke and writer tests per host runner |
 | R2 bucket `bootible-test-images` | Private; keys `<target>/<version>/<artifact>`; 90-day lifecycle |

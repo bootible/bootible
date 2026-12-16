@@ -61,12 +61,20 @@ describe("the Windows handheld on Linux", () => {
     expect(rogMedia(ctx).map((m) => m.id)).not.toContain("device");
   });
 
-  it("says the Windows install USB isn't ready on Linux, with where to write it instead", () => {
+  it("writes the Windows install USB to the whole drive", async () => {
+    const sent: unknown[] = [];
     rog.usbState.isoId = "win11-latest-en-gb";
-    host("linux");
-    expect(write(rogMedia(ctx), "usb").flow.blocked?.()).toMatch(
-      /can't be written from Linux yet\. Write it from a Windows PC or a Mac\./,
-    );
+    host("linux", {
+      writeUsb: async (req: unknown) => {
+        sent.push(req);
+        return { started: true };
+      },
+    });
+    const flow = write(rogMedia(ctx), "usb").flow;
+    expect(flow.blocked?.()).not.toMatch(/Linux/);
+    expect(flow.startMessage).toMatch(/password is asked for just before/);
+    await flow.start(disk, "", false);
+    expect(sent[0]).toMatchObject({ diskNumber: 214, isoId: "win11-latest-en-gb" });
   });
 
   it("writes the factory-image kit to the whole drive", async () => {

@@ -11,10 +11,23 @@
 // For each target: builds its media plan with core, attaches a blank image file
 // as a loop device, writes the plan to that device, then checks the table, file
 // system, label and files against the plan. It only ever writes to loop devices
-// it attached itself. A Windows install stick can't be written from Linux yet,
-// so it is listed as not run.
+// it attached itself. A Windows install stick is written through the packaged app
+// only, which brings the Windows files: from a small stand-in ISO, opened through
+// udisks as the app does, with its image split into small parts. The WiFi driver
+// is the real one from Microsoft's catalog; if that can't be reached the driver
+// is reported as not checked.
 import { spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { randomBytes } from "node:crypto";
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import type { MediaPlan } from "@bootible/core";
@@ -39,6 +52,65 @@ function sh(cmd: string, args: string[], asRoot = false): string {
 
 const partitionNode = (dev: string, index: number) => `${dev}p${index}`;
 
+/** The parts the stand-in install image is split into, in MB: small, so there are several. */
+const STAND_IN_SPLIT_MB = 8;
+const DRIVER_QUERY = "MediaTek Wi-Fi 6E MT7922";
+/** The ISO's own files. The boot image is larger than the 64 MB the writer copies at once. */
+const ISO_FILES = ["setup.exe", "efi/boot/bootx64.efi", "sources/boot.wim"];
+const tool = (app: string, name: string, file: string) => join(app, "resources", name, file);
+
+/** A small Windows ISO's layout as a UDF image, with an install.wim of
+ *  incompressible data that splits into several parts. */
+function standInWindowsIso(work: string, wimlib: string): { iso: string; tree: string } {
+  const tree = join(work, "iso-tree");
+  mkdirSync(join(tree, "sources"), { recursive: true });
+  mkdirSync(join(tree, "efi", "boot"), { recursive: true });
+  writeFileSync(join(tree, "setup.exe"), "stand-in setup");
+  writeFileSync(join(tree, "efi", "boot", "bootx64.efi"), "stand-in loader");
+  writeFileSync(join(tree, "sources", "boot.wim"), randomBytes(150 * MiB + 12345));
+  const content = join(work, "image-content");
+  mkdirSync(join(content, "Windows"), { recursive: true });
+  // Many files, as a real image has: wimlib (like DISM) never splits one file
+  // across parts, so each must be smaller than a part.
+  for (let i = 0; i < 12; i++) writeFileSync(join(content, "Windows", `data${i}.bin`), randomBytes(2 * MiB));
+  sh(wimlib, ["capture", content, join(tree, "sources", "install.wim"), "Windows 11 Home"]);
+  const iso = join(work, "windows image.iso");
+  sh("genisoimage", ["-quiet", "-udf", "-iso-level", "3", "-V", "CCCOMA_X64FRE", "-o", iso, tree]);
+  return { iso, tree };
+}
+
+/** Check Windows Setup's files on the mounted stick: the ISO's files, the image
+ *  split into parts that verify as one image, and the driver. */
+function checkWindowsMedia(
+  plan: MediaPlan,
+  at: string,
+  from: { tree: string; wimlib: string; driver: boolean },
+  check: (ok: boolean, message: string) => void,
+): void {
+  for (const f of ISO_FILES) {
+    const p = join(at, f);
+    check(existsSync(p) && readFileSync(p).equals(readFileSync(join(from.tree, f))), `not as it is in the ISO: ${f}`);
+  }
+  check(!existsSync(join(at, "sources", "install.wim")), "install.wim was copied whole instead of split");
+  const parts = readdirSync(join(at, "sources")).filter((f) => /^install\d*\.swm$/.test(f));
+  check(parts.length >= 2, `the image is in ${parts.length} part(s), expected several`);
+  for (const part of parts) {
+    const size = statSync(join(at, "sources", part)).size;
+    check(size <= (STAND_IN_SPLIT_MB + 1) * MiB, `${part} is ${size} bytes, over the ${STAND_IN_SPLIT_MB} MB parts asked for`);
+  }
+  const verified = spawnSync(
+    from.wimlib,
+    ["verify", join(at, "sources", "install.swm"), `--ref=${join(at, "sources", "install*.swm")}`],
+    { encoding: "utf8" },
+  );
+  check(verified.status === 0, `the split image does not verify: ${verified.stderr.trim()}`);
+  if (plan.wifiDriver && from.driver) {
+    const into = join(at, plan.wifiDriver.into);
+    const inf = existsSync(into) && readdirSync(into, { recursive: true }).some((f) => /\.inf$/i.test(String(f)));
+    check(inf, `the driver is not in ${plan.wifiDriver.into}`);
+  }
+}
+
 /** Check the table and the BOOTIBLE partition's file system, label and files against the plan. */
 function checkDisk(
   plan: MediaPlan,
@@ -47,6 +119,7 @@ function checkDisk(
   report: PlanWriteReport,
   work: string,
   check: (ok: boolean, message: string) => void,
+  windows?: { tree: string; wimlib: string; driver: boolean },
 ): void {
   const { partition } = plan;
   check(/No problems found/.test(sh("sgdisk", ["--verify", image])), "the GPT does not verify");
@@ -81,6 +154,7 @@ function checkDisk(
       const problem = fatPathProblem(f.path);
       check(problem === null, `${f.path}: ${problem}`);
     }
+    if (windows) checkWindowsMedia(plan, at, windows, check);
   } finally {
     sh("umount", [at], true);
   }
@@ -95,13 +169,25 @@ function writeViaApp(
   work: string,
   baseImage: string | undefined,
   check: (ok: boolean, message: string) => void,
-): PlanWriteReport {
+): { report: PlanWriteReport; windows?: { tree: string; wimlib: string; driver: boolean } } {
+  const wimlib = tool(app, "wimlib", "wimlib-imagex");
+  const media = plan.windowsInstaller ? standInWindowsIso(work, wimlib) : undefined;
   const job = {
     disk: dev,
     diskseq: readDiskseq(basename(dev)),
     elevate: "sudo",
     plan,
     ...(baseImage ? { image: { path: baseImage } } : {}),
+    ...(media
+      ? {
+          windows: {
+            iso: { path: media.iso },
+            driver: { query: DRIVER_QUERY },
+            wimlib,
+            cabextract: tool(app, "cabextract", "cabextract"),
+          },
+        }
+      : {}),
     ownerUid: process.getuid?.() ?? 0,
     ownerGid: process.getgid?.() ?? 0,
     progressFile: join(work, "run.ndjson"),
@@ -125,9 +211,21 @@ function writeViaApp(
   check(last?.status === "done", `the runner did not finish: ${last?.message ?? `exit ${ran.status} ${ran.stderr}`}`);
   const pcts = lines.map((l) => l.pct);
   check(pcts.every((p, i) => i === 0 || p >= (pcts[i - 1] ?? 0)), `progress went backwards: ${pcts.join(", ")}`);
+  if (media) {
+    const loops = sh("losetup", ["--noheadings", "--output", "BACK-FILE"], true);
+    check(!loops.includes(media.iso), "the runner left the Windows ISO attached");
+  }
+  const missed = lines.find((l) => l.message.startsWith("WiFi driver not fetched"))?.message;
+  if (missed) {
+    check(!missed.includes("cabextract"), missed);
+    console.log(`  the driver was not checked: ${missed}`);
+  }
   const bootible = gptParts(image).find((p) => p.name === plan.partition.label);
   if (!bootible) throw new Error(`no ${plan.partition.label} partition after the runner wrote the disk`);
-  return { partition: { index: bootible.index, firstLba: bootible.first, lastLba: bootible.last }, notWritten: [] };
+  return {
+    report: { partition: { index: bootible.index, firstLba: bootible.first, lastLba: bootible.last }, notWritten: [] },
+    windows: media && { tree: media.tree, wimlib, driver: !missed },
+  };
 }
 
 function writeAndCheck(target: string, plan: MediaPlan, app?: string): string[] {
@@ -151,10 +249,11 @@ function writeAndCheck(target: string, plan: MediaPlan, app?: string): string[] 
 
   const dev = sh("losetup", ["--find", "--show", "--partscan", image], true).trim();
   let report: PlanWriteReport | undefined;
+  let windows: ReturnType<typeof writeViaApp>["windows"];
   try {
     console.log(`${target}: writing ${plan.media} to ${dev}${app ? " through the packaged app" : ""}`);
     if (app) {
-      report = writeViaApp(app, plan, dev, image, work, recovery, check);
+      ({ report, windows } = writeViaApp(app, plan, dev, image, work, recovery, check));
     } else {
       const progressFile = join(work, "run.ndjson");
       writeFileSync(progressFile, "");
@@ -168,7 +267,7 @@ function writeAndCheck(target: string, plan: MediaPlan, app?: string): string[] 
         elevate: "sudo",
       });
     }
-    checkDisk(plan, dev, image, report, work, check);
+    checkDisk(plan, dev, image, report, work, check, windows);
   } finally {
     sh("losetup", ["--detach", dev], true);
   }
@@ -201,10 +300,11 @@ for (const target of targets) {
     console.error(`no payload for "${target}". Known: ${Object.keys(STICK_PAYLOADS).join(", ")}`);
     process.exit(2);
   }
-  const plan = build();
-  if (plan.windowsInstaller) {
-    console.log(`${target}: not run, a Windows install stick can't be written from Linux yet`);
-    summary.push(`- ${target} (${plan.media}): not run, a Windows install stick can't be written from Linux yet`);
+  const built = build();
+  const plan = built.windowsInstaller ? { ...built, windowsInstaller: { splitMb: STAND_IN_SPLIT_MB } } : built;
+  if (plan.windowsInstaller && !app) {
+    console.log(`${target}: not run here, the packaged app brings the Windows files`);
+    summary.push(`- ${target} (${plan.media}): not run here, checked through the packaged app`);
     continue;
   }
   let failures: string[];

@@ -16,6 +16,7 @@ import {
   chownSync,
   closeSync,
   existsSync,
+  mkdirSync,
   mkdtempSync,
   openSync,
   readdirSync,
@@ -28,12 +29,22 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { findTool, writePlanToLinuxDisk } from "./linux-disk-writer";
+import { attachIsoWithUdisks } from "./linux-iso";
 import { type MacWriterJob, runMacWriterJob } from "./mac-writer-job";
+import { runCommand } from "./plan-table";
+import { catalogDriverUrl } from "./update-catalog";
+import { readFolder } from "./volume-files";
+import { currentFidoData, windowsIsoLink } from "./windows-iso-link";
+import { convertEsd, installImageOf, stageWindowsMedia } from "./windows-media";
 
 const temps: string[] = [];
 
+/** The images unpacked here are several GB. /tmp is held in memory on many
+ *  systems (SteamOS, Fedora, Arch); /var/tmp is on the disk. */
+const TEMP_ROOT = existsSync("/var/tmp") ? "/var/tmp" : tmpdir();
+
 function tempDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), "bootible-writer-"));
+  const dir = mkdtempSync(join(TEMP_ROOT, "bootible-writer-"));
   temps.push(dir);
   return dir;
 }
@@ -75,6 +86,12 @@ function unzip(zip: string, into: string): void {
   });
 }
 
+/** Run a command for its effect. Its error output is kept for the message. */
+function runQuiet(cmd: string, args: string[]): string {
+  execFileSync(cmd, args, { stdio: ["ignore", "ignore", "pipe"], encoding: "utf8" });
+  return "";
+}
+
 async function main(): Promise<void> {
   const jobFile = process.argv[2];
   if (!jobFile) throw new Error("No job file was given to the writer.");
@@ -99,12 +116,28 @@ async function main(): Promise<void> {
           disk: o.disk,
           diskseq: job.diskseq ?? null,
           baseImage: o.baseImage,
+          extra: o.extra,
           progressFile: job.progressFile,
           eraseFromPct: job.eraseFromPct,
           elevate: job.elevate ?? "pkexec",
         }),
       pid: process.pid,
       startMessage: "Getting ready",
+      windows: {
+        isoLink: async (choice) =>
+          windowsIsoLink(choice, await currentFidoData(async (url) => (await fetch(url)).text())),
+        attach: (iso) => attachIsoWithUdisks(iso, runCommand),
+        installImage: (sourcesDir) => installImageOf(sourcesDir),
+        convertEsd: (image, dir, wimlib) =>
+          convertEsd(image, dir, wimlib, runQuiet, undefined, "this computer"),
+        driverUrl: (query) => catalogDriverUrl(query),
+        unpackCab: async (cab, into) => {
+          mkdirSync(into, { recursive: true });
+          runQuiet(job.windows?.cabextract ?? "cabextract", ["-q", "-d", into, cab]);
+        },
+        stageMedia: (o) => stageWindowsMedia({ ...o, run: runQuiet }),
+        folder: (path) => readFolder(path),
+      },
     });
   } finally {
     for (const dir of temps) rmSync(dir, { recursive: true, force: true });

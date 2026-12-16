@@ -56,22 +56,25 @@ for (const name of RESOURCES) {
   check(existsSync(join(dir, layout.resources, name)), `${layout.resources}/${name} is shipped`);
 }
 
-if (existsSync(exe) && process.platform === "darwin") {
-  // wimlib-imagex splits the Windows image; it ships with its licence and source.
-  const wimlib = join(dir, layout.resources, "wimlib");
-  for (const name of ["COPYING", "COPYING.GPLv3", "README.txt"]) {
-    check(existsSync(join(wimlib, name)), `${layout.resources}/wimlib/${name} is shipped`);
+/** A tool the app ships runs, and has its licence and source beside it. */
+function checkTool(folder: string, program: string, licences: string[]): void {
+  const at = join(dir as string, (layout as { resources: string }).resources, folder);
+  for (const name of [...licences, "README.txt"]) {
+    check(existsSync(join(at, name)), `${folder}/${name} is shipped`);
   }
   check(
-    existsSync(wimlib) && readdirSync(wimlib).some((f) => /^wimlib-[\d.]+\.tar\.gz$/.test(f)),
-    `${layout.resources}/wimlib has wimlib's source`,
+    existsSync(at) && readdirSync(at).some((f) => f.startsWith(`${folder}-`) && f.endsWith(".tar.gz")),
+    `${folder}'s source is shipped`,
   );
-  const version = spawnSync(join(wimlib, "wimlib-imagex"), ["--version"], { encoding: "utf8" });
-  check(
-    version.status === 0 && /wimlib-imagex/.test(version.stdout),
-    `wimlib-imagex runs (${(version.stdout || version.stderr || String(version.error)).split("\n")[0]})`,
-  );
+  const version = runBuild(join(at, program), ["--version"], { encoding: "utf8" });
+  const said = String(version.stdout || version.stderr || version.error);
+  check(version.status === 0 && said.includes(program), `${program} runs (${said.split("\n")[0]})`);
+}
+// wimlib-imagex splits the Windows image; cabextract unpacks the WiFi driver.
+if (process.platform !== "win32") checkTool("wimlib", "wimlib-imagex", ["COPYING", "COPYING.GPLv3"]);
+if (process.platform === "linux") checkTool("cabextract", "cabextract", ["COPYING"]);
 
+if (existsSync(exe) && process.platform === "darwin") {
   // The Mac writer runs as root in Node mode from inside app.asar. Started with
   // no job, it must load (no Electron import in its chunks) and say so.
   const runner = join(dir, layout.resources, "app.asar", "out", "main", "mac-writer-runner.js");
