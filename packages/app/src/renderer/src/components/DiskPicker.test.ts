@@ -311,6 +311,29 @@ describe("DiskPicker: native radios and its own Refresh (findings 49, 72)", () =
     expect(root.querySelector(".disk-option-reason")?.textContent).toBe(busy);
   });
 
+  it("tells two sticks of one model apart by name where there are no drive letters", async () => {
+    const stick = { name: "Flash Drive", sizeGb: 119.5, letters: "" };
+    const sticks: DiskRow[] = [
+      { ...stick, number: 8, label: "BOOTIBLE" },
+      { ...stick, number: 9, label: "MEMTEST86" },
+    ];
+    const { root, refresh } = DiskPicker({
+      fetch: async () => sticks,
+      mode: "number",
+      selected: "",
+      onSelect: vi.fn(),
+    });
+    await refresh();
+    const text = (selector: string) =>
+      [...root.querySelectorAll(selector)].map((e) => e.textContent);
+    expect(text(".disk-name")).toEqual(["BOOTIBLE", "MEMTEST86"]);
+    expect(text(".disk-size")).toEqual(["Flash Drive · 119.5 GB", "Flash Drive · 119.5 GB"]);
+    expect(sticks.map(describeDisk)).toEqual([
+      "Flash Drive, 119.5 GB (“BOOTIBLE”)",
+      "Flash Drive, 119.5 GB (“MEMTEST86”)",
+    ]);
+  });
+
   it("warns about a drive connected too slowly, read with its radio, and still lets it be chosen", async () => {
     const { root, refresh } = DiskPicker({
       fetch: async () => [{ ...rows[0], slow: true } as DiskRow, rows[0] as DiskRow],
@@ -424,7 +447,7 @@ describe("DiskPicker: native radios and its own Refresh (findings 49, 72)", () =
 });
 
 describe("describeDisk", () => {
-  it("names the model, size and drive letters", () => {
+  it("names the model, size, drive letters and the drive's own name", () => {
     expect(
       describeDisk({
         number: 1,
@@ -433,7 +456,7 @@ describe("describeDisk", () => {
         letters: "E: F:",
         label: "X",
       }),
-    ).toBe("SanDisk Ultra, 28.7 GB, E:, F:");
+    ).toBe("SanDisk Ultra, 28.7 GB, E:, F: (“X”)");
     expect(describeDisk({ number: 2, name: "Generic", sizeGb: 64, letters: "", label: "" })).toBe(
       "Generic, 64 GB",
     );
