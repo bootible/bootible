@@ -8,11 +8,13 @@
  * staged in a private folder. Then one generated bash script runs as root behind
  * a single password prompt (pkexec). It checks the stick is still the one
  * chosen, unmounts it, writes the base image and the recorded table sectors,
- * makes the file system, and copies the staged files on. It reports progress
- * as JSON lines in the job's progress file, as the Windows and Mac writers do.
+ * makes the file system, and copies the files on: the staged ones, and for a
+ * Windows stick the installer's, read where they are. Then it mounts the stick
+ * again and compares every file with what was copied. It reports progress as JSON
+ * lines in the job's progress file, as the Windows and Mac writers do.
  *
- * The script needs only util-linux, coreutils and the plan's mkfs tool
- * (dosfstools or exfatprogs), all on SteamOS and the common desktop systems.
+ * The script needs only util-linux, coreutils, findutils, diffutils and the
+ * plan's mkfs tool (dosfstools or exfatprogs), all on SteamOS and the common desktop systems.
  * The app's own binary is never run as root: an AppImage's files sit on a FUSE
  * mount that root can't read.
  */
@@ -34,11 +36,14 @@ import { basename, delimiter, join } from "node:path";
 import type { MediaPlan } from "@bootible/core";
 import {
   copyPlanFiles,
+  type ExtraContents,
   notWrittenHere,
   type PlanWriteReport,
   type RawDisk,
   writePlanTable,
 } from "./plan-table";
+import { READ_BACK_FAILED } from "./read-back";
+import { mergeInto, readFolder, totalBytes, type VolumeDir } from "./volume-files";
 
 /** Bytes the plan writes at a place on the disk. */
 export interface Patch {
@@ -116,7 +121,8 @@ const MKFS: Readonly<Record<MediaPlan["partition"]["filesystem"], (label: string
 /** The tools the root script runs, so a missing one is found before anything is written. */
 export function toolsFor(plan: MediaPlan): string[] {
   const mkfs = MKFS[plan.partition.filesystem](plan.partition.label)[0] as string;
-  return ["dd", "wipefs", "blockdev", "partx", "lsblk", "mount", "umount", "cp", "sync", mkfs];
+  const copying = ["mount", "umount", "cp", "find", "cmp", "sync"];
+  return ["dd", "wipefs", "blockdev", "partx", "lsblk", ...copying, mkfs];
 }
 
 export interface RootScriptOptions {
@@ -132,8 +138,90 @@ export interface RootScriptOptions {
   partitionIndex: number;
   /** The folder of files to copy onto the stick. */
   staging: string;
+  /** Files copied from where they are, for a Windows stick. */
+  extra?: ExtraList;
   progressFile: string;
   eraseFromPct: number;
+}
+
+/** A file listing what to copy (copyList), and its files' size added up. */
+export interface ExtraList {
+  list: string;
+  bytes: number;
+}
+
+/** Each thing under `dir` for the script to read: its source, its place on the
+ *  stick and its size, each ended by a zero byte, which no name can hold. A
+ *  folder has no source; it is listed so that an empty one is made too. */
+export function copyList(dir: VolumeDir, under = ""): string {
+  const row = (source: string, path: string, size: number) => `${source}\0${path}\0${size}\0`;
+  return dir.entries
+    .map((e) => {
+      const path = `${under}${e.name}`;
+      return e.kind === "file"
+        ? row(e.source, path, e.size)
+        : row("", path, 0) + copyList(e, `${path}/`);
+    })
+    .join("");
+}
+
+const EACH_ROW =
+  "while IFS= read -r -d '' src && IFS= read -r -d '' rel && IFS= read -r -d '' size; do";
+/** Copied at once, and reported after each. */
+const PIECE = 64 * 1024 * 1024;
+
+/** Copy the listed files onto the stick, reporting from `from` to `to` percent.
+ *  A large file goes in pieces that each reach the stick before the next, so the
+ *  percentage is what has been written and not what is waiting in memory. */
+function copyExtra(extra: ExtraList, from: number, to: number): string[] {
+  return [
+    "COPIED=0",
+    `SHOWN=${from}`,
+    "copied() {",
+    "  COPIED=$((COPIED + $1))",
+    `  local pct=$((${from} + COPIED * ${to - from} / ${Math.max(extra.bytes, 1)}))`,
+    `  if [ "$pct" -gt "$SHOWN" ]; then SHOWN=$pct; say "$pct" "Copying Windows media to the USB drive"; fi`,
+    "}",
+    EACH_ROW,
+    `  if [ -z "$src" ]; then mkdir -p "$MNT/$rel"; continue; fi`,
+    `  if [ "$size" -le ${PIECE} ]; then cp "$src" "$MNT/$rel"; copied "$size"; continue; fi`,
+    "  i=0",
+    `  while [ $((i * ${PIECE})) -lt "$size" ]; do`,
+    `    dd if="$src" of="$MNT/$rel" bs=4M skip=$((i * 16)) seek=$((i * 16)) count=16 iflag=fullblock conv=notrunc,fdatasync status=none`,
+    `    left=$((size - i * ${PIECE}))`,
+    `    if [ "$left" -gt ${PIECE} ]; then left=${PIECE}; fi`,
+    "    i=$((i + 1))",
+    '    copied "$left"',
+    "  done",
+    `done < ${sq(extra.list)}`,
+  ];
+}
+
+/** Mount the stick afresh, so its files come from the stick and not from memory,
+ *  and compare each with the one it was copied from. */
+function checkFiles(staging: string, extra?: ExtraList): string[] {
+  const bad = `{ echo "${READ_BACK_FAILED}: $rel" >&2; exit 1; }`;
+  const checkExtra = (list: ExtraList) => [
+    "CHECKED=0",
+    "SHOWN=0",
+    EACH_ROW,
+    `  if [ -z "$src" ]; then continue; fi`,
+    `  cmp -s "$src" "$MNT/$rel" || ${bad}`,
+    "  CHECKED=$((CHECKED + size))",
+    `  part=$((CHECKED * 100 / ${Math.max(list.bytes, 1)}))`,
+    `  if [ "$part" -gt "$SHOWN" ]; then SHOWN=$part; say $((95 + part / 25)) "Checking the USB drive: $part%"; fi`,
+    `done < ${sq(list.list)}`,
+  ];
+  return [
+    'blockdev --flushbufs "$DEV"',
+    'mount -o ro "$PART" "$MNT"',
+    `say 95 "Checking the USB drive"`,
+    ...(extra ? checkExtra(extra) : []),
+    "while IFS= read -r -d '' rel; do",
+    `  cmp -s ${sq(staging)}/"$rel" "$MNT/$rel" || ${bad}`,
+    `done < <(cd ${sq(staging)} && find . -type f -print0)`,
+    'umount "$MNT"',
+  ];
 }
 
 /** Exit code the script uses when it stopped before writing anything. */
@@ -196,16 +284,18 @@ export function rootScript(o: RootScriptOptions): string {
     "command -v udevadm >/dev/null && udevadm settle || true",
     `for _ in $(seq 1 50); do [ -b "$PART" ] && break; sleep 0.2; done`,
     `[ -b "$PART" ] || { echo "The new partition did not appear on the USB drive. Unplug it, plug it back in and press Write again." >&2; exit 1; }`,
-    `say 91 "Formatting the USB drive"`,
+    `say ${o.extra ? erase + 1 : 91} "Formatting the USB drive"`,
     `wipefs --all --quiet "$PART"`,
     `${mkfs} "$PART" >/dev/null`,
     "MNT=$(mktemp -d /tmp/bootible-mnt.XXXXXX)",
     `trap 'umount "$MNT" 2>/dev/null || true; rmdir "$MNT" 2>/dev/null || true' EXIT`,
     'mount "$PART" "$MNT"',
-    `say 95 "Copying your setup files"`,
+    ...(o.extra ? copyExtra(o.extra, erase + 1, 94) : []),
+    `say ${o.extra ? 94 : 95} "Copying your setup files"`,
     `cp -r ${sq(o.staging)}/. "$MNT"/`,
     "sync",
     'umount "$MNT"',
+    ...checkFiles(o.staging, o.extra),
   );
   return `${lines.join("\n")}\n`;
 }
@@ -235,6 +325,9 @@ export interface LinuxWriteOptions {
   disk: string;
   diskseq?: number | null;
   baseImage?: string;
+  /** What the plan names besides its files (the Windows installer, the driver),
+   *  gathered on this computer before the stick is erased, and what it holds. */
+  extra?: { root: VolumeDir; contents: ExtraContents };
   progressFile: string;
   eraseFromPct: number;
   elevate?: Elevate;
@@ -274,6 +367,17 @@ function defaultRunAsRoot(script: string, elevate: Elevate): void {
   }
 }
 
+/** The tools writing this plan needs that this computer doesn't have. */
+export function missingTools(
+  plan: MediaPlan,
+  elevate: Elevate = "pkexec",
+  find: (tool: string) => string | null = (t) => findTool(t),
+): string[] {
+  // udisksctl and findmnt open the Windows ISO (linux-iso.ts).
+  const forIso = plan.windowsInstaller ? ["udisksctl", "findmnt"] : [];
+  return [...toolsFor(plan), ...forIso, elevate].filter((t) => !find(t));
+}
+
 /** Write the plan to the disk. Throws, having written nothing, if it can't be written here. */
 export function writePlanToLinuxDisk(o: LinuxWriteOptions): PlanWriteReport {
   const { plan } = o;
@@ -286,9 +390,7 @@ export function writePlanToLinuxDisk(o: LinuxWriteOptions): PlanWriteReport {
       "This kind of USB drive can't be written from Linux yet, so nothing was written.",
     );
   }
-  const missing = [...toolsFor(plan), elevate === "pkexec" ? "pkexec" : "sudo"].filter(
-    (t) => !find(t),
-  );
+  const missing = missingTools(plan, elevate, find);
   if (missing.length > 0) {
     throw new Error(`This computer is missing ${missing.join(", ")}, so nothing was written.`);
   }
@@ -320,6 +422,13 @@ export function writePlanToLinuxDisk(o: LinuxWriteOptions): PlanWriteReport {
     const staging = join(work, "files");
     mkdirSync(staging);
     copyPlanFiles(plan.files, staging);
+    let extra: ExtraList | undefined;
+    if (o.extra) {
+      // Two files for one place on the stick are found here, before it is erased.
+      mergeInto(readFolder(staging), o.extra.root);
+      extra = { list: join(work, "extra.list"), bytes: totalBytes(o.extra.root) };
+      writeFileSync(extra.list, copyList(o.extra.root));
+    }
 
     const script = join(work, "write.sh");
     writeFileSync(
@@ -333,6 +442,7 @@ export function writePlanToLinuxDisk(o: LinuxWriteOptions): PlanWriteReport {
         patches,
         partitionIndex: planned.index,
         staging,
+        extra,
         progressFile: o.progressFile,
         eraseFromPct: o.eraseFromPct,
       }),
@@ -348,7 +458,7 @@ export function writePlanToLinuxDisk(o: LinuxWriteOptions): PlanWriteReport {
     runAsRoot(script, elevate);
     return {
       partition: { index: planned.index, firstLba: planned.firstLba, lastLba: planned.lastLba },
-      notWritten: notWrittenHere(plan),
+      notWritten: notWrittenHere(plan, o.extra?.contents),
     };
   } finally {
     // The staged files can hold the account password and the Wi-Fi key.

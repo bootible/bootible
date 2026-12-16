@@ -1,6 +1,6 @@
 /**
  * Windows Setup's files on a FAT32 stick, written from a host without DISM: the
- * macOS half of prepare-usb.ps1's Resolve-InstallImage and Copy-WindowsMedia.
+ * macOS and Linux half of prepare-usb.ps1's Resolve-InstallImage and Copy-WindowsMedia.
  *
  * FAT32 can't hold a file of 4 GB or more, and the install image usually is that
  * big, so it is split into install.swm parts, which Windows Setup reads as one.
@@ -61,6 +61,7 @@ export function convertEsd(
   wimlib: string,
   run: Runner,
   freeBytes: (dir: string) => number = freeBytesAt,
+  computer = "this Mac",
 ): string {
   const need = 2 * image.size;
   const free = freeBytes(dir);
@@ -68,7 +69,7 @@ export function convertEsd(
     const needGb = Math.ceil(need / 1024 ** 3);
     const freeGb = Math.floor(free / 1024 ** 3);
     throw new Error(
-      `Not enough free space on this Mac to prepare this ISO: ${needGb} GB needed, ${freeGb} GB free. Free some space and try again.`,
+      `Not enough free space on ${computer} to prepare this ISO: ${needGb} GB needed, ${freeGb} GB free. Free some space and try again.`,
     );
   }
   // "all" keeps the editions in their order; LZX makes the .wim non-solid.

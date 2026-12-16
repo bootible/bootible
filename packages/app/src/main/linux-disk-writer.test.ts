@@ -4,6 +4,8 @@ import { join } from "node:path";
 import { deckProvisionMediaPlan, deckReimageMediaPlan, type MediaPlan } from "@bootible/core";
 import { describe, expect, it } from "vitest";
 import {
+  copyList,
+  missingTools,
   NOTHING_WRITTEN,
   partitionNode,
   patchDisk,
@@ -12,6 +14,7 @@ import {
   sq,
   writePlanToLinuxDisk,
 } from "./linux-disk-writer";
+import type { VolumeDir } from "./volume-files";
 
 const provision = (): MediaPlan => ({ ...deckProvisionMediaPlan({}), table: "new-gpt" });
 
@@ -114,6 +117,64 @@ describe("rootScript", () => {
 
   it("single-quotes for bash", () => {
     expect(sq("a'b")).toBe(`'a'\\''b'`);
+  });
+});
+
+describe("a Windows stick", () => {
+  const media: VolumeDir = {
+    kind: "dir",
+    name: "",
+    entries: [
+      { kind: "file", name: "setup.exe", size: 5, source: "/run/media/sam/WIN/setup.exe" },
+      {
+        kind: "dir",
+        name: "sources",
+        entries: [
+          { kind: "file", name: "install.swm", size: 9, source: "/var/tmp/b/install.swm" },
+          { kind: "dir", name: "empty", entries: [] },
+        ],
+      },
+    ],
+  };
+
+  it("lists each file with its source, place and size, and folders with no source", () => {
+    expect(copyList(media).split("\0").slice(0, -1)).toEqual([
+      ...["/run/media/sam/WIN/setup.exe", "setup.exe", "5"],
+      ...["", "sources", "0"],
+      ...["/var/tmp/b/install.swm", "sources/install.swm", "9"],
+      ...["", "sources/empty", "0"],
+    ]);
+  });
+
+  it("copies the listed files, then the setup files, then checks them all", () => {
+    const script = rootScript({
+      plan: provision(),
+      device: "/dev/sdb",
+      diskseq: 14,
+      size512: "250069680",
+      patches: [],
+      partitionIndex: 1,
+      staging: "/tmp/files",
+      extra: { list: "/tmp/extra.list", bytes: 14 },
+      progressFile: "/tmp/run.ndjson",
+      eraseFromPct: 50,
+    });
+    const order = [
+      'say 51 "Formatting the USB drive"',
+      "Copying Windows media to the USB drive",
+      "cp -r '/tmp/files'/.",
+      "blockdev --flushbufs",
+      'cmp -s "$src"',
+      `cmp -s '/tmp/files'/"$rel"`,
+    ].map((s) => script.lastIndexOf(s));
+    expect(order.every((at, i) => at > (order[i - 1] ?? 0))).toBe(true);
+  });
+
+  it("needs udisks to open the ISO, and says so before anything is downloaded", () => {
+    const plan: MediaPlan = { ...provision(), windowsInstaller: { splitMb: 3800 } };
+    const find = (t: string) => (t === "udisksctl" ? null : `/usr/bin/${t}`);
+    expect(missingTools(plan, "pkexec", find)).toEqual(["udisksctl"]);
+    expect(missingTools(provision(), "pkexec", find)).toEqual([]);
   });
 });
 

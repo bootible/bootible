@@ -78,6 +78,19 @@ linux:
   target: AppImage
   executableName: bootible
   artifactName: ${productName}-${arch}.${ext}
+  # wimlib-imagex splits the Windows image and cabextract unpacks the WiFi
+  # driver (linux-writer-runner.ts). scripts/build-wimlib.sh and
+  # build-cabextract.sh build them into vendor/ first; both are GPLv3, so their
+  # licences and source ship beside them.
+  extraResources:
+    - from: vendor/wimlib/linux-${arch}
+      to: wimlib
+    - from: vendor/wimlib/source
+      to: wimlib
+    - from: vendor/cabextract/linux-${arch}
+      to: cabextract
+    - from: vendor/cabextract/source
+      to: cabextract
 win:
   # bootible mark, multi-res (16–256) — exe, taskbar, and window icon.
   icon: build/icon.ico

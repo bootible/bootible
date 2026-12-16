@@ -33,12 +33,13 @@ import { imageRefusal } from "./images";
 import { ISO_CATALOG, windowsIsoArgs } from "./iso-source";
 import { jobs } from "./jobs";
 import { findKept, keptPath } from "./kept-downloads";
+import { missingTools } from "./linux-disk-writer";
 import { diskNameBySeq, ejectLinuxDisk, listLinuxUsbDisks } from "./linux-disks";
 import { fullDiskAccessRefusal } from "./mac-access";
 import { ejectMacDisk, listMacUsbDisks } from "./mac-disks";
 import type { MacWriterJob } from "./mac-writer-job";
 import { type StagedPlan, stageMediaPlan } from "./media-staging";
-import { downloadsDir, prepareUsbScript, wimlibImagex } from "./paths";
+import { cabextract, downloadsDir, prepareUsbScript, wimlibImagex } from "./paths";
 import { profileFor, targetDevice } from "./registry";
 import { identityForKeys } from "./ssh";
 import { buildFormatLauncher, FORMAT_DECLINED_EXIT, psQuote } from "./writer-monitor";
@@ -308,19 +309,10 @@ export async function writeUsb(
   sender: WebContents,
   req: UsbWriteRequest,
 ): Promise<WriteStartResult> {
-  // Before either writer: the Mac copies the images only after erasing the stick.
+  // Before any writer: the Mac copies the images only after erasing the stick.
   const missing = imageRefusal(req);
   if (missing) return { started: false, error: { message: missing } };
-  if (onMac()) return writeUsbOnMac(sender, req);
-  if (onLinux()) {
-    return {
-      started: false,
-      error: {
-        message:
-          "A Windows install USB can't be written from Linux yet, so nothing was written. Write it from a Windows PC or a Mac.",
-      },
-    };
-  }
+  if (onMac() || onLinux()) return writeUsbOnUnix(sender, req);
   const diskNumber = validDiskNumber(req.diskNumber);
   if (diskNumber === null) {
     return { started: false, error: { message: "Choose a USB drive first." } };
@@ -404,9 +396,12 @@ export async function writeUsb(
   return { started: true };
 }
 
-/** The Windows install USB on a Mac: the same choices, written by the Mac
- *  writer (mac-writer-job.ts) behind the macOS password prompt. */
-async function writeUsbOnMac(sender: WebContents, req: UsbWriteRequest): Promise<WriteStartResult> {
+/** The Windows install USB on a Mac or Linux: the same choices, written by the
+ *  Mac and Linux writers (mac-writer-job.ts) behind the system's password prompt. */
+async function writeUsbOnUnix(
+  sender: WebContents,
+  req: UsbWriteRequest,
+): Promise<WriteStartResult> {
   const diskNumber = validDiskNumber(req.diskNumber);
   if (diskNumber === null) {
     return { started: false, error: { message: "Choose a USB drive first." } };
@@ -458,8 +453,21 @@ async function writeUsbOnMac(sender: WebContents, req: UsbWriteRequest): Promise
       message: "No device is selected. Go back, choose your device, then try again.",
     });
   }
-  const iso = await macIsoSource(req);
+  const iso = await isoSource(req);
   if (!iso) return refuse({ message: "Choose a Windows language first." });
+  const disk = wholeDisk(diskNumber);
+  if (!disk) {
+    return refuse({
+      message: "The USB drive was unplugged. Plug it back in and choose it again.",
+    });
+  }
+  // Found now rather than after a download of several GB.
+  const lacking = onLinux() ? missingTools(plan) : [];
+  if (lacking.length > 0) {
+    return refuse({
+      message: `This computer is missing ${lacking.join(", ")}, so nothing was written. Install ${lacking.length > 1 ? "them" : "it"} and press Write again.`,
+    });
+  }
 
   try {
     const run = await runElevatedWriter({
@@ -468,10 +476,11 @@ async function writeUsbOnMac(sender: WebContents, req: UsbWriteRequest): Promise
       context: "usb-write",
       eraseFromPct: 50,
       mac: {
-        disk: `/dev/disk${diskNumber}`,
+        ...disk,
         plan,
-        windows: { iso, driver: { query: WIFI_DRIVER_QUERY }, wimlib: wimlibImagex },
+        windows: { iso, driver: { query: WIFI_DRIVER_QUERY }, wimlib: wimlibImagex, cabextract },
       },
+      unix: onLinux() ? "linux" : "mac",
       job,
       kind: "usb-write",
       label,
@@ -486,9 +495,9 @@ async function writeUsbOnMac(sender: WebContents, req: UsbWriteRequest): Promise
   return { started: true };
 }
 
-/** The ISO the Mac writer uses: the one chosen, one kept from an earlier write,
+/** The ISO the Mac and Linux writers use: the one chosen, one kept from an earlier write,
  *  or Microsoft's, downloaded to where it is kept. */
-async function macIsoSource(
+async function isoSource(
   req: UsbWriteRequest,
 ): Promise<NonNullable<MacWriterJob["windows"]>["iso"] | null> {
   if (req.isoPath) return { path: req.isoPath };

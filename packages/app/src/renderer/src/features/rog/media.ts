@@ -13,13 +13,7 @@ import type {
 } from "../../components/MediaBuilder";
 import type { MediaBlocker, MediaContext } from "../../lib/device-adapter";
 import { el } from "../../lib/dom";
-import {
-  onLinux,
-  permissionAhead,
-  permissionPrompt,
-  thisComputer,
-  wholeDisks,
-} from "../../lib/host";
+import { permissionAhead, permissionPrompt, thisComputer, wholeDisks } from "../../lib/host";
 import { rog } from "../../lib/rog-state";
 import { session } from "../../lib/session";
 import { gatherUsbRequest, isCleanInstall } from "./request";
@@ -215,9 +209,6 @@ function installUsb(ctx: MediaContext): MediaWriteMethod {
       mode: "number",
       fetchDisks,
       blocked: () => {
-        if (onLinux()) {
-          return "A Windows install USB can't be written from Linux yet. Write it from a Windows PC or a Mac.";
-        }
         // The same reason the top of the screen gives, with its way back.
         const missing = rogMediaBlockers()[0];
         if (missing) return missing.message;

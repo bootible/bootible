@@ -243,16 +243,20 @@ jobs:
             npm ci
           fi
       - run: npm run build:app -w @bootible/app
-      - name: Cache wimlib
-        if: startsWith(matrix.host.host, 'mac-')
+      - name: Cache the tools the app ships
+        if: runner.os != 'Windows'
         uses: actions/cache@v4
         with:
-          path: packages/app/vendor/wimlib
-          key: wimlib-${{ matrix.host.host }}-${{ hashFiles('packages/app/scripts/build-wimlib.sh') }}
+          path: packages/app/vendor
+          key: tools-${{ matrix.host.host }}-${{ hashFiles('packages/app/scripts/build-wimlib.sh', 'packages/app/scripts/build-cabextract.sh') }}
       - name: Build wimlib
-        # The Mac app ships wimlib-imagex to split the Windows image.
-        if: startsWith(matrix.host.host, 'mac-')
+        # The Mac and Linux apps ship wimlib-imagex to split the Windows image.
+        if: runner.os != 'Windows'
         run: bash packages/app/scripts/build-wimlib.sh
+      - name: Build cabextract
+        # The Linux app ships it to unpack the WiFi driver.
+        if: runner.os == 'Linux'
+        run: bash packages/app/scripts/build-cabextract.sh
       - name: Package the app
         # Unpacked, so the smoke test starts the same files the release exe
         # carries. No certificate here, so the build is unsigned.
@@ -351,6 +355,13 @@ jobs:
           npx tsx test/matrix/hosts/linux-writer.mts
       - name: Write every stick through the packaged app
         # The same, but written by the app's own runner in Node mode, as the app starts it.
+        # udisks lets the person sitting at a desktop open an ISO without a
+        # password. A runner has nobody at a desktop, so a rule lets its user do it.
         if: matrix.host.writer == 'losetup'
         shell: bash
-        run: npx tsx test/matrix/hosts/linux-writer.mts --app "$APP_DIR"
+        run: |
+          sudo apt-get install -y --no-install-recommends udisks2 genisoimage
+          echo 'polkit.addRule(function(action, subject) { if (action.id.indexOf("org.freedesktop.udisks2.") === 0 && subject.user === "'"$USER"'") return polkit.Result.YES; });' |
+            sudo tee /etc/polkit-1/rules.d/10-udisks-runner.rules
+          sudo systemctl restart polkit udisks2
+          npx tsx test/matrix/hosts/linux-writer.mts --app "$APP_DIR"

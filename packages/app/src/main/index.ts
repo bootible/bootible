@@ -171,7 +171,11 @@ app.whenReady().then(async () => {
   await recoverEarlierWrites(jobs);
   // What earlier runs left in Temp. Not while a write is still going: it is
   // reading some of it.
-  if (jobs.active().length === 0) void sweepTemp(app.getPath("temp"));
+  if (jobs.active().length === 0) {
+    void sweepTemp(app.getPath("temp"));
+    // Where the Linux writer unpacks its images (linux-writer-runner.ts).
+    if (process.platform === "linux") void sweepTemp("/var/tmp");
+  }
   createWindow();
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();

@@ -41,6 +41,10 @@ jobs:
           cache: "npm"
       - run: npm ci
       - run: npm run build:app -w @bootible/app
+      - name: Build the tools the app ships
+        run: |
+          bash packages/app/scripts/build-wimlib.sh
+          bash packages/app/scripts/build-cabextract.sh
       - name: Package the app
         working-directory: packages/app
         run: npx electron-builder --linux AppImage --x64 --publish never

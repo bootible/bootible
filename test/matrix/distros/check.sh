@@ -41,4 +41,10 @@ for tool in fusermount fusermount3; do
   echo "info $tool: ${path:-not installed}"
 done
 
+# The USB writer names any of these that is missing before it writes anything
+# (linux-disk-writer.ts, missingTools).
+for tool in pkexec dd wipefs blockdev partx lsblk mount umount cp find cmp sync mkfs.vfat mkfs.exfat udisksctl findmnt; do
+  command -v "$tool" > /dev/null 2>&1 || [ -x "/usr/sbin/$tool" ] || echo "info the USB writer needs $tool: not installed"
+done
+
 exit "$problems"

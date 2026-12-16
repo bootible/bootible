@@ -45,6 +45,8 @@ export interface MacWriterJob {
     driver: { path: string } | { query: string };
     /** wimlib-imagex, shipped in the app's resources. */
     wimlib: string;
+    /** Linux: cabextract, shipped beside it. */
+    cabextract?: string;
   };
 }
 
