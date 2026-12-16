@@ -40,7 +40,10 @@ fi
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
-curl -fsSL --retry 3 -o "$WORK/$TARBALL" "https://wimlib.net/downloads/$TARBALL"
+# Its own site, then MacPorts' copy of the same file: the site turns some build
+# machines away. The SHA-256 below decides whether either is the right file.
+curl -fsSL --retry 3 -o "$WORK/$TARBALL" "https://wimlib.net/downloads/$TARBALL" ||
+  curl -fsSL --retry 3 -o "$WORK/$TARBALL" "https://distfiles.macports.org/wimlib/$TARBALL"
 echo "$SHA256  $WORK/$TARBALL" | shasum -a 256 -c -
 tar -xzf "$WORK/$TARBALL" -C "$WORK"
 

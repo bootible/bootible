@@ -1,4 +1,4 @@
-import { capabilitiesFor, windowsComputerName } from "@bootible/core/browser";
+import { capabilitiesFor, sshKeyIdentity, windowsComputerName } from "@bootible/core/browser";
 import type { Capabilities } from "../../lib/capabilities";
 import type { SummaryRow } from "../../lib/device-adapter";
 import { rog } from "../../lib/rog-state";
@@ -7,12 +7,13 @@ import { surface } from "../../lib/surface";
 import { rogAccessTools } from "./access-tools";
 import { rogProfile } from "./profile";
 import { isCleanInstall } from "./request";
+import { offeredKeys, tickedKeys } from "./ssh-keys";
 
 // What the access screen shows for a Windows handheld: name, account, edition,
 // network (with Wi-Fi), streaming, remote access, SSH, default browser, images.
 
-/** Load what access needs: this PC's SSH keys (all pre-selected the first
- *  time) and its subnet, so the network editor can infer the rest. Neither is
+/** Load what access needs: this computer's SSH keys (all ticked for a new setup;
+ *  a loaded one brings its own choice) and its subnet, so the network editor can infer the rest. Neither is
  *  required: without them the editor simply offers less. */
 export async function prepareRogAccess(): Promise<void> {
   const api = window.bootible;
@@ -23,7 +24,7 @@ export async function prepareRogAccess(): Promise<void> {
       rog.hostSshKeys = [];
     }
     if (!rog.sshHydrated) {
-      for (const k of rog.hostSshKeys) rog.selectedKeyIds.add(k.id);
+      for (const k of rog.hostSshKeys) rog.selectedKeyIds.add(sshKeyIdentity(k.publicKey));
       rog.sshHydrated = true;
     }
   }
@@ -219,7 +220,13 @@ export function rogAccess(): Partial<Capabilities> {
 
   if (cap?.ssh ?? true) {
     out.ssh = {
-      hostKeys: rog.hostSshKeys,
+      get hostKeys() {
+        return offeredKeys();
+      },
+      keyNames: () => rog.sshKeyNames,
+      namesChecked: () => {
+        rog.sshKeyNames = [];
+      },
       showPort: false,
       value: () => ({
         hostKeyIds: [...rog.selectedKeyIds],
@@ -241,7 +248,8 @@ export function rogAccess(): Partial<Capabilities> {
             );
             if (!created) return false;
             if (!rog.hostSshKeys.some((k) => k.id === created.id)) rog.hostSshKeys.push(created);
-            rog.selectedKeyIds.add(created.id);
+            rog.selectedKeyIds.add(sshKeyIdentity(created.publicKey));
+            rog.sshKeyNames = [];
             return true;
           },
     };
@@ -251,7 +259,7 @@ export function rogAccess(): Partial<Capabilities> {
 
 /** What is chosen on the access screen, for the summary rail. */
 export function rogAccessSummary(): SummaryRow[] {
-  const keys = rog.selectedKeyIds.size + rog.pastedKeys.length + rog.github.keys.length;
+  const keys = tickedKeys().length + rog.pastedKeys.length + rog.github.keys.length;
   const streaming = [
     rog.sunshineEnabled && "Sunshine",
     rogAccessTools.moonlight.on() && "Moonlight",

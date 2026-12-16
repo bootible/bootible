@@ -1,6 +1,7 @@
 import type { StaticIp, UsbBuildRequest } from "@bootible/core";
 import { rog } from "../../lib/rog-state";
 import { surface } from "../../lib/surface";
+import { tickedKeys } from "./ssh-keys";
 
 /** The base that restores the factory image and strips it, instead of a clean
  *  Windows install. It creates no account and offers a kit, not an install USB. */
@@ -12,13 +13,10 @@ export function isCleanInstall(): boolean {
   return !surface.web && rog.selectedBaseId !== STRIP_BASE;
 }
 
-/** Every SSH public key the user chose: the selected keys from this PC, pasted
+/** Every SSH public key the user chose: the ticked keys, pasted
  *  keys, and the fetched GitHub keys. */
 function chosenSshKeys(): string[] {
-  const picked = rog.hostSshKeys
-    .filter((k) => rog.selectedKeyIds.has(k.id))
-    .map((k) => k.publicKey);
-  return [...new Set([...picked, ...rog.pastedKeys, ...rog.github.keys])];
+  return [...new Set([...tickedKeys(), ...rog.pastedKeys, ...rog.github.keys])];
 }
 
 /** The whole build request, from the typed state (never the DOM). Every way of

@@ -710,6 +710,11 @@ function sshSection(binding: SshBinding, ctx: ScreenContext): SectionHandle {
     mount.replaceChildren(
       SshAccessEditor({
         hostKeys: binding.hostKeys,
+        keyNames: binding.keyNames?.(),
+        onNamesChecked: () => {
+          binding.namesChecked?.();
+          ctx.changed();
+        },
         showPort: binding.showPort,
         value,
         // Only show a count once fetched for THIS username (a restored profile

@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { noKnownHosts, splitProbe, sshReachable, unreachable, verifyProbe } from "./verify-probe";
+import {
+  noKeyAccepted,
+  noKnownHosts,
+  refusedKeys,
+  signInAttempts,
+  splitProbe,
+  sshReachable,
+  unreachable,
+  verifyProbe,
+} from "./verify-probe";
 
 describe("unreachable", () => {
   const blocked = "ssh: connect to host 10.0.0.5 port 22: No route to host\r\n";
@@ -15,6 +24,40 @@ describe("unreachable", () => {
     expect(unreachable("Permission denied (publickey).", "mac")).not.toHaveProperty("error");
     expect(unreachable(blocked, "windows")).not.toHaveProperty("error");
     expect(unreachable("", "linux")).toEqual({ reachable: false, output: "connection failed" });
+  });
+});
+
+describe("signInAttempts", () => {
+  it("lets ssh choose first, then tries every key this computer has", () => {
+    expect(signInAttempts("", ["/h/id_rsa", "/h/id_github_personal"])).toEqual([
+      [],
+      ["-i", "/h/id_rsa", "-i", "/h/id_github_personal", "-o", "IdentitiesOnly=yes"],
+    ]);
+  });
+
+  it("starts with the key the device was built with, and doesn't try it twice", () => {
+    expect(signInAttempts("/h/a", ["/h/a", "/h/b"])).toEqual([
+      ["-i", "/h/a", "-o", "IdentitiesOnly=yes"],
+      ["-i", "/h/b", "-o", "IdentitiesOnly=yes"],
+    ]);
+  });
+
+  it("shows a server fewer keys at once than it puts up with", () => {
+    const own = Array.from({ length: 9 }, (_, i) => `/h/${i}`);
+    const shown = signInAttempts("", own).map((a) => a.filter((x) => x === "-i").length);
+    expect(shown).toEqual([0, 5, 4]);
+  });
+
+  it("goes on to the next keys only when the device refused these", () => {
+    expect(refusedKeys("sam@10.0.0.5: Permission denied (publickey).")).toBe(true);
+    expect(refusedKeys("Received disconnect: Too many authentication failures")).toBe(true);
+    expect(refusedKeys("ssh: connect to host 10.0.0.5 port 22: Connection refused")).toBe(false);
+  });
+
+  it("says the device answered when no key signed in", () => {
+    const r = noKeyAccepted("Permission denied (publickey).\n");
+    expect(r).toMatchObject({ reachable: false, output: "Permission denied (publickey)." });
+    expect(r.error?.message).toMatch(/The device answered.*Check the account name/);
   });
 });
 
