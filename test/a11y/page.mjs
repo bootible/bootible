@@ -220,6 +220,9 @@ export function handheld() {
   const queue = start ? [start] : [];
   while (queue.length > 0) {
     const from = queue.shift();
+    // The app scrolls to the control it moves to, which settles what is then
+    // above and below a bar that stays in view.
+    from.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
     for (const direction of ["up", "down", "left", "right"]) {
       const next = nextControl(from, controls, direction);
       if (next && !seen.has(next)) {
