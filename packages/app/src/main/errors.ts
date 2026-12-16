@@ -5,6 +5,7 @@
  * message. No Electron imports, so it runs under vitest.
  */
 import type { ErrorLink, UserError } from "@bootible/core";
+import { READ_BACK_FAILED } from "./read-back";
 
 /** What was being done when it failed; picks the fallback copy. */
 export type ErrorContext =
@@ -104,6 +105,14 @@ export const MAC_PASSWORD_DECLINED =
 
 // Order matters: the first match wins, so the specific shapes come first.
 const RULES: Rule[] = [
+  {
+    // Ahead of every rule that reads the system's own words: they follow in the
+    // same text, and "no such device" here is a drive that stopped answering.
+    test: new RegExp(READ_BACK_FAILED),
+    only: ["usb-write", "deck-write"],
+    message:
+      "The USB drive was written, but it didn't give the data back correctly, so don't use it. Plug it straight into a different port and write it again. If this happens again, use another USB drive.",
+  },
   {
     test: /cancell?ed by the user|operation was cancell?ed|\b1223\b/i,
     only: ["usb-write", "deck-write", "format"],

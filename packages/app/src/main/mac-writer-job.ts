@@ -85,6 +85,7 @@ export interface MacWriterDeps {
     onProgress?: (done: number, total: number) => void;
     extra?: { root: VolumeDir; contents: ExtraContents };
     onFiles?: (done: number, total: number) => void;
+    onCheck?: (done: number, total: number) => void;
   }): PlanWriteReport;
   pid: number;
   windows?: WindowsMediaDeps;
@@ -131,6 +132,7 @@ export async function runMacWriterJob(job: MacWriterJob, d: MacWriterDeps): Prom
     erasing = true;
     say(job.eraseFromPct, "Erasing the USB drive");
     let shown = job.eraseFromPct;
+    let checked = -1;
     const copying = "Copying Windows media to the USB drive";
     d.writePlanToDisk({
       plan: job.plan,
@@ -153,6 +155,15 @@ export async function runMacWriterJob(job: MacWriterJob, d: MacWriterDeps): Prom
         if (pct > shown) {
           shown = pct;
           say(pct, "Writing SteamOS to the USB drive");
+        }
+      },
+      // Reading back can take as long as writing did, so its own percentage is
+      // in the message: each line also shows the write has not stalled.
+      onCheck: (done, total) => {
+        const part = Math.floor((done / Math.max(total, 1)) * 100);
+        if (part > checked) {
+          checked = part;
+          say(95 + Math.floor(part / 25), `Checking the USB drive: ${part}%`);
         }
       },
     });
