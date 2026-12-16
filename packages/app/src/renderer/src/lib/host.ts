@@ -10,6 +10,10 @@ export const onMac = (): boolean => window.bootible?.hostOs === "mac";
 /** True when the app runs on Linux, a Steam Deck in Desktop Mode included. */
 export const onLinux = (): boolean => window.bootible?.hostOs === "linux";
 
+/** What copy calls the computer the app runs on. */
+export const thisComputer = (): string =>
+  onMac() ? "this Mac" : onLinux() ? "this computer" : "this PC";
+
 /** True where drives are picked as whole disks, by number, because they have no letters. */
 export const wholeDisks = (): boolean => onMac() || onLinux();
 

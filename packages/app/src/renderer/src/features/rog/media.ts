@@ -13,7 +13,13 @@ import type {
 } from "../../components/MediaBuilder";
 import type { MediaBlocker, MediaContext } from "../../lib/device-adapter";
 import { el } from "../../lib/dom";
-import { onLinux, permissionAhead, permissionPrompt, wholeDisks } from "../../lib/host";
+import {
+  onLinux,
+  permissionAhead,
+  permissionPrompt,
+  thisComputer,
+  wholeDisks,
+} from "../../lib/host";
 import { rog } from "../../lib/rog-state";
 import { session } from "../../lib/session";
 import { gatherUsbRequest, isCleanInstall } from "./request";
@@ -39,30 +45,29 @@ const fetchDisks = async (): Promise<DiskRow[]> => {
   return api.getUsbDisks();
 };
 
-/** If the user chose to also set up streaming on this PC, do it (winget) and
- *  report how it went beside the build. */
+/** If the user chose to also set up streaming on this computer, do it and report
+ *  how it went beside the build. */
 async function installHostStreaming(req: UsbBuildRequest, ctx: MediaContext): Promise<void> {
   const which = req.remoteAccessHost;
   if (!which || (!which.sunshine && !which.moonlight)) return;
-  ctx.report({ kind: "loading", message: "Setting up streaming on this PC…" });
+  ctx.report({ kind: "loading", message: `Setting up streaming on ${thisComputer()}…` });
   try {
     const result = await window.bootible?.installHostStreaming?.(which);
     ctx.report(
       result
         ? {
             kind: result.ok ? "success" : "warning",
-            message: `Streaming on this PC: ${result.output}`,
+            message: `Streaming on ${thisComputer()}: ${result.output}`,
           }
         : {
             kind: "warning",
-            message: "Streaming wasn't set up on this PC: this only works inside the bootible app.",
+            message: `Streaming wasn't set up on ${thisComputer()}: this only works inside the bootible app.`,
           },
     );
   } catch {
     ctx.report({
       kind: "warning",
-      message:
-        "Streaming wasn't set up on this PC. You can install Sunshine or Moonlight yourself later.",
+      message: `Streaming wasn't set up on ${thisComputer()}. You can install Sunshine or Moonlight yourself later.`,
     });
   }
 }
