@@ -16,6 +16,7 @@ import type { DeviceEntry } from "./registry";
 import { generateCheckpointOrDefer } from "./restore-points";
 import type { Exec } from "./secrets";
 import { generateStreamingServerChoice } from "./streaming-server";
+import { resetAtFirstSignIn, WRITTEN_AGAIN } from "./windows-defaults";
 import {
   generateAppInstallerUpdate,
   generateTwoPassInstall,
@@ -119,17 +120,12 @@ export function buildBootstrap(opts: BootstrapOptions): Bootstrap {
         generateCheckpointOrDefer(POST_CONFIG_RESTORE_POINT, "$BootibleRoot", "Write-Bootible"),
       )
     : "";
-  // Windows rewrites HKCU\System\GameConfigStore with its defaults a few minutes
-  // into the first sign-in (seen on an Ally: written 07:51, reset 07:55), so
-  // those settings are written again once the app installs are done.
-  const gameConfig = commands.filter(
-    (c) => c[0] === "reg" && c[1] === "add" && /^HKCU\\System\\GameConfigStore/i.test(c[2] ?? ""),
-  );
+  const gameConfig = commands.filter(resetAtFirstSignIn);
   const reapply = gameConfig.length
     ? psStepBlock(
         GAME_SETTINGS.id,
         GAME_SETTINGS.label,
-        `Write-Bootible 'writing the game settings again (Windows resets them during the first sign-in)'\n${gameConfig.map(run).join("\n")}`,
+        `Write-Bootible ${psQuote(WRITTEN_AGAIN)}\n${gameConfig.map(run).join("\n")}`,
       )
     : "";
   // This script holds the secrets it used (the Sunshine password), so it removes

@@ -111,6 +111,25 @@ describe("generateStripScript", () => {
     expect(script).toContain("Copilot"); // Copilot removal from windows-defaults
   });
 
+  it("writes the game settings again at the end, since Windows resets them", () => {
+    const withApps = generateStripScript({
+      schema: 2,
+      device: "rog-ally",
+      modules: ["windows-defaults", "apps"],
+      settings: { selected_apps: ["vlc"] },
+    });
+    const set = "'GameDVR_FSEBehaviorMode' '/t' 'REG_DWORD' '/d' '2'";
+    const first = withApps.indexOf(set);
+    const last = withApps.lastIndexOf(set);
+    expect(first).toBeGreaterThan(-1);
+    expect(first).toBeLessThan(withApps.indexOf("VideoLAN.VLC"));
+    expect(last).toBeGreaterThan(withApps.lastIndexOf("$stripWin32"));
+    expect(last).toBeLessThan(withApps.indexOf("bootible strip complete"));
+    // Not chosen, not written.
+    const without = generateStripScript({ schema: 2, device: "rog-ally", modules: ["power"] });
+    expect(without).not.toContain("GameDVR_FSEBehaviorMode");
+  });
+
   it("offers GitHub-key SSH (prompt + fetch + OpenSSH setup) for the standalone strip", () => {
     expect(script).toContain("GitHub username");
     expect(script).toContain("github.com/$ghUser.keys");

@@ -48,6 +48,7 @@ import {
 } from "./standalone";
 import { normalizeStaticIp, type StaticIp } from "./static-ip";
 import { generateStreamingServerChoice } from "./streaming-server";
+import { getWindowsDefaultsCommands, resetAtFirstSignIn, WRITTEN_AGAIN } from "./windows-defaults";
 import {
   generateAppInstallerUpdate,
   generateTwoPassInstall,
@@ -139,6 +140,15 @@ if (Test-Path 'C:\\Program Files\\Sunshine\\sunshine.exe') {
     Write-Strip "Sunshine's web page allowed from: $($bootSunOrigins -join ', ')"
   } catch { Write-Strip "  couldn't set the addresses Sunshine's web page is allowed from: $_" }
 } else { Write-Strip "Sunshine's allowed addresses skipped: Sunshine is not installed" }`;
+}
+
+/** The game settings, written a second time once everything else is done: an Ally
+ *  set up from the factory image ended with Windows' own value back. */
+function gameSettingsAgain(config: BootibleConfig): string {
+  if (!stripModuleIds(config).includes("windows-defaults")) return "";
+  const writes = getWindowsDefaultsCommands().filter(resetAtFirstSignIn);
+  const steps = writes.map((cmd) => psStep(cmd, "Write-Strip", []));
+  return `Write-Strip ${psQuote(WRITTEN_AGAIN)}\n${steps.join("\n")}\n\n`;
 }
 
 /** Said before a step that can sit silent for minutes, so the window does not
@@ -438,7 +448,7 @@ ${standalone ? "    $keys = @(@(Get-Content $akf -ErrorAction SilentlyContinue) 
   } else { Write-Strip "  no public keys found at github.com/$ghUser.keys" }
 }
 
-Write-Strip 'bootible strip complete'
+${gameSettingsAgain(config)}Write-Strip 'bootible strip complete'
 if ($bootRenamed) {
   Write-Strip "Restart the device to finish: its new name, $bootName, takes effect then."
 ${standalone ? "" : "  # bootible.bat shows this in its own window, which stays open after this one closes.\n"}  $bootName | Set-Content "$Root\\restart-needed.txt"

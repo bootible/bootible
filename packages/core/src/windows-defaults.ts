@@ -89,6 +89,22 @@ export function getWindowsDefaultsCommands(): string[][] {
 }
 
 /**
+ * Whether a command writes a setting Windows puts back. Windows rewrites
+ * HKCU\System\GameConfigStore with its defaults a few minutes into the first
+ * sign-in (seen on an Ally: written 07:51, reset 07:55), so a setup that runs
+ * then writes those settings again at its end.
+ */
+export function resetAtFirstSignIn(cmd: string[]): boolean {
+  return (
+    cmd[0] === "reg" && cmd[1] === "add" && /^HKCU\\System\\GameConfigStore/i.test(cmd[2] ?? "")
+  );
+}
+
+/** Logged before those settings are written the second time. */
+export const WRITTEN_AGAIN =
+  "writing the game settings again (Windows resets them during the first sign-in)";
+
+/**
  * Actually REMOVE the Copilot app (the reg policies only hide the integrated
  * feature; on 25H2 Copilot is a separate app that ships installed + provisioned)
  * and ensure the Recall optional feature stays off. All best-effort — they no-op
