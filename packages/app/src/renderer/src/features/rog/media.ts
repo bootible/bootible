@@ -57,7 +57,10 @@ async function installHostStreaming(req: UsbBuildRequest, ctx: MediaContext): Pr
       result
         ? {
             kind: result.ok ? "success" : "warning",
-            message: `Streaming on ${thisComputer()}: ${result.output}`,
+            message: `Streaming on ${thisComputer()}:\n${result.output}`,
+            steps: result.next?.steps,
+            actionLabel: result.next?.page.label,
+            onAction: () => void window.bootible?.openPath?.(result.next?.page.url ?? ""),
           }
         : {
             kind: "warning",

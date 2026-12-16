@@ -77,6 +77,18 @@ const flatpak: Installer = async (app, signal) => {
   return "installed";
 };
 
+/** Sunshine can't stream from a Mac until this is done. A copy already open when
+ *  screen recording is allowed goes on without it, and it has no window to say so. */
+const SUNSHINE_ON_A_MAC: HostInstallResult["next"] = {
+  steps: [
+    "Open Sunshine from Applications and allow what macOS asks for, including screen recording.",
+    "Choose Quit & Reopen if macOS offers it. If it doesn't, quit Sunshine in Activity Monitor, then open it again.",
+    "Open Sunshine's setup page. Your browser warns about the connection because Sunshine makes its own certificate on this Mac, so continue past it. Then choose a username and password.",
+    "In Moonlight on your device, choose this Mac. Moonlight shows a PIN: enter it on the setup page.",
+  ],
+  page: { label: "Open Sunshine's setup page", url: "https://localhost:47990" },
+};
+
 const INSTALLERS: Record<HostOs, Installer> = { windows: winget, mac: macApp, linux: flatpak };
 
 /** Install the chosen streaming apps on THIS computer (the host), the way its
@@ -106,16 +118,14 @@ export async function installHostStreaming(
 
   const lines: string[] = [];
   let failure: UserError | undefined;
+  let next: HostInstallResult["next"];
   for (const [i, app] of apps.entries()) {
     const name = `${app} (${app === "Sunshine" ? "server" : "client"})`;
     try {
       stop.signal.throwIfAborted();
       const outcome = await install(app, stop.signal);
-      const next =
-        os === "mac" && app === "Sunshine" && outcome === "installed"
-          ? ". Open it once from Applications and allow what macOS asks for"
-          : "";
-      lines.push(`${name}: ${outcome === "installed" ? "installed" : "already installed"}${next}`);
+      if (os === "mac" && app === "Sunshine" && outcome === "installed") next = SUNSHINE_ON_A_MAC;
+      lines.push(`${name}: ${outcome === "installed" ? "installed" : "already installed"}`);
     } catch (error) {
       if (stop.signal.aborted) {
         lines.push(`${name}: not installed (cancelled)`);
@@ -132,5 +142,10 @@ export async function installHostStreaming(
   const cancelled = stop.signal.aborted;
   const ok = !failure && !cancelled;
   job.end(cancelled ? "cancelled" : ok ? "done" : "failed");
-  return { ok, output: lines.join("\n"), ...(failure ? { error: failure } : {}) };
+  return {
+    ok,
+    output: lines.join("\n"),
+    ...(next ? { next } : {}),
+    ...(failure ? { error: failure } : {}),
+  };
 }
