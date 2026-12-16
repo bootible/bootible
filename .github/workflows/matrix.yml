@@ -316,6 +316,12 @@ jobs:
           path: ${{ env.APP_DIR }}
           retention-days: 7
           if-no-files-found: error
+      - name: Install Sunshine and Moonlight as the app does on a Mac
+        if: matrix.host.host == 'mac-arm64'
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: npx tsx test/matrix/hosts/mac-streaming.mts
       - name: Write every stick to a disk image
         # The macOS writer opens the raw disk, so it runs as root. It writes only
         # to disk images it attached itself.
