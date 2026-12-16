@@ -64,17 +64,50 @@ export function usbDiskFrom(listed: ListedDisk, info: DiskInfo): UsbDisk | null 
   };
 }
 
+/** The USB devices and everything under each, as ioreg's indented tree. */
+const usbTree = (): Promise<string> => run("ioreg", ["-r", "-c", "IOUSBHostDevice", "-l", "-w0"]);
+
+/**
+ * The disks (disk8) connected at 12 Mbps or less, from ioreg's tree. "Device
+ * Speed" is 0 for low speed, 1 for full speed, 2 for USB 2 and more for USB 3.
+ * A disk's speed is that of the closest device above it, not of the hub.
+ */
+export function slowDisksIn(tree: string): Set<string> {
+  const slow = new Set<string>();
+  let path: Array<{ column: number; speed?: number }> = [];
+  for (const line of tree.split("\n")) {
+    const column = line.indexOf("+-o ");
+    if (column >= 0) {
+      path = path.filter((n) => n.column < column);
+      // Until it names its own, a node has the speed of what it hangs from.
+      path.push({ column, speed: path.at(-1)?.speed });
+      continue;
+    }
+    const speed = /"Device Speed" = (\d+)/.exec(line)?.[1];
+    const node = path.at(-1);
+    if (speed !== undefined && node) node.speed = Number(speed);
+    const disk = /"BSD Name" = "(disk\d+)"/.exec(line)?.[1];
+    if (disk && node?.speed !== undefined && node.speed < 2) slow.add(disk);
+  }
+  return slow;
+}
+
 /** The USB disks plugged in. THROWS when they can't be read: a failed scan must never look like "no drives". */
-export async function listMacUsbDisks(diskutil: DiskutilJson = diskutilJson): Promise<UsbDisk[]> {
+export async function listMacUsbDisks(
+  diskutil: DiskutilJson = diskutilJson,
+  tree: () => Promise<string> = usbTree,
+): Promise<UsbDisk[]> {
   const list = (await diskutil(["list", "external", "physical"])) as {
     AllDisksAndPartitions?: ListedDisk[];
   };
+  // The speed is only a warning: not being able to read it changes nothing else.
+  const slow = slowDisksIn(await tree().catch(() => ""));
   const disks: UsbDisk[] = [];
   for (const listed of list.AllDisksAndPartitions ?? []) {
     if (!listed.DeviceIdentifier) continue;
     const info = (await diskutil(["info", `/dev/${listed.DeviceIdentifier}`])) as DiskInfo;
     const disk = usbDiskFrom(listed, info);
-    if (disk) disks.push(disk);
+    if (disk) disks.push(slow.has(listed.DeviceIdentifier) ? { ...disk, slow: true } : disk);
   }
   return disks;
 }

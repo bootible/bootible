@@ -311,6 +311,23 @@ describe("DiskPicker: native radios and its own Refresh (findings 49, 72)", () =
     expect(root.querySelector(".disk-option-reason")?.textContent).toBe(busy);
   });
 
+  it("warns about a drive connected too slowly, read with its radio, and still lets it be chosen", async () => {
+    const { root, refresh } = DiskPicker({
+      fetch: async () => [{ ...rows[0], slow: true } as DiskRow, rows[0] as DiskRow],
+      mode: "number",
+      selected: "",
+      onSelect: vi.fn(),
+    });
+    await refresh();
+    const [slow, fine] = root.querySelectorAll<HTMLInputElement>(".disk-radio");
+    const reason = root.querySelectorAll(".disk-option-reason");
+    expect(reason).toHaveLength(1);
+    expect(reason[0]?.textContent).toMatch(/connected very slowly.*different adapter or dock/);
+    expect(slow?.disabled).toBe(false);
+    expect(slow?.getAttribute("aria-describedby")).toBe(reason[0]?.id);
+    expect(fine?.hasAttribute("aria-describedby")).toBe(false);
+  });
+
   it("says why a drive with no letter can't be chosen, read with its radio", async () => {
     const m = mount("letter");
     await m.picker.refresh();

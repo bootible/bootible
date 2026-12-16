@@ -391,6 +391,9 @@ export interface UsbDisk {
   label: string;
   /** Why this drive can't be chosen right now (a write is still using it). */
   busy?: string;
+  /** Connected below USB 2's speed, which points to a faulty adapter, cable or
+   *  port. Left out when the speed is fine or couldn't be read. */
+  slow?: boolean;
 }
 
 /** Which media writer a progress event belongs to (they share one channel). */
