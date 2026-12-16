@@ -20,6 +20,8 @@ export interface MacApp {
   repo: string;
   /** The release's disk image for this kind of Mac. */
   image: (arch: string) => RegExp;
+  /** The oldest macOS its makers support, for an app that doesn't say so itself. */
+  needsMacOS?: string;
 }
 
 export const SUNSHINE: MacApp = {
@@ -27,6 +29,7 @@ export const SUNSHINE: MacApp = {
   repo: "SunshineStream/Sunshine",
   image: (arch) =>
     arch === "arm64" ? /^Sunshine-macOS-arm64\.dmg$/ : /^Sunshine-macOS-x86_64\.dmg$/,
+  needsMacOS: "15.0",
 };
 
 export const MOONLIGHT: MacApp = {
@@ -139,11 +142,12 @@ export async function installMacApp(
     const source = join(at, bundle);
 
     const plist = join(source, "Contents", "Info.plist");
-    const needs = await deps.run(
-      "/usr/bin/plutil",
-      ["-extract", "LSMinimumSystemVersion", "raw", plist],
-      signal,
-    );
+    const needs = await deps
+      .run("/usr/bin/plutil", ["-extract", "LSMinimumSystemVersion", "raw", plist], signal)
+      .catch((error) => {
+        if (signal.aborted || !app.needsMacOS) throw error;
+        return app.needsMacOS;
+      });
     const has = await deps.run("/usr/bin/sw_vers", ["-productVersion"], signal);
     if (olderThan(has, needs)) {
       throw new InstallRefused(

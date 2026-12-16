@@ -89,6 +89,13 @@ describe("installing a Mac app", () => {
     );
   });
 
+  it("goes by what its makers say when the app doesn't name a macOS version", async () => {
+    const recent = setUp({ fails: "plutil" });
+    expect(await installMacApp(SUNSHINE, signal, recent.deps)).toBe("installed");
+    const old = setUp({ fails: "plutil", has: "14.6" });
+    await expect(installMacApp(SUNSHINE, signal, old.deps)).rejects.toThrow(/needs macOS 15\.0/);
+  });
+
   it("says when the release has nothing for this Mac", async () => {
     const { deps } = setUp();
     await expect(installMacApp(MOONLIGHT, signal, deps)).rejects.toThrow(
