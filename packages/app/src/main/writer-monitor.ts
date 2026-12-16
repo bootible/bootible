@@ -16,6 +16,7 @@ import {
   type ErrorContext,
   explain,
   type HostOs,
+  LINUX_PASSWORD_DECLINED,
   MAC_PASSWORD_DECLINED,
   UAC_DECLINED,
 } from "./errors";
@@ -266,7 +267,7 @@ const PROMPT_COPY: Record<
   // it writes, so these show only if the runner can't start.
   linux: {
     waiting: "Still waiting for the USB writer to start.",
-    declined: "The password prompt was closed, so nothing was written.",
+    declined: LINUX_PASSWORD_DECLINED,
     noStart: "The USB writer couldn't start, so nothing was written. Press Write again.",
     stillOpen: "If a password prompt is still open, close it.",
   },

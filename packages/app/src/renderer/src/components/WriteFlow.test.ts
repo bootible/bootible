@@ -278,6 +278,20 @@ describe("WriteFlow: after the write", () => {
     expect(m.start).toHaveBeenCalledTimes(2);
   });
 
+  it("clears a failure with Dismiss, which starts nothing: the erase is confirmed again", async () => {
+    const m = mount();
+    await m.begin();
+    m.resolveStart({ started: true });
+    m.progress("error", 0, "The password prompt was closed, so nothing was written.");
+    const dismiss = m.flow.root.querySelector<HTMLButtonElement>(".media-progress-retry");
+    expect(dismiss?.textContent).toBe("Dismiss");
+    click(dismiss as HTMLButtonElement);
+    await flush();
+    expect(m.flow.root.querySelector<HTMLElement>(".media-progress")?.hidden).toBe(true);
+    expect(m.start).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(m.ui.confirm);
+  });
+
   it("shows main's specific reason when the write never started (finding 25)", async () => {
     const m = mount({
       startResult: { started: false, error: { message: "That USB drive is no longer connected." } },

@@ -43,6 +43,7 @@ import {
 import { tmpdir } from "node:os";
 import { basename, delimiter, join } from "node:path";
 import type { MediaPlan } from "@bootible/core";
+import { LINUX_PASSWORD_DECLINED } from "./errors";
 import {
   copyPlanFiles,
   type ExtraContents,
@@ -400,7 +401,7 @@ export function rootFailure(error: unknown, elevate: Elevate, cancelled = false)
   const refused = elevate === "pkexec" && (e.status === 126 || e.status === 127);
   if (refused && cancelled) return new WriteCancelled(false);
   if (elevate === "pkexec" && e.status === 126) {
-    return new Error("The password prompt was closed, so nothing was written.");
+    return new Error(LINUX_PASSWORD_DECLINED);
   }
   if (elevate === "pkexec" && e.status === 127) {
     return new Error(

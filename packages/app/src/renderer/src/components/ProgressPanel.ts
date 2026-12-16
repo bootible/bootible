@@ -16,8 +16,10 @@ export interface ProgressPanelOptions {
    *  what happened; the caller asks main to stop. Omit for work that can't be
    *  stopped part-way (a short file copy): no Cancel is offered. */
   onCancel?(): void;
-  /** The user pressed "Try again" after a failure. */
+  /** The user pressed "Try again" (or `retryLabel`) after a failure. */
   onRetry(): void;
+  /** What that button says, when it does something other than start again. */
+  retryLabel?: string;
   /** The user pressed "Reopen bootible", offered beside a link whose change needs
    *  it (see ErrorLink). Resolves to why it didn't reopen, or "" when it will. */
   onReopen?(): Promise<string>;
@@ -103,7 +105,7 @@ export function ProgressPanel(o: ProgressPanelOptions): ProgressPanelHandle {
   const actions = el("div", "media-progress-actions");
   const cancel = el("button", "btn-ghost media-progress-cancel", "Cancel");
   cancel.type = "button";
-  const retry = el("button", "btn-ghost media-progress-retry", "Try again");
+  const retry = el("button", "btn-ghost media-progress-retry", o.retryLabel ?? "Try again");
   retry.type = "button";
   retry.hidden = true;
   // The page a failure sends the user to. A link, so it opens in the browser.

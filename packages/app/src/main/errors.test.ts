@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   explain,
   isPortTaken,
+  LINUX_PASSWORD_DECLINED,
   MAC_FULL_DISK_ACCESS,
   portTakenMessage,
   rawText,
@@ -157,6 +158,27 @@ describe("explain", () => {
       expect(e.message).toMatch(/use another USB drive/);
       expect(e.detail).toBe(raw);
     }
+  });
+
+  it("shows bootible's own sentence about a write that never began, not a guess", () => {
+    for (const own of [
+      LINUX_PASSWORD_DECLINED,
+      "This computer is missing wipefs, so nothing was written.",
+      "A window or program is using the USB drive, so nothing was written. Close it and press Write again.",
+    ]) {
+      expect(explain("deck-write", own, "linux")).toEqual({ message: own });
+      expect(explain("usb-write", own, "linux")).toEqual({ message: own });
+    }
+    // Among other output it is not a message: that stays under the details.
+    const mixed = "sh: line 8: oops\nThe drive is gone, so nothing was written.";
+    expect(explain("usb-write", mixed, "linux").message).not.toContain("oops");
+  });
+
+  it("points at the details when it doesn't know why a write failed", () => {
+    const unknown = explain("usb-write", "dd: exited 1", "linux");
+    expect(unknown.message).toMatch(/^Writing the USB drive failed\. .*Show details/);
+    expect(unknown.detail).toBe("dd: exited 1");
+    expect(explain("usb-write", "").message).not.toContain("Show details");
   });
 
   it("falls back per context and omits detail when there is no raw text", () => {

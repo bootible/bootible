@@ -212,7 +212,7 @@ describe("a Windows stick", () => {
 describe("rootFailure", () => {
   it("says a closed password prompt wrote nothing", () => {
     expect(rootFailure({ status: 126 }, "pkexec").message).toBe(
-      "The password prompt was closed, so nothing was written.",
+      "The password prompt was closed, so nothing was written. Press Write again and enter your password.",
     );
   });
 
