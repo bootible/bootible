@@ -10,7 +10,16 @@ bootible is a desktop app. You choose what you want on the device, and the app b
 
 ## Quick Start
 
-Download `bootible-setup-<version>.exe` from the [releases page](https://github.com/bootible/bootible/releases) and run it. It installs bootible for your Windows account only, with no admin prompt, and adds it to the Start menu; remove it from Settings, Apps. bootible then keeps itself up to date: it downloads a new version in the background and offers **Restart to update**. The app is an alpha.
+Download bootible from the [releases page](https://github.com/bootible/bootible/releases). The app is an alpha.
+
+| Your computer | File | Then |
+|---|---|---|
+| Windows 11 | `bootible-setup-<version>.exe` | Run it. It installs for your Windows account only, with no admin prompt, and adds bootible to the Start menu. Remove it from Settings, Apps. |
+| Mac with Apple silicon | `bootible-arm64.dmg` | Open it and drag bootible to Applications. |
+| Mac with an Intel processor | `bootible-x64.dmg` | Open it and drag bootible to Applications. |
+| Linux, 64-bit Intel or AMD | `bootible-x86_64.AppImage` | Allow it to run as a program, then open it. |
+
+bootible then keeps itself up to date: it downloads a new version in the background and offers **Restart to update**.
 
 If you have the older `bootible.exe`, which ran without installing, it does not update itself: download the installer once, then delete the old file.
 
@@ -26,9 +35,9 @@ If you have the older `bootible.exe`, which ran without installing, it does not 
 
 | Device | Platform | Status |
 |--------|----------|--------|
-| **ROG Ally** (all variants) | Windows 11 | Alpha, from the Windows app |
-| **Steam Deck** | SteamOS | Alpha, from the Windows app |
-| Android handhelds | Android 11+ | Not in the app yet |
+| **ROG Ally** (all variants) | Windows 11 | Alpha |
+| **Steam Deck** | SteamOS | Alpha |
+| **AYN Thor** | Android 13 | Preview, not yet tried on a real Thor |
 | Bazzite | Fedora | Planned |
 | More handhelds | Various | Planned |
 
@@ -80,6 +89,7 @@ Bootible is open source software licensed under the [MIT License](LICENSE).
 ### Code signing policy
 
 `bootible.exe` is signed with a [Certum](https://www.certum.eu) Open Source Code Signing
-certificate; Windows shows the publisher as "Open Source Developer Gavin McFall". Download it
-only from this repository's GitHub releases. See the [code signing policy](CODE_SIGNING_POLICY.md)
+certificate; Windows shows the publisher as "Open Source Developer Gavin McFall". The Mac app
+is signed with an Apple Developer ID and notarised by Apple. Download them only from this
+repository's GitHub releases. See the [code signing policy](CODE_SIGNING_POLICY.md)
 for who builds and signs releases, and what bootible sends over the network.

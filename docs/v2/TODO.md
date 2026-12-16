@@ -32,8 +32,9 @@ this file is the order of work, not those plans.
   `deploy:production` deploys both workers. That was outside the go-ahead given that
   day, which was for the API; told of it, Gavin said to keep it (13 Dec 2026). It has
   not been tried there.
-- **Windows app:** pre-release
-  [v2.0.0-alpha.1](https://github.com/bootible/bootible/releases/tag/v2.0.0-alpha.1).
+- **Releases:** the [releases page](https://github.com/bootible/bootible/releases) has the
+  Windows, Linux and Android apps from v2.0.0-alpha.2, and the Mac app from
+  v2.0.0-alpha.3. All are pre-releases.
 - **Hardware-validated:** Deck provision and full reimage, ROG clean install from a stick
   (27–29 Nov); the browser setup page on a real Ally (6–7 Dec); phone sign-in on a PC,
   a phone, a Deck and an Ally against staging (7 Dec); the real-device session
@@ -670,28 +671,34 @@ Left over:
 
 ## Stage 5 — macOS, then Linux (the go-live gate)
 
-- [ ] The media plan in core, so the macOS and Linux writers carry out the same
+- [x] The media plan in core, so the macOS and Linux writers carry out the same
       layouts as Windows ([media-plan-stage-1.md](plans/media-plan-stage-1.md),
       test matrix roadmap stage 1). Built and merged (pull request 97). A real
-      Deck stick written by a build with it ran clean on 12 Dec 2026; a real Ally
-      stick from such a build has not been run yet.
+      Deck stick written by a build with it ran clean on 12 Dec 2026, and a real
+      Ally installed Windows by itself from a Mac-written one on 16 Dec 2026.
 - [ ] macOS app, with notarization ([macos-stage-2.md](plans/macos-stage-2.md), test
       matrix roadmap stage 2, in four pull requests). A (merged): the Mac build,
       its CI host job and the macOS writer tested on disk images. B1 (merged,
       pull request 100): the app
-      writing the Deck sticks on a Mac behind one password prompt; needs a real
-      Mac and a spare stick to finish. B2 (merged, pull request 104): the
+      writing the Deck sticks on a Mac behind one password prompt; a Deck booted
+      one into SteamOS recovery on 16 Dec 2026. B2 (merged, pull request 104): the
       Windows installer on a Mac (the
       ISO download without Fido, and `wimlib`, built from source and shipped with
-      its licence and source, to split the install image); needs a real Mac, a
-      spare stick and an Ally to finish. C: signing and notarisation on release
+      its licence and source, to split the install image); an Ally installed
+      Windows by itself from one on 16 Dec 2026. C: signing and notarisation on release
       tags, with the shipped `wimlib-imagex` signed inside the app, and the
       app's own updates on macOS. Built; Gavin's Developer ID (team 22QHPCRB6C)
       and App Store Connect key are in hand. Needs a release tag's Mac build
       opened on a real Mac to finish: one "downloaded from the Internet"
       question saying Apple checked it, then it opens. CI already checks a
       quarantined copy from each dmg and zip with `syspolicy_check`.
-- [ ] Linux app, with packaging, so bootible can run on the handheld itself.
+- [ ] Linux app, with packaging, so bootible can run on the handheld itself. Built:
+      the AppImage, and all the sticks written from Linux, the Windows installer
+      included (pull requests 121, 179 and 184). CI writes them to loop devices and
+      opens the app on SteamOS, Bazzite, CachyOS Handheld and ChimeraOS. Left: the
+      app on a real machine, writing a real stick. A Deck in Desktop Mode can do it
+      without being wiped. Plans: [Linux Mint](test-matrix/linux-mint-test-plan.md)
+      and [the Deck](test-matrix/linux-steam-deck-test-plan.md).
 - [ ] Controller navigation, 44px targets and the admin prompt with a controller
       (UI review findings 80–85), which arrive with the on-device build.
       Built in the renderer on 12 Dec 2026 and checked in a browser at 1280×800
@@ -721,7 +728,9 @@ Left over:
       in the app) in 136, all merged by 13 Dec 2026 and none tried on a real
       handheld yet. Left: one run with a real controller on a Deck and an Ally,
       in [handheld-test-plan.md](test-matrix/handheld-test-plan.md).
-- [ ] Auto-update.
+- [ ] Auto-update. Built for Windows, Linux, the Mac and Android (pull requests 151,
+      152 and 161), and checked in CI on Windows and an Android emulator. Left: one
+      real update between two releases.
 
 ## Stage 6 — Launch
 

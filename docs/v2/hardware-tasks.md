@@ -42,7 +42,7 @@ Most of these are seen in one go by a clean reimage and a full setup run.
    - The removals taking apps off (they were already gone).
    - Razer's installer, which was finished by hand.
    - Done: the log line that named runstrip.bat. No setup has one, so since 14 Dec 2026 the line says the apps install for your account when the window is done, and `windows-real.yml` (job `ally-setup`) checks the log on a GitHub Windows runner.
-10. [ ] **A stick written by a build with the media plan.** A Deck stick from such a build ran clean; an Ally stick has not been run.
+10. [x] **A stick written by a build with the media plan.** A Deck stick from such a build ran clean. An Ally stick written on a Mac installed Windows by itself (Gavin, 16 Dec 2026).
 11. [ ] **Sign-in install notice.** Seen on a Windows 11 PC. Not seen on a handheld, in a game or in the full-screen Xbox experience.
 12. [ ] **A and B for yes and no.** Not pressed on a real Ally. Two things to see: the Ally's own buttons reach the script when Armoury Crate is in its desktop control mode, and the script's window counts as "in front" in Windows Terminal.
 13. [x] **Apollo.** The install, the check that finds it afterwards, and Apollo beside Sunshine. Checked on a GitHub Windows runner by `.github/workflows/windows-real.yml`, job `ally-setup` (14 Dec 2026): Apollo installs into its own folder with its own service, Verify finds it, and Sunshine keeps its folder, settings, service and ports. The two run one at a time, not together: Apollo's service will not start while Sunshine's runs ("being used by another process"), Apollo runs on its own and takes the same ports, and Sunshine comes back once Apollo is stopped. Both services start with Windows, so after a restart whichever starts first may win; that is not checked (a runner is not restarted) and is open for a decision. On some runs Apollo's own installer crashes part way. That showed two faults, both fixed: the retry at the next sign-in was not queued when the profile had no RunOnce key, though the log said it was; and Verify called the half-installed Apollo installed. Verify now says it waits for the next sign-in, and the runner plays that sign-in and checks Apollo installs then. Streaming with Apollo is not covered: a runner has no screen to stream.
@@ -68,8 +68,8 @@ Shipped 5 Dec 2026. The capture session comes first; the rest waits on it.
 
 ## Mac
 
-25. [ ] **Deck sticks written on a Mac.** Needs a real Mac and a spare stick.
-26. [ ] **The Windows installer written on a Mac.** Needs a real Mac, a spare stick and an Ally.
+25. [x] **Deck sticks written on a Mac.** The reimage stick was written and read back with no errors, and a Deck booted it into SteamOS recovery. The setup-only stick was written and passes Apple's exFAT check (16 Dec 2026). SteamOS was not reinstalled from the Mac's stick.
+26. [x] **The Windows installer written on a Mac.** It was written and read back with no errors, and the Ally installed Windows from it by itself (Gavin, 16 Dec 2026). Verify was not run on that install. The factory-image kit written on the Mac also ran on an Ally, and Verify over SSH from the Mac passed 89 checks and failed one, which is fixed (pull request 187).
 27. [ ] **Signing and notarisation.** Built and notarised in CI, which also checks a copy marked as downloaded with Apple's `syspolicy_check`. On a real Mac, open the signed build: macOS should ask once whether to open an app downloaded from the Internet, saying Apple checked it for malicious software, and then open it (session 1).
 
 ## Phone and accounts

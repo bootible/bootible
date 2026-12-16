@@ -24,15 +24,16 @@ While you work, Claude reads the logs, the network and ADB, so you only do what 
 
 ## Before you start
 
-- **Make release `v2.0.0-alpha.2`** with the steps in [CODE_SIGNING_POLICY.md](../../../CODE_SIGNING_POLICY.md). This is the first use of the signed installer and the private Android key, so it's also their first test. Claude checks the release's files before you publish.
+- **Use release `v2.0.0-alpha.3`**, made with the steps in [CODE_SIGNING_POLICY.md](../../../CODE_SIGNING_POLICY.md). It is the first release with the Mac app. Claude checks the release's files before you publish.
 - **Uninstall test copies.** Remove any test build of the Android app from the Thor and your phone, because a test copy is signed with a different key. On Windows machines, delete the old portable `bootible.exe`.
-- Claude puts current builds in `Downloads\bootible-alpha.2`, one folder per system, with a README.
 
 ## Session 1: the Mac writes both reimage sticks
 
+**Steps 2 and 3 are done** (16 Dec 2026): a Deck booted the Mac's SteamOS stick into recovery, and an Ally installed Windows by itself from the Mac's Windows stick. Step 1 is left, with the released copy.
+
 You need the MacBook Pro and two spare USB sticks. **Both sticks get erased.**
 
-1. Open `mac\bootible-arm64.dmg` and drag bootible to Applications, then open it with a double-click. macOS asks once whether to open an app downloaded from the Internet; it should say Apple checked it for malicious software and found none. Choose **Open**. If it instead says bootible can't be opened or can't be checked, stop and tell Claude.
+1. Download `bootible-arm64.dmg` from the release in the Mac's browser. Open it and drag bootible to Applications, then open it with a double-click. macOS asks once whether to open an app downloaded from the Internet; it should say Apple checked it for malicious software and found none. Choose **Open**. If it instead says bootible can't be opened or can't be checked, stop and tell Claude.
 2. Write the **ROG Ally clean install** stick.
 3. Write the **Steam Deck clean install** stick.
 
@@ -41,7 +42,7 @@ This covers items 25, 26 and 27. The sticks are used in sessions 2 and 3, so eac
 ## Session 2: ROG Ally
 
 1. Reimage the Ally from the stick made in session 1.
-2. Install bootible with `bootible-setup-2.0.0-alpha.2.exe`.
+2. Install bootible with `bootible-setup-2.0.0-alpha.2.exe`, so session 5 can see it update.
 3. Put the mouse and keyboard away; use the controller and the screen only. Sign in to your **production** account using the on-screen keyboard (A opens it).
 4. Open **Manage account** and look through it.
 5. Choose a setup with Razer Synapse in it and run it on the Ally:
@@ -90,10 +91,11 @@ This covers items 20, 21, 23, 24, 30 and 16 (Thor).
 
 ## Session 5: updates
 
-Make release `v2.0.0-alpha.3`, with any small change in it.
+Start from alpha.2 on the Ally and the Thor, with `v2.0.0-alpha.3` published.
 
 - On the Ally, **Restart to update** appears. Press it, and the app comes back as alpha.3.
 - On the Thor, **Install update** appears. Confirm it, and the app comes back as alpha.3.
+- On the Mac, alpha.3 is the first release, so its update is seen with the release after it.
 
 This tests both update paths on real devices. Claude also checks the Windows update on the Qualcomm laptop.
 
