@@ -266,6 +266,27 @@ describe("moving with the D-pad", () => {
     expect(document.activeElement).toBe(only);
   });
 
+  it("goes through the page before a bar that stays in view over it", () => {
+    // The bar covers part of the list, so its button is nearer than the next row.
+    const row = add(main, "button", [0, 300, 100, 40], "row");
+    const last = add(main, "button", [0, 400, 100, 40], "last row");
+    const bar = document.createElement("div");
+    bar.dataset.pinned = "";
+    main.append(bar);
+    const done = add(bar, "button", [0, 350, 100, 40], "Done");
+    row.focus();
+    const pad = controller();
+    pad.tap({ direction: "down" });
+    expect(document.activeElement).toBe(last);
+    // At the end of the page, scrolled so the bar is under the last row.
+    place(row, [0, 200, 100, 40]);
+    place(last, [0, 300, 100, 40]);
+    pad.tap({ direction: "down" });
+    expect(document.activeElement).toBe(done);
+    pad.tap({ direction: "up" });
+    expect(document.activeElement).toBe(last);
+  });
+
   it("reaches a control drawn over another, the way its middle lies and no other", () => {
     // A header across the page with a tick box over its left end.
     const header = add(main, "button", [74, 302, 719, 56]);

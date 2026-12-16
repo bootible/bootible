@@ -1,5 +1,5 @@
 import { capabilitiesFor } from "@bootible/core/browser";
-import type { Capabilities, ToggleSpec } from "../../lib/capabilities";
+import type { Capabilities, OptionsBinding, ToggleSpec } from "../../lib/capabilities";
 import { type DeviceAdapter, registerAdapter, type SummaryRow } from "../../lib/device-adapter";
 import { session } from "../../lib/session";
 import { surface } from "../../lib/surface";
@@ -27,6 +27,90 @@ function toggle(
   set: (on: boolean) => void,
 ): ToggleSpec {
   return { label, desc, changes, checked: get(), onChange: set };
+}
+
+/** The on/off options under the app lists. The summary counts the same ones. */
+function optionGroups(): OptionsBinding["groups"] {
+  return [
+    {
+      title: "Compatibility",
+      rows: [
+        toggle(
+          "Proton-GE (latest)",
+          "GloriousEggroll's Proton build: better compatibility for many non-Steam and anti-cheat games.",
+          "downloads the latest GE into compatibilitytools.d",
+          () => deckState.proton.ge,
+          (on) => {
+            deckState.proton.ge = on;
+          },
+        ),
+        toggle(
+          "ProtonUp-Qt",
+          "An app to install and update Proton-GE and other compatibility tools later.",
+          "flatpak net.davidotek.pupgui2",
+          () => deckState.proton.protonUpQt,
+          (on) => {
+            deckState.proton.protonUpQt = on;
+          },
+        ),
+        toggle(
+          "protontricks",
+          "Per-game Winetricks for fixing specific titles.",
+          "flatpak com.github.Matoking.protontricks",
+          () => deckState.proton.protontricks,
+          (on) => {
+            deckState.proton.protontricks = on;
+          },
+        ),
+      ],
+    },
+    {
+      title: "Extras",
+      rows: [
+        toggle(
+          "Waydroid",
+          "Run Android apps on the Deck. The installer is interactive: finish it on the device.",
+          "stages the Waydroid installer",
+          () => deckState.waydroid,
+          (on) => {
+            deckState.waydroid = on;
+          },
+        ),
+        toggle(
+          "StickDeck",
+          "Use the Deck as a wireless gamepad for your PC.",
+          "installs StickDeck (latest release)",
+          () => deckState.stickdeck,
+          (on) => {
+            deckState.stickdeck = on;
+          },
+        ),
+      ],
+    },
+    {
+      title: "System",
+      rows: [
+        toggle(
+          "Btrfs snapshot before changes",
+          "A safe rollback point: undo everything if a tweak misbehaves.",
+          "btrfs snapshot of / before any change",
+          () => deckState.createSnapshot,
+          (on) => {
+            deckState.createSnapshot = on;
+          },
+        ),
+        toggle(
+          "Fit the Steam keyboard",
+          "Keeps Steam's Desktop Mode keyboard on screen at any display scale. Steam's own windows then stay at 100% size.",
+          "sets 96 dpi for X11 apps and pins the keyboard above the panel",
+          () => deckState.keyboardFit,
+          (on) => {
+            deckState.keyboardFit = on;
+          },
+        ),
+      ],
+    },
+  ];
 }
 
 function configure(): Partial<Capabilities> {
@@ -71,88 +155,7 @@ function configure(): Partial<Capabilities> {
         },
       ],
     },
-    options: {
-      groups: [
-        {
-          title: "Compatibility",
-          rows: [
-            toggle(
-              "Proton-GE (latest)",
-              "GloriousEggroll's Proton build: better compatibility for many non-Steam and anti-cheat games.",
-              "downloads the latest GE into compatibilitytools.d",
-              () => deckState.proton.ge,
-              (on) => {
-                deckState.proton.ge = on;
-              },
-            ),
-            toggle(
-              "ProtonUp-Qt",
-              "An app to install and update Proton-GE and other compatibility tools later.",
-              "flatpak net.davidotek.pupgui2",
-              () => deckState.proton.protonUpQt,
-              (on) => {
-                deckState.proton.protonUpQt = on;
-              },
-            ),
-            toggle(
-              "protontricks",
-              "Per-game Winetricks for fixing specific titles.",
-              "flatpak com.github.Matoking.protontricks",
-              () => deckState.proton.protontricks,
-              (on) => {
-                deckState.proton.protontricks = on;
-              },
-            ),
-          ],
-        },
-        {
-          title: "Extras",
-          rows: [
-            toggle(
-              "Waydroid",
-              "Run Android apps on the Deck. The installer is interactive: finish it on the device.",
-              "stages the Waydroid installer",
-              () => deckState.waydroid,
-              (on) => {
-                deckState.waydroid = on;
-              },
-            ),
-            toggle(
-              "StickDeck",
-              "Use the Deck as a wireless gamepad for your PC.",
-              "installs StickDeck (latest release)",
-              () => deckState.stickdeck,
-              (on) => {
-                deckState.stickdeck = on;
-              },
-            ),
-          ],
-        },
-        {
-          title: "System",
-          rows: [
-            toggle(
-              "Btrfs snapshot before changes",
-              "A safe rollback point: undo everything if a tweak misbehaves.",
-              "btrfs snapshot of / before any change",
-              () => deckState.createSnapshot,
-              (on) => {
-                deckState.createSnapshot = on;
-              },
-            ),
-            toggle(
-              "Fit the Steam keyboard",
-              "Keeps Steam's Desktop Mode keyboard on screen at any display scale. Steam's own windows then stay at 100% size.",
-              "sets 96 dpi for X11 apps and pins the keyboard above the panel",
-              () => deckState.keyboardFit,
-              (on) => {
-                deckState.keyboardFit = on;
-              },
-            ),
-          ],
-        },
-      ],
-    },
+    options: { groups: optionGroups() },
   };
 }
 
@@ -295,6 +298,11 @@ function summary(step: string): SummaryRow[] {
         value: String(count("password-managers")),
         detail: true,
       },
+      ...optionGroups().map(({ title, rows }) => ({
+        key: title.toLowerCase(),
+        value: `${rows.filter((row) => row.checked).length} of ${rows.length}`,
+        detail: true,
+      })),
     ];
   }
   if (step !== "access") return [];

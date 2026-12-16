@@ -85,6 +85,10 @@
   --shell-chrome: 136px;
   /* A row of choice cards narrower than this stacks into one column. */
   --stack-below: 620px;
+  /* The narrowest an option card gets before the cards go into one column. */
+  --card-min: 220px;
+  /* The wizard's bar with Back and Continue: its padding, a button and a line. */
+  --wizard-foot: calc(var(--control-lg) + 2 * var(--space-4) + 1px);
 
   /* Radius and control heights */
   --radius-sm: 6px;

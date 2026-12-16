@@ -123,7 +123,7 @@ These resolve the specific divergences the review found.
 11. **Every screen works with a mouse, a finger and a game controller, with no code of its own for any of them.** `lib/input-mode` marks the page for a finger or a controller and `lib/controller` moves focus between whatever can take focus. A screen that needs its own controller handling is a finding.
 12. **A control is 44px or more with a finger or a controller.** It gets there by taking its size from the control-height tokens. A control with its own pixel size, or a tick box outside a label, stays small.
 13. **Every control can be reached with the D-pad**, from the screen's first control, in the layout as drawn. Controls inside something closed or hidden are not reachable and must not be.
-14. **A screen has one primary button** (`.btn-primary`), which is where Menu goes, and its way back is marked `data-back`, which is what B presses.
+14. **A screen has one primary button** (`.btn-primary`), which is where Menu goes, and its way back is marked `data-back`, which is what B presses. A bar that stays in view over the page is marked `data-pinned`, so the D-pad goes through the page before it reaches the bar.
 15. **A text box needs nothing of its own to be typed in with a controller or a finger.** `components/OnScreenKeyboard` opens for any text box when A is pressed on it or a finger taps it, and picks its keys from the box's `type` and `inputmode`. A password box's Show button names the box in `aria-controls`, so the keyboard's Show key can work it.
 16. **What the system shows outside the app (the Windows permission prompt) cannot be driven by the app's controller.** Say so before it appears, in words that fit what the person is holding.
 

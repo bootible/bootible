@@ -118,6 +118,7 @@
   font-size: var(--text-xs);
   color: var(--dim);
   margin-top: var(--space-1);
+  overflow-wrap: anywhere;
 }
 
 .option-warning {
@@ -174,9 +175,16 @@
 }
 
 .section-rows {
+  --col-gap: var(--space-8);
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--space-3) var(--space-8);
+  /* Two equal columns, or one when half the space is under --card-min. The
+     smallest size is set here, so a long word can't widen a column and push the
+     cards under the summary. */
+  grid-template-columns: repeat(
+    auto-fill,
+    minmax(min(100%, max(var(--card-min), (100% - var(--col-gap)) / 2)), 1fr)
+  );
+  gap: var(--space-3) var(--col-gap);
   /* stretch so two cards on the same row share a height (a short card next to a
      tall one fills to match) — content stays top-aligned via .option-row's flex. */
   align-items: stretch;
@@ -193,12 +201,6 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-}
-
-@media (max-width: 760px) {
-  .section-rows {
-    grid-template-columns: 1fr;
-  }
 }
 
 /* Selects get a chevron; inputs and textareas sharing .form-control stay plain. */
@@ -625,8 +627,19 @@ textarea.form-control {
   border-radius: var(--radius-md);
 }
 
+/* The space either side is for the hover colour; the text stays in line. */
 .grouped-picker .app-row {
   min-height: var(--control-sm);
+  margin-inline: calc(-1 * var(--space-2));
+  padding-inline: var(--space-2);
+}
+
+/* Clicking anywhere on these ticks the box. */
+@media (hover: hover) and (pointer: fine) {
+  .grouped-picker .app-row:hover,
+  .toggle-row:not(.is-disabled):has(> .toggle-row-label:hover) {
+    background: var(--raised);
+  }
 }
 
 .picker-actions {

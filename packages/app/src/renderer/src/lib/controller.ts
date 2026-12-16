@@ -316,12 +316,15 @@ export function createController(options: ControllerOptions = {}): Controller {
       if (first) focus(first);
       return;
     }
-    const next = nearest(
-      rectOf(from),
-      controls.filter((el) => el !== from),
-      direction,
-      rectOf,
-    );
+    const others = controls.filter((el) => el !== from);
+    // A bar that stays in view is always close by. Until the page has nothing
+    // further that way, it would take focus from the middle of a long list.
+    const page = from.closest("[data-pinned]")
+      ? []
+      : others.filter((el) => !el.closest("[data-pinned]"));
+    const next =
+      nearest(rectOf(from), page, direction, rectOf) ??
+      nearest(rectOf(from), others, direction, rectOf);
     if (next) focus(next);
   }
 

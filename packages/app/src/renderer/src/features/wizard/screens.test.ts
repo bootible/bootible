@@ -446,6 +446,26 @@ describe("the same screens on a Steam Deck", () => {
     expect(row?.isConnected).toBe(true);
   });
 
+  it("the summary counts every section of options, and follows each tick", async () => {
+    asDeck();
+    await enterConfigure();
+    const groups = [
+      ...(section("configure", "options")?.querySelectorAll<HTMLElement>(".config-section") ?? []),
+    ];
+    expect(groups.length).toBe(3);
+    for (const group of groups) {
+      const key = (group.querySelector(".section-name")?.textContent ?? "").toLowerCase();
+      const boxes = [...group.querySelectorAll<HTMLInputElement>("input[type=checkbox]")];
+      const ticked = () => boxes.filter((b) => b.checked).length;
+      const before = ticked();
+      expect(railText("configure", key), key).toBe(`${before} of ${boxes.length}`);
+      boxes[0]?.click();
+      expect(ticked()).not.toBe(before);
+      expect(railText("configure", key), key).toBe(`${ticked()} of ${boxes.length}`);
+      boxes[0]?.click();
+    }
+  });
+
   it("access has no account or Wi-Fi section, and SSH offers a port", async () => {
     asDeck();
     await enterAccess();
