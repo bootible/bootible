@@ -195,6 +195,25 @@ export function nearest(
   return best;
 }
 
+/** Where the D-pad goes from a control, or null when there is nothing that way. */
+export function nextControl(
+  from: HTMLElement,
+  controls: readonly HTMLElement[],
+  direction: Direction,
+  rectOf: (el: Element) => Box = boxOf,
+): HTMLElement | null {
+  const others = controls.filter((el) => el !== from);
+  // A bar that stays in view is always close by. Until the page has nothing
+  // further that way, it would take focus from the middle of a long list.
+  const page = from.closest("[data-pinned]")
+    ? []
+    : others.filter((el) => !el.closest("[data-pinned]"));
+  return (
+    nearest(rectOf(from), page, direction, rectOf) ??
+    nearest(rectOf(from), others, direction, rectOf)
+  );
+}
+
 /** Where to start when nothing has focus: the screen's first control, not the title bar's. */
 function firstControl(controls: readonly HTMLElement[]): HTMLElement | null {
   return controls.find((el) => el.closest("main, dialog")) ?? controls[0] ?? null;
@@ -316,15 +335,7 @@ export function createController(options: ControllerOptions = {}): Controller {
       if (first) focus(first);
       return;
     }
-    const others = controls.filter((el) => el !== from);
-    // A bar that stays in view is always close by. Until the page has nothing
-    // further that way, it would take focus from the middle of a long list.
-    const page = from.closest("[data-pinned]")
-      ? []
-      : others.filter((el) => !el.closest("[data-pinned]"));
-    const next =
-      nearest(rectOf(from), page, direction, rectOf) ??
-      nearest(rectOf(from), others, direction, rectOf);
+    const next = nextControl(from, controls, direction, rectOf);
     if (next) focus(next);
   }
 

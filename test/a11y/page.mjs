@@ -183,7 +183,7 @@ export function overflow() {
  */
 export function handheld() {
   const out = [];
-  const { reachable, nearest } = window.__controller;
+  const { reachable, nextControl } = window.__controller;
   const name = (e) => {
     // A field's name is its label's words; a button's is its own.
     const text = (
@@ -220,9 +220,8 @@ export function handheld() {
   const queue = start ? [start] : [];
   while (queue.length > 0) {
     const from = queue.shift();
-    const others = controls.filter((e) => e !== from);
     for (const direction of ["up", "down", "left", "right"]) {
-      const next = nearest(from.getBoundingClientRect(), others, direction);
+      const next = nextControl(from, controls, direction);
       if (next && !seen.has(next)) {
         seen.add(next);
         queue.push(next);
