@@ -12,6 +12,7 @@ import type {
   UserError,
 } from "@bootible/core";
 import { el } from "../lib/dom";
+import { onLinux, onMac, thisComputer } from "../lib/host";
 import { withIcon } from "../lib/icons";
 import { ChoiceCards } from "./ChoiceCards";
 import { CompletionPanel } from "./CompletionPanel";
@@ -54,7 +55,8 @@ export interface UsbSetupHandle {
 /** Google's page for the tool bootible downloads, with its terms. */
 const PLATFORM_TOOLS_PAGE = "https://developer.android.com/tools/releases/platform-tools";
 /** The size of Google's platform-tools download for Windows. */
-const ADB_DOWNLOAD_SIZE = "about 8 MB";
+const adbDownloadSize = (): string =>
+  onMac() ? "about 17 MB" : onLinux() ? "about 10 MB" : "about 8 MB";
 
 const NO_BRIDGE: UserError = { message: "Setting up over USB only works inside the bootible app." };
 const SCAN_FAILED: UserError = {
@@ -87,7 +89,10 @@ function unusable(device: AdbDevice): string {
     return `${name}Connected but not responding. Unplug it, plug it back in, then press Refresh.`;
   }
   if (device.state === "no permissions") {
-    return `${name}This PC isn't allowed to talk to it. Unplug it, plug it back in, then press Refresh.`;
+    const fix = onLinux()
+      ? "Install your system's Android USB rules (android-udev on Arch, android-sdk-platform-tools-common on Ubuntu and Debian), then plug it in again and press Refresh."
+      : "Unplug it, plug it back in, then press Refresh.";
+    return `${name}bootible isn't allowed to talk to it from ${thisComputer()}. ${fix}`;
   }
   return `${name}It is in ${device.state} mode. Restart it normally, then press Refresh.`;
 }
@@ -286,7 +291,7 @@ export function UsbSetupFlow(o: UsbSetupOptions): UsbSetupHandle {
     for (const text of [
       "On the handheld, open Settings, then About, and tap Build number seven times. That turns on Developer options.",
       "In Developer options, turn on USB debugging.",
-      "Plug the handheld into this PC with a USB cable.",
+      `Plug the handheld into ${thisComputer()} with a USB cable.`,
       "Unlock it and tap Allow on the USB debugging prompt.",
     ]) {
       list.append(el("li", "", text));
@@ -322,13 +327,13 @@ export function UsbSetupFlow(o: UsbSetupOptions): UsbSetupHandle {
     const text = el(
       "p",
       "usb-connect-text",
-      `bootible talks to the handheld with ADB, Android's own debugging tool, and it isn't on this PC yet. bootible can download Google's copy (${ADB_DOWNLOAD_SIZE}) into its own folder. `,
+      `bootible talks to the handheld with ADB, Android's own debugging tool, and it isn't on ${thisComputer()} yet. bootible can download Google's copy (${adbDownloadSize()}) into its own folder. `,
     );
     // An http link: the app shell opens it in the system browser.
     const terms = el("a", "text-link", "Google's terms for it");
     terms.href = PLATFORM_TOOLS_PAGE;
     text.append(withIcon(terms, "external-link", "after"));
-    const get = el("button", "btn-ghost", `Download ADB (${ADB_DOWNLOAD_SIZE})`);
+    const get = el("button", "btn-ghost", `Download ADB (${adbDownloadSize()})`);
     get.type = "button";
     get.dataset.action = "install-adb";
     get.addEventListener("click", () => void installAdb());
@@ -368,7 +373,7 @@ export function UsbSetupFlow(o: UsbSetupOptions): UsbSetupHandle {
       nodes.push(StatusMessage({ kind: "loading", message: "Looking for your device…" }));
     } else if (link.kind === "installing") {
       nodes.push(
-        StatusMessage({ kind: "loading", message: `Downloading ADB (${ADB_DOWNLOAD_SIZE})…` }),
+        StatusMessage({ kind: "loading", message: `Downloading ADB (${adbDownloadSize()})…` }),
       );
     } else if (link.kind === "no-adb") {
       nodes.push(...noAdb(link.error));

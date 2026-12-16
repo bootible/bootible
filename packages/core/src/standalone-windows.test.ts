@@ -50,8 +50,9 @@ describe("generateStripScript without the standalone option", () => {
   it("is unchanged by the standalone work", () => {
     // On 12 December 2026 the port the device announces on moved from 50474 to
     // 24474, on purpose: the first was inside the range Windows hands out.
+    // And on 16 December 2026 the messages say "your computer", not "your PC".
     expect(sha(generateStripScript(bare))).toBe(
-      "665386c56c74239c8c3e30293da07b2649f6d8520a29ebe369dcbeb8e05b6256",
+      "b4e7b5cedb738f3c71d0c2e1bb2335743b5a6b657074122b9476e4bf7daffe25",
     );
     // Changed once on purpose, 7 December 2026: the kit's script also sets the
     // addresses Sunshine's web page is allowed from. `full` chooses Sunshine.
@@ -60,7 +61,7 @@ describe("generateStripScript without the standalone option", () => {
     // And on 12 December 2026, with the port above. And on 14 December 2026: the
     // line for apps left for the person's session no longer names runstrip.bat.
     expect(sha(generateStripScript(full))).toBe(
-      "8093bbe55c7c0d5b90026d6d9b0fa3990720a816ea0bdb55813c8312d7d996c8",
+      "ac9f9c9c4ec381f9763defd96bf0569c9c77fa5490c324007ae6e4b9ad16dea6",
     );
   });
 });

@@ -113,8 +113,8 @@ function createWindow(): void {
 }
 
 /** Start updating the app from GitHub Releases, where this build can (see
- *  app-update.ts: packaged Windows and AppImage builds; off on macOS until the
- *  app is signed for Apple). Returns null where it does not. */
+ *  app-update.ts: packaged Windows and Mac builds, and the AppImage). Returns
+ *  null where it does not. */
 async function startUpdates(): Promise<AppUpdates | null> {
   const enabled = updatesEnabled({
     isPackaged: app.isPackaged,
@@ -122,7 +122,7 @@ async function startUpdates(): Promise<AppUpdates | null> {
     appImage: process.env.APPIMAGE,
   });
   if (!enabled) return null;
-  // Loaded only here, so a dev run or a Mac never constructs an updater.
+  // Loaded only here, so a dev run never constructs an updater.
   const { autoUpdater } = await import("electron-updater");
   return startAppUpdates({
     updater: autoUpdater,

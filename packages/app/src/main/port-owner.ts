@@ -13,7 +13,7 @@ export function udpPortOwnerCommand(port: number): string {
   ].join(" ");
 }
 
-/** A program's name as Windows printed it, made safe to show: one line, no
+/** A program's name as the system printed it, made safe to show: one line, no
  *  control characters, not overlong. Null when there is nothing left. */
 export function cleanProgramName(printed: string): string | null {
   const name = (printed.split(/\r?\n/).find((line) => line.trim()) ?? "")
@@ -23,11 +23,22 @@ export function cleanProgramName(printed: string): string | null {
   return name || null;
 }
 
-/** The program holding a UDP port on this PC, or null when it can't be told
- *  (not Windows, nothing holds it, or the lookup failed). Never throws. */
+/** The program's name out of lsof's field output ("p123", "cSunshine", "f12"). */
+export function lsofProgram(printed: string): string | null {
+  const line = printed.split("\n").find((l) => l.startsWith("c"));
+  return line ? cleanProgramName(line.slice(1)) : null;
+}
+
+/** The program holding a UDP port on this computer, or null when it can't be told
+ *  (nothing holds it, it belongs to another person, or the lookup failed). Never
+ *  throws. */
 export async function udpPortOwner(port: number): Promise<string | null> {
-  if (process.platform !== "win32") return null;
   try {
+    if (process.platform !== "win32") {
+      const args = ["-nP", `-iUDP:${Math.trunc(port)}`, "-Fc"];
+      const { stdout } = await execFileAsync("lsof", args, { timeout: 8000 });
+      return lsofProgram(stdout);
+    }
     const { stdout } = await execFileAsync(
       "powershell",
       ["-NoProfile", "-NonInteractive", "-Command", udpPortOwnerCommand(port)],

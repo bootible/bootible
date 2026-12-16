@@ -231,6 +231,27 @@ describe("UsbSetupFlow: each connection state says what it is (finding 24)", () 
     expect(m.api.plan).not.toHaveBeenCalled();
   });
 
+  it("on a Mac and on Linux: names that computer, and the size of its own ADB", async () => {
+    const before = window.bootible;
+    const on = async (hostOs: string, scan: AdbDeviceScan): Promise<string> => {
+      window.bootible = { hostOs } as unknown as typeof window.bootible;
+      return (await entered({ scan })).connect();
+    };
+    try {
+      const noAdb: AdbDeviceScan = { state: "no-adb", devices: [] };
+      expect(await on("mac", noAdb)).toMatch(/isn't on this Mac yet.*about 17 MB/);
+      expect(await on("linux", noAdb)).toMatch(/isn't on this computer yet.*about 10 MB/);
+      const blocked: AdbDeviceScan = {
+        state: "ok",
+        devices: [{ ...thor, state: "no permissions" }],
+      };
+      expect(await on("linux", blocked)).toContain("Android USB rules");
+      expect(await on("mac", { state: "ok", devices: [] })).toContain("into this Mac with a USB");
+    } finally {
+      window.bootible = before;
+    }
+  });
+
   it("offline: says so, with what to do", async () => {
     const m = await entered({ scan: { state: "ok", devices: [{ ...thor, state: "offline" }] } });
     expect(m.connect()).toMatch(/Connected but not responding\. Unplug it/);

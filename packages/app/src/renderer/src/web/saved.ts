@@ -248,7 +248,7 @@ async function showList(): Promise<void> {
       ...account,
       StatusMessage({
         kind: "empty",
-        message: "No saved profiles yet. Save one from the bootible app on your PC.",
+        message: "No saved profiles yet. Save one from the bootible app on your computer.",
       }),
     );
     return;

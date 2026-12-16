@@ -85,7 +85,10 @@ const TEMP_NAMES: ReadonlySet<string> = new Set([
   "Fido.ps1",
 ]);
 const TEMP_PATTERNS: readonly RegExp[] = [
-  /^bootible-run-[0-9a-f]+\.(ndjson|cancel|lock|ps1)$/,
+  /^bootible-run-[0-9a-f]+\.(ndjson|cancel|lock|ps1|job\.json)$/,
+  // The Mac and Linux writers' folders. A writer that was stopped part-way leaves
+  // its staged files behind, and they can hold a password.
+  /^bootible-(writer|write|files|app)-[A-Za-z0-9]{6}$/,
   /^bootible-fido-[0-9a-f]+\.ps1$/,
   /^bootible-eject-[A-Za-z]\.ps1$/,
   /^bootible-verify-[A-Za-z0-9]+$/,

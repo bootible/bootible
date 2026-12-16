@@ -121,12 +121,17 @@ describe("sweepTemp", () => {
       put(join(root, "bootible-eject-E.ps1")),
       put(join(root, "bootible-verify-Ab12Cd", "verify.ps1")),
       put(join(root, "bootible-fido-0a1b2c.ps1")),
+      put(join(root, "bootible-run-0a1b2c3d4e5f.job.json")),
+      put(join(root, "bootible-writer-Ab12Cd", "install.swm")),
+      put(join(root, "bootible-write-Ab12Cd", "files", "autounattend.xml")),
+      put(join(root, "bootible-files-Ab12Cd", "wifi.xml")),
+      put(join(root, "bootible-app-Ab12Cd", "Sunshine.dmg")),
       put(join(root, "Win11.iso")),
       put(join(root, "Fido.ps1")),
     ];
     const removed = await sweepTemp(root);
     for (const path of mine) expect(existsSync(path), path).toBe(false);
-    expect(removed).toHaveLength(16);
+    expect(removed).toHaveLength(21);
   });
 
   it("leaves everything else alone", async () => {

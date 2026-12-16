@@ -6,6 +6,7 @@ import {
 import type { MediaMethod } from "../../components/MediaBuilder";
 import type { Capabilities } from "../../lib/capabilities";
 import { type DeviceAdapter, registerAdapter, type SummaryRow } from "../../lib/device-adapter";
+import { thisComputer } from "../../lib/host";
 import { session } from "../../lib/session";
 import { androidPickers, pickedAndroid } from "./pickers";
 import { androidApps, androidProfile, androidState, loadAndroidApps, setAndroidApp } from "./state";
@@ -108,7 +109,7 @@ function configure(): Partial<Capabilities> {
     },
     selects: {
       title: "Device settings",
-      note: "Set from this PC over the USB cable. Only AYN and Retroid handhelds have this setting; on any other device the step is skipped.",
+      note: `Set from ${thisComputer()} over the USB cable. Only AYN and Retroid handhelds have this setting; on any other device the step is skipped.`,
       fields: [
         {
           id: "controller-style",
@@ -165,7 +166,7 @@ function media(): MediaMethod[] {
       kind: "setup",
       id: "usb",
       label: "Set up over USB",
-      intro: `Installs your apps and applies your settings to your ${device()} from this PC, over a USB cable. Nothing is erased, and bootible only changes a device it recognises as your ${device()}.`,
+      intro: `Installs your apps and applies your settings to your ${device()} from ${thisComputer()}, over a USB cable. Nothing is erased, and bootible only changes a device it recognises as your ${device()}.`,
       flow: {
         api: () => window.bootible?.android,
         config: () => structuredClone(androidState),
@@ -181,8 +182,7 @@ const androidAdapter: DeviceAdapter = {
     firstStep: "choose your apps",
   },
   copy: {
-    configure:
-      "Pick the apps, emulators and settings bootible sets up. It installs them from this PC over a USB cable.",
+    configure: `Pick the apps, emulators and settings bootible sets up. It installs them from ${thisComputer()} over a USB cable.`,
     access: "Save these choices as a profile, to use again or on another PC.",
     media: "Connect your device, check the plan, then run it.",
   },

@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { cleanProgramName, udpPortOwnerCommand } from "./port-owner";
+import { cleanProgramName, lsofProgram, udpPortOwnerCommand } from "./port-owner";
+
+describe("lsofProgram", () => {
+  it("names the first program a Mac or Linux lists", () => {
+    expect(lsofProgram("p812\ncSunshine\nf31\np900\ncother\nf4\n")).toBe("Sunshine");
+    expect(lsofProgram("")).toBeNull();
+  });
+});
 
 describe("udpPortOwnerCommand", () => {
   it("asks Windows which program holds the port, by whole number only", () => {

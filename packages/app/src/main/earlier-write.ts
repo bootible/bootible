@@ -15,6 +15,7 @@ import { open, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { CancelWriteResult, EarlierWrite, UsbDisk } from "@bootible/core";
 import { registerWriteCancel, runsDir } from "./elevated-writer";
+import { hostOs } from "./errors";
 import type { JobRegistry } from "./jobs";
 import { hasResult, parseRunRecord, pidAlive, type RunRecord } from "./run-record";
 import { createWriterMonitor } from "./writer-monitor";
@@ -92,8 +93,7 @@ function attach(recordPath: string, record: RunRecord, registry: JobRegistry): v
   const monitor = createWriterMonitor({
     writer: record.writer,
     context: record.context,
-    // The Mac runner works from a job file; Windows runs a generated script.
-    host: record.runnerPath.endsWith(".job.json") ? "mac" : "windows",
+    host: hostOs(),
     eraseFromPct: record.eraseFromPct,
     now: Date.now,
     emit: (event) => {

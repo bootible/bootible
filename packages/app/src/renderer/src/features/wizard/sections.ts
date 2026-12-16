@@ -34,6 +34,7 @@ import {
   type ToggleSpec,
 } from "../../lib/capabilities";
 import { el } from "../../lib/dom";
+import { thisComputer } from "../../lib/host";
 import { withIcon } from "../../lib/icons";
 import { session } from "../../lib/session";
 
@@ -53,37 +54,38 @@ function profileDirty(binding: ProfileBinding): boolean {
 }
 
 const SYNCED = "Synced";
-const THIS_PC_ONLY = "This PC only";
+const HERE_ONLY = (): string => `${thisComputer().replace("t", "T")} only`;
 const NOT_SIGNED_IN = "Not signed in";
-const SYNC_UNFINISHED = `${THIS_PC_ONLY}. The sync didn't finish; it is tried again next time.`;
+const SYNC_UNFINISHED = (): string =>
+  `${HERE_ONLY()}. The sync didn't finish; it is tried again next time.`;
 
 /** Where saved profiles are kept in step, from the real account state: signed
  *  out, signed in with sync locked (or unreachable), or syncing. */
 async function syncStatus(): Promise<string> {
   const cloud = window.bootible?.cloud;
-  if (!cloud) return THIS_PC_ONLY;
+  if (!cloud) return HERE_ONLY();
   try {
     const key = await cloud.keyStatus();
-    if (!key.signedIn) return `${NOT_SIGNED_IN}. Profiles stay on this PC.`;
-    if (key.checkFailed) return `${THIS_PC_ONLY}. Couldn't reach your bootible account.`;
-    if (!key.unlocked) return `${THIS_PC_ONLY}. Unlock sync to back profiles up to your account.`;
+    if (!key.signedIn) return `${NOT_SIGNED_IN}. Profiles stay on ${thisComputer()}.`;
+    if (key.checkFailed) return `${HERE_ONLY()}. Couldn't reach your bootible account.`;
+    if (!key.unlocked) return `${HERE_ONLY()}. Unlock sync to back profiles up to your account.`;
     return `${SYNCED} to your bootible account.`;
   } catch {
-    return THIS_PC_ONLY;
+    return HERE_ONLY();
   }
 }
 
 /** Push a saved profile, and say whether it reached the account. */
 async function syncAfterSave(): Promise<string> {
   const cloud = window.bootible?.cloud;
-  if (!cloud) return THIS_PC_ONLY;
+  if (!cloud) return HERE_ONLY();
   try {
     const result = await cloud.syncNow();
     // Null means there was nothing to sync with: signed out, or sync is locked.
     if (!result) return syncStatus();
-    return result.failed.length ? SYNC_UNFINISHED : `${SYNCED} to your bootible account.`;
+    return result.failed.length ? SYNC_UNFINISHED() : `${SYNCED} to your bootible account.`;
   } catch {
-    return SYNC_UNFINISHED;
+    return SYNC_UNFINISHED();
   }
 }
 
@@ -576,7 +578,7 @@ function networkSection(binding: NetworkBinding, ctx: ScreenContext): SectionHan
     });
     const toggle = ToggleRow({
       label: "Join Wi-Fi during setup",
-      desc: "So the device has internet while it sets itself up. The password stays on this PC and the USB.",
+      desc: `So the device has internet while it sets itself up. The password stays on ${thisComputer()} and the USB.`,
       checked: on,
       data: { field: "wifi-on" },
       className: "span-all",
