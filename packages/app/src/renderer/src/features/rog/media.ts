@@ -289,7 +289,7 @@ function kitUsb(ctx: MediaContext): MediaWriteMethod {
         !erase ||
         confirmErase({
           title: "Erase this drive?",
-          target: disk.label ? `${describeDisk(disk)} (“${disk.label}”)` : describeDisk(disk),
+          target: describeDisk(disk),
           consequence: "then your setup files are copied to it",
           confirmLabel: "Erase and copy",
         }),

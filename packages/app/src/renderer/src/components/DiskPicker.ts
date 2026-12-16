@@ -70,12 +70,13 @@ function letterOf(disk: DiskRow): string {
   return (disk.letters.match(/[A-Za-z](?=:)/)?.[0] ?? "").toUpperCase();
 }
 
-/** "SanDisk Ultra, 28.7 GB, E:" — how a drive is named wherever it is about to
- *  be erased (the confirmation, the strip-kit dialog). */
+/** "SanDisk Ultra, 28.7 GB, E: (“BOOTIBLE”)" — how a drive is named wherever it is
+ *  about to be erased (the confirmation, the strip-kit dialog). Two sticks of one
+ *  model differ only by the name in brackets on a Mac or Linux. */
 export function describeDisk(disk: DiskRow): string {
   const parts = [disk.name, `${disk.sizeGb} GB`];
   if (disk.letters.trim()) parts.push(disk.letters.trim().split(/\s+/).join(", "));
-  return parts.join(", ");
+  return parts.join(", ") + (disk.label ? ` (“${disk.label}”)` : "");
 }
 
 /**
@@ -170,7 +171,7 @@ export function DiskPicker(o: DiskPickerOptions): DiskPickerHandle {
         const title =
           disk.label && disk.letters
             ? `${disk.label} (${disk.letters})`
-            : disk.letters || disk.name;
+            : disk.label || disk.letters || disk.name;
         const text = el("span", "disk-option-text");
         text.append(
           el("span", "disk-name", title),
