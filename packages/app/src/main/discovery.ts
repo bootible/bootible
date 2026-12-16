@@ -9,6 +9,7 @@ import {
 import type { WebContents } from "electron";
 import { lastBuild, sawBuildAt } from "./build-state";
 import { explain, isPortTaken, portTakenMessage } from "./errors";
+import { askForLocalNetwork } from "./local-network";
 import { udpPortOwner } from "./port-owner";
 
 // ── device discovery (the beacon listener) ───────────────────────────────────
@@ -100,6 +101,7 @@ export function startDiscovery(sender: WebContents): Promise<DiscoveryStartResul
     sock.once("listening", () => {
       settled = true;
       listenOnLegacyPorts();
+      askForLocalNetwork();
       resolve({ ok: true });
     });
     beaconSocket = sock;
