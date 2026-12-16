@@ -13,6 +13,8 @@ export interface DiskRow {
   label: string;
   /** Why this drive can't be chosen right now (a write is still using it). */
   busy?: string;
+  /** Connected below USB 2's speed: it can be chosen, with a warning. */
+  slow?: boolean;
 }
 
 export interface DiskPickerOptions {
@@ -52,6 +54,8 @@ export interface DiskPickerHandle {
 }
 
 const NO_MEDIA = "No card or drive inserted";
+const SLOW =
+  "This drive is connected very slowly, so writing to it may fail. Plug it into another port, or use a different adapter or dock, then Refresh.";
 /** Why a drive with no letter can't be picked. A Mac or Linux gives drives no
  *  letters at all, so there the drive is fine and the copy is what isn't ready. */
 const noLetter = (): string =>
@@ -173,9 +177,10 @@ export function DiskPicker(o: DiskPickerOptions): DiskPickerHandle {
           // An empty reader slot has no size worth showing ("0 GB").
           el("span", "disk-size", disk.sizeGb > 0 ? `${disk.name} · ${disk.sizeGb} GB` : disk.name),
         );
-        if (!ok) {
-          // Why this drive can't be chosen, on its own line and read with it.
-          const reason = el("span", "disk-option-reason", unusable(disk));
+        const note = unusable(disk) || (disk.slow ? SLOW : "");
+        if (note) {
+          // Why this drive can't be chosen, or may fail, on its own line and read with it.
+          const reason = el("span", "disk-option-reason", note);
           reason.id = uid("disk-reason");
           radio.setAttribute("aria-describedby", reason.id);
           text.append(reason);

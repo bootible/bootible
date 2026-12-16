@@ -2,7 +2,13 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { diskNameBySeq, listLinuxUsbDisks, readDiskseq, usbDisksFrom } from "./linux-disks";
+import {
+  diskNameBySeq,
+  isSlowUsb,
+  listLinuxUsbDisks,
+  readDiskseq,
+  usbDisksFrom,
+} from "./linux-disks";
 
 // Shaped like `lsblk --json --bytes --output NAME,PATH,SIZE,TRAN,TYPE,MODEL,VENDOR,LABEL`.
 const LSBLK = {
@@ -74,6 +80,39 @@ describe("listLinuxUsbDisks", () => {
       () => 21,
     );
     expect(disks.map((d) => d.number)).toEqual([21]);
+  });
+});
+
+describe("a disk connected too slowly", () => {
+  /** /sys as the kernel nests it: hub, stick, then the disk. */
+  const blockDir = (hub: string, stick: string | null): string => {
+    const device = join(mkdtempSync(join(tmpdir(), "bootible-sys-")), "usb1", "1-1");
+    const block = join(device, "host0", "block");
+    mkdirSync(join(block, "sdb"), { recursive: true });
+    writeFileSync(join(device, "..", "speed"), hub);
+    if (stick !== null) writeFileSync(join(device, "speed"), stick);
+    return block;
+  };
+
+  it("goes by the stick's own speed, not the hub's", () => {
+    expect(isSlowUsb("sdb", blockDir("480\n", "12\n"))).toBe(true);
+    expect(isSlowUsb("sdb", blockDir("480\n", "1.5\n"))).toBe(true);
+    expect(isSlowUsb("sdb", blockDir("10000\n", "480\n"))).toBe(false);
+    expect(isSlowUsb("sdb", blockDir("10000\n", "5000\n"))).toBe(false);
+  });
+
+  it("is not claimed when the speed can't be read", () => {
+    expect(isSlowUsb("sdb", blockDir("480\n", "unknown\n"))).toBe(false);
+    expect(isSlowUsb("gone", blockDir("480\n", "12\n"))).toBe(false);
+  });
+
+  it("is marked on its row", () => {
+    const disks = usbDisksFrom(
+      LSBLK.blockdevices,
+      () => 14,
+      (name) => name === "sdb",
+    );
+    expect(disks).toMatchObject([{ number: 14, slow: true }]);
   });
 });
 
