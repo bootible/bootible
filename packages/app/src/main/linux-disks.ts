@@ -10,8 +10,8 @@
  * first volume name. Everything here works without root.
  */
 import { execFile } from "node:child_process";
-import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
+import { dirname, join } from "node:path";
 import type { OpResult, UsbDisk } from "@bootible/core";
 
 /** One device in `lsblk --json --bytes` output, with the columns asked for. */
@@ -34,6 +34,7 @@ export const LSBLK_COLUMNS = "NAME,PATH,SIZE,TRAN,TYPE,MODEL,VENDOR,LABEL";
 export function usbDisksFrom(
   devices: readonly LsblkDevice[],
   diskseq: (name: string) => number | null,
+  slow: (name: string) => boolean = () => false,
 ): UsbDisk[] {
   const disks: UsbDisk[] = [];
   for (const d of devices) {
@@ -51,6 +52,7 @@ export function usbDisksFrom(
       sizeGb: Math.round((bytes / 1024 ** 3) * 10) / 10,
       letters: "",
       label: d.children?.map((c) => (c.label ?? "").trim()).find(Boolean) ?? "",
+      ...(slow(d.name) ? { slow: true } : {}),
     });
   }
   return disks;
@@ -63,6 +65,22 @@ export function readDiskseq(name: string, sys = "/sys/block"): number | null {
     return Number.isSafeInteger(n) && n > 0 ? n : null;
   } catch {
     return null;
+  }
+}
+
+/** True when the disk is connected at 12 Mbps or less: the `speed` of the closest
+ *  USB device above it. False when that can't be read, as it is only a warning. */
+export function isSlowUsb(name: string, sys = "/sys/block"): boolean {
+  try {
+    let dir = realpathSync(join(sys, name));
+    while (!existsSync(join(dir, "speed"))) {
+      if (dirname(dir) === dir) return false;
+      dir = dirname(dir);
+    }
+    const mbps = Number(readFileSync(join(dir, "speed"), "utf8").trim());
+    return mbps > 0 && mbps <= 12;
+  } catch {
+    return false;
   }
 }
 
@@ -88,9 +106,10 @@ export async function listLinuxUsbDisks(
   lsblk: () => Promise<string> = () =>
     run("lsblk", ["--json", "--bytes", "--output", LSBLK_COLUMNS]),
   diskseq: (name: string) => number | null = (name) => readDiskseq(name),
+  slow: (name: string) => boolean = (name) => isSlowUsb(name),
 ): Promise<UsbDisk[]> {
   const parsed = JSON.parse(await lsblk()) as { blockdevices?: LsblkDevice[] };
-  return usbDisksFrom(parsed.blockdevices ?? [], diskseq);
+  return usbDisksFrom(parsed.blockdevices ?? [], diskseq, slow);
 }
 
 /** Unmount the stick's volumes and power it off, so it can be pulled out.
