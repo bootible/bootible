@@ -31,6 +31,7 @@ import {
   STATUS_TIMEOUT_MS,
 } from "./cloud-errors";
 import { makeLocalStore } from "./profiles-store";
+import { decodeSessions, encodeSessions, type SavedSessions, withSession } from "./session-store";
 import {
   decodeSavedKey,
   encodeSavedKey,
@@ -63,29 +64,32 @@ function apiFetch(input: string | URL | Request, init: RequestInit = {}): Promis
 
 const tokenFile = () => join(app.getPath("userData"), "cloud-session.bin");
 
-function saveToken(token: string): void {
-  // Fail closed: never write the bearer token in plaintext. Without OS encryption
-  // it stays in-memory for this session only; scrub any stale file a prior build left.
-  if (!safeStorage.isEncryptionAvailable()) {
-    clearToken();
-    return;
-  }
-  writeFileSync(tokenFile(), safeStorage.encryptString(token));
-}
-
-function loadToken(): string | null {
+/** Every service's saved sign-in, or null when the file can't be read. */
+function loadSessions(): SavedSessions | null {
   const f = tokenFile();
-  if (!existsSync(f) || !safeStorage.isEncryptionAvailable()) return null;
+  if (!existsSync(f)) return {};
+  if (!safeStorage.isEncryptionAvailable()) return null;
   try {
-    return safeStorage.decryptString(readFileSync(f));
+    return decodeSessions(safeStorage.decryptString(readFileSync(f)), API_BASE);
   } catch {
     return null;
   }
 }
 
-function clearToken(): void {
-  const f = tokenFile();
-  if (existsSync(f)) rmSync(f);
+/** Keep this service's sign-in (null: drop it) and leave other services' alone. */
+function saveToken(token: string | null): void {
+  const sessions = withSession(loadSessions() ?? {}, API_BASE, token);
+  // Fail closed: never write the bearer token in plaintext. Without OS encryption
+  // it stays in-memory for this session only; scrub any stale file a prior build left.
+  if (Object.keys(sessions).length === 0 || !safeStorage.isEncryptionAvailable()) {
+    rmSync(tokenFile(), { force: true });
+    return;
+  }
+  writeFileSync(tokenFile(), safeStorage.encryptString(encodeSessions(sessions)));
+}
+
+function loadToken(): string | null {
+  return loadSessions()?.[API_BASE] ?? null;
 }
 
 let token: string | null = null;
@@ -166,7 +170,7 @@ function endSession(): void {
   token = null;
   accountId = null;
   dek = null;
-  clearToken();
+  saveToken(null);
 }
 
 /** KeyMaterial (core crypto) ⇄ the /api/keys row shape. */

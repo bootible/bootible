@@ -35,6 +35,10 @@ on:
         description: Sign and notarise the Mac builds, to try it without a tag
         type: boolean
         default: false
+      staging:
+        description: Build the Mac app for the staging service, to test it by hand
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -92,6 +96,7 @@ jobs:
     env:
       # A tag is a release. Run by hand, it signs only when "sign" is ticked.
       SIGN: ${{ github.ref_type == 'tag' || inputs.sign == true }}
+      STAGING: ${{ github.ref_type != 'tag' && inputs.staging == true }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -100,6 +105,9 @@ jobs:
           cache: "npm"
       - run: npm ci
       - run: npm run build:app -w @bootible/app
+        env:
+          # Empty for a normal build, which then uses the live service.
+          BOOTIBLE_API_BASE: ${{ env.STAGING == 'true' && 'https://api.staging.bootible.dev' || '' }}
       - name: Build wimlib for both architectures
         # The x64 build runs its own --version check, which needs Rosetta.
         run: |
@@ -173,8 +181,9 @@ jobs:
           done
       - uses: actions/upload-artifact@v4
         with:
-          # An unsigned run is named so it can't be mistaken for a release build.
-          name: ${{ env.SIGN == 'true' && 'bootible-mac' || 'bootible-mac-unsigned' }}
+          # Staging and unsigned runs are named so they can't be mistaken for a
+          # release build, which the upload script takes from bootible-mac.
+          name: ${{ env.STAGING == 'true' && 'bootible-mac-staging' || env.SIGN == 'true' && 'bootible-mac' || 'bootible-mac-unsigned' }}
           path: |
             packages/app/dist/bootible-*.dmg
             packages/app/dist/bootible-*.zip

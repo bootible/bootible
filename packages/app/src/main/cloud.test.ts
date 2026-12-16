@@ -264,6 +264,48 @@ describe("the sync key saved on this PC", () => {
   });
 });
 
+describe("the sign-in saved on this PC", () => {
+  const STAGING = "https://api.staging.example.test";
+  const signedIn = async () => (await call<{ signedIn: boolean }>(CHANNELS.cloudStatus)).signedIn;
+  const sessionFile = () => join(electron.dir, "cloud-session.bin");
+
+  it("is still there after the app is opened against another service", async () => {
+    process.env.BOOTIBLE_API_BASE = STAGING;
+    await launch();
+    await signIn("sam");
+    const staging = new Map(service.sessions);
+
+    // Production has never heard of the staging sign-in.
+    process.env.BOOTIBLE_API_BASE = BASE;
+    service.sessions.clear();
+    await launch();
+    expect(await signedIn()).toBe(false);
+    await signIn("alex");
+    await call(CHANNELS.cloudSignOut);
+
+    process.env.BOOTIBLE_API_BASE = STAGING;
+    service.sessions = staging;
+    await launch();
+    expect(await signedIn()).toBe(true);
+  });
+
+  it("is forgotten once its own service says it has ended", async () => {
+    await launch();
+    await signIn("sam");
+    service.sessions.clear();
+    await launch();
+    expect(await signedIn()).toBe(false);
+    expect(existsSync(sessionFile())).toBe(false);
+  });
+
+  it("is read from the file an earlier build saved", async () => {
+    service.sessions.set("old.token", "sam");
+    writeFileSync(sessionFile(), Buffer.from("enc:old.token"));
+    await launch();
+    expect(await signedIn()).toBe(true);
+  });
+});
+
 describe("the account page in the browser", () => {
   it("opens the app's own account page in the system browser, and nothing else", async () => {
     const { shell } = await import("electron");
