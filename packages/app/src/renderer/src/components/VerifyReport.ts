@@ -1,6 +1,7 @@
 import type { DeviceVerifyResult, VerifyCheck } from "@bootible/core";
 import { el } from "../lib/dom";
 import { type IconName, icon } from "../lib/icons";
+import { ErrorNote } from "./ErrorNote";
 import { StatusMessage } from "./StatusMessage";
 
 /** Each outcome is an icon and a word, so it never rests on colour or a glyph. */
@@ -26,6 +27,10 @@ function checkRow(c: VerifyCheck): HTMLElement {
  */
 export function VerifyReport(result: DeviceVerifyResult): HTMLElement {
   const root = el("div", "verify-report");
+  if (!result.reachable && result.error) {
+    root.append(ErrorNote({ ...result.error, detail: result.output }));
+    return root;
+  }
   if (!result.reachable) {
     root.append(
       StatusMessage({

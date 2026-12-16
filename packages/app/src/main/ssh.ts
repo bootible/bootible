@@ -19,7 +19,8 @@ import {
   verifyPlan,
 } from "@bootible/core";
 import { isLastBuild, lastBuild } from "./build-state";
-import { splitProbe, sshReachable, verifyProbe } from "./verify-probe";
+import { hostOs } from "./errors";
+import { noKnownHosts, splitProbe, sshReachable, unreachable, verifyProbe } from "./verify-probe";
 
 // ── host SSH integration (the key-picker replaces paste-a-key) ───────────────
 
@@ -195,14 +196,14 @@ export async function verifyDevice(
     "-o",
     "StrictHostKeyChecking=no",
     "-o",
-    "UserKnownHostsFile=NUL",
+    `UserKnownHostsFile=${noKnownHosts(hostOs())}`,
     "-o",
     "ConnectTimeout=8",
     ...(mine && lastBuild.identity ? ["-i", lastBuild.identity, "-o", "IdentitiesOnly=yes"] : []),
   ];
   const r = await runTool("ssh", [...opts, target, verifyProbe(os)], "", 20000);
   if (!sshReachable(r.status)) {
-    return { reachable: false, output: (r.stderr || r.error || "connection failed").trim() };
+    return unreachable(r.stderr || r.error || "", hostOs());
   }
   // Reachable → write the `ssh <hostname>` alias so the user can reach it
   // prompt-free from now on.

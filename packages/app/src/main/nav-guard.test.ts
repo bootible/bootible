@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MAC_FULL_DISK_ACCESS } from "./errors";
+import { MAC_FULL_DISK_ACCESS, MAC_PRIVACY_SETTINGS } from "./errors";
 import { isExternalHttpUrl, isOpenableLink, isSameAppPage } from "./nav-guard";
 
 describe("isExternalHttpUrl", () => {
@@ -14,11 +14,13 @@ describe("isExternalHttpUrl", () => {
 });
 
 describe("isOpenableLink", () => {
-  it("opens web pages anywhere and the Full Disk Access pane only on a Mac", () => {
+  it("opens web pages anywhere, and the two settings pages only on a Mac", () => {
     expect(isOpenableLink("https://bootible.dev/docs", "win32")).toBe(true);
     expect(isOpenableLink(MAC_FULL_DISK_ACCESS.url, "darwin")).toBe(true);
     expect(isOpenableLink(MAC_FULL_DISK_ACCESS.url, "win32")).toBe(false);
     expect(isOpenableLink(MAC_FULL_DISK_ACCESS.url, "linux")).toBe(false);
+    expect(isOpenableLink(MAC_PRIVACY_SETTINGS.url, "darwin")).toBe(true);
+    expect(isOpenableLink(MAC_PRIVACY_SETTINGS.url, "win32")).toBe(false);
     // No other settings pane, and nothing else of that scheme.
     expect(
       isOpenableLink("x-apple.systempreferences:com.apple.preference.security", "darwin"),

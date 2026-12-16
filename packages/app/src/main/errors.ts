@@ -93,11 +93,18 @@ export const UAC_DECLINED =
   "Windows permission was declined, so nothing was written. Press Write again and choose Yes.";
 
 /** Where macOS lets an app write to a whole drive. Opened from the error below;
- *  the one link out that is not a web page (see nav-guard). */
+ *  one of the two links out that are not web pages (see nav-guard). */
 export const MAC_FULL_DISK_ACCESS: ErrorLink = {
   label: "Open Full Disk Access settings",
   url: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles",
   reopen: true,
+};
+
+/** Where macOS lets an app reach devices on the local network. macOS has no link
+ *  to the Local Network list itself, so the copy beside this names it. */
+export const MAC_PRIVACY_SETTINGS: ErrorLink = {
+  label: "Open Privacy & Security settings",
+  url: "x-apple.systempreferences:com.apple.preference.security?Privacy_LocalNetwork",
 };
 
 /** The macOS password prompt was cancelled. */
