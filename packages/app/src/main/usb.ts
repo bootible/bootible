@@ -34,6 +34,7 @@ import { ISO_CATALOG, windowsIsoArgs } from "./iso-source";
 import { jobs } from "./jobs";
 import { findKept, keptPath } from "./kept-downloads";
 import { diskNameBySeq, ejectLinuxDisk, listLinuxUsbDisks } from "./linux-disks";
+import { fullDiskAccessRefusal } from "./mac-access";
 import { ejectMacDisk, listMacUsbDisks } from "./mac-disks";
 import type { MacWriterJob } from "./mac-writer-job";
 import { type StagedPlan, stageMediaPlan } from "./media-staging";
@@ -270,11 +271,15 @@ export function validDiskNumber(n: unknown): number | null {
 }
 
 /** Re-read the USB disks and confirm the target is still the drive the user chose
- *  (see disk-target.ts). A failed read refuses the write. */
+ *  (see disk-target.ts). A failed read refuses the write, and so does a Mac that
+ *  won't let bootible write to it: every write comes through here before it
+ *  downloads anything. */
 export async function confirmTarget(
   by: { number: number } | { letter: string },
   expect?: DiskIdentity,
 ): Promise<TargetCheck> {
+  const noAccess = onMac() ? fullDiskAccessRefusal() : null;
+  if (noAccess) return { ok: false, error: noAccess };
   let disks: UsbDisk[];
   try {
     disks = await listUsbDisks();

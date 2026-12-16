@@ -24,6 +24,7 @@ import type { VerifyCheck } from "./verify";
  * lifecycle events — activate, window-all-closed, … — are not IPC and stay inline.)
  */
 export const CHANNELS = {
+  appReopen: "app:reopen",
   appUpdateChanged: "update:changed",
   appUpdateGet: "update:get",
   appUpdateRestart: "update:restart",
@@ -125,6 +126,9 @@ export interface UserError {
 export interface ErrorLink {
   label: string;
   url: string;
+  /** What is changed there only counts once the app is opened again, so a
+   *  "Reopen bootible" button goes beside the link. */
+  reopen?: true;
 }
 
 export interface PlanModule {

@@ -155,6 +155,7 @@ const api = {
   cancelWrite: (): Promise<CancelWriteResult> => ipcRenderer.invoke(CHANNELS.usbCancel),
   earlierWrite: (): Promise<EarlierWrite | null> => ipcRenderer.invoke(CHANNELS.usbEarlier),
   dismissEarlierWrite: (): Promise<void> => ipcRenderer.invoke(CHANNELS.usbEarlierDismiss),
+  reopenApp: (): Promise<OpResult> => ipcRenderer.invoke(CHANNELS.appReopen),
   appUpdate: (): Promise<AppUpdateState> => ipcRenderer.invoke(CHANNELS.appUpdateGet),
   onAppUpdate: (cb: (state: AppUpdateState) => void): (() => void) => {
     const listener = (_e: unknown, state: AppUpdateState) => cb(state);

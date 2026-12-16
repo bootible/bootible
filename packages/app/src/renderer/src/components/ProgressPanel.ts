@@ -18,6 +18,9 @@ export interface ProgressPanelOptions {
   onCancel?(): void;
   /** The user pressed "Try again" after a failure. */
   onRetry(): void;
+  /** The user pressed "Reopen bootible", offered beside a link whose change needs
+   *  it (see ErrorLink). Resolves to why it didn't reopen, or "" when it will. */
+  onReopen?(): Promise<string>;
   /** Accessible name for the bar, e.g. "Writing the USB drive". */
   label?: string;
   /** Where keyboard focus goes when the work ends cancelled while it was in the
@@ -56,7 +59,8 @@ export function splitCount(message: string): { step: string; count: string } {
  * - stalled: still running; a warning line says no progress has arrived.
  * - cancelling: Cancel is disabled and the line says when it will stop.
  * - failed: the message (what went wrong and what to do), the raw text behind
- *   "Show details", "Try again", and the error's own link when it has one.
+ *   "Show details", "Try again", and the error's own link when it has one, with
+ *   "Reopen bootible" when what the link changes needs it.
  * - cancelled / done: the closing message.
  *
  * Keyboard focus never falls out of the panel to the page: a Cancel button that
@@ -107,7 +111,10 @@ export function ProgressPanel(o: ProgressPanelOptions): ProgressPanelHandle {
   link.target = "_blank";
   link.rel = "noreferrer";
   link.hidden = true;
-  actions.append(cancel, link, retry);
+  const reopen = el("button", "btn-ghost media-progress-reopen", "Reopen bootible");
+  reopen.type = "button";
+  reopen.hidden = true;
+  actions.append(cancel, link, reopen, retry);
 
   root.append(msg, barRow, note, details, actions);
 
@@ -138,6 +145,7 @@ export function ProgressPanel(o: ProgressPanelOptions): ProgressPanelHandle {
       details.open = false;
       link.hidden = true;
       link.removeAttribute("href");
+      reopen.hidden = true;
     }
   };
 
@@ -150,6 +158,9 @@ export function ProgressPanel(o: ProgressPanelOptions): ProgressPanelHandle {
     o.onCancel();
   });
   retry.addEventListener("click", () => o.onRetry());
+  reopen.addEventListener("click", () => {
+    void o.onReopen?.().then((reason) => setText(note, reason));
+  });
 
   return {
     root,
@@ -212,6 +223,7 @@ export function ProgressPanel(o: ProgressPanelOptions): ProgressPanelHandle {
           setText(raw, event.detail ?? "");
           details.hidden = !event.detail;
           link.hidden = !event.link;
+          reopen.hidden = !event.link?.reopen || !o.onReopen;
           if (event.link) {
             link.href = event.link.url;
             setText(link, event.link.label);

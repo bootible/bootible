@@ -35,3 +35,14 @@ export const permissionPrompt = (): string =>
 
 /** Said before an action that brings up the Windows permission prompt. */
 export const permissionAhead = (): string => `Windows asks for permission first. ${sayYes()}`;
+
+/** Close bootible and open it again. Resolves to why it didn't, or "" when it will. */
+export async function reopenApp(): Promise<string> {
+  const failed = "Couldn't reopen bootible. Quit it, then open it again.";
+  try {
+    const result = await window.bootible?.reopenApp?.();
+    return result?.ok ? "" : (result?.error?.message ?? failed);
+  } catch {
+    return failed;
+  }
+}

@@ -11,6 +11,7 @@ import { sweepTemp } from "./kept-downloads";
 import { attachContextMenu, installAppMenu } from "./menu";
 import { isOpenableLink, isSameAppPage } from "./nav-guard";
 import { repoRoot } from "./paths";
+import { reopenApp } from "./reopen";
 import { loadTheme, WINDOW_BACKGROUND } from "./theme";
 import {
   clampBounds,
@@ -152,6 +153,16 @@ app.whenReady().then(async () => {
   // What is running right now, so the renderer can refuse Sign out and the
   // brand "home" button mid-job. Labels only: a job's cancel hook stays here.
   ipcMain.handle(CHANNELS.jobsActive, () => jobs.active().map((j) => ({ label: j.label })));
+  ipcMain.handle(CHANNELS.appReopen, () =>
+    reopenApp({
+      jobs,
+      platform: process.platform,
+      packaged: app.isPackaged,
+      exe: app.getPath("exe"),
+      relaunch: (options) => app.relaunch(options),
+      quit: () => app.quit(),
+    }),
+  );
   let updates: AppUpdates | null = null;
   ipcMain.handle(CHANNELS.appUpdateGet, () => updates?.state() ?? { status: "none" });
   ipcMain.handle(CHANNELS.appUpdateRestart, () => updates?.restart() ?? NO_UPDATE);

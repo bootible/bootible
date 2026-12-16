@@ -144,6 +144,8 @@ export interface BootibleApi {
   earlierWrite(): Promise<EarlierWrite | null>;
   /** Forget a finished earlier write once its result has been read. */
   dismissEarlierWrite(): Promise<void>;
+  /** Quit and open bootible again. Refused while a job is running. */
+  reopenApp(): Promise<OpResult>;
   /** The app's own update: none yet, or downloaded and waiting for a restart. */
   appUpdate(): Promise<AppUpdateState>;
   /** Hear when the update state changes. Returns a function that stops listening. */
