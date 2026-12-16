@@ -9,6 +9,7 @@
  */
 import { execFile } from "node:child_process";
 import type { OpResult, UsbDisk } from "@bootible/core";
+import { driveLabel } from "./disk-target";
 import type { Runner } from "./plan-table";
 
 /** Runs diskutil with these arguments and returns its plist output as JSON. */
@@ -60,7 +61,7 @@ export function usbDiskFrom(listed: ListedDisk, info: DiskInfo): UsbDisk | null 
     name,
     sizeGb: Math.round((size / 1024 ** 3) * 10) / 10,
     letters: "",
-    label: listed.Partitions?.find((p) => p.VolumeName)?.VolumeName ?? "",
+    label: driveLabel(listed.Partitions?.map((p) => p.VolumeName) ?? []),
   };
 }
 

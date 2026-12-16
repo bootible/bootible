@@ -28,7 +28,12 @@ export interface RunRecord {
   runnerPath: string;
 }
 
-const WRITERS: ReadonlySet<string> = new Set(["windows-install", "deck-provision", "deck-reimage"]);
+const WRITERS: ReadonlySet<string> = new Set([
+  "windows-install",
+  "strip-kit",
+  "deck-provision",
+  "deck-reimage",
+]);
 const KINDS: ReadonlySet<string> = new Set(["usb-write", "deck-provision", "deck-reimage"]);
 const CONTEXTS: ReadonlySet<string> = new Set(["usb-write", "deck-write"]);
 

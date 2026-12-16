@@ -19,10 +19,12 @@ import {
   groupProfilesForDevice,
   KEYBOARD_REGIONS,
   type KeptRef,
+  KIT_FOLDER,
   type OpResult,
   PASSWORD_MANAGERS,
   REMOVAL_CATALOG,
   type SaveResult,
+  type StripKitUsbRequest,
   type UsbBuildRequest,
   type UsbWriteRequest,
 } from "@bootible/core";
@@ -69,6 +71,7 @@ import {
 } from "./registry";
 import { generateHostSshKey, getHostSshKeys, verifyDevice } from "./ssh";
 import { writeStripKit } from "./strip-kit";
+import { writeStripKitUsb } from "./strip-kit-usb";
 import { suggestNetwork } from "./system";
 import { ejectUsb, ejectUsbDisk, formatUsbDrive, listUsbDisks, writeUsb } from "./usb";
 
@@ -131,7 +134,7 @@ export function registerIpc(): void {
         properties: ["openDirectory", "createDirectory"],
       });
       if (r.canceled || !r.filePaths[0]) return null;
-      const dest = join(r.filePaths[0], "bootible-prep");
+      const dest = join(r.filePaths[0], KIT_FOLDER);
       try {
         writeStripKit(dest, req);
       } catch (error) {
@@ -146,7 +149,7 @@ export function registerIpc(): void {
       const letter = (String(drive).replace(/[^A-Za-z]/g, "")[0] ?? "").toUpperCase();
       if (!letter) return { ok: false, error: { message: "Choose a USB drive first." } };
       // A bootible-prep folder on the stick (not the root) — keeps the USB tidy.
-      const dest = join(`${letter}:\\`, "bootible-prep");
+      const dest = join(`${letter}:\\`, KIT_FOLDER);
       try {
         writeStripKit(dest, req);
       } catch (error) {
@@ -204,6 +207,9 @@ export function registerIpc(): void {
   ipcMain.handle(CHANNELS.profilesLoad, (_event, name: string) => loadProfile(name));
   ipcMain.handle(CHANNELS.profilesDelete, (_event, name: string) => deleteProfile(name));
   ipcMain.handle(CHANNELS.usbEject, (_event, drive: string) => ejectUsb(drive));
+  ipcMain.handle(CHANNELS.stripkitWriteUsb, (event, req: StripKitUsbRequest) =>
+    writeStripKitUsb(event.sender, req),
+  );
   ipcMain.handle(CHANNELS.usbEjectDisk, (_event, diskNumber: number) => ejectUsbDisk(diskNumber));
   // A standalone format (the strip kit's "Format first") is a disk job: it is
   // refused while another write runs, and closing the window mid-format asks first.

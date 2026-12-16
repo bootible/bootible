@@ -1,7 +1,8 @@
 import { randomBytes } from "node:crypto";
-import { copyFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
-import { extname, join } from "node:path";
+import { copyFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { dirname, extname, join } from "node:path";
 import {
+  type BundleFile,
   buildConfig,
   buildSettings,
   chosenKeys,
@@ -11,14 +12,16 @@ import {
   resolveModules,
   type UsbBuildRequest,
   windowsComputerName,
+  withByteOrderMarks,
 } from "@bootible/core";
 import { lastBuild, rememberBuild } from "./build-state";
 import { targetDevice } from "./registry";
 import { identityForKeys } from "./ssh";
 
-/** The three Full ROG strip-kit files, generated from the user's config (their
- *  picked apps + SSH baked in). */
-function buildStripKit(req: UsbBuildRequest): { name: string; content: string; bom: boolean }[] {
+/** The Full ROG strip kit: three files generated from the user's config (their
+ *  picked apps + SSH baked in), and their wallpaper and lock-screen images in
+ *  wallpapers/, where the script looks for them. */
+export function buildStripKit(req: UsbBuildRequest): BundleFile[] {
   const device = targetDevice();
   const modules = resolveModules(req);
   // A build token so the device's end-of-strip beacon is recognised as "mine" on
@@ -42,35 +45,25 @@ function buildStripKit(req: UsbBuildRequest): { name: string; content: string; b
       ...(lastBuild.hostname ? { computer_name: lastBuild.hostname } : {}),
     },
   });
+  const image = (src: string | undefined, name: string): BundleFile[] =>
+    src
+      ? [{ path: `wallpapers/${name}${extname(src) || ".jpg"}`, content: "", copyFrom: src }]
+      : [];
   return [
-    { name: "bootible.ps1", content: generateStripScript(config), bom: true },
-    { name: "bootible.bat", content: generateStripLauncher(), bom: false },
-    { name: "README-restore.txt", content: generateStripReadme(), bom: false },
+    { path: "bootible.ps1", content: generateStripScript(config) },
+    { path: "bootible.bat", content: generateStripLauncher() },
+    { path: "README-restore.txt", content: generateStripReadme() },
+    ...image(req.wallpaperPath, "background"),
+    ...image(req.lockscreenPath, "lockscreen"),
   ];
 }
 
-/** Write the strip kit into a target folder (a disk folder or a USB drive root). */
+/** Write the strip kit into a folder, on this computer or on a drive with a letter. */
 export function writeStripKit(folder: string, req: UsbBuildRequest): void {
-  // Don't mkdir a drive root (e.g. "I:\") — it exists and Windows throws EPERM.
-  if (!existsSync(folder)) mkdirSync(folder, { recursive: true });
-  for (const f of buildStripKit(req)) {
-    // .ps1 gets a BOM (PS 5.1 reads em-dashes correctly); .bat stays ASCII.
-    const content = f.bom ? `﻿${f.content}` : f.content;
-    writeFileSync(join(folder, f.name), content, f.name.endsWith(".bat") ? "ascii" : "utf8");
-  }
-  // Stage wallpaper / lock-screen images into wallpapers/ next to bootible.ps1.
-  // The script copies them to the user's Pictures and sets them at runtime.
-  const images: [string | undefined, string][] = [
-    [req.wallpaperPath, "background"],
-    [req.lockscreenPath, "lockscreen"],
-  ];
-  const staged = images.filter(([src]) => src);
-  if (staged.length > 0) {
-    const wpDir = join(folder, "wallpapers");
-    mkdirSync(wpDir, { recursive: true });
-    for (const [src, name] of staged) {
-      if (!src) continue;
-      copyFileSync(src, join(wpDir, `${name}${extname(src) || ".jpg"}`));
-    }
+  for (const f of withByteOrderMarks(buildStripKit(req))) {
+    const dest = join(folder, f.path);
+    mkdirSync(dirname(dest), { recursive: true });
+    if (f.copyFrom) copyFileSync(f.copyFrom, dest);
+    else writeFileSync(dest, f.content, "utf8");
   }
 }

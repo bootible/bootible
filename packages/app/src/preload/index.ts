@@ -43,6 +43,7 @@ import type {
   RemovalEntry,
   SaveResult,
   SetupStepEvent,
+  StripKitUsbRequest,
   UsbBuildRequest,
   UsbDisk,
   UsbProgress,
@@ -174,6 +175,8 @@ const api = {
     ipcRenderer.invoke(CHANNELS.stripkitDisk, req),
   saveStripKitUsb: (req: UsbBuildRequest, drive: string): Promise<SaveResult> =>
     ipcRenderer.invoke(CHANNELS.stripkitUsb, { req, drive }),
+  writeStripKitUsb: (req: StripKitUsbRequest): Promise<WriteStartResult> =>
+    ipcRenderer.invoke(CHANNELS.stripkitWriteUsb, req),
   ejectUsbDisk: (diskNumber: number): Promise<OpResult> =>
     ipcRenderer.invoke(CHANNELS.usbEjectDisk, diskNumber),
   ejectUsb: (drive: string): Promise<OpResult> => ipcRenderer.invoke(CHANNELS.usbEject, drive),

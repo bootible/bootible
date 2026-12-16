@@ -88,11 +88,28 @@ describe("the Windows handheld on a Mac", () => {
     expect(sent[0]).toMatchObject({ diskNumber: 4, isoId: "win11-latest-en-gb" });
   });
 
-  it("points the factory-image kit at Save kit, since the USB copy needs a drive letter", () => {
+  it("writes the factory-image kit to the whole drive, always erasing it", async () => {
+    const sent: Array<Record<string, unknown>> = [];
     rog.selectedBaseId = FACTORY_IMAGE_BASE;
-    host("mac");
-    expect(write(rogMedia(ctx), "usb").flow.blocked?.()).toMatch(/Use Save kit/);
+    host("mac", {
+      writeStripKitUsb: async (req: Record<string, unknown>) => {
+        sent.push(req);
+        return { started: true };
+      },
+    });
+    const flow = write(rogMedia(ctx), "usb").flow;
+    expect(flow.mode).toBe("number");
+    expect(flow.erase ?? "required").toBe("required");
+    expect(flow.startMessage).toMatch(/your Mac's password/);
+    expect(await flow.start(disk, "4", true)).toEqual({ started: true });
+    expect(sent[0]).toMatchObject({ diskNumber: 4, expect: { name: "SanDisk Ultra" } });
+  });
+
+  it("keeps copying the kit by drive letter on Windows, where erasing is a choice", () => {
+    rog.selectedBaseId = FACTORY_IMAGE_BASE;
     host("windows");
-    expect(write(rogMedia(ctx), "usb").flow.blocked?.()).toBe("");
+    const flow = write(rogMedia(ctx), "usb").flow;
+    expect(flow.mode).toBe("letter");
+    expect(flow.erase).toBe("optional");
   });
 });

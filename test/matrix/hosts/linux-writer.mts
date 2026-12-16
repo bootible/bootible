@@ -17,24 +17,18 @@ import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
-import { deckProvisionMediaPlan, type MediaPlan } from "@bootible/core";
+import type { MediaPlan } from "@bootible/core";
 import { writePlanToLinuxDisk } from "../../../packages/app/src/main/linux-disk-writer.ts";
 import { readDiskseq } from "../../../packages/app/src/main/linux-disks.ts";
 import { gptParts } from "../../../packages/app/src/main/linux-image-writer.ts";
 import type { PlanWriteReport } from "../../../packages/app/src/main/plan-table.ts";
 import { fatPathProblem } from "../l1/fat.mts";
-import { L1_PAYLOADS } from "../l1/payloads.mts";
+import { STICK_PAYLOADS } from "../l1/payloads.mts";
 import { hashSectors, MiB, SECTOR, sparseFile, standInRecoveryImage } from "../stand-in.mts";
 
 const FAT32_MAX_FILE = 2 ** 32 - 1;
 const BASIC_DATA = "EBD0A0A2-B9E5-4433-87C0-68B6B72699C7";
 const BLKID_TYPE: Record<MediaPlan["partition"]["filesystem"], string> = { fat32: "vfat", exfat: "exfat" };
-
-/** The Deck sticks: the reimage (L1's steamos-stable) and the setup-only stick, which the app erases first. */
-const PLANS: Record<string, () => MediaPlan> = {
-  ...L1_PAYLOADS,
-  "deck-provision": () => ({ ...deckProvisionMediaPlan({}), table: "new-gpt" }),
-};
 
 function sh(cmd: string, args: string[], asRoot = false): string {
   const [c, a] = asRoot ? ["sudo", ["-n", cmd, ...args]] : [cmd, args];
@@ -198,13 +192,13 @@ if (appAt >= 0 && !app) {
   console.error("--app needs the unpacked app folder");
   process.exit(2);
 }
-const targets = args.length > 0 ? args : Object.keys(PLANS);
+const targets = args.length > 0 ? args : Object.keys(STICK_PAYLOADS);
 const summary = [app ? "### Linux writer on loop devices, through the packaged app" : "### Linux writer on loop devices", ""];
 let failed = 0;
 for (const target of targets) {
-  const build = PLANS[target];
+  const build = STICK_PAYLOADS[target];
   if (!build) {
-    console.error(`no payload for "${target}". Known: ${Object.keys(PLANS).join(", ")}`);
+    console.error(`no payload for "${target}". Known: ${Object.keys(STICK_PAYLOADS).join(", ")}`);
     process.exit(2);
   }
   const plan = build();

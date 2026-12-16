@@ -24,7 +24,11 @@ export const FAT32_MAX_VOLUME_BYTES = 32 * 1024 ** 3;
 /** The parts the Windows install image is split into, in MB, to stay under FAT32's 4 GB file limit. */
 export const WINDOWS_IMAGE_SPLIT_MB = 3800;
 
-export type MediaKind = "rog-ally-usb" | "deck-reimage-usb" | "deck-provision-usb";
+export type MediaKind =
+  | "rog-ally-usb"
+  | "rog-ally-kit-usb"
+  | "deck-reimage-usb"
+  | "deck-provision-usb";
 
 export type MediaFileSystem = "fat32" | "exfat";
 
@@ -124,6 +128,23 @@ export function deckProvisionMediaPlan(config: Partial<DeckConfig>): MediaPlan {
     windowsInstaller: null,
     wifiDriver: null,
     files: withByteOrderMarks(buildDeckBundle(config)),
+  };
+}
+
+/** The folder the factory-image kit goes in, on a drive or on this computer. */
+export const KIT_FOLDER = "bootible-prep";
+
+/** The factory-image kit stick where drives have no letters: a new table holding
+ *  only BOOTIBLE, with the kit in its folder. Windows copies onto a drive in place. */
+export function stripKitMediaPlan(kit: BundleFile[]): MediaPlan {
+  return {
+    media: "rog-ally-kit-usb",
+    base: null,
+    table: "new-gpt",
+    partition: SETUP_STICK_PARTITION,
+    windowsInstaller: null,
+    wifiDriver: null,
+    files: withByteOrderMarks(kit.map((f) => ({ ...f, path: `${KIT_FOLDER}/${f.path}` }))),
   };
 }
 

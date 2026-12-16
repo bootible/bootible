@@ -7,6 +7,7 @@ import {
   deckProvisionMediaPlan,
   deckReimageMediaPlan,
   mediaPlanLayoutJson,
+  stripKitMediaPlan,
   withByteOrderMarks,
 } from "./media-plan";
 
@@ -57,6 +58,31 @@ describe("media plans", () => {
       base: null,
       table: "keep",
     });
+  });
+
+  it("puts the factory-image kit in its folder on a newly erased stick", () => {
+    const { files, ...layout } = stripKitMediaPlan([
+      { path: "bootible.ps1", content: "Write-Host hi" },
+      { path: "bootible.bat", content: "@echo off" },
+      { path: "wallpapers/background.png", content: "", copyFrom: "/Users/me/Pictures/a.png" },
+    ]);
+    expect(layout).toEqual({
+      media: "rog-ally-kit-usb",
+      base: null,
+      table: "new-gpt",
+      partition: deckProvisionMediaPlan(deck).partition,
+      windowsInstaller: null,
+      wifiDriver: null,
+    });
+    expect(files).toEqual([
+      { path: "bootible-prep/bootible.ps1", content: "\uFEFFWrite-Host hi" },
+      { path: "bootible-prep/bootible.bat", content: "@echo off" },
+      {
+        path: "bootible-prep/wallpapers/background.png",
+        content: "",
+        copyFrom: "/Users/me/Pictures/a.png",
+      },
+    ]);
   });
 
   it("holds the same bootible files the app staged before, with a BOM on each .ps1", () => {
