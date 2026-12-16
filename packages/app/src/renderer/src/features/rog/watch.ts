@@ -3,7 +3,11 @@ import { ErrorNote } from "../../components/ErrorNote";
 import { StatusMessage } from "../../components/StatusMessage";
 import { VerifyReport } from "../../components/VerifyReport";
 import { el } from "../../lib/dom";
+import { onMac } from "../../lib/host";
 import { session } from "../../lib/session";
+
+const LOCAL_NETWORK_SETTINGS =
+  "x-apple.systempreferences:com.apple.preference.security?Privacy_LocalNetwork";
 
 // ── device discovery (watch screen) ─────────────────────────────────────────
 const discovered = new Map<string, DiscoveredDevice>();
@@ -42,6 +46,18 @@ export async function startWatching(): Promise<void> {
   renderDiscovered();
 }
 
+/** A Mac asks once before bootible may hear devices on the network, and after a
+ *  No it hears nothing and is told nothing, so the screen says what to check. */
+function localNetworkNote(): HTMLElement {
+  return StatusMessage({
+    kind: "info",
+    message:
+      "If macOS asks whether bootible can find devices on your local network, choose Allow. If your device doesn't appear, open the settings, choose Local Network and check bootible is on.",
+    actionLabel: "Open Privacy & Security settings",
+    onAction: () => void window.bootible?.openPath?.(LOCAL_NETWORK_SETTINGS),
+  });
+}
+
 /** Render the discovered devices, the build we just made first. */
 export function renderDiscovered(): void {
   const list = document.querySelector<HTMLElement>(".watch-list");
@@ -62,6 +78,7 @@ export function renderDiscovered(): void {
         kind: "loading",
         message: "Listening on the network. Boot your device from the USB and it will appear here.",
       }),
+      ...(onMac() ? [localNetworkNote()] : []),
     );
     return;
   }

@@ -16,6 +16,17 @@ const mixed: DeviceVerifyResult = {
 };
 
 describe("VerifyReport", () => {
+  it("shows the settings to open when the system may be blocking the network", () => {
+    const root = VerifyReport({
+      reachable: false,
+      output: "No route to host",
+      error: { message: "Check Local Network.", link: { label: "Open settings", url: "x-a:b" } },
+    });
+    expect(root.querySelector(".status-text")?.textContent).toBe("Check Local Network.");
+    expect(root.querySelector("a")?.textContent).toBe("Open settings");
+    expect(root.querySelector("details")?.textContent).toContain("No route to host");
+  });
+
   it("marks each check with an icon and a word, never a glyph or colour alone", () => {
     const root = VerifyReport(mixed);
     const marks = [...root.querySelectorAll(".vr-check")].map((li) => ({

@@ -1,5 +1,30 @@
 import { describe, expect, it } from "vitest";
-import { splitProbe, sshReachable, verifyProbe } from "./verify-probe";
+import { noKnownHosts, splitProbe, sshReachable, unreachable, verifyProbe } from "./verify-probe";
+
+describe("unreachable", () => {
+  const blocked = "ssh: connect to host 10.0.0.5 port 22: No route to host\r\n";
+
+  it("says where to allow the local network when a Mac may be blocking it", () => {
+    const r = unreachable(blocked, "mac");
+    expect(r.reachable).toBe(false);
+    expect(r.error?.message).toMatch(/Check it is on.*Local Network/);
+    expect(r.error?.link?.label).toBe("Open Privacy & Security settings");
+  });
+
+  it("doesn't blame macOS for other failures, or on other systems", () => {
+    expect(unreachable("Permission denied (publickey).", "mac")).not.toHaveProperty("error");
+    expect(unreachable(blocked, "windows")).not.toHaveProperty("error");
+    expect(unreachable("", "linux")).toEqual({ reachable: false, output: "connection failed" });
+  });
+});
+
+describe("noKnownHosts", () => {
+  it("names each system's own nowhere", () => {
+    expect(noKnownHosts("windows")).toBe("NUL");
+    expect(noKnownHosts("mac")).toBe("/dev/null");
+    expect(noKnownHosts("linux")).toBe("/dev/null");
+  });
+});
 
 describe("verifyProbe", () => {
   it("never calls `hostname` on Linux — SteamOS doesn't ship it (exit 127 on a real Deck)", () => {

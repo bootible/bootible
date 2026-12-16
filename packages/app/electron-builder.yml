@@ -55,6 +55,10 @@ mac:
   # and an unsigned build is never notarised. Notarisation needs the hardened
   # runtime.
   hardenedRuntime: true
+  # macOS asks before an app may reach devices on the local network, and shows
+  # this as the reason. Find my device and the check over SSH both need it.
+  extendInfo:
+    NSLocalNetworkUsageDescription: bootible looks for the device you set up on your network, and connects to it to check the setup worked.
   # wimlib-imagex splits the Windows image onto the stick (windows-media.ts).
   # scripts/build-wimlib.sh builds it into vendor/ first; it is GPLv3, so its
   # licence and source ship beside it.

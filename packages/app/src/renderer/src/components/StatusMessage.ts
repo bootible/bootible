@@ -3,11 +3,11 @@ import { type IconName, icon } from "../lib/icons";
 
 export type AsyncStatus =
   | { kind: "loading"; message?: string }
-  | { kind: "empty" | "info"; message: string }
+  | { kind: "empty"; message: string }
   /** What is still to do, in order, and the one action that helps: a warning's
-   *  resolves it ("Go to Access"), a success's is its next step. */
+   *  resolves it ("Go to Access"), the others' is the next step. */
   | {
-      kind: "success" | "warning";
+      kind: "info" | "success" | "warning";
       message: string;
       steps?: readonly string[];
       actionLabel?: string;
@@ -38,7 +38,7 @@ const ICONS: Record<Exclude<StatusKind, "loading">, IconName> = {
  * caller's own content) plus success, warning and info for the outcome of an
  * action. Every kind is an icon and text, never colour alone. A failure is
  * never rendered as an empty success: an error shows its message plus an
- * optional Retry, and a success or warning can carry what to do next.
+ * optional Retry, and info, success and warning can carry what to do next.
  */
 export function StatusMessage(
   status: AsyncStatus,
@@ -74,7 +74,7 @@ export function StatusMessage(
     btn.addEventListener("click", () => status.onRetry?.());
     root.append(btn);
   }
-  if (status.kind === "success" || status.kind === "warning") {
+  if (status.kind === "info" || status.kind === "success" || status.kind === "warning") {
     if (status.steps?.length) {
       const body = el("div", "status-body");
       const steps = el("ol", "status-steps");

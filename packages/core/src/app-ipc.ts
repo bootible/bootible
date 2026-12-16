@@ -224,6 +224,8 @@ export interface DeviceVerifyResult {
   reachable: boolean;
   /** The device's receipt, or the ssh error when unreachable. */
   output: string;
+  /** Why it couldn't be reached, when there is more to say than "check it is on". */
+  error?: UserError;
   /** The `ssh <alias>` written for it, when known. */
   alias?: string;
   /** Deep-verify results; absent when there was no manifest to check against. */
