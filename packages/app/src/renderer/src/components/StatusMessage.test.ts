@@ -51,6 +51,25 @@ describe("StatusMessage", () => {
     ).toBeNull();
   });
 
+  it("a success can list what is still to do, with the page to do it on", () => {
+    const onAction = vi.fn();
+    const root = StatusMessage({
+      kind: "success",
+      message: "Sunshine: installed",
+      steps: ["Open it.", "Choose a password."],
+      actionLabel: "Open the setup page",
+      onAction,
+    });
+    expect([...root.querySelectorAll("ol > li")].map((li) => li.textContent)).toEqual([
+      "Open it.",
+      "Choose a password.",
+    ]);
+    expect(root.querySelector(".status-text")?.textContent).toBe("Sunshine: installed");
+    root.querySelector<HTMLButtonElement>(".status-action")?.click();
+    expect(onAction).toHaveBeenCalledOnce();
+    expect(StatusMessage({ kind: "success", message: "Copied." }).querySelector("ol")).toBeNull();
+  });
+
   it("omits the Retry button on an error with no handler", () => {
     const root = StatusMessage({ kind: "error", message: "Fatal." });
     expect(root.querySelector(".status-retry")).toBeNull();

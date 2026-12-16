@@ -35,8 +35,17 @@ describe("installing the streaming apps on this computer", () => {
     });
     expect(asked).toEqual(["Sunshine", "Moonlight"]);
     expect(r.ok).toBe(true);
-    expect(r.output).toMatch(/^Sunshine \(server\): installed\. Open it once from Applications/);
-    expect(r.output).toMatch(/Moonlight \(client\): installed$/);
+    expect(r.output).toBe("Sunshine (server): installed\nMoonlight (client): installed");
+    const steps = r.next?.steps.join("\n");
+    expect(steps).toMatch(/screen recording.*Quit & Reopen.*username and password.*PIN/s);
+    expect(r.next?.page.url).toBe("https://localhost:47990");
+  });
+
+  it("gives no Sunshine steps when it was already installed, or only Moonlight was", async () => {
+    const had = await installHostStreaming(both, "mac", async () => "already-installed");
+    expect(had).not.toHaveProperty("next");
+    const only = await installHostStreaming({ moonlight: true }, "mac", async () => "installed");
+    expect(only).not.toHaveProperty("next");
   });
 
   it("uses Flathub for Moonlight on Linux and never winget", async () => {

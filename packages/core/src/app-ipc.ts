@@ -505,11 +505,14 @@ export type DiscoveryStartResult = OpResult;
  *  user cancelled the folder picker. */
 export type SaveResult = { ok: true; path: string } | { ok: false; error: UserError };
 
-/** Result of installing the streaming apps on this PC. */
+/** Result of installing the streaming apps on this computer. */
 export interface HostInstallResult {
   ok: boolean;
   /** One line per app: what happened to it. */
   output: string;
+  /** What the person still has to do before it works, in order, and the page
+   *  where they do it. */
+  next?: { steps: string[]; page: { label: string; url: string } };
   error?: UserError;
 }
 

@@ -3,9 +3,16 @@ import { type IconName, icon } from "../lib/icons";
 
 export type AsyncStatus =
   | { kind: "loading"; message?: string }
-  | { kind: "empty" | "success" | "info"; message: string }
-  /** A warning can carry the one action that resolves it ("Go to Access"). */
-  | { kind: "warning"; message: string; actionLabel?: string; onAction?: () => void }
+  | { kind: "empty" | "info"; message: string }
+  /** What is still to do, in order, and the one action that helps: a warning's
+   *  resolves it ("Go to Access"), a success's is its next step. */
+  | {
+      kind: "success" | "warning";
+      message: string;
+      steps?: readonly string[];
+      actionLabel?: string;
+      onAction?: () => void;
+    }
   | { kind: "error"; message: string; retryLabel?: string; onRetry?: () => void };
 
 export type StatusKind = AsyncStatus["kind"];
@@ -31,7 +38,7 @@ const ICONS: Record<Exclude<StatusKind, "loading">, IconName> = {
  * caller's own content) plus success, warning and info for the outcome of an
  * action. Every kind is an icon and text, never colour alone. A failure is
  * never rendered as an empty success: an error shows its message plus an
- * optional Retry, and a warning can carry the action that resolves it.
+ * optional Retry, and a success or warning can carry what to do next.
  */
 export function StatusMessage(
   status: AsyncStatus,
@@ -58,7 +65,8 @@ export function StatusMessage(
 
   const mark = el("span", "status-icon");
   mark.append(icon(ICONS[status.kind]));
-  root.append(mark, el("span", "status-text", status.message));
+  const text = el("span", "status-text", status.message);
+  root.append(mark, text);
 
   if (status.kind === "error" && status.onRetry) {
     const btn = el("button", "btn-ghost status-retry", status.retryLabel ?? "Retry");
@@ -66,11 +74,20 @@ export function StatusMessage(
     btn.addEventListener("click", () => status.onRetry?.());
     root.append(btn);
   }
-  if (status.kind === "warning" && status.actionLabel && status.onAction) {
-    const btn = el("button", "btn-ghost status-action", status.actionLabel);
-    btn.type = "button";
-    btn.addEventListener("click", () => status.onAction?.());
-    root.append(btn);
+  if (status.kind === "success" || status.kind === "warning") {
+    if (status.steps?.length) {
+      const body = el("div", "status-body");
+      const steps = el("ol", "status-steps");
+      steps.append(...status.steps.map((step) => el("li", "", step)));
+      text.replaceWith(body);
+      body.append(text, steps);
+    }
+    if (status.actionLabel && status.onAction) {
+      const btn = el("button", "btn-ghost status-action", status.actionLabel);
+      btn.type = "button";
+      btn.addEventListener("click", () => status.onAction?.());
+      (root.querySelector(".status-body") ?? root).append(btn);
+    }
   }
 
   return root;

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { MediaMethod, MediaWriteMethod } from "../components/MediaBuilder";
+import type { AsyncStatus } from "../components/StatusMessage";
 import { rog } from "../lib/rog-state";
 import { deckMedia } from "./deck/media";
 import { rogMedia } from "./rog/media";
@@ -103,6 +104,37 @@ describe("the Windows handheld on a Mac", () => {
     expect(flow.startMessage).toMatch(/your Mac's password/);
     expect(await flow.start(disk, "4", true)).toEqual({ started: true });
     expect(sent[0]).toMatchObject({ diskNumber: 4, expect: { name: "SanDisk Ultra" } });
+  });
+
+  it("shows what Sunshine still needs after a kit is saved, and opens its setup page", async () => {
+    const said: AsyncStatus[] = [];
+    const opened: string[] = [];
+    rog.selectedBaseId = FACTORY_IMAGE_BASE;
+    rog.sunshineHost = true;
+    const page = { label: "Open Sunshine's setup page", url: "https://localhost:47990" };
+    host("mac", {
+      saveStripKitDisk: async () => ({ ok: true, path: "/Users/me/bootible-prep" }),
+      installHostStreaming: async () => ({
+        ok: true,
+        output: "Sunshine (server): installed",
+        next: { steps: ["Open Sunshine."], page },
+      }),
+      openPath: async (url: string) => {
+        opened.push(url);
+        return "";
+      },
+    });
+    const kit = rogMedia({ report: (status) => status && said.push(status) }).find(
+      (m) => m.id === "kit",
+    );
+    if (kit?.kind !== "action") throw new Error("No kit method.");
+    await kit.run();
+    await vi.waitFor(() => expect(said.at(-1)?.kind).toBe("success"));
+    rog.sunshineHost = false;
+    const last = said.at(-1);
+    expect(last).toMatchObject({ steps: ["Open Sunshine."], actionLabel: page.label });
+    if (last?.kind === "success") last.onAction?.();
+    expect(opened).toEqual([page.url]);
   });
 
   it("keeps copying the kit by drive letter on Windows, where erasing is a choice", () => {
