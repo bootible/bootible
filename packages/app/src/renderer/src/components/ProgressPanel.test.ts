@@ -159,6 +159,29 @@ describe("ProgressPanel", () => {
     expect(link?.hidden).toBe(true);
   });
 
+  it("offers to reopen bootible only beside a link whose change needs it", async () => {
+    const onReopen = vi.fn(async () => "Something is still running.");
+    const panel = ProgressPanel({ onRetry: vi.fn(), onReopen });
+    const reopen = panel.root.querySelector<HTMLButtonElement>(".media-progress-reopen");
+    const page = { label: "Open settings", url: "https://example.test/settings" };
+    expect(reopen?.hidden).toBe(true);
+    panel.update({ ...ev("error", 0, "Refused."), link: page });
+    expect(reopen?.hidden).toBe(true);
+    panel.update({ ...ev("error", 0, "Needs access."), link: { ...page, reopen: true } });
+    expect(reopen?.hidden).toBe(false);
+    expect(reopen?.textContent).toBe("Reopen bootible");
+
+    reopen?.click();
+    await Promise.resolve();
+    expect(onReopen).toHaveBeenCalledOnce();
+    expect(panel.root.querySelector(".media-progress-note")?.textContent).toBe(
+      "Something is still running.",
+    );
+
+    panel.update(ev("running", 1, "Starting"));
+    expect(reopen?.hidden).toBe(true);
+  });
+
   it("moves focus from the vanished Cancel button to Try again", () => {
     const m = mount();
     m.panel.update(ev("running", 5, "Starting"));

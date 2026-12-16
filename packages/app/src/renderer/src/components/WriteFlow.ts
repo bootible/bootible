@@ -1,5 +1,6 @@
 import type { UsbProgress, UsbWriterKind, UserError, WriteStartResult } from "@bootible/core";
 import { el } from "../lib/dom";
+import { reopenApp } from "../lib/host";
 import { CompletionPanel } from "./CompletionPanel";
 import { DiskPicker, type DiskRow, describeDisk } from "./DiskPicker";
 import { ProgressPanel } from "./ProgressPanel";
@@ -149,6 +150,7 @@ export function WriteFlow(o: WriteFlowOptions): WriteFlowHandle {
       if (picker.selectedDisk()) confirm.focus();
       else picker.focusRefresh();
     },
+    onReopen: reopenApp,
     // A stopped write is started again by ticking the erase box.
     afterCancel: () => (confirm.disabled ? null : confirm),
   });

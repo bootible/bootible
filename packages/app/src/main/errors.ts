@@ -97,6 +97,7 @@ export const UAC_DECLINED =
 export const MAC_FULL_DISK_ACCESS: ErrorLink = {
   label: "Open Full Disk Access settings",
   url: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles",
+  reopen: true,
 };
 
 /** The macOS password prompt was cancelled. */
@@ -127,7 +128,7 @@ const RULES: Rule[] = [
     only: ["usb-write", "deck-write", "format"],
     on: ["mac"],
     message:
-      "macOS didn't let bootible write to the USB drive, so nothing on it was changed. Open Full Disk Access settings, turn on bootible (add it with + if it isn't listed), then quit bootible, open it again and press Write USB.",
+      "macOS didn't let bootible write to the USB drive, so nothing on it was changed. Save your choices as a profile first, as reopening bootible clears them. Then open Full Disk Access settings, turn on bootible (add it with + if it isn't listed) and press Reopen bootible.",
     link: MAC_FULL_DISK_ACCESS,
   },
   {
