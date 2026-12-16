@@ -397,7 +397,10 @@ if (appAt >= 0 && !app) {
   console.error("--app needs the unpacked app folder");
   process.exit(2);
 }
-console.log(`fs.protected_regular is ${readFileSync("/proc/sys/fs/protected_regular", "utf8").trim()}`);
+if (readFileSync("/proc/sys/fs/protected_regular", "utf8").trim() === "0") {
+  console.error("Run `sudo sysctl fs.protected_regular=2` first. Desktop systems have it on, and the writer has to work with it.");
+  process.exit(2);
+}
 const targets = args.length > 0 ? args : Object.keys(STICK_PAYLOADS);
 const summary = [app ? "### Linux writer on loop devices, through the packaged app" : "### Linux writer on loop devices", ""];
 let failed = 0;

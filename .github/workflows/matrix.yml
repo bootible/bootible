@@ -348,9 +348,11 @@ jobs:
         # the user and only the generated script runs as root, through sudo here
         # and the password prompt in the app. It writes only to loop devices it
         # attached itself.
+        # The sysctl is what desktop systems ship with; the runner has it off.
         if: matrix.host.writer == 'losetup'
         shell: bash
         run: |
+          sudo sysctl fs.protected_regular=2
           sudo apt-get install -y --no-install-recommends gdisk dosfstools exfatprogs
           npx tsx test/matrix/hosts/linux-writer.mts
       - name: Write every stick through the packaged app
