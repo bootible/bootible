@@ -23,6 +23,13 @@ export const rog = {
   pastedKeys: [] as string[],
   githubUser: "",
   hostSshKeys: [] as HostSshKey[],
+  // The keys a loaded setup carries, as public-key lines: they may belong to
+  // another computer (features/rog/ssh-keys.ts).
+  savedSshKeys: [] as string[],
+  // A setup from before that kept only the file names of its keys. Those don't
+  // say which keys they were, so the person is asked to choose again.
+  sshKeyNames: [] as string[],
+  // Which keys are ticked, by sshKeyIdentity.
   selectedKeyIds: new Set<string>(),
   // ── streaming / remote access ──
   sunshineEnabled: false,

@@ -8,10 +8,12 @@ export interface HostKey {
   label: string;
   type: string;
   publicKey: string;
+  /** It came with a loaded setup and isn't one of this computer's keys. */
+  elsewhere?: boolean;
 }
 
 export interface SshAccessValue {
-  /** Selected host-key ids (keys discovered on THIS PC). */
+  /** Ids of the ticked keys among `hostKeys`. */
   hostKeyIds: string[];
   /** GitHub username — keys fetched at build (ROG) or on-device (Deck). */
   githubUser?: string;
@@ -22,8 +24,12 @@ export interface SshAccessValue {
 }
 
 export interface SshAccessOptions {
-  /** Keys discovered on this PC; empty hides the "From this PC" section (e.g. Deck). */
+  /** Keys to tick, this computer's and a loaded setup's; empty hides them (e.g. Deck). */
   hostKeys: readonly HostKey[];
+  /** File names of keys an old setup didn't keep: asks the person to choose again. */
+  keyNames?: readonly string[];
+  /** They chose keys, or said to leave the old ones out. */
+  onNamesChecked?(): void;
   value: SshAccessValue;
   /** Show the port field (e.g. the Deck). */
   showPort?: boolean;
@@ -78,8 +84,8 @@ function describePasted(line: string): string {
 
 /**
  * One SSH-access editor for every device (cohesion U3). Model: "keys enable SSH" —
- * SSH is on when any key is supplied. Sources: From this PC (host-key discovery,
- * shown only where keys exist), a GitHub username, and pasted keys, ending in a
+ * SSH is on when any key is supplied. Sources: this computer's keys (shown only
+ * where there are any), keys a loaded setup brought, a GitHub username, and pasted keys, ending in a
  * preview of the keys that will be authorised. The host wires how each source
  * resolves (ROG bakes GitHub keys at build; the Deck fetches them on-device).
  * Presentational + emits the full value on every change.
@@ -119,7 +125,9 @@ export function SshAccessEditor(o: SshAccessOptions): HTMLElement {
       ? `Authorised keys: ${total}`
       : `Authorised keys: ${keyCount(known)} will be able to sign in`;
     const rows: string[] = [
-      ...hostChosen.map((k) => `${k.label} (${k.type}), from this computer`),
+      ...hostChosen.map(
+        (k) => `${k.label} (${k.type}), from ${k.elsewhere ? "another" : "this"} computer`,
+      ),
       ...v.pastedKeys.map((k) => `${describePasted(k)}, pasted`),
     ];
     if (v.githubUser && !o.githubError) {
@@ -141,12 +149,36 @@ export function SshAccessEditor(o: SshAccessOptions): HTMLElement {
 
   root.append(summary);
 
-  // From this PC — host-key discovery (only where keys exist).
-  if (o.hostKeys.length > 0) {
+  // An old setup kept the names of its keys and not the keys.
+  let namesNote: HTMLElement | undefined;
+  const namesChecked = (): void => {
+    if (!namesNote) return;
+    namesNote.remove();
+    namesNote = undefined;
+    o.onNamesChecked?.();
+  };
+  if (o.keyNames && o.keyNames.length > 0) {
+    namesNote = StatusMessage({
+      kind: "warning",
+      message: `This setup was saved with only the names of its SSH keys (${o.keyNames.join(", ")}), and the same name can be a different key on another computer. Choose the keys again below.`,
+      actionLabel: "Leave them out",
+      onAction: () => {
+        namesChecked();
+        // The button has gone, so don't leave a keyboard or controller nowhere.
+        root.querySelector<HTMLInputElement>("input")?.focus();
+      },
+    });
+    namesNote.classList.add("span-all");
+    namesNote.dataset.field = "key-names";
+    root.append(namesNote);
+  }
+
+  /** A list of keys to tick. */
+  const keyList = (field: string, title: string, keys: readonly HostKey[]): HTMLElement => {
     const sec = el("fieldset", "ssh-sec span-all");
-    sec.dataset.field = "hostkeys";
-    sec.append(el("legend", "option-name", "From this computer"));
-    for (const k of o.hostKeys) {
+    sec.dataset.field = field;
+    sec.append(el("legend", "option-name", title));
+    for (const k of keys) {
       const row = el("label", "app-row");
       const cb = el("input", "app-check");
       cb.type = "checkbox";
@@ -157,13 +189,20 @@ export function SshAccessEditor(o: SshAccessOptions): HTMLElement {
         if (cb.checked) set.add(k.id);
         else set.delete(k.id);
         emit({ hostKeyIds: [...set] });
+        namesChecked();
       });
       const meta = el("span", "app-meta");
       meta.append(el("span", "app-name", k.label), el("span", "app-id", k.type));
       row.append(cb, meta);
       sec.append(row);
     }
-    root.append(sec);
+    return sec;
+  };
+
+  // This computer's keys (only where there are any), or a button to make one.
+  const here = o.hostKeys.filter((k) => !k.elsewhere);
+  if (here.length > 0) {
+    root.append(keyList("hostkeys", "From this computer", here));
   } else if (o.onGenerateKey) {
     const generate = o.onGenerateKey;
     const sec = el("div", "ssh-sec span-all");
@@ -198,6 +237,12 @@ export function SshAccessEditor(o: SshAccessOptions): HTMLElement {
     });
     sec.append(el("p", "option-desc", "No SSH key was found on this computer."), btn, result);
     root.append(sec);
+  }
+
+  // Keys a loaded setup brought with it.
+  const elsewhere = o.hostKeys.filter((k) => k.elsewhere);
+  if (elsewhere.length > 0) {
+    root.append(keyList("otherkeys", "From another computer", elsewhere));
   }
 
   // GitHub username.
@@ -273,6 +318,7 @@ export function SshAccessEditor(o: SshAccessOptions): HTMLElement {
       .filter(Boolean);
     paste.setError(pastedKeysError(lines));
     emit({ pastedKeys: publicKeyLines(lines) });
+    if (v.pastedKeys.length > 0) namesChecked();
   });
   root.append(paste.root);
 

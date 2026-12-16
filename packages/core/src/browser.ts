@@ -75,6 +75,7 @@ export { buildSettings, resolveModules } from "./provisioning-plan";
 export { REMOVAL_CATALOG } from "./removals";
 export type { Sighting, SightingResult } from "./sighting";
 export { buildSighting, parseSighting } from "./sighting";
+export { sshKeyIdentity } from "./ssh-key";
 export { generateStripScript } from "./strip";
 export type { SetupFile, WebWindowsRequest } from "./web-setup";
 export { buildDeckSetup, buildWindowsSetup } from "./web-setup";

@@ -184,8 +184,12 @@ export interface RemoteAccessBinding {
 }
 
 export interface SshBinding {
-  /** Keys found on this PC; empty hides that part of the editor. */
-  hostKeys: readonly HostSshKey[];
+  /** Keys found on this computer, and any a loaded setup brought from another
+   *  (`elsewhere`). Empty hides that part of the editor. */
+  readonly hostKeys: readonly (HostSshKey & { elsewhere?: boolean })[];
+  /** File names of keys an old setup didn't keep, until the person has chosen again. */
+  keyNames?(): readonly string[];
+  namesChecked?(): void;
   showPort: boolean;
   value(): SshAccessValue;
   set(next: SshAccessValue): void;

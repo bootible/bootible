@@ -48,6 +48,8 @@ function resetState(): void {
   rog.pastedKeys = [];
   rog.githubUser = "";
   rog.selectedKeyIds.clear();
+  rog.savedSshKeys = [];
+  rog.sshKeyNames = [];
   rog.sunshineEnabled = false;
   rog.sunshineUser = "";
   rog.sunshinePass = "";

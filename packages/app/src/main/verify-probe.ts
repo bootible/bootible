@@ -60,6 +60,44 @@ export function unreachable(said: string, os: HostOs): DeviceVerifyResult {
   };
 }
 
+/** A server ends the connection after a few refused keys (six by default). */
+const KEYS_AT_ONCE = 5;
+
+/** The ssh options to sign in with, in the order to try them: the key the device
+ *  was built with, or ssh's own choice, which is only its usual file names and
+ *  the agent's keys; then every key this computer has, a few at a time. */
+export function signInAttempts(builtWith: string, own: readonly string[]): string[][] {
+  const only = (keys: readonly string[]) => [
+    ...keys.flatMap((k) => ["-i", k]),
+    "-o",
+    "IdentitiesOnly=yes",
+  ];
+  const rest = own.filter((k) => k !== builtWith);
+  const attempts = [builtWith ? only([builtWith]) : []];
+  for (let i = 0; i < rest.length; i += KEYS_AT_ONCE) {
+    attempts.push(only(rest.slice(i, i + KEYS_AT_ONCE)));
+  }
+  return attempts;
+}
+
+/** True when the device answered and refused the keys it was shown, so another
+ *  key may still work. */
+export function refusedKeys(said: string): boolean {
+  return /permission denied|too many authentication failures/i.test(said);
+}
+
+/** The result when the device answered but no key signed in. */
+export function noKeyAccepted(said: string): DeviceVerifyResult {
+  return {
+    reachable: false,
+    output: said.trim(),
+    error: {
+      message:
+        "The device answered, but none of this computer's SSH keys could sign in to that account. Check the account name, and that one of this computer's keys was chosen when the device was set up. A key with a passphrase has to be unlocked first.",
+    },
+  };
+}
+
 /** ssh exits 255 when it couldn't connect or authenticate; any other code is
  *  the remote command's own status, so we did reach the device. No status at
  *  all means a timeout or ssh failing to start. */

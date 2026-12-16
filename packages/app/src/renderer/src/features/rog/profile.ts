@@ -1,9 +1,11 @@
 import type { Profile, StaticIp } from "@bootible/core";
+import { sshKeyIdentity } from "@bootible/core/browser";
 import type { ProfileBinding } from "../../lib/capabilities";
 import { rog } from "../../lib/rog-state";
 import { session } from "../../lib/session";
 import { surface } from "../../lib/surface";
 import { baseAfterProfileLoad } from "./profile-base";
+import { keysToSave } from "./ssh-keys";
 
 // Windows profiles: a typed round-trip over rog.* only. The shared profile
 // section (features/wizard/sections.ts) does the saving, loading and re-render.
@@ -21,7 +23,9 @@ function capture(name: string): Profile {
       selectedRemovals: [...rog.selectedRemovals],
       enabledExtras: [...rog.enabledExtras],
       disabledModules: [...rog.disabledModules],
-      selectedKeyIds: [...rog.selectedKeyIds],
+      sshKeys: keysToSave(),
+      // Not chosen again yet: keep asking.
+      ...(rog.sshKeyNames.length > 0 ? { selectedKeyIds: [...rog.sshKeyNames] } : {}),
       githubUser: rog.githubUser,
       sshPaste: rog.pastedKeys.join("\n"),
       hostname: rog.hostname,
@@ -68,7 +72,12 @@ function apply(p: Profile): string | undefined {
   restore(rog.selectedRemovals, "selectedRemovals");
   restore(rog.enabledExtras, "enabledExtras");
   restore(rog.disabledModules, "disabledModules");
-  restore(rog.selectedKeyIds, "selectedKeyIds");
+  rog.savedSshKeys = list("sshKeys");
+  rog.selectedKeyIds = new Set(rog.savedSshKeys.map(sshKeyIdentity));
+  // Once the keys themselves were kept as `sshKeys`. A file name ticked on one
+  // computer can be a different key on this one, so none is ticked from it.
+  rog.sshKeyNames = list("selectedKeyIds");
+  rog.sshHydrated = true; // this computer's keys are offered, not ticked
   rog.githubUser = text("githubUser");
   rog.pastedKeys = text("sshPaste")
     .split("\n")
@@ -116,9 +125,18 @@ function apply(p: Profile): string | undefined {
   return base.note;
 }
 
+/** What the loaded profile couldn't bring with it, for the note beside its name. */
+async function afterApply(): Promise<string | undefined> {
+  const keys =
+    rog.sshKeyNames.length > 0
+      ? "it was saved with only the names of its SSH keys, so choose the keys again under Access"
+      : undefined;
+  return [keys, await clearMissingImages()].filter(Boolean).join("; ") || undefined;
+}
+
 /** A profile keeps the image paths of the computer that saved it. Clear any
  *  that are not on this one, so the stick is never written without them. */
-async function afterApply(): Promise<string | undefined> {
+async function clearMissingImages(): Promise<string | undefined> {
   const chosen = [rog.wallpaperPath, rog.lockscreenPath].filter(Boolean);
   if (chosen.length === 0) return undefined;
   const missing = new Set((await window.bootible?.missingImages?.(chosen)) ?? []);

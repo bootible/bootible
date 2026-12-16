@@ -40,6 +40,39 @@ describe("SshAccessEditor", () => {
     );
   });
 
+  it("lists a loaded setup's keys apart from this computer's", () => {
+    const other = { ...hostKeys[0], id: "other", label: "gavin@laptop", elsewhere: true };
+    const root = SshAccessEditor({
+      hostKeys: [...hostKeys, other] as typeof hostKeys,
+      value: { hostKeyIds: ["other"], pastedKeys: [] },
+      onChange: vi.fn(),
+    });
+    expect(get(root, "[data-field=otherkeys] legend").textContent).toBe("From another computer");
+    expect(get<HTMLInputElement>(root, "[data-field=otherkeys] input").checked).toBe(true);
+    expect(root.querySelectorAll("[data-field=hostkeys] input")).toHaveLength(1);
+    expect(get(root, ".ssh-preview-item").textContent).toContain("from another computer");
+  });
+
+  it("asks for the keys again when a setup only has their names, until one is chosen", () => {
+    const onNamesChecked = vi.fn();
+    const show = () =>
+      SshAccessEditor({
+        hostKeys,
+        keyNames: ["id_rsa.pub"],
+        value: empty,
+        onChange: vi.fn(),
+        onNamesChecked,
+      });
+    const root = show();
+    expect(get(root, "[data-field=key-names]").textContent).toContain("id_rsa.pub");
+    const cb = get<HTMLInputElement>(root, "[data-hostkey='id_ed25519.pub']");
+    cb.checked = true;
+    fire(cb, "change");
+    expect(root.querySelector("[data-field=key-names]")).toBeNull();
+    get<HTMLButtonElement>(show(), "[data-field=key-names] button").click();
+    expect(onNamesChecked).toHaveBeenCalledTimes(2);
+  });
+
   it("emits the GitHub username live (input) but only fetches on blur (change)", () => {
     const onChange = vi.fn();
     const onGithubUser = vi.fn();

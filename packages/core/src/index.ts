@@ -350,6 +350,7 @@ export {
   parseSecretRef,
   resolveSecrets,
 } from "./secrets";
+export { sshKeyIdentity } from "./ssh-key";
 export type { StaticIp, StaticIpErrors, StaticIpValidation } from "./static-ip";
 export { IPV4, normalizeStaticIp, validateStaticIp } from "./static-ip";
 export type { RemovalEntry } from "./strip";

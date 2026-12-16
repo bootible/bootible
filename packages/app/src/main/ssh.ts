@@ -15,12 +15,22 @@ import {
   type HostSshKey,
   parseVerifyOutput,
   readProbedManifest,
+  sshKeyIdentity,
   summarizeChecks,
   verifyPlan,
 } from "@bootible/core";
 import { isLastBuild, lastBuild } from "./build-state";
 import { hostOs } from "./errors";
-import { noKnownHosts, splitProbe, sshReachable, unreachable, verifyProbe } from "./verify-probe";
+import {
+  noKeyAccepted,
+  noKnownHosts,
+  refusedKeys,
+  signInAttempts,
+  splitProbe,
+  sshReachable,
+  unreachable,
+  verifyProbe,
+} from "./verify-probe";
 
 // ── host SSH integration (the key-picker replaces paste-a-key) ───────────────
 
@@ -120,17 +130,24 @@ function writeSshAlias(hostname: string, ip: string, username: string): void {
   writeFileSync(configPath, next, "utf8");
 }
 
+/** This computer's keys that have both halves, with the path of the private one. */
+function ownKeys(): { identity: string; path: string }[] {
+  return getHostSshKeys()
+    .map((k) => ({
+      identity: sshKeyIdentity(k.publicKey),
+      path: join(sshDir(), k.id.slice(0, -".pub".length)),
+    }))
+    .filter((k) => existsSync(k.path));
+}
+
 /** The private-key path on this machine matching one of the chosen public keys
  *  (so Verify can authenticate), or "" to let ssh use its default identities. */
 export function identityForKeys(keys: string[]): string {
   if (keys.length === 0) return "";
-  const hostKeys = getHostSshKeys();
+  const own = ownKeys();
   for (const k of keys) {
-    const match = hostKeys.find((h) => h.publicKey.trim() === k.trim());
-    if (match?.id.endsWith(".pub")) {
-      const priv = join(sshDir(), match.id.slice(0, -4));
-      if (existsSync(priv)) return priv;
-    }
+    const match = own.find((o) => o.identity === sshKeyIdentity(k));
+    if (match) return match.path;
   }
   return "";
 }
@@ -187,7 +204,7 @@ export async function verifyDevice(
     };
   }
   const target = `${user}@${ip}`;
-  const opts = [
+  const base = [
     "-o",
     "BatchMode=yes",
     // bootible re-images devices, so a device's SSH host key changes (and the
@@ -199,11 +216,21 @@ export async function verifyDevice(
     `UserKnownHostsFile=${noKnownHosts(hostOs())}`,
     "-o",
     "ConnectTimeout=8",
-    ...(mine && lastBuild.identity ? ["-i", lastBuild.identity, "-o", "IdentitiesOnly=yes"] : []),
   ];
-  const r = await runTool("ssh", [...opts, target, verifyProbe(os)], "", 20000);
-  if (!sshReachable(r.status)) {
-    return unreachable(r.stderr || r.error || "", hostOs());
+  const attempts = signInAttempts(
+    mine ? lastBuild.identity : "",
+    ownKeys().map((k) => k.path),
+  );
+  let opts = base;
+  let r: Awaited<ReturnType<typeof runTool>> | undefined;
+  for (const keys of attempts) {
+    opts = [...base, ...keys];
+    r = await runTool("ssh", [...opts, target, verifyProbe(os)], "", 20000);
+    if (sshReachable(r.status) || !refusedKeys(r.stderr)) break;
+  }
+  if (!r || !sshReachable(r.status)) {
+    const said = r?.stderr || r?.error || "";
+    return refusedKeys(said) ? noKeyAccepted(said) : unreachable(said, hostOs());
   }
   // Reachable → write the `ssh <hostname>` alias so the user can reach it
   // prompt-free from now on.
