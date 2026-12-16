@@ -14,6 +14,7 @@ import {
 import type { ExtraContents } from "./plan-table";
 import type { VolumeDir } from "./volume-files";
 import type { InstallImage } from "./windows-media";
+import { WriteCancelled } from "./writer-monitor";
 
 const plan = (): MediaPlan => deckReimageMediaPlan({ hostname: "deck" });
 
@@ -139,6 +140,52 @@ describe("runMacWriterJob", () => {
     await runMacWriterJob(job({ image: { url: "https://example.test/a.img.zip" } }), h.deps);
     expect(h.writes).toEqual([]);
     expect(h.lines.at(-1)).toMatchObject({ status: "cancelled" });
+  });
+
+  const UNFINISHED =
+    "Cancelled. The USB drive was erased and is not finished, so write it again before you use it.";
+
+  it.each([
+    "onProgress",
+    "onFiles",
+    "onCheck",
+  ] as const)("stops part-way through the write when cancelled, seen by %s", async (step) => {
+    let finished = false;
+    const h = harness({
+      writePlanToDisk: (o) => {
+        h.fs.set("/run/c.cancel", "");
+        o[step]?.(1, 2);
+        finished = true;
+        return { notWritten: [] } as never;
+      },
+    });
+    await runMacWriterJob(job({ image: { path: "/img" } }), h.deps);
+    expect(finished).toBe(false);
+    expect(h.lines.at(-1)).toEqual({ pct: 0, message: UNFINISHED, status: "cancelled" });
+    expect(h.fs.has("/run/l.lock")).toBe(false);
+  });
+
+  it("says the drive is untouched when the writer stopped before erasing it", async () => {
+    const h = harness({
+      writePlanToDisk: () => {
+        throw new WriteCancelled(false);
+      },
+    });
+    await runMacWriterJob(job({ image: { path: "/img" } }), h.deps);
+    expect(h.lines.at(-1)).toEqual({
+      pct: 0,
+      message: "Cancelled. Nothing on the USB drive was changed.",
+      status: "cancelled",
+    });
+  });
+
+  it("leaves saying it is erasing to a writer that asks for the password first", async () => {
+    const h = harness({
+      asksBeforeErasing: true,
+      writePlanToDisk: () => ({ notWritten: [] }) as never,
+    });
+    await runMacWriterJob(job({ image: { path: "/img" } }), h.deps);
+    expect(h.lines.some((l) => l.message === "Erasing the USB drive")).toBe(false);
   });
 
   it("does nothing when cancelled before it starts", async () => {

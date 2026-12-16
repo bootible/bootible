@@ -263,6 +263,14 @@ describe("writer monitor", () => {
     expect(h.ends[0]?.outcome).toBe("cancelled");
   });
 
+  it("on Linux, a cancel while the password prompt is open says to close it", () => {
+    const h = harness("linux");
+    h.monitor.feed(line(46, "Waiting for your password. Enter it in the prompt that opened."));
+    expect(h.monitor.requestCancel().message).toBe(
+      "Stopping. Nothing on the USB drive has been changed yet. If a password prompt is still open, close it.",
+    );
+  });
+
   it("cancel after the erase says so, and later steps stay 'cancelling'", () => {
     const h = harness();
     h.monitor.feed(line(55, "Copying Windows media"));

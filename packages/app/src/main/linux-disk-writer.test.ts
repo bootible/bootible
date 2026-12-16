@@ -4,6 +4,8 @@ import { join } from "node:path";
 import { deckProvisionMediaPlan, deckReimageMediaPlan, type MediaPlan } from "@bootible/core";
 import { describe, expect, it } from "vitest";
 import {
+  CANCELLED_ERASED,
+  CANCELLED_UNTOUCHED,
   copyList,
   missingTools,
   NOTHING_WRITTEN,
@@ -15,6 +17,7 @@ import {
   writePlanToLinuxDisk,
 } from "./linux-disk-writer";
 import type { VolumeDir } from "./volume-files";
+import { WriteCancelled } from "./writer-monitor";
 
 const provision = (): MediaPlan => ({ ...deckProvisionMediaPlan({}), table: "new-gpt" });
 
@@ -70,7 +73,7 @@ describe("rootScript", () => {
     patches: [{ file: "/tmp/w it's/patch-0.bin", offset: 1024 }],
     partitionIndex: 1,
     staging: "/tmp/w it's/files",
-    progressFile: "/tmp/run.ndjson",
+    cancelFile: "/tmp/w it's/run.cancel",
     eraseFromPct: 47,
   });
 
@@ -104,7 +107,7 @@ describe("rootScript", () => {
       patches: [],
       partitionIndex: 9,
       staging: "/tmp/files",
-      progressFile: "/tmp/run.ndjson",
+      cancelFile: "/tmp/run.cancel",
       eraseFromPct: 47,
     });
     expect(withBase).toContain("TOTAL=3000000000");
@@ -113,6 +116,34 @@ describe("rootScript", () => {
     );
     expect(withBase).toContain("PART='/dev/loop3p9'");
     expect(withBase).not.toContain("diskseq");
+  });
+
+  it("opens no file of the person's to write to, because systems refuse root that in /tmp", () => {
+    expect(script).not.toContain(">>");
+    expect(script).toContain("exec 3>&1 >/dev/null");
+    expect(script).toMatch(/say\(\) \{ printf .* >&3; \}/);
+  });
+
+  it("looks for a cancel before it erases, and again before every step after that", () => {
+    expect(script).toContain(`CANCEL='/tmp/w it'\\''s/run.cancel'`);
+    const erase = script.indexOf("wipefs --all");
+    const before = script.lastIndexOf(`quit_if_cancelled ${CANCELLED_UNTOUCHED}\n`, erase);
+    expect(before).toBeGreaterThan(script.indexOf("umount"));
+    expect(script.indexOf(`quit_if_cancelled ${CANCELLED_UNTOUCHED}`, erase)).toBe(-1);
+    for (const step of ["dd if=", `'mkfs.exfat'`, "cp -r", `cmp -s '`]) {
+      const at = script.indexOf(step, erase);
+      const check = script.lastIndexOf(`quit_if_cancelled ${CANCELLED_ERASED}`, at);
+      expect(check, step).toBeGreaterThan(erase);
+    }
+  });
+
+  it("locks the stick before it unmounts or erases it, so a desktop can't mount it part-way", () => {
+    const lock = script.indexOf("flock -x");
+    expect(lock).toBeGreaterThan(0);
+    expect(lock).toBeLessThan(script.indexOf("lsblk -nrpo"));
+    expect(lock).toBeLessThan(script.indexOf("wipefs --all"));
+    // udev waits for the lock, so waiting for udev would wait for ourselves.
+    expect(script).not.toContain("udevadm settle");
   });
 
   it("single-quotes for bash", () => {
@@ -156,7 +187,7 @@ describe("a Windows stick", () => {
       partitionIndex: 1,
       staging: "/tmp/files",
       extra: { list: "/tmp/extra.list", bytes: 14 },
-      progressFile: "/tmp/run.ndjson",
+      cancelFile: "/tmp/run.cancel",
       eraseFromPct: 50,
     });
     const order = [
@@ -195,6 +226,23 @@ describe("rootFailure", () => {
   });
 });
 
+describe("a cancelled write", () => {
+  it("says whether the stick had been erased", () => {
+    expect(rootFailure({ status: CANCELLED_UNTOUCHED }, "pkexec")).toEqual(
+      new WriteCancelled(false),
+    );
+    const erased = rootFailure({ status: CANCELLED_ERASED }, "pkexec");
+    expect(erased).toBeInstanceOf(WriteCancelled);
+    expect((erased as WriteCancelled).erased).toBe(true);
+  });
+
+  it("counts closing the password prompt after Cancel as the cancel, not as a failure", () => {
+    const closed = rootFailure({ status: 126 }, "pkexec", true);
+    expect(closed).toBeInstanceOf(WriteCancelled);
+    expect((closed as WriteCancelled).erased).toBe(false);
+  });
+});
+
 describe("writePlanToLinuxDisk", () => {
   const sys: Record<string, string> = {
     "/sys/block/sdb/size": "2097152\n",
@@ -210,6 +258,7 @@ describe("writePlanToLinuxDisk", () => {
       disk: "/dev/sdb",
       diskseq: 14,
       progressFile,
+      cancelFile: `${progressFile}.cancel`,
       eraseFromPct: 47,
       readSys: (p) => sys[p] ?? "",
       findTool: (t) => `/usr/bin/${t}`,
@@ -230,7 +279,11 @@ describe("writePlanToLinuxDisk", () => {
     // A new GPT is the protective MBR, the primary table and the backup table.
     expect(seen?.patches).toBeGreaterThanOrEqual(2);
     expect(report.partition.index).toBe(1);
-    expect(readFileSync(progressFile, "utf8")).toContain("Waiting for your password");
+    // Below the erase's percentage: nothing is erased while the prompt is open.
+    expect(JSON.parse(readFileSync(progressFile, "utf8"))).toMatchObject({
+      pct: 46,
+      message: expect.stringContaining("Waiting for your password"),
+    });
     // The staged files hold secrets, so they are gone afterwards.
     const staging = /cp -r '([^']+)'/.exec(seen?.script ?? "")?.[1] ?? "";
     expect(existsSync(staging)).toBe(false);
@@ -243,6 +296,7 @@ describe("writePlanToLinuxDisk", () => {
         plan: provision(),
         disk: "/dev/sdb",
         progressFile: join(tmpdir(), "unused.ndjson"),
+        cancelFile: join(tmpdir(), "unused.cancel"),
         eraseFromPct: 47,
         readSys: (p) => sys[p] ?? "",
         findTool: (t) => (t === "mkfs.exfat" ? null : `/usr/bin/${t}`),
@@ -260,6 +314,7 @@ describe("writePlanToLinuxDisk", () => {
         plan: { ...provision(), table: "keep" },
         disk: "/dev/sdb",
         progressFile: join(tmpdir(), "unused.ndjson"),
+        cancelFile: join(tmpdir(), "unused.cancel"),
         eraseFromPct: 47,
         runAsRoot: () => {},
       }),

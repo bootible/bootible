@@ -24,7 +24,7 @@ While you work, Claude reads the logs, the network and ADB, so you only do what 
 
 ## Before you start
 
-- **Use release `v2.0.0-alpha.3`**, made with the steps in [CODE_SIGNING_POLICY.md](../../../CODE_SIGNING_POLICY.md). It is the first release with the Mac app. Claude checks the release's files before you publish.
+- **Use release `v2.0.0-alpha.4`**, made with the steps in [CODE_SIGNING_POLICY.md](../../../CODE_SIGNING_POLICY.md). Claude checks the release's files before you publish.
 - **Uninstall test copies.** Remove any test build of the Android app from the Thor and your phone, because a test copy is signed with a different key. On Windows machines, delete the old portable `bootible.exe`.
 
 ## Session 1: the Mac writes both reimage sticks
@@ -91,11 +91,11 @@ This covers items 20, 21, 23, 24, 30 and 16 (Thor).
 
 ## Session 5: updates
 
-Start from alpha.2 on the Ally and the Thor, with `v2.0.0-alpha.3` published.
+Start from alpha.2 on the Ally and the Thor, and alpha.3 on the Mac, with `v2.0.0-alpha.4` published.
 
-- On the Ally, **Restart to update** appears. Press it, and the app comes back as alpha.3.
-- On the Thor, **Install update** appears. Confirm it, and the app comes back as alpha.3.
-- On the Mac, alpha.3 is the first release, so its update is seen with the release after it.
+- On the Ally, **Restart to update** appears. Press it, and the app comes back as alpha.4.
+- On the Thor, **Install update** appears. Confirm it, and the app comes back as alpha.4.
+- On the Mac, **Restart to update** appears too. Press it, and the app comes back as alpha.4.
 
 This tests both update paths on real devices. Claude also checks the Windows update on the Qualcomm laptop.
 

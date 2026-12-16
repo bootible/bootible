@@ -34,7 +34,7 @@ this file is the order of work, not those plans.
   not been tried there.
 - **Releases:** the [releases page](https://github.com/bootible/bootible/releases) has the
   Windows, Linux and Android apps from v2.0.0-alpha.2, and the Mac app from
-  v2.0.0-alpha.3. All are pre-releases.
+  v2.0.0-alpha.3. The Linux app can write a stick from v2.0.0-alpha.4. All are pre-releases.
 - **Hardware-validated:** Deck provision and full reimage, ROG clean install from a stick
   (27–29 Nov); the browser setup page on a real Ally (6–7 Dec); phone sign-in on a PC,
   a phone, a Deck and an Ally against staging (7 Dec); the real-device session

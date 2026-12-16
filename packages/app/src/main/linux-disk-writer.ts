@@ -11,7 +11,16 @@
  * makes the file system, and copies the files on: the staged ones, and for a
  * Windows stick the installer's, read where they are. Then it mounts the stick
  * again and compares every file with what was copied. It reports progress as JSON
- * lines in the job's progress file, as the Windows and Mac writers do.
+ * lines, as the Windows and Mac writers do, on its standard output: the job's
+ * progress file, which this process opens. Root can't open it itself, because
+ * most systems refuse to let even root write to someone else's file in /tmp
+ * (fs.protected_regular). The job's cancel file stops it before each step and
+ * between pieces of the long ones.
+ *
+ * The script holds a lock on the stick from start to end. udev leaves a locked
+ * disk alone (systemd.io/BLOCK_DEVICE_LOCKING), so the desktop isn't told of the
+ * new file system until it is finished: one that mounted it part-way would make
+ * the format or the check fail as busy.
  *
  * The script needs only util-linux, coreutils, findutils, diffutils and the
  * plan's mkfs tool (dosfstools or exfatprogs), all on SteamOS and the common desktop systems.
@@ -44,6 +53,7 @@ import {
 } from "./plan-table";
 import { READ_BACK_FAILED } from "./read-back";
 import { mergeInto, readFolder, totalBytes, type VolumeDir } from "./volume-files";
+import { WriteCancelled } from "./writer-monitor";
 
 /** Bytes the plan writes at a place on the disk. */
 export interface Patch {
@@ -122,7 +132,7 @@ const MKFS: Readonly<Record<MediaPlan["partition"]["filesystem"], (label: string
 export function toolsFor(plan: MediaPlan): string[] {
   const mkfs = MKFS[plan.partition.filesystem](plan.partition.label)[0] as string;
   const copying = ["mount", "umount", "cp", "find", "cmp", "sync"];
-  return ["dd", "wipefs", "blockdev", "partx", "lsblk", ...copying, mkfs];
+  return ["flock", "dd", "wipefs", "blockdev", "partx", "lsblk", ...copying, mkfs];
 }
 
 export interface RootScriptOptions {
@@ -140,7 +150,8 @@ export interface RootScriptOptions {
   staging: string;
   /** Files copied from where they are, for a Windows stick. */
   extra?: ExtraList;
-  progressFile: string;
+  /** The person asked to stop when this file exists. */
+  cancelFile: string;
   eraseFromPct: number;
 }
 
@@ -170,6 +181,11 @@ const EACH_ROW =
 /** Copied at once, and reported after each. */
 const PIECE = 64 * 1024 * 1024;
 
+/** Exit codes of a script the person stopped. No tool it runs uses them. */
+export const CANCELLED_UNTOUCHED = 90;
+export const CANCELLED_ERASED = 91;
+const STOP_IF_CANCELLED = `quit_if_cancelled ${CANCELLED_ERASED}`;
+
 /** Copy the listed files onto the stick, reporting from `from` to `to` percent.
  *  A large file goes in pieces that each reach the stick before the next, so the
  *  percentage is what has been written and not what is waiting in memory. */
@@ -183,10 +199,12 @@ function copyExtra(extra: ExtraList, from: number, to: number): string[] {
     `  if [ "$pct" -gt "$SHOWN" ]; then SHOWN=$pct; say "$pct" "Copying Windows media to the USB drive"; fi`,
     "}",
     EACH_ROW,
+    `  ${STOP_IF_CANCELLED}`,
     `  if [ -z "$src" ]; then mkdir -p "$MNT/$rel"; continue; fi`,
     `  if [ "$size" -le ${PIECE} ]; then cp "$src" "$MNT/$rel"; copied "$size"; continue; fi`,
     "  i=0",
     `  while [ $((i * ${PIECE})) -lt "$size" ]; do`,
+    `    ${STOP_IF_CANCELLED}`,
     `    dd if="$src" of="$MNT/$rel" bs=4M skip=$((i * 16)) seek=$((i * 16)) count=16 iflag=fullblock conv=notrunc,fdatasync status=none`,
     `    left=$((size - i * ${PIECE}))`,
     `    if [ "$left" -gt ${PIECE} ]; then left=${PIECE}; fi`,
@@ -198,7 +216,8 @@ function copyExtra(extra: ExtraList, from: number, to: number): string[] {
 }
 
 /** Mount the stick afresh, so its files come from the stick and not from memory,
- *  and compare each with the one it was copied from. */
+ *  and compare each with the one it was copied from, a large one in pieces. The
+ *  last piece is compared to the end of both files, so a longer copy is caught. */
 function checkFiles(staging: string, extra?: ExtraList): string[] {
   const bad = `{ echo "${READ_BACK_FAILED}: $rel" >&2; exit 1; }`;
   const checkExtra = (list: ExtraList) => [
@@ -206,10 +225,22 @@ function checkFiles(staging: string, extra?: ExtraList): string[] {
     "SHOWN=0",
     EACH_ROW,
     `  if [ -z "$src" ]; then continue; fi`,
-    `  cmp -s "$src" "$MNT/$rel" || ${bad}`,
-    "  CHECKED=$((CHECKED + size))",
-    `  part=$((CHECKED * 100 / ${Math.max(list.bytes, 1)}))`,
-    `  if [ "$part" -gt "$SHOWN" ]; then SHOWN=$part; say $((95 + part / 25)) "Checking the USB drive: $part%"; fi`,
+    "  at=0",
+    "  while :; do",
+    `    ${STOP_IF_CANCELLED}`,
+    "    left=$((size - at))",
+    `    if [ "$left" -gt ${PIECE} ]; then`,
+    `      left=${PIECE}`,
+    `      cmp -s "$src" "$MNT/$rel" -i "$at" -n "$left" || ${bad}`,
+    "    else",
+    `      cmp -s "$src" "$MNT/$rel" -i "$at" || ${bad}`,
+    "    fi",
+    "    at=$((at + left))",
+    "    CHECKED=$((CHECKED + left))",
+    `    part=$((CHECKED * 100 / ${Math.max(list.bytes, 1)}))`,
+    `    if [ "$part" -gt "$SHOWN" ]; then SHOWN=$part; say $((95 + part / 25)) "Checking the USB drive: $part%"; fi`,
+    `    if [ "$at" -ge "$size" ]; then break; fi`,
+    "  done",
     `done < ${sq(list.list)}`,
   ];
   return [
@@ -218,6 +249,7 @@ function checkFiles(staging: string, extra?: ExtraList): string[] {
     `say 95 "Checking the USB drive"`,
     ...(extra ? checkExtra(extra) : []),
     "while IFS= read -r -d '' rel; do",
+    `  ${STOP_IF_CANCELLED}`,
     `  cmp -s ${sq(staging)}/"$rel" "$MNT/$rel" || ${bad}`,
     `done < <(cd ${sq(staging)} && find . -type f -print0)`,
     'umount "$MNT"',
@@ -240,8 +272,11 @@ export function rootScript(o: RootScriptOptions): string {
     "export LC_ALL=C",
     `DEV=${sq(o.device)}`,
     `PART=${sq(part)}`,
-    `PROGRESS=${sq(o.progressFile)}`,
-    `say() { printf '{"pct":%d,"message":"%s","status":"running"}\\n' "$1" "$2" >> "$PROGRESS"; }`,
+    `CANCEL=${sq(o.cancelFile)}`,
+    "# Progress goes to the standard output; nothing else may.",
+    "exec 3>&1 >/dev/null",
+    `say() { printf '{"pct":%d,"message":"%s","status":"running"}\\n' "$1" "$2" >&3; }`,
+    `quit_if_cancelled() { if [ -e "$CANCEL" ]; then exit "$1"; fi; }`,
     `stop() { echo "$1" >&2; exit ${NOTHING_WRITTEN}; }`,
     `for tool in ${toolsFor(o.plan).map(sq).join(" ")}; do`,
     `  command -v "$tool" >/dev/null || stop "This computer is missing $tool, so nothing was written."`,
@@ -253,10 +288,22 @@ export function rootScript(o: RootScriptOptions): string {
           `[ "$(cat /sys/block/${name}/diskseq)" = ${sq(String(o.diskseq))} ] || stop "The USB drive changed after it was chosen, so nothing was written. Choose it again."`,
         ]),
     `[ "$(cat /sys/block/${name}/size)" = ${sq(o.size512)} ] || stop "The USB drive changed after it was chosen, so nothing was written. Choose it again."`,
+    `quit_if_cancelled ${CANCELLED_UNTOUCHED}`,
+    "MNT=",
+    "# Whatever happens, unmount the stick, then let the system look at it afresh.",
+    "finish() {",
+    '  if [ -n "$MNT" ]; then umount "$MNT" 2>/dev/null || true; rmdir "$MNT" 2>/dev/null || true; fi',
+    "  flock -u 9 2>/dev/null || true",
+    '  udevadm trigger --action=change "$DEV" "$PART" 2>/dev/null || true',
+    "}",
+    "trap finish EXIT",
+    'exec 9<"$DEV"',
+    `flock -x -w 30 9 || stop "Another program is using the USB drive, so nothing was written. Close it and press Write again."`,
     "# Anything mounted from the stick is unmounted first; if that fails, nothing is written.",
     `lsblk -nrpo NAME,MOUNTPOINT "$DEV" | while read -r node mnt; do`,
     `  if [ -n "$mnt" ]; then umount "$node" || stop "A window or program is using the USB drive, so nothing was written. Close it and press Write again."; fi`,
     "done",
+    `quit_if_cancelled ${CANCELLED_UNTOUCHED}`,
     `say ${erase} "Erasing the USB drive"`,
     `wipefs --all --quiet "$DEV"`,
   ];
@@ -267,13 +314,15 @@ export function rootScript(o: RootScriptOptions): string {
       `TOTAL=${o.base.bytes}`,
       "i=0",
       `while [ $((i * ${chunk})) -lt "$TOTAL" ]; do`,
-      `  dd if="$BASE" of="$DEV" bs=4M skip=$((i * 16)) seek=$((i * 16)) count=16 iflag=fullblock status=none`,
+      `  ${STOP_IF_CANCELLED}`,
+      `  dd if="$BASE" of="$DEV" bs=4M skip=$((i * 16)) seek=$((i * 16)) count=16 iflag=fullblock conv=fdatasync status=none`,
       "  i=$((i + 1))",
       `  done_bytes=$((i * ${chunk})); [ "$done_bytes" -gt "$TOTAL" ] && done_bytes=$TOTAL`,
       `  say $((${erase} + done_bytes * ${90 - erase} / TOTAL)) "Writing SteamOS to the USB drive"`,
       "done",
     );
   }
+  lines.push(STOP_IF_CANCELLED);
   for (const p of o.patches) {
     lines.push(`dd if=${sq(p.file)} of="$DEV" bs=512 seek=${p.offset / 512} status=none`);
   }
@@ -281,16 +330,16 @@ export function rootScript(o: RootScriptOptions): string {
     "sync",
     'blockdev --flushbufs "$DEV"',
     `blockdev --rereadpt "$DEV" 2>/dev/null || partx --update "$DEV"`,
-    "command -v udevadm >/dev/null && udevadm settle || true",
     `for _ in $(seq 1 50); do [ -b "$PART" ] && break; sleep 0.2; done`,
     `[ -b "$PART" ] || { echo "The new partition did not appear on the USB drive. Unplug it, plug it back in and press Write again." >&2; exit 1; }`,
+    STOP_IF_CANCELLED,
     `say ${o.extra ? erase + 1 : 91} "Formatting the USB drive"`,
     `wipefs --all --quiet "$PART"`,
-    `${mkfs} "$PART" >/dev/null`,
+    `${mkfs} "$PART"`,
     "MNT=$(mktemp -d /tmp/bootible-mnt.XXXXXX)",
-    `trap 'umount "$MNT" 2>/dev/null || true; rmdir "$MNT" 2>/dev/null || true' EXIT`,
     'mount "$PART" "$MNT"',
     ...(o.extra ? copyExtra(o.extra, erase + 1, 94) : []),
+    STOP_IF_CANCELLED,
     `say ${o.extra ? 94 : 95} "Copying your setup files"`,
     `cp -r ${sq(o.staging)}/. "$MNT"/`,
     "sync",
@@ -329,19 +378,27 @@ export interface LinuxWriteOptions {
    *  gathered on this computer before the stick is erased, and what it holds. */
   extra?: { root: VolumeDir; contents: ExtraContents };
   progressFile: string;
+  /** The person asked to stop when this file exists. */
+  cancelFile: string;
   eraseFromPct: number;
   elevate?: Elevate;
   /** Reads a /sys file (the disk's size and sector size). */
   readSys?: (path: string) => string;
-  /** Runs the script as root and returns; throws with the script's error output. */
-  runAsRoot?: (script: string, elevate: Elevate) => void;
+  /** Runs the script as root with its output added to the progress file, and
+   *  returns; throws as execFileSync does, with the exit code and error output. */
+  runAsRoot?: (script: string, elevate: Elevate, progressFile: string) => void;
   findTool?: (tool: string) => string | null;
 }
 
 /** What a failed run of the script means, in words for the person. */
-export function rootFailure(error: unknown, elevate: Elevate): Error {
+export function rootFailure(error: unknown, elevate: Elevate, cancelled = false): Error {
   const e = error as { status?: number | null; stderr?: string | Buffer; message?: string };
   const said = String(e.stderr ?? "").trim();
+  if (e.status === CANCELLED_ERASED) return new WriteCancelled(true);
+  if (e.status === CANCELLED_UNTOUCHED) return new WriteCancelled(false);
+  // The password prompt never ran the script.
+  const refused = elevate === "pkexec" && (e.status === 126 || e.status === 127);
+  if (refused && cancelled) return new WriteCancelled(false);
   if (elevate === "pkexec" && e.status === 126) {
     return new Error("The password prompt was closed, so nothing was written.");
   }
@@ -353,17 +410,18 @@ export function rootFailure(error: unknown, elevate: Elevate): Error {
   return new Error(said.split("\n").pop() || e.message || "The USB writer stopped.");
 }
 
-function defaultRunAsRoot(script: string, elevate: Elevate): void {
+function defaultRunAsRoot(script: string, elevate: Elevate, progressFile: string): void {
   const asRoot = process.getuid?.() === 0;
   const [cmd, args] = asRoot
     ? ["bash", [script]]
     : elevate === "sudo"
       ? ["sudo", ["-n", "bash", script]]
       : ["pkexec", ["/bin/bash", script]];
+  const progress = openSync(progressFile, "a");
   try {
-    execFileSync(cmd, args, { stdio: ["ignore", "ignore", "pipe"], encoding: "utf8" });
-  } catch (error) {
-    throw rootFailure(error, elevate);
+    execFileSync(cmd, args, { stdio: ["ignore", progress, "pipe"], encoding: "utf8" });
+  } finally {
+    closeSync(progress);
   }
 }
 
@@ -443,7 +501,7 @@ export function writePlanToLinuxDisk(o: LinuxWriteOptions): PlanWriteReport {
         partitionIndex: planned.index,
         staging,
         extra,
-        progressFile: o.progressFile,
+        cancelFile: o.cancelFile,
         eraseFromPct: o.eraseFromPct,
       }),
       { mode: 0o700 },
@@ -451,11 +509,15 @@ export function writePlanToLinuxDisk(o: LinuxWriteOptions): PlanWriteReport {
     if (elevate === "pkexec") {
       writeFileSync(
         o.progressFile,
-        `${JSON.stringify({ pct: o.eraseFromPct, message: "Waiting for your password. Enter it in the prompt that opened.", status: "running" })}\n`,
+        `${JSON.stringify({ pct: o.eraseFromPct - 1, message: "Waiting for your password. Enter it in the prompt that opened.", status: "running" })}\n`,
         { flag: "a" },
       );
     }
-    runAsRoot(script, elevate);
+    try {
+      runAsRoot(script, elevate, o.progressFile);
+    } catch (error) {
+      throw rootFailure(error, elevate, existsSync(o.cancelFile));
+    }
     return {
       partition: { index: planned.index, firstLba: planned.firstLba, lastLba: planned.lastLba },
       notWritten: notWrittenHere(plan, o.extra?.contents),
