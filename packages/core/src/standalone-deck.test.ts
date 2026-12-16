@@ -53,11 +53,13 @@ describe("generateDeckProvision without the standalone option", () => {
     // And on 12 December 2026: the Steam keyboard fit is a new step, on by default,
     // and Proton-GE and StickDeck ask GitHub's API for their newest release only as a fallback.
     // And the port the device announces on moved from 50474 to 24474.
+    // And on 16 December 2026: the closing lines say "your computer", not "your
+    // PC", and name the app's "Find my device".
     expect(sha(generateDeckProvision({}))).toBe(
       "96209dc864267e6832ca6a5a76374fbc5d96e3aff86f63c3205c083ca396546d",
     );
     expect(sha(generateDeckProvision(full))).toBe(
-      "f17fa293d5e286454de7d896ed10607d373fc976ddc9ac1c1fb3424f92c955a4",
+      "6933b0df062b67ebff0be85ae004a65e0a91940fcf8d7a732a0db924a20e2956",
     );
   });
 });

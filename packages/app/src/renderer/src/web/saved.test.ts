@@ -308,7 +308,7 @@ describe("the list", () => {
     await enterSaved(client);
     expect(heading().textContent).toBe("Your saved profiles");
     expect(view().textContent).toContain(
-      "No saved profiles yet. Save one from the bootible app on your PC.",
+      "No saved profiles yet. Save one from the bootible app on your computer.",
     );
     expect(cards()).toHaveLength(0);
   });

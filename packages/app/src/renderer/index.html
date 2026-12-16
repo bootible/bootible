@@ -29,7 +29,7 @@
         <form method="dialog">
           <h2 class="shell-dialog-title" id="signout-title">Sign out of bootible?</h2>
           <p class="shell-dialog-body" id="signout-body">
-            Your profiles stay on this PC. They stop syncing until you sign in again, and
+            Your profiles stay on this computer. They stop syncing until you sign in again, and
             you'll need your sync passphrase to unlock your saved secrets.
           </p>
           <div class="shell-dialog-actions">
@@ -50,7 +50,7 @@
       <!-- Shown while the launch-time session check is slow (see main.ts boot). -->
       <div class="boot-wait" id="boot-wait" hidden>
         <p class="boot-wait-text" role="status"><span class="boot-spinner" aria-hidden="true"></span>Connecting…</p>
-        <p class="boot-wait-sub">Checking your bootible account. You can carry on without it; your profiles stay on this PC.</p>
+        <p class="boot-wait-sub">Checking your bootible account. You can carry on without it; your profiles stay on this computer.</p>
         <button class="btn-ghost" id="boot-offline" type="button">Continue offline</button>
       </div>
 
@@ -126,7 +126,7 @@
           <div class="synckey-card">
             <h1 class="setup-title" id="synckey-title">Set a sync passphrase</h1>
             <p class="setup-sub" id="synckey-sub">
-              This encrypts your saved secrets before they leave this PC. We can't see it or
+              This encrypts your saved secrets before they leave this computer. We can't see it or
               reset it. You'll also get a one-time recovery code.
             </p>
 
@@ -151,7 +151,7 @@
               <button class="btn-primary" id="synckey-submit" type="submit">Set passphrase</button>
               <button class="welcome-skip" id="synckey-own-toggle" type="button">Set my own passphrase instead</button>
               <button class="welcome-skip" id="synckey-recovery-toggle" type="button" hidden>Use a recovery code instead</button>
-              <button class="welcome-skip" id="synckey-later" type="button" data-cancel>Not now, keep profiles on this PC only</button>
+              <button class="welcome-skip" id="synckey-later" type="button" data-cancel>Not now, keep profiles on this computer only</button>
               <p class="auth-msg auth-msg--error" id="synckey-error" role="alert" hidden></p>
               <p class="auth-msg auth-msg--ok" id="synckey-status" role="status" hidden></p>
             </form>

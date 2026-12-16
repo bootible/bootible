@@ -316,6 +316,9 @@ jobs:
           path: ${{ env.APP_DIR }}
           retention-days: 7
           if-no-files-found: error
+      - name: Download and run ADB as the app does
+        shell: bash
+        run: npx tsx test/matrix/hosts/adb-download.mts
       - name: Install Sunshine and Moonlight as the app does on a Mac
         if: matrix.host.host == 'mac-arm64'
         shell: bash

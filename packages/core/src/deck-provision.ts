@@ -855,7 +855,7 @@ function beaconBlock(cfg: DeckConfig): string {
   // buildId + port + user cross as argv (NOT interpolated into the python source),
   // so a hostile value can't break out. The heredoc is single-quoted → the python
   // body is literal; only the argv on the command line is shell-expanded.
-  return `say "Reporting back to bootible on your PC"
+  return `say "Reporting back to bootible on your computer"
 nohup python3 - ${shq(cfg.buildId)} ${BEACON_PORT} "$USER" >/dev/null 2>&1 <<'BOOTIBLE_BEACON' &
 import sys, socket, time, json
 build_id = sys.argv[1]
@@ -882,7 +882,7 @@ for _ in range(120):
         pass
     time.sleep(5)
 BOOTIBLE_BEACON
-ok "this Deck will report 'done' to bootible for ~10 min — open Watch on your PC"`;
+ok "this Deck will report 'done' to bootible for ~10 min — open Find my device on your computer"`;
 }
 
 /** Set the chosen browser as SteamOS's default (only if it was installed). Uses

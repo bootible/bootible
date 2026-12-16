@@ -16,7 +16,7 @@ export const ENSURE_RUN_ONCE = `if (-not (Test-Path '${RUN_ONCE_KEY}')) { New-It
 /** What the handheld says when apps left for sign-in still have not installed.
  *  APPS is replaced on the device with the apps' winget ids. */
 export const INSTALL_NOTICE_TEXT =
-  'bootible could not install: APPS. Open bootible on your PC and choose "Verify existing device" to check again.';
+  'bootible could not install: APPS. Open bootible on your computer and choose "Verify existing device" to check again.';
 
 /**
  * The lines that write install-notice.ps1 beside the sign-in installs. It reads

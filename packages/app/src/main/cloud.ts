@@ -30,6 +30,7 @@ import {
   REQUEST_TIMEOUT_MS,
   STATUS_TIMEOUT_MS,
 } from "./cloud-errors";
+import { hostOs, thisComputer } from "./errors";
 import { makeLocalStore } from "./profiles-store";
 import { decodeSessions, encodeSessions, type SavedSessions, withSession } from "./session-store";
 import {
@@ -403,7 +404,7 @@ async function runSocialSignIn(provider: string): Promise<SocialResult> {
     server.on("error", () =>
       finish({
         ok: false,
-        error: "Couldn't start sign-in on this PC. Close other copies of bootible and try again.",
+        error: `Couldn't start sign-in on ${thisComputer(hostOs())}. Close other copies of bootible and try again.`,
       }),
     );
     server.listen(0, "127.0.0.1", () => {

@@ -820,7 +820,7 @@ for ($i = 0; $i -lt 120; $i++) {
 Set-Content "$Root\\beacon.ps1" -Value $beaconBody -Encoding ascii
 try {
   Start-Process powershell -WindowStyle Hidden -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File',"$Root\\beacon.ps1"
-  Write-Strip 'beacon broadcasting (~10 min) — open bootible "Find my device" on your PC'
+  Write-Strip 'beacon broadcasting (~10 min) — open bootible "Find my device" on your computer'
 } catch { Write-Strip "  beacon failed: $_" }
 
 Write-Strip 'Review C:\\bootible\\inventory-*.txt and send them back so we can tighten the strip list.'

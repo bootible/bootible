@@ -1,3 +1,4 @@
+import { thisComputer } from "../../lib/host";
 import { registerRoute } from "../../lib/router";
 import wordlistRaw from "../../wordlist.txt?raw";
 import { canLeave, refreshAccount, refreshSync, renderSync } from "./account-menu";
@@ -143,7 +144,7 @@ function configureSyncKey(mode: SyncMode, detail?: string): void {
       sub.textContent =
         mode === "reset"
           ? "Recovered. Choose a new passphrase to lock your synced secrets. Your recovery code stays the same."
-          : "This encrypts your saved secrets before they leave this PC. We can't see it or reset it. Save it in your password manager; you'll also get a one-time recovery code.";
+          : `This encrypts your saved secrets before they leave ${thisComputer()}. We can't see it or reset it. Save it in your password manager; you'll also get a one-time recovery code.`;
     }
     if (submit) submit.textContent = mode === "reset" ? "Set new passphrase" : "Set passphrase";
     ownToggle?.removeAttribute("hidden");
@@ -166,7 +167,8 @@ function configureSyncKey(mode: SyncMode, detail?: string): void {
   recToggle?.removeAttribute("hidden");
   if (mode === "unlock") {
     if (title) title.textContent = "Unlock your synced secrets";
-    if (sub) sub.textContent = "Enter your sync passphrase to decrypt your secrets on this PC.";
+    if (sub)
+      sub.textContent = `Enter your sync passphrase to decrypt your secrets on ${thisComputer()}.`;
     if (pass) pass.placeholder = "";
     if (submit) submit.textContent = "Unlock";
     if (recToggle) recToggle.textContent = "Use a recovery code instead";

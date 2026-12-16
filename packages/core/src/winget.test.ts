@@ -313,7 +313,7 @@ describe.skipIf(!PS)("generateTwoPassInstall (PowerShell)", () => {
       { encoding: "utf8", timeout: 30000 },
     );
     expect(text.stdout.trim()).toBe(
-      'bootible could not install: Fail.App, Other.App. Open bootible on your PC and choose "Verify existing device" to check again.',
+      'bootible could not install: Fail.App, Other.App. Open bootible on your computer and choose "Verify existing device" to check again.',
     );
   }, 90000);
 

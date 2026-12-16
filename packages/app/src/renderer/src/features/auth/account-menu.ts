@@ -1,6 +1,7 @@
 // The header's account menu and the two header actions that can throw work away:
 // Sign out and the brand "home" button. Both are refused while a long job runs or
 // while a one-time code is on screen, with a short message saying why.
+import { thisComputer } from "../../lib/host";
 import { session, setAccountSkipped } from "../../lib/session";
 import { cloud as cloudHandle } from "./shared";
 
@@ -28,7 +29,8 @@ export function syncEntry(key: SyncKeyState): { state: string; action: string | 
   if (!key.signedIn) return null;
   if (key.unlocked) return { state: "Sync is on", action: null };
   if (key.checkFailed) return { state: "Sync couldn't be checked", action: "Check sync again" };
-  if (key.hasServerKey) return { state: "Sync is locked on this PC", action: "Unlock sync" };
+  if (key.hasServerKey)
+    return { state: `Sync is locked on ${thisComputer()}`, action: "Unlock sync" };
   return { state: "Sync is off", action: "Set a sync passphrase" };
 }
 
