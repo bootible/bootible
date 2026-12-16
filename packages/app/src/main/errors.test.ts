@@ -8,6 +8,7 @@ import {
   UAC_DECLINED,
   WINDOWS_DOWNLOAD_PAGE,
 } from "./errors";
+import { READ_BACK_FAILED } from "./read-back";
 
 describe("explain", () => {
   it("maps a declined admin prompt to a next step and keeps the raw text", () => {
@@ -143,6 +144,19 @@ describe("explain", () => {
       explain("deck-write", "EPERM: operation not permitted, open '/Volumes/X/a'", "mac").link,
     ).toBeUndefined();
     expect(explain("deck-write", raw, "linux").link).toBeUndefined();
+  });
+
+  it("says not to use a drive that can't be read back, whatever the system called it", () => {
+    for (const raw of [
+      `${READ_BACK_FAILED} at byte 6291456: ENXIO: no such device or address, read`,
+      `${READ_BACK_FAILED} at byte 6291456: EPERM: operation not permitted, read`,
+      `${READ_BACK_FAILED} at byte 512: it holds different data from what was written.`,
+    ]) {
+      const e = explain("deck-write", raw, "mac");
+      expect(e.message).toMatch(/didn't give the data back correctly, so don't use it/);
+      expect(e.message).toMatch(/use another USB drive/);
+      expect(e.detail).toBe(raw);
+    }
   });
 
   it("falls back per context and omits detail when there is no raw text", () => {

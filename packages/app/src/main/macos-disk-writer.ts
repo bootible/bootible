@@ -9,7 +9,9 @@
  * the plan's files and whatever the caller gathered beside them already in it.
  * A Mac whose management refuses to mount USB sticks, and a macOS that no
  * longer loads its exFAT driver from the command line, still get a complete
- * stick. diskutil is used only to read the disk's details and to unmount.
+ * stick. Before it finishes, everything written is read back and checked
+ * (read-back.ts), so a stick that can't give its data back is never called
+ * ready. diskutil is used only to read the disk's details and to unmount.
  *
  * Opening the raw device needs root. The app runs this in a child process it
  * starts with an administrator prompt; CI runs it under sudo. It refuses the
@@ -32,6 +34,7 @@ import {
   type WriteProgress,
   writePlanTable,
 } from "./plan-table";
+import { withReadBack } from "./read-back";
 import {
   mergeInto,
   readFolder,
@@ -117,6 +120,8 @@ export interface DiskWriteOptions {
   extra?: { root: VolumeDir; contents: ExtraContents };
   /** Called as the files are written onto the stick. */
   onFiles?: VolumeProgress;
+  /** Called as the stick is read back and checked. */
+  onCheck?: VolumeProgress;
 }
 
 /** Carry out a plan on a whole disk. Throws before writing if the disk or plan can't be written here. */
@@ -146,7 +151,8 @@ export function writePlanToDisk(opts: DiskWriteOptions): PlanWriteReport {
     const fd = io.openRaw(raw);
     let partition: PlanWriteReport["partition"];
     try {
-      const rawDisk = rawDiskOf(fd, info.sizeBytes, info.blockSize);
+      const readBack = withReadBack(rawDiskOf(fd, info.sizeBytes, info.blockSize));
+      const rawDisk = readBack.disk;
       const planned = writePlanTable(plan, rawDisk, opts.baseImage, opts.onProgress);
       partition = planned ?? { index: 1, ...(kept as { firstLba: number; lastLba: number }) };
       WRITE_VOLUME[plan.partition.filesystem]({
@@ -158,6 +164,7 @@ export function writePlanToDisk(opts: DiskWriteOptions): PlanWriteReport {
         onProgress: opts.onFiles,
       });
       fsyncSync(fd);
+      readBack.verify(opts.onCheck);
     } finally {
       closeSync(fd);
     }

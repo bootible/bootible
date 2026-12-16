@@ -1,4 +1,5 @@
 import {
+  closeSync,
   mkdtempSync,
   openSync,
   readFileSync,
@@ -6,6 +7,7 @@ import {
   statSync,
   truncateSync,
   writeFileSync,
+  writeSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -19,6 +21,7 @@ import {
 import { afterEach, describe, expect, it } from "vitest";
 import { type DiskIo, parseDiskInfo, refusals, writePlanToDisk } from "./macos-disk-writer";
 import type { Runner } from "./plan-table";
+import { READ_BACK_FAILED } from "./read-back";
 
 const MiB = 1024 * 1024;
 
@@ -204,6 +207,33 @@ describe("writePlanToDisk", () => {
     expect(volume).toContain("windows setup");
     expect(volume).toContain("<x/>");
     expect(report.notWritten).toEqual(["the WiFi driver"]);
+  });
+
+  it("reads the stick back, and fails when it holds something else", () => {
+    const write = (onFiles?: (stick: string) => void) => {
+      const stick = image(256 * MiB);
+      const checks: Array<[number, number]> = [];
+      writePlanToDisk({
+        plan: { ...allyPlan(), files: [{ path: "a.txt", content: "hello" }] },
+        disk: "/dev/disk9",
+        run: fakeRunner([], 256 * MiB),
+        io: imageIo(stick),
+        onFiles: () => onFiles?.(stick),
+        onCheck: (done, total) => checks.push([done, total]),
+      });
+      return checks;
+    };
+    const [done, total] = write().at(-1) ?? [];
+    expect(done).toBeGreaterThan(0);
+    expect(done).toBe(total);
+    // The stick loses the partition's first sector while the files are written.
+    expect(() =>
+      write((stick) => {
+        const fd = openSync(stick, "r+");
+        writeSync(fd, Buffer.alloc(512, 0xff), 0, 512, 2048 * 512);
+        closeSync(fd);
+      }),
+    ).toThrow(`${READ_BACK_FAILED} at byte ${2048 * 512}`);
   });
 
   it("writes exFAT into the stick's own first partition for a setup-only stick", () => {

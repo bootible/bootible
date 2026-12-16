@@ -91,6 +91,23 @@ describe("runMacWriterJob", () => {
     expect(pcts).toContain(47);
   });
 
+  it("shows the check after writing, and is done only once it has passed", async () => {
+    const h = harness({
+      writePlanToDisk: (o) => {
+        o.onProgress?.(2, 2);
+        for (const done of [0, 1, 2, 3, 4]) o.onCheck?.(done, 4);
+        return { notWritten: [] } as never;
+      },
+    });
+    await runMacWriterJob(job({ image: { path: "/keep/steamos.img" } }), h.deps);
+    const checks = h.lines.filter((l) => /Checking the USB drive/.test(l.message));
+    expect(checks.map((l) => l.message)).toEqual(
+      [0, 25, 50, 75, 100].map((n) => `Checking the USB drive: ${n}%`),
+    );
+    expect(checks.map((l) => l.pct)).toEqual([95, 96, 97, 98, 99]);
+    expect(h.lines.at(-1)).toMatchObject({ pct: 100, status: "done" });
+  });
+
   it("writes a kept image without downloading", async () => {
     const h = harness();
     await runMacWriterJob(job({ image: { path: "/keep/steamos.img" } }), h.deps);
