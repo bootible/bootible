@@ -8,6 +8,7 @@
  * Electron here: only Node and the writer modules, bundled by electron-vite as
  * their own entry.
  */
+import "./network";
 import { execFileSync } from "node:child_process";
 import {
   appendFileSync,
