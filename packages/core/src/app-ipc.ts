@@ -99,6 +99,7 @@ export const CHANNELS = {
   sshHostKeys: "ssh:host-keys",
   stripkitDisk: "stripkit:disk",
   stripkitUsb: "stripkit:usb",
+  stripkitWriteUsb: "stripkit:write-usb",
   usbCancel: "usb:cancel",
   usbDisks: "usb:disks",
   usbEarlier: "usb:earlier",
@@ -401,7 +402,7 @@ export interface UsbDisk {
 }
 
 /** Which media writer a progress event belongs to (they share one channel). */
-export type UsbWriterKind = "windows-install" | "deck-provision" | "deck-reimage";
+export type UsbWriterKind = "windows-install" | "strip-kit" | "deck-provision" | "deck-reimage";
 
 /**
  * One progress event from a media write.
@@ -513,6 +514,13 @@ export interface HostInstallResult {
 }
 
 /** Path A — build a provision-only Deck USB: format + carry the payload. */
+/** Erase a whole drive and put the factory-image kit on it (Mac and Linux). */
+export interface StripKitUsbRequest extends UsbBuildRequest {
+  diskNumber: number;
+  /** The drive as the user saw it when they confirmed the erase. */
+  expect?: DiskIdentity;
+}
+
 export interface DeckProvisionUsbRequest {
   /** Windows: drive letter of the USB to format + carry the payload, e.g. "E" or "E:". */
   driveLetter: string;

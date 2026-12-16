@@ -1,6 +1,6 @@
 import type { UsbDisk } from "@bootible/core";
 import { describe, expect, it } from "vitest";
-import { checkTarget, diskLabel, lettersOf } from "./disk-target";
+import { checkTarget, diskLabel, driveLabel, lettersOf } from "./disk-target";
 
 const disks: UsbDisk[] = [
   { number: 2, name: "SanDisk Ultra", sizeGb: 28.7, letters: "E:", label: "BOOTIBLE" },
@@ -36,6 +36,17 @@ describe("checkTarget", () => {
     expect(checkTarget(disks, { letter: "E" }, { name: "SanDisk Ultra", sizeGb: 28.7 }).ok).toBe(
       true,
     );
+  });
+});
+
+describe("driveLabel", () => {
+  it("calls a SteamOS stick bootible wrote BOOTIBLE, not by its first volume", () => {
+    expect(driveLabel(["esp", "efi", undefined, "BOOTIBLE"])).toBe("BOOTIBLE");
+  });
+
+  it("otherwise uses the first name there is, or none", () => {
+    expect(driveLabel([null, " MEMTEST86 ", "DATA"])).toBe("MEMTEST86");
+    expect(driveLabel([null, ""])).toBe("");
   });
 });
 

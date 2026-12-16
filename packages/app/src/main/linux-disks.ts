@@ -13,6 +13,7 @@ import { execFile } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { OpResult, UsbDisk } from "@bootible/core";
+import { driveLabel } from "./disk-target";
 
 /** One device in `lsblk --json --bytes` output, with the columns asked for. */
 export interface LsblkDevice {
@@ -51,7 +52,7 @@ export function usbDisksFrom(
       name: name || "USB disk",
       sizeGb: Math.round((bytes / 1024 ** 3) * 10) / 10,
       letters: "",
-      label: d.children?.map((c) => (c.label ?? "").trim()).find(Boolean) ?? "",
+      label: driveLabel(d.children?.map((c) => c.label) ?? []),
       ...(slow(d.name) ? { slow: true } : {}),
     });
   }

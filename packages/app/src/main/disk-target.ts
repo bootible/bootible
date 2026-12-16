@@ -4,7 +4,7 @@
  * Sticks get swapped and Windows reuses disk numbers, so main re-reads the USB
  * disks and refuses unless the target is present and matches. Pure, no Electron.
  */
-import type { DiskIdentity, UsbDisk, UserError } from "@bootible/core";
+import { type DiskIdentity, MEDIA_LABEL, type UsbDisk, type UserError } from "@bootible/core";
 
 export type TargetCheck = { ok: true; disk: UsbDisk } | { ok: false; error: UserError };
 
@@ -16,6 +16,13 @@ const CHANGED: UserError = {
   message:
     "The USB drive in that slot is not the one you chose. Nothing was written. Press Refresh and choose the drive again.",
 };
+
+/** What to call a disk, from its volumes' names: BOOTIBLE when bootible wrote it
+ *  (a SteamOS stick starts with volumes named esp and efi), else the first name. */
+export function driveLabel(names: ReadonlyArray<string | null | undefined>): string {
+  const named = names.map((n) => (n ?? "").trim()).filter(Boolean);
+  return named.find((n) => n === MEDIA_LABEL) ?? named[0] ?? "";
+}
 
 /** The drive letters a disk carries, upper-cased: "E: F:" → ["E", "F"]. */
 export function lettersOf(disk: Pick<UsbDisk, "letters">): string[] {

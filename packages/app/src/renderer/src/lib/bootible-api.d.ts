@@ -42,6 +42,7 @@ import type {
   RemovalEntry,
   SaveResult,
   SetupStepEvent,
+  StripKitUsbRequest,
   UsbBuildRequest,
   UsbDisk,
   UsbProgress,
@@ -133,6 +134,8 @@ export interface BootibleApi {
   getRemovals(): Promise<RemovalEntry[]>;
   saveStripKitDisk(req: UsbBuildRequest): Promise<SaveResult | null>;
   saveStripKitUsb(req: UsbBuildRequest, drive: string): Promise<SaveResult>;
+  /** Erase a whole drive and put the kit on it, where drives have no letters. */
+  writeStripKitUsb(req: StripKitUsbRequest): Promise<WriteStartResult>;
   ejectUsb(drive: string): Promise<OpResult>;
   ejectUsbDisk(diskNumber: number): Promise<OpResult>;
   formatUsb(drive: string): Promise<OpResult>;

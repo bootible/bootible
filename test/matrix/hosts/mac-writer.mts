@@ -1,4 +1,4 @@
-// The macOS writer's check, on a Mac runner, for every L1 payload.
+// The macOS writer's check, on a Mac runner, for every stick it writes.
 //   sudo -E env "PATH=$PATH" npx tsx test/matrix/hosts/mac-writer.mts [--app <bootible.app>] [target...]
 //
 // With --app, each stick is written the way the app writes it: the packaged
@@ -24,7 +24,7 @@ import { gptParts } from "../../../packages/app/src/main/linux-image-writer.ts";
 import { writePlanToDisk } from "../../../packages/app/src/main/macos-disk-writer.ts";
 import { type PlanWriteReport, runCommand as run } from "../../../packages/app/src/main/plan-table.ts";
 import { fatPathProblem } from "../l1/fat.mts";
-import { L1_PAYLOADS } from "../l1/payloads.mts";
+import { STICK_PAYLOADS } from "../l1/payloads.mts";
 import { hashSectors, MiB, readBytes, SECTOR, sparseFile, standInRecoveryImage } from "../stand-in.mts";
 
 const FAT32_MAX_FILE = 2 ** 32 - 1;
@@ -295,16 +295,16 @@ if (appAt >= 0 && !app) {
   console.error("--app needs the path of bootible.app");
   process.exit(2);
 }
-const targets = args.length > 0 ? args : Object.keys(L1_PAYLOADS);
+const targets = args.length > 0 ? args : Object.keys(STICK_PAYLOADS);
 const summary = [
   app ? "### macOS writer on disk images, through the packaged app" : "### macOS writer on disk images",
   "",
 ];
 let failed = 0;
 for (const target of targets) {
-  const build = L1_PAYLOADS[target];
+  const build = STICK_PAYLOADS[target];
   if (!build) {
-    console.error(`no payload for "${target}". Known: ${Object.keys(L1_PAYLOADS).join(", ")}`);
+    console.error(`no payload for "${target}". Known: ${Object.keys(STICK_PAYLOADS).join(", ")}`);
     process.exit(2);
   }
   const built = build();

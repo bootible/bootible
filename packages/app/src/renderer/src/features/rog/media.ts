@@ -13,7 +13,7 @@ import type {
 } from "../../components/MediaBuilder";
 import type { MediaBlocker, MediaContext } from "../../lib/device-adapter";
 import { el } from "../../lib/dom";
-import { onLinux, onMac, permissionAhead, permissionPrompt, wholeDisks } from "../../lib/host";
+import { onLinux, permissionAhead, permissionPrompt, wholeDisks } from "../../lib/host";
 import { rog } from "../../lib/rog-state";
 import { session } from "../../lib/session";
 import { gatherUsbRequest, isCleanInstall } from "./request";
@@ -265,6 +265,47 @@ function restoreGuide(): HTMLElement {
   return guide;
 }
 
+/** Factory image: the kit on a USB drive, from a Mac or Linux. They pick whole
+ *  drives, so the drive is always erased. */
+function kitWholeDrive(ctx: MediaContext): MediaWriteMethod {
+  return {
+    kind: "write",
+    id: "usb",
+    label: "Build USB",
+    intro: `Erases a USB drive and puts your setup kit on it. Restore your ${device()}'s factory image, then run the kit on it.`,
+    guide: restoreGuide,
+    flow: {
+      writer: "strip-kit",
+      mode: "number",
+      fetchDisks,
+      startMessage: permissionPrompt(),
+      start: async (disk) => {
+        const api = window.bootible;
+        if (!api?.writeStripKitUsb) {
+          return {
+            started: false,
+            error: { message: "Writing a USB only works inside the bootible app." },
+          };
+        }
+        const req = gatherUsbRequest();
+        session.intendedStaticIp = req.staticIp?.ip ?? "";
+        const result = await api.writeStripKitUsb({
+          ...req,
+          diskNumber: disk.number,
+          expect: { name: disk.name, sizeGb: disk.sizeGb },
+        });
+        if (result.started) void installHostStreaming(req, ctx);
+        return result;
+      },
+      cancel: async () => window.bootible?.cancelWrite?.(),
+      eject: async (disk) => (await window.bootible?.ejectUsbDisk?.(disk.number)) ?? { ok: false },
+      nextSteps: () =>
+        `Eject the drive and restore the factory image on your ${device()}. Then plug the drive in and run the kit from its bootible-prep folder.`,
+      doneTitle: "Kit copied",
+    },
+  };
+}
+
 /** Factory image: copy the kit (the three setup files) onto a USB drive. */
 function kitUsb(ctx: MediaContext): MediaWriteMethod {
   return {
@@ -279,12 +320,6 @@ function kitUsb(ctx: MediaContext): MediaWriteMethod {
       mode: "letter",
       erase: "optional",
       fetchDisks,
-      blocked: () =>
-        onMac()
-          ? "Copying the kit to a USB drive from a Mac isn't ready yet. Use Save kit, then copy the folder onto the drive in Finder."
-          : onLinux()
-            ? "Copying the kit to a USB drive from Linux isn't ready yet. Use Save kit, then copy the folder onto the drive in your file manager."
-            : "",
       confirm: async (disk, erase) =>
         !erase ||
         confirmErase({
@@ -431,5 +466,5 @@ export function rogMedia(ctx: MediaContext): MediaMethod[] {
   const onDevice = wholeDisks() ? [] : [runOnDevice()];
   return isCleanInstall()
     ? [installUsb(ctx), exportConfig(), ...onDevice]
-    : [kitUsb(ctx), kitFolder(ctx), ...onDevice];
+    : [wholeDisks() ? kitWholeDrive(ctx) : kitUsb(ctx), kitFolder(ctx), ...onDevice];
 }

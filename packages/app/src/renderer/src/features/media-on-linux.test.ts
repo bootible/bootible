@@ -69,9 +69,19 @@ describe("the Windows handheld on Linux", () => {
     );
   });
 
-  it("points the factory-image kit at Save kit", () => {
+  it("writes the factory-image kit to the whole drive", async () => {
+    const sent: unknown[] = [];
     rog.selectedBaseId = FACTORY_IMAGE_BASE;
-    host("linux");
-    expect(write(rogMedia(ctx), "usb").flow.blocked?.()).toMatch(/Use Save kit.*file manager/);
+    host("linux", {
+      writeStripKitUsb: async (req: unknown) => {
+        sent.push(req);
+        return { started: true };
+      },
+    });
+    const flow = write(rogMedia(ctx), "usb").flow;
+    expect(flow.mode).toBe("number");
+    expect(flow.startMessage).toMatch(/password is asked for just before/);
+    await flow.start(disk, "214", true);
+    expect(sent[0]).toMatchObject({ diskNumber: 214 });
   });
 });
