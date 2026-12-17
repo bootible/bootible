@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -20,6 +21,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -37,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.bootible.android.core.AppStatus
 import dev.bootible.android.core.CatalogApp
+import kotlinx.coroutines.flow.first
 
 private val StoreRowShape = RoundedCornerShape(12.dp)
 
@@ -102,16 +105,18 @@ fun ColumnScope.StoreScreen(model: SetupModel, compact: Boolean) {
     val next = remember { FocusRequester() }
     val done = remember { FocusRequester() }
     var hasFocus by remember { mutableStateOf(false) }
+    val rows = rememberLazyListState()
+    val byBootible = model.counts().installed
     // Where the controller goes: the next app after the last one opened.
     val from = model.storeApps.indexOfFirst { it.id == model.storeLastOpened }.coerceAtLeast(0)
     val nextId = (model.storeApps.drop(from) + model.storeApps.take(from)).firstOrNull { it in left }?.id
 
     Column(Modifier.weight(1f).fillMaxWidth().onFocusChanged { hasFocus = it.hasFocus }) {
         LazyColumn(
+            state = rows,
             modifier = Modifier.weight(1f).fillMaxWidth().padding(top = 12.dp).testTag("store-list"),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            val byBootible = model.counts().installed
             if (byBootible > 0) {
                 item(key = "by-bootible") { ByBootibleRow(byBootible) }
             }
@@ -141,9 +146,18 @@ fun ColumnScope.StoreScreen(model: SetupModel, compact: Boolean) {
     // app that has just been ticked loses its button, so focus goes to the next.
     val inputMode = LocalInputModeManager.current.inputMode
     LaunchedEffect(inputMode, hasFocus, nextId) {
-        if (inputMode == InputMode.Keyboard && !hasFocus) {
-            runCatching { (if (nextId != null) next else done).requestFocus() }
+        if (inputMode != InputMode.Keyboard || hasFocus) return@LaunchedEffect
+        if (nextId == null) {
+            runCatching { done.requestFocus() }
+            return@LaunchedEffect
         }
+        // A row exists only once the list is laid out and it is on screen.
+        snapshotFlow { rows.layoutInfo.totalItemsCount }.first { it > 0 }
+        if (rows.layoutInfo.visibleItemsInfo.none { it.key == "store:$nextId" }) {
+            val above = if (byBootible > 0) 1 else 0
+            rows.scrollToItem(above + model.storeApps.indexOfFirst { it.id == nextId })
+        }
+        runCatching { next.requestFocus() }
     }
 }
 
