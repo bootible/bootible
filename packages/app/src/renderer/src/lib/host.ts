@@ -28,13 +28,13 @@ const handsOn = (): boolean => document.documentElement.dataset.targets === "lar
 const sayYes = (): string => (handsOn() ? "Tap Yes on the screen." : "Choose Yes on the prompt.");
 
 /** What the write screen says while the system's permission prompt is up. On
- *  Linux the writer gets things ready first and asks for the password just
- *  before it writes, so it says so. */
+ *  Linux the writer gets things ready first, then explains the password and waits
+ *  (ProgressPanel's "waiting" state). */
 export const permissionPrompt = (): string =>
   onMac()
     ? "Waiting for your Mac's password. Enter it in the macOS prompt and choose OK."
     : onLinux()
-      ? "Getting ready. Your password is asked for just before the drive is written."
+      ? "Getting ready. bootible tells you when it needs your password."
       : `Waiting for Windows permission. ${sayYes()}`;
 
 /** Said before an action that brings up the Windows permission prompt. */

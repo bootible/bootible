@@ -2,7 +2,14 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { findKept, keptPath, pruneDeckImages, removeKept, sweepTemp } from "./kept-downloads";
+import {
+  findKept,
+  keptPath,
+  listKept,
+  pruneDeckImages,
+  removeKept,
+  sweepTemp,
+} from "./kept-downloads";
 
 let root: string;
 beforeEach(() => {
@@ -70,6 +77,26 @@ describe("findKept", () => {
   });
 });
 
+describe("listKept", () => {
+  it("lists every kept download with a name a person knows", async () => {
+    put(join(root, "windows", "win11-latest-en-intl.iso"), "12345");
+    put(join(root, "steamos", "steamdeck-recovery-4.img"), "123");
+    put(join(root, "steamos", "steamdeck-recovery-5.img.zip"), "half a download");
+    const kept = await listKept(root);
+    expect(kept.map((k) => [k.label, k.sizeBytes])).toEqual([
+      ["Windows 11, English (United Kingdom)", 5],
+      ["SteamOS, steamdeck-recovery-4.img", 3],
+    ]);
+    // Each can be deleted by the name it came with.
+    for (const item of kept) expect(await removeKept(root, item.ref)).toBe(true);
+    expect(await listKept(root)).toEqual([]);
+  });
+
+  it("is empty when nothing was ever downloaded", async () => {
+    expect(await listKept(join(root, "missing"))).toEqual([]);
+  });
+});
+
 describe("removeKept", () => {
   it("deletes the kept file and says so", async () => {
     const path = put(join(root, "steamos", "a.img"));
@@ -118,6 +145,7 @@ describe("sweepTemp", () => {
       put(join(root, "bootible-run-0a1b2c3d4e5f.ps1")),
       put(join(root, "bootible-run-0a1b2c3d4e5f.lock")),
       put(join(root, "bootible-run-0a1b2c3d4e5f.cancel")),
+      put(join(root, "bootible-run-0a1b2c3d4e5f.go")),
       put(join(root, "bootible-eject-E.ps1")),
       put(join(root, "bootible-verify-Ab12Cd", "verify.ps1")),
       put(join(root, "bootible-fido-0a1b2c.ps1")),
@@ -131,7 +159,7 @@ describe("sweepTemp", () => {
     ];
     const removed = await sweepTemp(root);
     for (const path of mine) expect(existsSync(path), path).toBe(false);
-    expect(removed).toHaveLength(21);
+    expect(removed).toHaveLength(22);
   });
 
   it("leaves everything else alone", async () => {

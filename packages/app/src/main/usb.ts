@@ -246,6 +246,8 @@ function usbMediaPlan(req: UsbBuildRequest): MediaPlan | null {
     wifi: req.wifi,
     uiLanguage: isoOption?.uiLanguage,
     locale: region.locale,
+    keyboard: keyboardRegionById(req.keyboardId)?.locale,
+    timeZone: region.timeZone,
     buildId: lastBuild.id,
     computerName: lastBuild.hostname || undefined,
     edition: req.edition === "pro" ? "Windows 11 Pro" : "Windows 11 Home",

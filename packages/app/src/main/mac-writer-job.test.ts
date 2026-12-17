@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 import {
   type MacWriterDeps,
   type MacWriterJob,
+  READY_TO_WRITE,
   runMacWriterJob,
   type WindowsMediaDeps,
 } from "./mac-writer-job";
@@ -16,6 +17,7 @@ import type { VolumeDir } from "./volume-files";
 import type { InstallImage } from "./windows-media";
 import { WriteCancelled } from "./writer-monitor";
 
+const GiB = 1024 ** 3;
 const plan = (): MediaPlan => deckReimageMediaPlan({ hostname: "deck" });
 
 function harness(over: Partial<MacWriterDeps> = {}, files: Record<string, string> = {}) {
@@ -29,12 +31,14 @@ function harness(over: Partial<MacWriterDeps> = {}, files: Record<string, string
     writeFile: (p, text) => fs.set(p, text),
     download: async (url, to, onBytes) => {
       calls.push(`download ${url} -> ${to}`);
-      onBytes(50, 100);
-      onBytes(100, 100);
+      onBytes(GiB, 2 * GiB);
+      onBytes(2 * GiB, 2 * GiB);
       fs.set(to, "zip");
     },
-    unzipImage: async (zip, into) => {
+    unzipImage: async (zip, into, onBytes) => {
       calls.push(`unzip ${zip} -> ${into}`);
+      onBytes(4 * GiB, 8 * GiB);
+      onBytes(8 * GiB, 8 * GiB);
       return `${into}/steamdeck-recovery.img`;
     },
     rename: (from, to) => calls.push(`rename ${from} -> ${to}`),
@@ -90,6 +94,47 @@ describe("runMacWriterJob", () => {
     const pcts = h.lines.map((l) => l.pct);
     expect(pcts).toEqual([...pcts].sort((a, b) => a - b));
     expect(pcts).toContain(47);
+    // Every long step counts up in GB, so none looks stuck.
+    expect(h.lines.map((l) => l.message)).toEqual(
+      expect.arrayContaining([
+        "Downloading the image: 1.0 of 2.0 GB",
+        "Unzipping the image: 4.0 of 8.0 GB",
+        expect.stringMatching(/^Writing SteamOS to the USB drive: .+ of .+ GB$/),
+      ]),
+    );
+  });
+
+  describe("waiting to ask for the password", () => {
+    const waiting = { pct: 46, message: READY_TO_WRITE, status: "waiting" };
+
+    it("writes nothing until the person says to go on", async () => {
+      let looks = 0;
+      const h = harness({
+        asksBeforeErasing: true,
+        pause: async () => {
+          expect(h.writes).toEqual([]);
+          looks++;
+          if (looks === 3) h.fs.set("/run/g.go", "");
+        },
+      });
+      await runMacWriterJob(job({ image: { path: "/img" }, goFile: "/run/g.go" }), h.deps);
+      expect(looks).toBe(3);
+      expect(h.lines).toContainEqual(waiting);
+      expect(h.writes).toHaveLength(1);
+      expect(h.fs.has("/run/g.go")).toBe(false);
+      expect(h.lines.at(-1)?.status).toBe("done");
+    });
+
+    it("stops without asking when cancelled there", async () => {
+      const h = harness({
+        pause: async () => {
+          h.fs.set("/run/c.cancel", "");
+        },
+      });
+      await runMacWriterJob(job({ image: { path: "/img" }, goFile: "/run/g.go" }), h.deps);
+      expect(h.writes).toEqual([]);
+      expect(h.lines.at(-1)?.status).toBe("cancelled");
+    });
   });
 
   it("shows the check after writing, and is done only once it has passed", async () => {
@@ -243,7 +288,7 @@ function windowsHarness(
       steps.push(`link ${choice.lang} ${choice.arch}`);
       return "https://software.download.example/win.iso";
     },
-    attach: (iso) => {
+    attach: async (iso) => {
       steps.push(`attach ${iso}`);
       return { mountPoint: "/mnt/iso", detach: () => steps.push("detach") };
     },
@@ -251,8 +296,9 @@ function windowsHarness(
       steps.push(`image ${sources}`);
       return image;
     },
-    convertEsd: (_image, dir) => {
+    convertEsd: async (_image, dir, _wimlib, onPercent) => {
       steps.push(`convert into ${dir}`);
+      onPercent(40);
       return `${dir}/install.wim`;
     },
     driverUrl: async (query) => {
@@ -262,11 +308,13 @@ function windowsHarness(
     unpackCab: async (cab, into) => {
       steps.push(`unpack ${cab} -> ${into}`);
     },
-    stageMedia: (o) => {
+    stageMedia: async (o) => {
       steps.push(
         `stage ${o.iso} split ${o.convertedWim ?? o.image.path} ${o.splitMb} -> ${o.into}`,
       );
-      o.onSplit?.();
+      o.onSplit?.(0, 6 * GiB);
+      o.onSplit?.(3 * GiB, 6 * GiB);
+      o.onSplit?.(6 * GiB, 6 * GiB);
       return { kind: "dir", name: "", entries: [] };
     },
     folder: (path) => {
@@ -350,6 +398,9 @@ describe("runMacWriterJob with the Windows installer", () => {
     expect(pcts).toEqual([...pcts].sort((a, b) => a - b));
     const at = (pattern: RegExp) => h.lines.findIndex((l) => pattern.test(l.message));
     expect(at(/Splitting the Windows image/)).toBeLessThan(at(/Erasing/));
+    expect(h.lines.map((l) => l.message)).toContain(
+      "Splitting the Windows image so it fits on the USB drive: 3.0 of 6.0 GB",
+    );
     expect(h.lines.find((l) => l.pct === 50)?.message).toMatch(/Erasing/);
     expect(h.lines.find((l) => l.pct === 95)?.message).toMatch(/Copying Windows media/);
     expect(h.lines.at(-1)).toMatchObject({ pct: 100, status: "done" });
@@ -393,6 +444,9 @@ describe("runMacWriterJob with the Windows installer", () => {
       w.steps.findIndex((s) => s.startsWith("stage")),
     );
     expect(w.steps).toContain("stage /mnt/iso split /tmp/work/install.wim 3800 -> /tmp/work");
+    expect(h.lines.map((l) => l.message)).toContain(
+      "Converting the Windows image so it fits on the USB drive: 40%",
+    );
   });
 
   it("detaches the ISO when the write fails", async () => {

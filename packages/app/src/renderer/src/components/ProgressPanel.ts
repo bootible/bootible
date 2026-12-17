@@ -6,6 +6,7 @@ export type ProgressState =
   | "idle"
   | "running"
   | "stalled"
+  | "waiting"
   | "cancelling"
   | "failed"
   | "cancelled"
@@ -16,6 +17,8 @@ export interface ProgressPanelOptions {
    *  what happened; the caller asks main to stop. Omit for work that can't be
    *  stopped part-way (a short file copy): no Cancel is offered. */
   onCancel?(): void;
+  /** The user has read why the password is needed and pressed Continue. */
+  onContinue?(): void;
   /** The user pressed "Try again" (or `retryLabel`) after a failure. */
   onRetry(): void;
   /** What that button says, when it does something other than start again. */
@@ -43,12 +46,16 @@ export interface ProgressPanelHandle {
 }
 
 const KEEP_OPEN = "Keep bootible open until this finishes.";
+/** Said before the system's password window opens: it names a script and "root",
+ *  which is alarming with no warning. */
+const WHY_PASSWORD =
+  "Only an administrator can write to a whole USB drive, so your computer asks for your password in a window of its own. It names a script, write-usb-drive.sh. bootible made that for this write, and the only drive it changes is the one you chose. bootible never sees your password.";
 
-/** Split "Downloading the image -- 1.2 / 5.6 GB" into the step and its running
+/** Split "Downloading the image: 1.2 of 5.6 GB" into the step and its running
  *  count, so the announced line only changes when the step does (a download
  *  reports every two seconds; reading each one out would be noise). */
 export function splitCount(message: string): { step: string; count: string } {
-  const m = message.match(/^(.*?)\s*(?:--|—|–|:)?\s*([\d.]+\s*\/\s*[\d.]+\s*GB)\s*$/);
+  const m = message.match(/^(.*?)\s*(?:--|—|–|:)?\s*([\d.]+\s*(?:\/|of)\s*[\d.]+\s*GB)\s*$/);
   return m?.[1] && m[2] ? { step: m[1], count: m[2] } : { step: message, count: "" };
 }
 
@@ -59,6 +66,7 @@ export function splitCount(message: string): { step: string; count: string } {
  *
  * - running: step + bar + Cancel.
  * - stalled: still running; a warning line says no progress has arrived.
+ * - waiting: all is ready; it says why the password is needed, with Continue.
  * - cancelling: Cancel is disabled and the line says when it will stop.
  * - failed: the message (what went wrong and what to do), the raw text behind
  *   "Show details", "Try again", and the error's own link when it has one, with
@@ -83,6 +91,11 @@ export function ProgressPanel(o: ProgressPanelOptions): ProgressPanelHandle {
   msg.setAttribute("role", "status");
   msg.setAttribute("aria-live", "polite");
   msg.tabIndex = -1;
+  // Turns for as long as work goes on, through steps whose percentage stands still.
+  const head = el("div", "media-progress-head");
+  const spinner = el("span", "status-spinner");
+  spinner.setAttribute("aria-hidden", "true");
+  head.append(spinner, msg);
 
   const barRow = el("div", "media-progress-bar");
   const bar = el("progress", "media-progress-meter");
@@ -105,6 +118,8 @@ export function ProgressPanel(o: ProgressPanelOptions): ProgressPanelHandle {
   const actions = el("div", "media-progress-actions");
   const cancel = el("button", "btn-ghost media-progress-cancel", "Cancel");
   cancel.type = "button";
+  const go = el("button", "btn-primary media-progress-continue", "Continue");
+  go.type = "button";
   const retry = el("button", "btn-ghost media-progress-retry", o.retryLabel ?? "Try again");
   retry.type = "button";
   retry.hidden = true;
@@ -118,7 +133,7 @@ export function ProgressPanel(o: ProgressPanelOptions): ProgressPanelHandle {
   reopen.hidden = true;
   actions.append(cancel, link, reopen, retry);
 
-  root.append(msg, barRow, note, details, actions);
+  root.append(head, barRow, note, details, actions);
 
   let state: ProgressState = "idle";
   const setText = (node: HTMLElement, text: string): void => {
@@ -136,7 +151,12 @@ export function ProgressPanel(o: ProgressPanelOptions): ProgressPanelHandle {
     state = next;
     root.dataset.state = next;
     root.hidden = next === "idle";
-    const working = next === "running" || next === "stalled" || next === "cancelling";
+    const working =
+      next === "running" || next === "stalled" || next === "waiting" || next === "cancelling";
+    spinner.hidden = !working || next === "waiting";
+    // Only there when it is the next thing to press: a screen has one primary button.
+    if (next === "waiting") actions.prepend(go);
+    else go.remove();
     barRow.hidden = !working && next !== "done";
     cancel.hidden = !working || !o.onCancel;
     cancel.disabled = next === "cancelling";
@@ -152,12 +172,20 @@ export function ProgressPanel(o: ProgressPanelOptions): ProgressPanelHandle {
   };
 
   cancel.addEventListener("click", () => {
-    if (!o.onCancel || (state !== "running" && state !== "stalled")) return;
+    if (!o.onCancel || !["running", "stalled", "waiting"].includes(state)) return;
     const hadFocus = document.activeElement === cancel;
     setState("cancelling");
     setText(note, "Stopping…");
     if (hadFocus) bar.focus();
     o.onCancel();
+  });
+  go.addEventListener("click", () => {
+    if (state !== "waiting") return;
+    const hadFocus = document.activeElement === go;
+    setState("running");
+    setText(note, KEEP_OPEN);
+    if (hadFocus) bar.focus();
+    o.onContinue?.();
   });
   retry.addEventListener("click", () => o.onRetry());
   reopen.addEventListener("click", () => {
@@ -182,7 +210,7 @@ export function ProgressPanel(o: ProgressPanelOptions): ProgressPanelHandle {
     },
     update(event) {
       // On Cancel, or on the bar it handed focus to: both can go away below.
-      const hadFocus = document.activeElement === cancel || document.activeElement === bar;
+      const hadFocus = [cancel, bar, go].includes(document.activeElement as never);
       switch (event.status) {
         case "running": {
           const { step, count: running } = splitCount(event.message);
@@ -193,6 +221,14 @@ export function ProgressPanel(o: ProgressPanelOptions): ProgressPanelHandle {
           setBar(event.pct);
           break;
         }
+        case "waiting":
+          setState("waiting");
+          setText(msg, event.message);
+          setText(count, "");
+          setText(note, WHY_PASSWORD);
+          setBar(event.pct);
+          if (hadFocus) go.focus();
+          break;
         case "stalled":
           setState("stalled");
           setText(note, event.message);

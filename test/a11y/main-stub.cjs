@@ -112,9 +112,16 @@ const fakes = {
     }),
   "usb:cancel": () => {
     if (!running) return { ok: false, message: "Nothing is running." };
-    running({ pct: 35, message: "Cancelled. The USB drive was not changed.", status: "cancelled" });
+    // As the real writer does: it says it is stopping, then takes a moment to stop.
+    const send = running;
     running = null;
-    return { ok: true, message: "Stopping." };
+    const message = "Stopping. This can take a few minutes. Nothing on the USB drive has been changed yet.";
+    send({ pct: 35, message, status: "cancelling" });
+    setTimeout(
+      () => send({ pct: 35, message: "Cancelled. The USB drive was not changed.", status: "cancelled" }),
+      1000,
+    );
+    return { ok: true, message };
   },
 };
 

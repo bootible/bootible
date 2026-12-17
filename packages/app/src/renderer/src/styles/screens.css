@@ -576,6 +576,58 @@ body:is([data-view="configure"], [data-view="apps"], [data-view="access"], [data
   display: none;
 }
 
+/* Every kept download, under the platform list: quieter than the choices above. */
+.kept-downloads {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-top: var(--space-6);
+}
+
+.kept-downloads[hidden] {
+  display: none;
+}
+
+.kept-downloads-title,
+.kept-downloads-name,
+.kept-downloads-size {
+  margin: 0;
+}
+
+.kept-downloads-title {
+  font-size: var(--text-md);
+}
+
+.kept-downloads-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.kept-downloads-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--line);
+}
+
+.kept-downloads-name {
+  color: var(--ink);
+  font-size: var(--text-md);
+  overflow-wrap: anywhere;
+}
+
+.kept-downloads-size {
+  color: var(--dim);
+  font-size: var(--text-sm);
+}
+
 .kept-download-path {
   margin: 0;
   overflow-wrap: anywhere;

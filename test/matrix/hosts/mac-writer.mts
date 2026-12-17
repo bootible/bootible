@@ -215,7 +215,8 @@ function writeViaApp(
     progressFile: join(work, "run.ndjson"),
     cancelFile: join(work, "run.cancel"),
     lockFile: join(work, "run.lock"),
-    eraseFromPct: 47,
+    // Where the app starts erasing (usb.ts, deck-usb.ts): later for Windows, which has more to get ready.
+    eraseFromPct: windows ? 50 : 47,
   };
   writeFileSync(join(work, "job.json"), JSON.stringify(job), { mode: 0o600 });
   writeFileSync(job.progressFile, "");

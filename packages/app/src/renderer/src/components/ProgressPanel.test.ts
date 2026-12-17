@@ -14,13 +14,17 @@ const ev = (status: UsbProgress["status"], pct: number, message: string, detail?
 function mount() {
   const onCancel = vi.fn();
   const onRetry = vi.fn();
-  const panel = ProgressPanel({ onCancel, onRetry, label: "Writing the USB drive" });
+  const onContinue = vi.fn();
+  const panel = ProgressPanel({ onCancel, onRetry, onContinue, label: "Writing the USB drive" });
   document.body.replaceChildren(panel.root);
   const q = <T extends HTMLElement>(sel: string) => panel.root.querySelector<T>(sel) as T;
   return {
     panel,
     onCancel,
     onRetry,
+    onContinue,
+    go: () => panel.root.querySelector<HTMLButtonElement>(".media-progress-continue"),
+    spinner: q<HTMLElement>(".status-spinner"),
     msg: q<HTMLElement>(".media-progress-msg"),
     bar: q<HTMLProgressElement>("progress"),
     pct: q<HTMLElement>(".media-progress-pct"),
@@ -77,6 +81,42 @@ describe("ProgressPanel", () => {
     m.panel.update(ev("running", 11, "Downloading Windows 11 ISO -- 1.4 / 5.6 GB"));
     expect(m.count.textContent).toBe("1.4 / 5.6 GB");
     expect(m.msg.firstChild).toBe(before); // the live region wasn't rewritten
+  });
+
+  it("shows activity while it works, and none once it has ended", () => {
+    const m = mount();
+    m.panel.update(ev("running", 39, "Unzipping the image: 2.1 of 7.9 GB"));
+    expect(m.spinner.hidden).toBe(false);
+    expect(m.msg.textContent).toBe("Unzipping the image");
+    expect(m.count.textContent).toBe("2.1 of 7.9 GB");
+    m.panel.update(ev("done", 100, "Done"));
+    expect(m.spinner.hidden).toBe(true);
+  });
+
+  it("explains the password before it is asked for, and goes on only on Continue", () => {
+    const m = mount();
+    m.panel.update(ev("running", 45, "Unzipping the image"));
+    expect(m.go()).toBeNull();
+    m.panel.update(ev("waiting", 46, "Ready to write. Your password is needed next"));
+    const go = m.go();
+    expect(go?.textContent).toBe("Continue");
+    expect(m.cancel.disabled).toBe(false);
+    expect(m.spinner.hidden).toBe(true);
+    expect(m.note.textContent).toContain("write-usb-drive.sh");
+    expect(m.note.textContent).toContain("bootible never sees your password");
+    click(go);
+    click(go);
+    expect(m.onContinue).toHaveBeenCalledTimes(1);
+    expect(m.go()).toBeNull();
+    expect(m.panel.state).toBe("running");
+  });
+
+  it("can be cancelled instead of giving the password", () => {
+    const m = mount();
+    m.panel.update(ev("waiting", 46, "Ready to write"));
+    click(m.cancel);
+    expect(m.onCancel).toHaveBeenCalledTimes(1);
+    expect(m.go()).toBeNull();
   });
 
   it("shows a stalled warning but keeps the step and the Cancel button", () => {

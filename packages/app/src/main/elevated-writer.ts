@@ -90,11 +90,31 @@ export function registerWriteCancel(
   active = { job, cancel };
 }
 
+// The file that tells a waiting writer to go on, for the usb:continue channel.
+let waitingOn: string | null = null;
+
+/** A writer waits for the person (its go file), or no longer does (null). */
+export function setWaitingOn(goFile: string | null): void {
+  waitingOn = goFile;
+}
+
+/** The person has read why the password is needed: let the writer ask for it. */
+export async function continueActiveWrite(): Promise<void> {
+  const goFile = waitingOn;
+  if (!goFile) return;
+  await writeFile(goFile, "");
+  // A second press must not leave a file for nobody.
+  waitingOn = null;
+}
+
 /** Ask the running media write to stop. */
 export async function cancelActiveWrite(): Promise<CancelWriteResult> {
   if (!active || active.job.ended) return { ok: false, message: "Nothing is being written." };
   return active.cancel();
 }
+
+/** The system notification for a writer that waits for the password. */
+export const NEEDS_PASSWORD = "It is ready to write. Open bootible to give your password.";
 
 const POLL_MS = 500;
 /** After the launcher exits, give the last progress line time to land on disk. */
@@ -110,6 +130,7 @@ export async function runElevatedWriter(o: ElevatedWriterOptions): Promise<Eleva
   const progressFile = `${base}.ndjson`;
   const cancelFile = `${base}.cancel`;
   const lockFile = `${base}.lock`;
+  const goFile = o.unix === "linux" ? `${base}.go` : undefined;
   // Windows runs a generated script; a Mac runs the bundled runner on a job file.
   const runnerPath = o.mac ? `${base}.job.json` : `${base}.ps1`;
   const recordPath = join(runsDir(), `${id}.json`);
@@ -123,6 +144,7 @@ export async function runElevatedWriter(o: ElevatedWriterOptions): Promise<Eleva
       ownerGid: process.getgid?.() ?? 0,
       progressFile,
       cancelFile,
+      goFile,
       lockFile,
       eraseFromPct: o.eraseFromPct,
     };
@@ -169,6 +191,7 @@ export async function runElevatedWriter(o: ElevatedWriterOptions): Promise<Eleva
       eraseFromPct: o.eraseFromPct,
       progressFile,
       cancelFile,
+      goFile,
       lockFile,
       runnerPath,
     }),
@@ -185,8 +208,13 @@ export async function runElevatedWriter(o: ElevatedWriterOptions): Promise<Eleva
     now: Date.now,
     emit: (event) => sendProgress(o.sender, event),
     onProgress: (pct) => o.job.progress(pct),
+    onWaiting: () => {
+      setWaitingOn(goFile ?? null);
+      o.job.attention(NEEDS_PASSWORD);
+    },
     onEnd: (outcome, message) => {
       if (timer) clearInterval(timer);
+      setWaitingOn(null);
       // The record goes before the job is reported ended: the window may close and
       // the app quit at once, and the record should not outlive the write.
       try {
@@ -200,6 +228,7 @@ export async function runElevatedWriter(o: ElevatedWriterOptions): Promise<Eleva
       const leftovers = monitor.started
         ? [runnerPath, progressFile, lockFile, cancelFile]
         : [runnerPath, progressFile];
+      if (goFile) leftovers.push(goFile);
       for (const file of leftovers) void rm(file, { force: true }).catch(() => {});
       for (const path of o.cleanup ?? []) {
         void rm(path, { recursive: true, force: true }).catch(() => {});

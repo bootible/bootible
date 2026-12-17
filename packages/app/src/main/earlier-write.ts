@@ -14,7 +14,7 @@
 import { open, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { CancelWriteResult, EarlierWrite, UsbDisk } from "@bootible/core";
-import { registerWriteCancel, runsDir } from "./elevated-writer";
+import { NEEDS_PASSWORD, registerWriteCancel, runsDir, setWaitingOn } from "./elevated-writer";
 import { hostOs } from "./errors";
 import type { JobRegistry } from "./jobs";
 import { hasResult, parseRunRecord, pidAlive, type RunRecord } from "./run-record";
@@ -69,6 +69,7 @@ function removeRun(recordPath: string, record: RunRecord | null): void {
   const files = record
     ? [recordPath, record.progressFile, record.cancelFile, record.lockFile, record.runnerPath]
     : [recordPath];
+  if (record?.goFile) files.push(record.goFile);
   for (const file of files) void rm(file, { force: true }).catch(() => {});
 }
 
@@ -105,8 +106,13 @@ function attach(recordPath: string, record: RunRecord, registry: JobRegistry): v
       };
     },
     onProgress: (pct) => job.progress(pct),
+    onWaiting: () => {
+      setWaitingOn(record.goFile ?? null);
+      job.attention(NEEDS_PASSWORD);
+    },
     onEnd: (outcome, message) => {
       if (timer) clearInterval(timer);
+      setWaitingOn(null);
       job.end(outcome, message);
       removeRun(recordPath, record);
     },

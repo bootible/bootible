@@ -79,6 +79,7 @@ export const CHANNELS = {
   discoveryStart: "discovery:start",
   discoveryStop: "discovery:stop",
   downloadsKept: "downloads:kept",
+  downloadsList: "downloads:list",
   downloadsRemove: "downloads:remove",
   downloadsShow: "downloads:show",
   hostInstallStreaming: "host:install-streaming",
@@ -103,6 +104,7 @@ export const CHANNELS = {
   stripkitUsb: "stripkit:usb",
   stripkitWriteUsb: "stripkit:write-usb",
   usbCancel: "usb:cancel",
+  usbContinue: "usb:continue",
   usbDisks: "usb:disks",
   usbEarlier: "usb:earlier",
   usbEarlierDismiss: "usb:earlier-dismiss",
@@ -190,8 +192,10 @@ export interface UsbBuildRequest {
   wifi?: { ssid: string; password: string };
   /** Catalog id of the ISO/display language (sets download + answer-file UI language). */
   isoId?: string;
-  /** Region/keyboard id from getRegions(). Omitted → default (New Zealand). */
+  /** Region id from getRegions(). Omitted → default (New Zealand). */
   regionId?: string;
+  /** Keyboard layout, as a region id from getRegions(). Omitted → the region's. */
+  keyboardId?: string;
 }
 
 export interface UsbWriteRequest extends UsbBuildRequest {
@@ -416,6 +420,8 @@ export type UsbWriterKind = "windows-install" | "strip-kit" | "deck-provision" |
  * One progress event from a media write.
  * - running: working; `message` is the current step.
  * - stalled: still running, but no progress line has arrived for a long while.
+ * - waiting: everything is ready, and the writer waits for continueWrite() before
+ *   it asks for the password (Linux).
  * - cancelling: a cancel was asked for and the write is stopping.
  * - done / error / cancelled: finished. Nothing follows.
  */
@@ -423,7 +429,7 @@ export interface UsbProgress {
   pct: number;
   /** Plain copy for the user. For an error it says what to do next. */
   message: string;
-  status: "running" | "stalled" | "cancelling" | "done" | "error" | "cancelled";
+  status: "running" | "stalled" | "waiting" | "cancelling" | "done" | "error" | "cancelled";
   writer?: UsbWriterKind;
   /** The raw system text behind an error, for a "Show details" disclosure. */
   detail?: string;
@@ -463,6 +469,13 @@ export interface KeptDownload {
   sizeBytes: number;
   /** When it was downloaded (ISO 8601). */
   savedAt: string;
+}
+
+/** One of everything bootible has kept, with its name for people. */
+export interface KeptItem extends KeptDownload {
+  ref: KeptRef;
+  /** "Windows 11, English (United Kingdom)". */
+  label: string;
 }
 
 /** Whether a media write started. When it didn't, `error` says why. */

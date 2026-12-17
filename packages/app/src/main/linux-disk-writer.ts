@@ -193,11 +193,12 @@ const STOP_IF_CANCELLED = `quit_if_cancelled ${CANCELLED_ERASED}`;
 function copyExtra(extra: ExtraList, from: number, to: number): string[] {
   return [
     "COPIED=0",
-    `SHOWN=${from}`,
+    "SHOWN=",
     "copied() {",
     "  COPIED=$((COPIED + $1))",
     `  local pct=$((${from} + COPIED * ${to - from} / ${Math.max(extra.bytes, 1)}))`,
-    `  if [ "$pct" -gt "$SHOWN" ]; then SHOWN=$pct; say "$pct" "Copying Windows media to the USB drive"; fi`,
+    `  local now="$pct $((COPIED * 10 / 1073741824))"`,
+    `  if [ "$now" != "$SHOWN" ]; then SHOWN=$now; say "$pct" "Copying Windows media to the USB drive: $(gb_of "$COPIED" ${extra.bytes})"; fi`,
     "}",
     EACH_ROW,
     `  ${STOP_IF_CANCELLED}`,
@@ -277,6 +278,9 @@ export function rootScript(o: RootScriptOptions): string {
     "# Progress goes to the standard output; nothing else may.",
     "exec 3>&1 >/dev/null",
     `say() { printf '{"pct":%d,"message":"%s","status":"running"}\\n' "$1" "$2" >&3; }`,
+    "# Bytes as tenths of a GB: 1.2 of 5.6 GB.",
+    'gb() { local t=$(($1 * 10 / 1073741824)); printf "%d.%d" $((t / 10)) $((t % 10)); }',
+    'gb_of() { printf "%s of %s GB" "$(gb "$1")" "$(gb "$2")"; }',
     `quit_if_cancelled() { if [ -e "$CANCEL" ]; then exit "$1"; fi; }`,
     `stop() { echo "$1" >&2; exit ${NOTHING_WRITTEN}; }`,
     `for tool in ${toolsFor(o.plan).map(sq).join(" ")}; do`,
@@ -319,7 +323,7 @@ export function rootScript(o: RootScriptOptions): string {
       `  dd if="$BASE" of="$DEV" bs=4M skip=$((i * 16)) seek=$((i * 16)) count=16 iflag=fullblock conv=fdatasync status=none`,
       "  i=$((i + 1))",
       `  done_bytes=$((i * ${chunk})); [ "$done_bytes" -gt "$TOTAL" ] && done_bytes=$TOTAL`,
-      `  say $((${erase} + done_bytes * ${90 - erase} / TOTAL)) "Writing SteamOS to the USB drive"`,
+      `  say $((${erase} + done_bytes * ${90 - erase} / TOTAL)) "Writing SteamOS to the USB drive: $(gb_of "$done_bytes" "$TOTAL")"`,
       "done",
     );
   }
@@ -489,7 +493,8 @@ export function writePlanToLinuxDisk(o: LinuxWriteOptions): PlanWriteReport {
       writeFileSync(extra.list, copyList(o.extra.root));
     }
 
-    const script = join(work, "write.sh");
+    // The password prompt shows this name, so it says what it is for.
+    const script = join(work, "write-usb-drive.sh");
     writeFileSync(
       script,
       rootScript({

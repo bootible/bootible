@@ -24,6 +24,16 @@ The Linux app has passed its automated tests, but nobody has used it on a real L
 - A USB stick of 16 GB or more.
 - 25 GB of free disk space, and an internet connection that can take about 12 GB of downloads.
 
+## If you already tested 2.0.0-alpha.4
+
+Wait until bootible has updated itself to a newer version than 2.0.0-alpha.4 (the version is at the bottom of the window). Then do only tests 5 and 6, and the first step of test 8. This is what changed:
+
+- The **Unable to mount** message came from Cinnamon, not bootible: both opened the Windows ISO at the same time. bootible now lets Cinnamon open it.
+- The write had not stopped at 43%. Splitting the Windows image showed no progress and ignored **Cancel** until it was done. Long steps now count up in GB, and **Cancel** stops them.
+- bootible says why it needs your password before the password window opens, and waits for **Continue**.
+- **Region** and **Keyboard layout** are separate, and the region sets the time zone.
+- Every download is listed on **What are you setting up?**, where you can delete it.
+
 ## 1. Before you start
 
 Open Terminal, paste this and keep what it prints for your report. It only reads.
@@ -63,10 +73,10 @@ This one is small and downloads nothing.
    - **Pass:** it says **No removable USB drives found**. Your PC's own drives must never be listed. If one is, stop and tell us.
 2. Plug the stick in and press **Refresh**.
    - **Pass:** the stick appears with the right name and size.
-3. Choose it, tick **I understand everything on … will be erased** and press **Write USB**. When your password is asked for, press **Cancel** in the password window.
+3. Choose it, tick **I understand everything on … will be erased** and press **Write USB**. When it says **Ready to write**, press **Continue**, then press **Cancel** in the password window.
    - **Pass:** bootible says nothing was written, and the stick still has its old files.
-4. Tick the box and press **Write USB** again. This time enter your password.
-   - **Pass:** you're asked for the password once, the progress moves, and it ends with **USB ready**.
+4. Tick the box and press **Write USB** again. Press **Continue** and enter your password.
+   - **Pass:** bootible says what the password is for before the window opens, you're asked for it once, the progress moves, and it ends with **USB ready**.
 5. Press **Eject**, unplug the stick, then plug it back in.
    - **Pass:** it says **Ejected. It is safe to unplug the drive.** After plugging it back in, a drive named **BOOTIBLE** opens in Files, with a `bootible` folder holding `provision.sh`, `README.txt` and `config.json`.
 
@@ -76,15 +86,19 @@ This is the most important test. **Read the warning at the top again before you 
 
 1. Go back to **What are you setting up?** (click the bootible name at the top left). Choose **Windows handheld**, then **ROG / Xbox Ally / Ally X**, then **Set up this device**.
 2. Choose the base **Raw Windows** and continue to **Access**. Enter a made-up Windows username, such as `sam`, and leave Wi-Fi off. Continue to **Build media**.
-3. On **Build USB**, choose a language, choose the stick, tick the box and press **Write USB**. While it says it's downloading the Windows 11 ISO, press **Cancel**.
+3. On **Build USB**, choose a language, a region and a keyboard layout, choose the stick, tick the box and press **Write USB**. While it says it's downloading the Windows 11 ISO, press **Cancel**.
    - **Pass:** it stops, and says nothing on the USB drive was changed.
-4. Tick the box and press **Write USB** again. Enter your password, and press **Cancel** while it says **Copying Windows media to the USB drive**.
+4. Tick the box and press **Write USB** again. Once the download is done, watch the next steps. A Files window may open to show the Windows ISO; you can close it.
+   - **Pass:** no error appears from your desktop. **Splitting the Windows image so it fits on the USB drive** counts up in GB.
+5. Press **Cancel** while it is splitting.
+   - **Pass:** it stops within a few seconds, and says nothing on the USB drive was changed.
+6. Tick the box and press **Write USB** again. Press **Continue**, enter your password, and press **Cancel** while it says **Copying Windows media to the USB drive**.
    - **Pass:** it stops, and says the USB drive was erased and is not finished.
-5. Tick the box and press **Write USB** once more, and let it finish. It shouldn't download Windows again.
+7. Tick the box and press **Write USB** once more, and let it finish. It shouldn't download Windows again.
    - **Pass:** it asks for your password once, writes and checks the stick, and ends with **USB ready**.
    - Note how long the password window waits. If you were away and it closed by itself, say so.
    - If Microsoft refuses the download, copy the message. That can happen, and it's Microsoft's limit, not your PC.
-6. Press **Eject**, unplug the stick and plug it back in.
+8. Press **Eject**, unplug the stick and plug it back in.
    - **Pass:** the drive holds `setup.exe`, `autounattend.xml`, and a `sources` folder with `install.swm` and at least one more file like `install2.swm`.
 
 **Leave your PC running and go straight to test 6.**
@@ -92,8 +106,8 @@ This is the most important test. **Read the warning at the top again before you 
 ## 6. A SteamOS stick
 
 1. Go back to **What are you setting up?**, choose the Steam Deck again and go to **Build media**. Open the **Full reimage** tab.
-2. Choose the stick, tick the box, press **Write USB** and enter your password when it asks.
-   - **Pass:** it downloads SteamOS, writes it and ends with **USB ready**.
+2. Choose the stick, tick the box and press **Write USB**. When it says **Ready to write**, press **Continue** and enter your password.
+   - **Pass:** it downloads, unzips and writes SteamOS, each counting up in GB, and ends with **USB ready**.
 3. Press **Eject**, unplug the stick and plug it back in.
    - **Pass:** one of the drives that appears is called **BOOTIBLE** and has the `bootible` folder on it.
 
@@ -110,7 +124,8 @@ Skip this if you don't want Moonlight, an app for streaming games, on your PC. I
 
 ## 8. Tidy up
 
-- In **Build media**, the image section has **Delete the download** for the Windows and SteamOS downloads. Press it for each to get the space back.
+- On **What are you setting up?**, **Downloads on this computer** lists the Windows and SteamOS downloads. Press **Delete** on each to get the space back.
+  - **Pass:** each one disappears from the list.
 - To use the stick normally again, right-click it in Files and choose **Format**.
 - To remove bootible, delete the AppImage file.
 
@@ -130,11 +145,14 @@ Stick (make and size):
 4  No PC drives listed:    pass / fail
 4  Password cancelled:     pass / fail
 4  Setup stick:            pass / fail
-5  Windows stick:          pass / fail
 5  Cancel the download:    pass / fail
+5  No desktop error:       pass / fail
+5  Cancel the splitting:   pass / fail
 5  Cancel the write:       pass / fail
+5  Windows stick:          pass / fail
 6  SteamOS stick:          pass / fail
 7  Moonlight:              pass / fail / skipped
+8  Downloads deleted:      pass / fail
 
 What went wrong, and what the screen said:
 

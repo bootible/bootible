@@ -10,6 +10,7 @@
  */
 import { join } from "node:path/posix";
 import type { MediaPlan } from "@bootible/core";
+import { gbOf } from "./long-command";
 import { type ExtraContents, notWrittenHere, type PlanWriteReport } from "./plan-table";
 import { driverMissNote } from "./update-catalog";
 import { mergeAt, type VolumeDir } from "./volume-files";
@@ -33,6 +34,9 @@ export interface MacWriterJob {
   ownerGid: number;
   progressFile: string;
   cancelFile: string;
+  /** Linux: the person has read why the password is needed when this file exists.
+   *  Absent in a check that nobody is there to read. */
+  goFile?: string;
   /** Holds this runner's process id while it runs (see earlier-write.ts). */
   lockFile: string;
   /** The percentage at which the disk is erased, as the app's monitor expects. */
@@ -50,18 +54,27 @@ export interface MacWriterJob {
   };
 }
 
+/** Said when all is ready but the password is still to be asked for. The app adds
+ *  why it is needed (the progress panel's "waiting" state). */
+export const READY_TO_WRITE = "Ready to write. Your password is needed next";
+
 /** The Windows installer steps, given separately so they can be faked in tests. */
 export interface WindowsMediaDeps {
   isoLink(choice: IsoChoice): Promise<string>;
   /** Attach the ISO read-only and return where it is mounted. */
-  attach(iso: string): { mountPoint: string; detach(): void };
+  attach(iso: string): Promise<{ mountPoint: string; detach(): void }>;
   installImage(sourcesDir: string): InstallImage;
   /** Export an install.esd into a .wim in `dir` that can be split. */
-  convertEsd(image: InstallImage, dir: string, wimlib: string): string;
+  convertEsd(
+    image: InstallImage,
+    dir: string,
+    wimlib: string,
+    onPercent: (percent: number) => void,
+  ): Promise<string>;
   driverUrl(query: string): Promise<string>;
   unpackCab(cab: string, into: string): Promise<void>;
   /** Windows Setup's files, with the install image split into `into`. */
-  stageMedia(o: Omit<WindowsMediaStage, "run">): VolumeDir;
+  stageMedia(o: Omit<WindowsMediaStage, "run">): Promise<VolumeDir>;
   /** A folder on this computer and everything under it. */
   folder(path: string): VolumeDir;
 }
@@ -72,8 +85,13 @@ export interface MacWriterDeps {
   writeFile(path: string, text: string): void;
   /** Download to a file, calling back with bytes done and total (0 when unknown). */
   download(url: string, to: string, onBytes: (done: number, total: number) => void): Promise<void>;
-  /** Unzip into a folder and return the path of the .img inside, or undefined. */
-  unzipImage(zip: string, into: string): Promise<string | undefined>;
+  /** Unzip into a folder and return the path of the .img inside, or undefined.
+   *  Calls back with bytes done and total (0 when unknown). */
+  unzipImage(
+    zip: string,
+    into: string,
+    onBytes: (done: number, total: number) => void,
+  ): Promise<string | undefined>;
   rename(from: string, to: string): void;
   /** Remove a file or folder; no error if it isn't there. */
   remove(path: string): void;
@@ -96,13 +114,21 @@ export interface MacWriterDeps {
   startMessage?: string;
   /** The Linux writer asks for the password, then says itself when it erases. */
   asksBeforeErasing?: boolean;
+  /** What to say while the ISO is opened, where the desktop may open it too. */
+  openingIso?: string;
+  /** A moment's wait between looks for the person's go-ahead (goFile). */
+  pause?(): Promise<void>;
 }
 
-const MB = 1024 ** 2;
-
 export async function runMacWriterJob(job: MacWriterJob, d: MacWriterDeps): Promise<void> {
-  const say = (pct: number, message: string, status = "running") =>
-    d.appendLine(job.progressFile, JSON.stringify({ pct, message, status }));
+  let said = "";
+  const say = (pct: number, message: string, status = "running") => {
+    const line = JSON.stringify({ pct, message, status });
+    // A step that reports all the time has nothing new to say most of the time.
+    if (line === said) return;
+    said = line;
+    d.appendLine(job.progressFile, line);
+  };
   const stopIfCancelled = () => {
     if (d.exists(job.cancelFile)) throw new Error(CANCEL_SENTINEL);
   };
@@ -132,11 +158,18 @@ export async function runMacWriterJob(job: MacWriterJob, d: MacWriterDeps): Prom
     if (job.plan.windowsInstaller && job.windows && d.windows) {
       media = await prepareWindowsMedia(job, job.windows, d, d.windows, say, stopIfCancelled);
     }
-    const extra = media ? stageWindows(job, media, d, say) : undefined;
+    const extra = media ? await stageWindows(job, media, d, say) : undefined;
     stopIfCancelled();
 
+    if (job.goFile) {
+      say(job.eraseFromPct - 1, READY_TO_WRITE, "waiting");
+      while (!d.exists(job.goFile)) {
+        await d.pause?.();
+        stopIfCancelled();
+      }
+      d.remove(job.goFile);
+    }
     if (!d.asksBeforeErasing) say(job.eraseFromPct, "Erasing the USB drive");
-    let shown = job.eraseFromPct;
     let checked = -1;
     const copying = "Copying Windows media to the USB drive";
     d.writePlanToDisk({
@@ -149,19 +182,13 @@ export async function runMacWriterJob(job: MacWriterJob, d: MacWriterDeps): Prom
         if (!extra) return;
         const pct =
           job.eraseFromPct + Math.floor((done / Math.max(total, 1)) * (95 - job.eraseFromPct));
-        if (pct > shown) {
-          shown = pct;
-          say(pct, copying);
-        }
+        say(pct, `${copying}: ${gbOf(done, total)}`);
       },
       onProgress: (done, total) => {
         stopPartWay();
         const pct =
           job.eraseFromPct + Math.floor((done / Math.max(total, 1)) * (90 - job.eraseFromPct));
-        if (pct > shown) {
-          shown = pct;
-          say(pct, "Writing SteamOS to the USB drive");
-        }
+        say(pct, `Writing SteamOS to the USB drive: ${gbOf(done, total)}`);
       },
       // Reading back can take as long as writing did, so its own percentage is
       // in the message: each line also shows the write has not stalled.
@@ -222,8 +249,8 @@ async function prepareWindowsMedia(
   const iso = await isoFor(job, windows.iso, d, w, say, stopIfCancelled);
   stopIfCancelled();
 
-  say(41, "Checking the Windows ISO");
-  const attached = w.attach(iso);
+  say(41, d.openingIso ?? "Checking the Windows ISO");
+  const attached = await w.attach(iso);
   let released = false;
   const release = () => {
     if (released) return;
@@ -234,8 +261,11 @@ async function prepareWindowsMedia(
     const image = w.installImage(join(attached.mountPoint, "sources"));
     let convertedWim: string | undefined;
     if (image.kind === "esd-convert") {
-      say(41, "Converting the Windows image so it fits on the USB drive (this takes a while)");
-      convertedWim = w.convertEsd(image, d.tempDir(), windows.wimlib);
+      const converting = "Converting the Windows image so it fits on the USB drive";
+      say(41, converting);
+      convertedWim = await w.convertEsd(image, d.tempDir(), windows.wimlib, (percent) =>
+        say(41, `${converting}: ${percent}%`),
+      );
     }
     stopIfCancelled();
 
@@ -285,14 +315,13 @@ async function isoFor(
   d.remove(to);
   say(4, "Downloading the Windows 11 ISO (several GB)");
   let shown = 4;
-  const gb = (n: number) => (n / 1024 ** 3).toFixed(1);
   try {
     await d.download(url, to, (done, total) => {
       stopIfCancelled();
       const pct = total > 0 ? 4 + Math.floor((done / total) * 36) : 4;
       if (pct > shown) {
         shown = pct;
-        say(pct, `Downloading the Windows 11 ISO: ${gb(done)} of ${gb(total)} GB`);
+        say(pct, `Downloading the Windows 11 ISO: ${gbOf(done, total)}`);
       }
     });
   } catch (error) {
@@ -324,28 +353,32 @@ async function driverFor(
 /** Windows Setup's files and the driver, gathered on this computer before the
  *  stick is erased. The install image is split here, so the stick is erased
  *  only once everything that goes on it is ready. */
-function stageWindows(
+async function stageWindows(
   job: MacWriterJob,
   m: PreparedWindowsMedia,
   d: MacWriterDeps,
   say: (pct: number, message: string) => void,
-): { root: VolumeDir; contents: ExtraContents } {
-  const root = m.deps.stageMedia({
+): Promise<{ root: VolumeDir; contents: ExtraContents }> {
+  const root = await m.deps.stageMedia({
     iso: m.mountPoint,
     image: m.image,
     convertedWim: m.convertedWim,
     splitMb: job.plan.windowsInstaller?.splitMb ?? 0,
     wimlib: m.wimlib,
     into: d.tempDir(),
-    onSplit: () => say(43, "Splitting the Windows image so it fits on the USB drive"),
+    onSplit: (done, total) =>
+      say(
+        43 + Math.floor((Math.min(done, total) / Math.max(total, 1)) * 5),
+        `Splitting the Windows image so it fits on the USB drive: ${gbOf(done, total)}`,
+      ),
   });
   let wifiDriver = false;
   if (m.driver && job.plan.wifiDriver) {
-    say(45, "Staging the WiFi driver");
+    say(48, "Staging the WiFi driver");
     mergeAt(root, job.plan.wifiDriver.into, m.deps.folder(m.driver));
     wifiDriver = true;
   } else if (job.plan.wifiDriver) {
-    say(45, "Skipping the WiFi driver (not fetched): connect WiFi after first boot");
+    say(48, "Skipping the WiFi driver (not fetched): connect WiFi after first boot");
   }
   return { root, contents: { windowsInstaller: true, wifiDriver } };
 }
@@ -375,12 +408,16 @@ async function imageFor(
       const pct = total > 0 ? 2 + Math.floor((done / total) * 36) : 2;
       if (pct > shown) {
         shown = pct;
-        say(pct, `Downloading the image: ${Math.round(done / MB)} of ${Math.round(total / MB)} MB`);
+        say(pct, `Downloading the image: ${gbOf(done, total)}`);
       }
     });
     stopIfCancelled();
     say(39, "Unzipping the image");
-    const image = await d.unzipImage(zip, extract);
+    const image = await d.unzipImage(zip, extract, (done, total) => {
+      if (total <= 0) return;
+      const part = Math.min(done, total) / total;
+      say(39 + Math.floor(part * 6), `Unzipping the image: ${gbOf(done, total)}`);
+    });
     if (!image) throw new Error("No .img found in the downloaded archive.");
     if (!keepAt) return image;
     d.rename(image, keepAt);

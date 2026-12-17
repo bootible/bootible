@@ -112,7 +112,7 @@ describe("rootScript", () => {
     });
     expect(withBase).toContain("TOTAL=3000000000");
     expect(withBase).toContain(
-      `say $((47 + done_bytes * 43 / TOTAL)) "Writing SteamOS to the USB drive"`,
+      `say $((47 + done_bytes * 43 / TOTAL)) "Writing SteamOS to the USB drive: $(gb_of "$done_bytes" "$TOTAL")"`,
     );
     expect(withBase).toContain("PART='/dev/loop3p9'");
     expect(withBase).not.toContain("diskseq");

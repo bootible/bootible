@@ -87,7 +87,7 @@ function fillOptions(node: HTMLSelectElement, options: { value: string; label: s
 }
 
 /** The install USB's source step: Windows language (which also picks the
- *  download), keyboard and region, and the image itself. */
+ *  download), region, keyboard layout, and the image itself. */
 function windowsSource(changed: () => void): HTMLElement {
   const root = el("section", "media-step media-source");
   const lang = select("Windows language");
@@ -97,9 +97,20 @@ function windowsSource(changed: () => void): HTMLElement {
     control: lang,
     help: "Sets the download and the on-screen language. They always match, so Setup won't ask.",
   });
-  const region = select("Keyboard and region");
+  const region = select("Region");
   region.dataset.field = "region";
-  const regionField = Field({ label: "Keyboard and region", control: region });
+  const regionField = Field({
+    label: "Region",
+    control: region,
+    help: "Sets the time zone and how dates and numbers look. If your country has several time zones, check it in Windows.",
+  });
+  const keyboard = select("Keyboard layout");
+  keyboard.dataset.field = "keyboard";
+  const keyboardField = Field({
+    label: "Keyboard layout",
+    control: keyboard,
+    help: "For the on-screen keyboard and any keyboard you plug in.",
+  });
 
   const image = el("div", "media-image");
   const imageLabel = el("p", "media-step-label", "Windows image");
@@ -140,6 +151,9 @@ function windowsSource(changed: () => void): HTMLElement {
   });
   region.addEventListener("change", () => {
     rog.usbState.regionId = region.value;
+  });
+  keyboard.addEventListener("change", () => {
+    rog.usbState.keyboardId = keyboard.value;
   });
   browse.addEventListener("click", () => {
     void (async () => {
@@ -185,11 +199,20 @@ function windowsSource(changed: () => void): HTMLElement {
     );
     if (regions.some((r) => r.id === rog.usbState.regionId)) region.value = rog.usbState.regionId;
     else rog.usbState.regionId = region.value;
+    fillOptions(keyboard, [
+      { value: "", label: "Same as the region" },
+      ...regions.map((r) => ({ value: r.id, label: r.label })),
+    ]);
+    if (regions.some((r) => r.id === rog.usbState.keyboardId)) {
+      keyboard.value = rog.usbState.keyboardId;
+    } else {
+      rog.usbState.keyboardId = "";
+    }
     // The language is known now, and with it which kept download applies.
     syncImage();
   })();
 
-  root.append(langField.root, regionField.root, image);
+  root.append(langField.root, regionField.root, keyboardField.root, image);
   syncImage();
   return root;
 }
@@ -232,11 +255,13 @@ function installUsb(ctx: MediaContext): MediaWriteMethod {
           isoPath: rog.usbState.isoPath || undefined,
           isoId: rog.usbState.isoId || undefined,
           regionId: rog.usbState.regionId || undefined,
+          keyboardId: rog.usbState.keyboardId || undefined,
         });
         if (result.started) void installHostStreaming(req, ctx);
         return result;
       },
       cancel: async () => window.bootible?.cancelWrite?.(),
+      proceed: async () => window.bootible?.continueWrite?.(),
       eject: async (disk) => (await window.bootible?.ejectUsbDisk?.(disk.number)) ?? { ok: false },
       nextSteps: () =>
         `Eject the drive, plug it into your ${device()} and boot from it. It erases the device, installs Windows and applies your setup, with nothing to type.`,
@@ -297,6 +322,7 @@ function kitWholeDrive(ctx: MediaContext): MediaWriteMethod {
         return result;
       },
       cancel: async () => window.bootible?.cancelWrite?.(),
+      proceed: async () => window.bootible?.continueWrite?.(),
       eject: async (disk) => (await window.bootible?.ejectUsbDisk?.(disk.number)) ?? { ok: false },
       nextSteps: () =>
         `Eject the drive and restore the factory image on your ${device()}. Then plug the drive in and run the kit from its bootible-prep folder.`,

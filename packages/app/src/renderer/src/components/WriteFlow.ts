@@ -35,6 +35,8 @@ export interface WriteFlowOptions {
   start(disk: DiskRow, key: string, erase: boolean): Promise<WriteStartResult | WriteFinished>;
   /** Ask the running write to stop. Omit when it can't be stopped part-way. */
   cancel?(): Promise<unknown>;
+  /** Let a write that waits for the person go on (UsbProgress "waiting"). */
+  proceed?(): Promise<unknown>;
   eject(disk: DiskRow, key: string): Promise<{ ok: boolean; error?: UserError }>;
   /** Shown while waiting for the first sign of life (usually the admin prompt). */
   startMessage: string;
@@ -145,6 +147,7 @@ export function WriteFlow(o: WriteFlowOptions): WriteFlowHandle {
           });
         }
       : undefined,
+    onContinue: () => void o.proceed?.().catch(() => {}),
     // It only clears the failure: writing again erases again, and each erase is
     // confirmed with the box that gets the focus.
     retryLabel: "Dismiss",

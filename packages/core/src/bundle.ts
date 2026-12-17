@@ -26,8 +26,12 @@ export interface UsbBuildSpec {
   /** Windows display language — MUST match the UI language of the ISO being
    *  installed (see languages.ts). Omitted → autounattend default (en-GB). */
   uiLanguage?: string;
-  /** Region/keyboard BCP-47 locale. Omitted → autounattend default (en-NZ). */
+  /** The region's BCP-47 locale. Omitted → autounattend default (en-NZ). */
   locale?: string;
+  /** The keyboard layout's BCP-47 locale. Omitted → the region's. */
+  keyboard?: string;
+  /** Windows' name for the time zone. Omitted → autounattend default (New Zealand). */
+  timeZone?: string;
   /** Windows edition string the app assembled, e.g. "Windows 11 Pro". */
   edition?: string;
   /** Build token for LAN discovery. When set, a beacon agent is staged that
@@ -98,6 +102,8 @@ export function buildUsbBundle(
     wifi: spec.wifi,
     uiLanguage: spec.uiLanguage,
     locale: spec.locale,
+    keyboard: spec.keyboard,
+    timeZone: spec.timeZone,
     firstLogonCommand: FIRST_LOGON_COMMAND,
     edition: spec.edition,
   });
@@ -116,6 +122,7 @@ export function buildUsbBundle(
       edition: manifestEdition(spec.edition),
       locale: spec.locale,
       uiLanguage: spec.uiLanguage,
+      timeZone: spec.timeZone,
     },
   });
 

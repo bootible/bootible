@@ -23,6 +23,8 @@ export interface RunRecord {
   eraseFromPct: number;
   progressFile: string;
   cancelFile: string;
+  /** Linux: made when the person says to go on to the password. */
+  goFile?: string;
   /** Held open by the elevated runner for as long as it lives. */
   lockFile: string;
   runnerPath: string;
@@ -70,7 +72,8 @@ export function parseRunRecord(raw: string): RunRecord | null {
     !text(v.progressFile) ||
     !text(v.cancelFile) ||
     !text(v.lockFile) ||
-    !text(v.runnerPath)
+    !text(v.runnerPath) ||
+    (v.goFile !== undefined && !text(v.goFile))
   ) {
     return null;
   }
@@ -83,6 +86,7 @@ export function parseRunRecord(raw: string): RunRecord | null {
     eraseFromPct: v.eraseFromPct,
     progressFile: v.progressFile,
     cancelFile: v.cancelFile,
+    goFile: v.goFile,
     lockFile: v.lockFile,
     runnerPath: v.runnerPath,
   };
@@ -93,7 +97,7 @@ export function hasResult(progressText: string): boolean {
   const { events } = parseProgressChunk(
     progressText.endsWith("\n") ? progressText : `${progressText}\n`,
   );
-  return events.some((e) => e.status !== "running");
+  return events.some((e) => e.status !== "running" && e.status !== "waiting");
 }
 
 /** True while the process with this id runs. The Mac writer runs as root, so

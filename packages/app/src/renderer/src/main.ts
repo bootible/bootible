@@ -22,6 +22,7 @@ import { watchKeyboard } from "./components/OnScreenKeyboard";
 import { watchAppUpdate } from "./features/app-update";
 import { afterSignIn, cloud, refreshAccount } from "./features/auth";
 import { watchEarlierWrite } from "./features/earlier-write";
+import { showKeptDownloads } from "./features/kept-downloads";
 import { hydrateDevices, hydratePlatforms } from "./features/rog/device";
 import { startWatching } from "./features/rog/watch";
 import { hydrateVerifyExisting } from "./features/verify/existing";
@@ -67,7 +68,11 @@ if (updateHost && window.bootible) watchAppUpdate(updateHost, window.bootible);
 
 // Route registry: each view's on-enter handler. Views without one are just
 // shown; their interactions are wired by global listeners.
-registerRoute("platform", () => void hydratePlatforms());
+const keptHost = document.querySelector<HTMLElement>("#kept-downloads");
+registerRoute("platform", () => {
+  void hydratePlatforms();
+  if (keptHost && window.bootible) void showKeptDownloads(keptHost, window.bootible);
+});
 registerRoute("devices", () => void hydrateDevices());
 registerRoute("configure", () => void enterConfigure());
 registerRoute("apps", () => void enterApps());

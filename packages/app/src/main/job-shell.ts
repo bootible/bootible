@@ -45,6 +45,13 @@ export function attachJobShell(win: BrowserWindow, registry: JobRegistry): void 
     }
     if (win.isDestroyed()) return;
 
+    if (event.type === "attention" && !win.isFocused()) {
+      if (event.job.notify && Notification.isSupported()) {
+        const body = `${event.job.label}. ${event.message}`;
+        new Notification({ title: "bootible needs you", body }).show();
+      }
+      win.flashFrame(true);
+    }
     if (event.type === "ended" && !win.isFocused()) {
       notify(event);
       // A failure while the user is looking elsewhere: leave the taskbar button

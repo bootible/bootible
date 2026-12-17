@@ -68,6 +68,15 @@ describe("generateAutounattend", () => {
     expect(xml).toContain("<SetupUILanguage><UILanguage>en-US</UILanguage></SetupUILanguage>");
   });
 
+  it("takes the keyboard layout apart from the region, and the region's when none is given", () => {
+    const xml = generateAutounattend({ ...base, locale: "en-GB", keyboard: "en-US" });
+    expect(xml.match(/<InputLocale>[^<]+/g)).toEqual(["<InputLocale>en-US", "<InputLocale>en-US"]);
+    expect(xml).toContain("<UserLocale>en-GB</UserLocale>");
+    expect(xml).toContain("<SystemLocale>en-GB</SystemLocale>");
+    const same = generateAutounattend({ ...base, locale: "en-GB" });
+    expect(same).toContain("<InputLocale>en-GB</InputLocale>");
+  });
+
   it("XML-escapes locale/uiLanguage so a malformed (or profile-supplied) value can't break the document", () => {
     const xml = generateAutounattend({ ...base, locale: 'en-NZ<&"', uiLanguage: "en-GB>&" });
     // The raw angle brackets / ampersands never reach the document unescaped.

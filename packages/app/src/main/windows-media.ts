@@ -10,8 +10,9 @@
  */
 import { statfsSync, statSync } from "node:fs";
 import { join } from "node:path";
-import type { Runner } from "./plan-table";
+import { bytesUnder, type LongRunner } from "./long-command";
 import { mergeInto, readFolder, type VolumeDir } from "./volume-files";
+import { CANCEL_SENTINEL } from "./writer-monitor";
 
 /** The largest file FAT32 holds (writer-common.ps1's $Fat32MaxFileBytes). */
 export const FAT32_MAX_FILE_BYTES = 4 * 1024 ** 3 - 1;
@@ -54,29 +55,38 @@ function sizeOf(path: string): number | undefined {
 }
 
 /** Export an install.esd into a .wim in `dir` that wimlib can split. Checks for
- *  room first: a .wim is larger than the .esd it came from. */
-export function convertEsd(
+ *  room first: a .wim is larger than the .esd it came from. `onPercent` hears
+ *  how far it has got. */
+export async function convertEsd(
   image: InstallImage,
   dir: string,
   wimlib: string,
-  run: Runner,
-  freeBytes: (dir: string) => number = freeBytesAt,
-  computer = "this Mac",
-): string {
+  run: LongRunner,
+  o: {
+    onPercent?: (percent: number) => void;
+    freeBytes?: (dir: string) => number;
+    computer?: string;
+  } = {},
+): Promise<string> {
   const need = 2 * image.size;
-  const free = freeBytes(dir);
+  const free = (o.freeBytes ?? freeBytesAt)(dir);
   if (free < need) {
     const needGb = Math.ceil(need / 1024 ** 3);
     const freeGb = Math.floor(free / 1024 ** 3);
     throw new Error(
-      `Not enough free space on ${computer} to prepare this ISO: ${needGb} GB needed, ${freeGb} GB free. Free some space and try again.`,
+      `Not enough free space on ${o.computer ?? "this Mac"} to prepare this ISO: ${needGb} GB needed, ${freeGb} GB free. Free some space and try again.`,
     );
   }
   // "all" keeps the editions in their order; LZX makes the .wim non-solid.
   const wim = join(dir, "install.wim");
   try {
-    run(wimlib, ["export", image.path, "all", wim, "--compress=LZX"]);
+    await run(wimlib, ["export", image.path, "all", wim, "--compress=LZX"], (output) => {
+      // wimlib rewrites one line: "Archiving file data: 1234 MiB of 5678 MiB (21%) done".
+      const percent = [...output.matchAll(/\((\d+)%\)/g)].at(-1)?.[1];
+      if (percent) o.onPercent?.(Number(percent));
+    });
   } catch (error) {
+    if (isCancel(error)) throw error;
     throw new Error(`Converting the Windows image failed: ${failure(error)}`);
   }
   return wim;
@@ -96,11 +106,11 @@ export interface WindowsMediaStage {
   /** The size of each install.swm part, in MB. */
   splitMb: number;
   wimlib: string;
-  run: Runner;
+  run: LongRunner;
   /** An empty folder on this computer for the install.swm parts. */
   into: string;
-  /** Called just before the image is split. */
-  onSplit?: () => void;
+  /** Called as the image is split, with the bytes done and in all. */
+  onSplit?: (done: number, total: number) => void;
   freeBytes?: (dir: string) => number;
 }
 
@@ -110,7 +120,7 @@ export interface WindowsMediaStage {
  * `into`. Done before the stick is erased, so a split that fails leaves the
  * stick as it was.
  */
-export function stageWindowsMedia(o: WindowsMediaStage): VolumeDir {
+export async function stageWindowsMedia(o: WindowsMediaStage): Promise<VolumeDir> {
   const media = readFolder(o.iso);
   const sources = media.entries.find(
     (e): e is VolumeDir => e.kind === "dir" && e.name.toLowerCase() === "sources",
@@ -133,15 +143,21 @@ export function stageWindowsMedia(o: WindowsMediaStage): VolumeDir {
       `Not enough free space on this computer to split the Windows image: ${Math.ceil(need / 1024 ** 3)} GB needed, ${Math.floor(free / 1024 ** 3)} GB free. Free some space and try again.`,
     );
   }
-  o.onSplit?.();
+  o.onSplit?.(0, need);
   try {
-    o.run(o.wimlib, ["split", wim, join(o.into, "install.swm"), String(o.splitMb)]);
+    // The parts add up to the image they came from.
+    await o.run(o.wimlib, ["split", wim, join(o.into, "install.swm"), String(o.splitMb)], () =>
+      o.onSplit?.(bytesUnder(o.into), need),
+    );
   } catch (error) {
+    if (isCancel(error)) throw error;
     throw new Error(`Splitting the Windows image failed: ${failure(error)}`);
   }
   mergeInto(sources, readFolder(o.into));
   return media;
 }
+
+const isCancel = (error: unknown): boolean => (error as Error).message === CANCEL_SENTINEL;
 
 /** What a failed command said: its error output, or its message. */
 function failure(error: unknown): string {

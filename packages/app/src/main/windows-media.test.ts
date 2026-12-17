@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import type { Runner } from "./plan-table";
+import type { LongRunner } from "./long-command";
 import type { VolumeDir } from "./volume-files";
 import {
   convertEsd,
@@ -60,32 +60,30 @@ function treeFiles(dir: VolumeDir, prefix = ""): string[] {
 describe("stageWindowsMedia", () => {
   /** wimlib, faked: records the call and writes the parts it would make. */
   const wimlib =
-    (calls: string[][]): Runner =>
-    (cmd, args) => {
+    (calls: string[][]): LongRunner =>
+    async (cmd, args, onTick) => {
       calls.push([cmd, ...args]);
       const into = String(args[2]).replace(/install\.swm$/, "");
       writeFileSync(join(into, "install.swm"), "part1");
       writeFileSync(join(into, "install2.swm"), "part2");
-      return "";
+      onTick?.("");
     };
   const room = () => 100 * GiB;
 
-  it("takes the ISO's files where they are, all but install.wim, and splits it into parts", () => {
+  it("takes the ISO's files where they are, all but install.wim, and splits it into parts", async () => {
     const iso = isoTree("install.wim");
     const into = mkdtempSync(join(tmpdir(), "bootible-swm-"));
     const calls: string[][] = [];
-    let splitSaid = false;
-    const tree = stageWindowsMedia({
+    const split: number[][] = [];
+    const tree = await stageWindowsMedia({
       iso,
-      image: { kind: "wim", path: join(iso, "sources", "install.wim"), size: 5 },
+      image: { kind: "wim", path: join(iso, "sources", "install.wim"), size: 20 },
       splitMb: 3800,
       wimlib: "/app/wimlib-imagex",
       run: wimlib(calls),
       into,
       freeBytes: room,
-      onSplit: () => {
-        splitSaid = true;
-      },
+      onSplit: (done, total) => split.push([done, total]),
     });
     expect(treeFiles(tree).sort()).toEqual([
       "efi/boot/bootx64.efi",
@@ -103,13 +101,17 @@ describe("stageWindowsMedia", () => {
         "3800",
       ],
     ]);
-    expect(splitSaid).toBe(true);
+    // How much of the image is in parts so far, for the progress line.
+    expect(split).toEqual([
+      [0, 20],
+      [10, 20],
+    ]);
   });
 
-  it("keeps a small install.esd as it is, with nothing to split", () => {
+  it("keeps a small install.esd as it is, with nothing to split", async () => {
     const iso = isoTree("install.esd");
     const calls: string[][] = [];
-    const tree = stageWindowsMedia({
+    const tree = await stageWindowsMedia({
       iso,
       image: { kind: "esd-copy", path: join(iso, "sources", "install.esd"), size: 5 },
       splitMb: 3800,
@@ -122,12 +124,12 @@ describe("stageWindowsMedia", () => {
     expect(calls).toEqual([]);
   });
 
-  it("leaves a converted install.esd behind and splits the .wim made from it", () => {
+  it("leaves a converted install.esd behind and splits the .wim made from it", async () => {
     const iso = isoTree("install.esd");
     const work = mkdtempSync(join(tmpdir(), "bootible-work-"));
     writeFileSync(join(work, "install.wim"), "converted");
     const calls: string[][] = [];
-    const tree = stageWindowsMedia({
+    const tree = await stageWindowsMedia({
       iso,
       image: { kind: "esd-convert", path: join(iso, "sources", "install.esd"), size: 5 * GiB },
       convertedWim: join(work, "install.wim"),
@@ -141,10 +143,10 @@ describe("stageWindowsMedia", () => {
     expect(calls[0]?.slice(1, 3)).toEqual(["split", join(work, "install.wim")]);
   });
 
-  it("refuses before splitting when this computer hasn't room for the parts", () => {
+  it("refuses before splitting when this computer hasn't room for the parts", async () => {
     const iso = isoTree("install.wim");
     const calls: string[][] = [];
-    expect(() =>
+    await expect(
       stageWindowsMedia({
         iso,
         image: { kind: "wim", path: join(iso, "sources", "install.wim"), size: 6 * GiB },
@@ -154,20 +156,20 @@ describe("stageWindowsMedia", () => {
         into: mkdtempSync(join(tmpdir(), "bootible-swm-")),
         freeBytes: () => 2 * GiB,
       }),
-    ).toThrow(
+    ).rejects.toThrow(
       /Not enough free space on this computer to split the Windows image: 6 GB needed, 2 GB free/,
     );
     expect(calls).toEqual([]);
   });
 
-  it("says the split failed, with wimlib's own last line", () => {
+  it("says the split failed, with wimlib's own last line", async () => {
     const iso = isoTree("install.wim");
-    const failing: Runner = () => {
+    const failing: LongRunner = async () => {
       throw Object.assign(new Error("Command failed"), {
         stderr: "Writing data\nERROR: Write error: No space left on device\n",
       });
     };
-    expect(() =>
+    await expect(
       stageWindowsMedia({
         iso,
         image: { kind: "wim", path: join(iso, "sources", "install.wim"), size: 5 },
@@ -177,7 +179,9 @@ describe("stageWindowsMedia", () => {
         into: mkdtempSync(join(tmpdir(), "bootible-swm-")),
         freeBytes: room,
       }),
-    ).toThrow("Splitting the Windows image failed: ERROR: Write error: No space left on device");
+    ).rejects.toThrow(
+      "Splitting the Windows image failed: ERROR: Write error: No space left on device",
+    );
   });
 });
 
@@ -188,36 +192,42 @@ describe("convertEsd", () => {
     size: 5 * GiB,
   };
 
-  it("exports every edition, in order, into a non-solid .wim", () => {
+  it("exports every edition, in order, into a non-solid .wim, and says how far it is", async () => {
     const calls: string[][] = [];
-    const wim = convertEsd(
+    const percents: number[] = [];
+    const wim = await convertEsd(
       esd,
       "/tmp/work",
       "wimlib-imagex",
-      (cmd, args) => {
+      async (cmd, args, onTick) => {
         calls.push([cmd, ...args]);
-        return "";
+        onTick?.("Using LZX compression");
+        onTick?.(
+          "Archiving file data: 10 MiB of 100 MiB (10%) done\rArchiving file data: 21 MiB of 100 MiB (21%) done",
+        );
       },
-      () => 20 * GiB,
+      { freeBytes: () => 20 * GiB, onPercent: (p) => percents.push(p) },
     );
+    expect(percents).toEqual([21]);
     expect(wim).toBe(join("/tmp/work", "install.wim"));
     expect(calls).toEqual([["wimlib-imagex", "export", esd.path, "all", wim, "--compress=LZX"]]);
   });
 
-  it("refuses before starting when there isn't room for the .wim", () => {
+  it("refuses before starting when there isn't room for the .wim", async () => {
     let ran = false;
-    expect(() =>
+    await expect(
       convertEsd(
         esd,
         "/tmp/work",
         "wimlib-imagex",
-        () => {
+        async () => {
           ran = true;
-          return "";
         },
-        () => 6 * GiB,
+        { freeBytes: () => 6 * GiB },
       ),
-    ).toThrow("Not enough free space on this Mac to prepare this ISO: 10 GB needed, 6 GB free");
+    ).rejects.toThrow(
+      "Not enough free space on this Mac to prepare this ISO: 10 GB needed, 6 GB free",
+    );
     expect(ran).toBe(false);
   });
 });

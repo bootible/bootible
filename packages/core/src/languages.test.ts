@@ -98,6 +98,11 @@ describe("display language catalog", () => {
 });
 
 describe("keyboard/region catalog", () => {
+  it("gives every region a Windows time zone", () => {
+    for (const region of KEYBOARD_REGIONS) expect(region.timeZone).toMatch(/ Standard Time$/);
+    expect(keyboardRegionById("en-GB")?.timeZone).toBe("GMT Standard Time");
+  });
+
   it("gives every region a BCP-47 locale", () => {
     for (const region of KEYBOARD_REGIONS) {
       expect(region.locale).toMatch(/^[a-z]{2}-[A-Z]{2}$/);

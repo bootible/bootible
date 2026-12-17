@@ -124,4 +124,13 @@ describe("buildUsbBundle", () => {
     expect(auto?.content).toContain("<UserLocale>en-AU</UserLocale>");
     expect(auto?.content).not.toContain("en-GB");
   });
+
+  it("sets the keyboard layout and the time zone that were chosen", () => {
+    const auto = buildUsbBundle(
+      { ...base, locale: "en-GB", keyboard: "en-US", timeZone: "GMT Standard Time" },
+      allyExecutor,
+    ).find((f) => f.path === "autounattend.xml");
+    expect(auto?.content).toContain("<InputLocale>en-US</InputLocale>");
+    expect(auto?.content).toContain("<TimeZone>GMT Standard Time</TimeZone>");
+  });
 });

@@ -59,6 +59,12 @@ describe("hasResult", () => {
     expect(hasResult(line(55, "running") + line(100, status))).toBe(true);
   });
 
+  it("does not take waiting for the person as the end", () => {
+    expect(hasResult(`${JSON.stringify({ pct: 46, message: "m", status: "waiting" })}\n`)).toBe(
+      false,
+    );
+  });
+
   it("reads a last line that has no line end yet", () => {
     expect(hasResult(JSON.stringify({ pct: 100, message: "m", status: "done" }))).toBe(true);
   });

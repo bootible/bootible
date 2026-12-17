@@ -84,6 +84,7 @@ function harness(host?: WriterHost) {
   const events: UsbProgress[] = [];
   const ends: { outcome: JobOutcome; message: string }[] = [];
   const pcts: number[] = [];
+  let waits = 0;
   let now = 0;
   const monitor = createWriterMonitor({
     writer: "windows-install",
@@ -94,6 +95,9 @@ function harness(host?: WriterHost) {
     emit: (e) => events.push(e),
     onEnd: (outcome, message) => ends.push({ outcome, message }),
     onProgress: (p) => pcts.push(p),
+    onWaiting: () => {
+      waits++;
+    },
     promptWaitMs: 1000,
     stallMs: 60_000,
   });
@@ -106,6 +110,7 @@ function harness(host?: WriterHost) {
       now += ms;
     },
     last: () => events.at(-1),
+    waits: () => waits,
   };
 }
 
@@ -267,8 +272,23 @@ describe("writer monitor", () => {
     const h = harness("linux");
     h.monitor.feed(line(46, "Waiting for your password. Enter it in the prompt that opened."));
     expect(h.monitor.requestCancel().message).toBe(
-      "Stopping. Nothing on the USB drive has been changed yet. If a password prompt is still open, close it.",
+      "Stopping. This can take a minute. Nothing on the USB drive has been changed yet. If a password prompt is still open, close it.",
     );
+  });
+
+  it("passes on that the writer waits for the person, and never calls that a stall", () => {
+    const h = harness("linux");
+    h.monitor.feed(line(46, "Ready to write", "waiting"));
+    expect(h.last()).toMatchObject({ pct: 46, message: "Ready to write", status: "waiting" });
+    expect(h.waits()).toBe(1);
+    h.advance(3_600_000);
+    h.monitor.tick();
+    expect(h.last()?.status).toBe("waiting");
+    // Going on again, a write that then stops moving is a stall as before.
+    h.monitor.feed(line(46, "Waiting for your password."));
+    h.advance(120_000);
+    h.monitor.tick();
+    expect(h.last()?.status).toBe("stalled");
   });
 
   it("cancel after the erase says so, and later steps stay 'cancelling'", () => {

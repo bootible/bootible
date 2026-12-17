@@ -49,6 +49,8 @@ export interface JobHandle {
   readonly id: number;
   /** Report progress (0–100). */
   progress(pct: number): void;
+  /** The job waits for the person. `message` says what for. */
+  attention(message: string): void;
   /** Rename the job once more is known (which drive, which device). */
   relabel(label: string): void;
   /** Finish the job. Safe to call more than once; only the first counts. */
@@ -59,6 +61,7 @@ export interface JobHandle {
 export type JobEvent =
   | { type: "started"; job: Job }
   | { type: "progress"; job: Job }
+  | { type: "attention"; job: Job; message: string }
   | { type: "ended"; job: Job; outcome: JobOutcome; summary?: string };
 
 export type BeginResult = { ok: true; job: JobHandle } | { ok: false; reason: string };
@@ -179,6 +182,9 @@ export function createJobRegistry(): JobRegistry {
           if (job.pct === clamped) return;
           job.pct = clamped;
           publish({ type: "progress", job: { ...job } });
+        },
+        attention(message) {
+          if (!ended) publish({ type: "attention", job: { ...job }, message });
         },
         relabel(label) {
           if (ended || job.label === label) return;

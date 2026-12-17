@@ -78,5 +78,5 @@ export const rog = {
   // ── profiles ──
   profile: { loadedName: "", status: "", statusKind: "success", baseline: null } as ProfileState,
   // ── Windows image for the install USB ──
-  usbState: { isoId: "", isoPath: "", regionId: "" },
+  usbState: { isoId: "", isoPath: "", regionId: "", keyboardId: "" },
 };

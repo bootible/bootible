@@ -9,7 +9,7 @@ import { rogProfile } from "./profile";
 // What the configure screen shows for a Windows handheld: the base, what that
 // base runs (untick anything), the extras, the app pickers and the removals.
 
-const FLOOR_WARNING = "Not recommended. Every bootible device is meant to be tuned and debloated.";
+const FLOOR_WARNING = "Not recommended.";
 
 // The resolved plan (floor / base / extras) for the chosen base.
 let basePlan: BasePlan | null = null;
