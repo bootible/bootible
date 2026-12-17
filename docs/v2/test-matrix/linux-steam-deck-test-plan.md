@@ -39,7 +39,7 @@ This runs bootible's Linux app on the Deck and writes USB sticks from it. Nothin
    - **Pass:** the bootible window opens and fits the screen, with nothing cut off at the bottom.
 3. Choose **Continue without an account**, and leave it open until a bar offers **Restart to update**. Press it.
    - **Pass:** bootible closes and opens again by itself, and the bar is gone.
-   - **If no bar appears:** note it, download the AppImage from [release 2.0.0-alpha.4](https://github.com/bootible/bootible/releases/tag/v2.0.0-alpha.4) and carry on with that. Alpha.2 and alpha.3 can't write a stick on Linux.
+   - **If no bar appears:** note it, download the AppImage from [release 2.0.0-alpha.5](https://github.com/bootible/bootible/releases/tag/v2.0.0-alpha.5) and carry on with that. Use that version or newer for the tests below.
 
 ## 3. A setup stick
 
@@ -47,14 +47,14 @@ This runs bootible's Linux app on the Deck and writes USB sticks from it. Nothin
 2. With the stick unplugged, press **Refresh**.
    - **Pass:** **No removable USB drives found**. The Deck's own drive must never be listed. A microSD card shouldn't be either.
 3. Plug the stick in and press **Refresh**. Choose it, tick the box and press **Write USB**.
-   - **Pass:** SteamOS asks for the password once, then it ends with **USB ready**.
+   - **Pass:** bootible says why it needs the password. Press **Continue**: SteamOS asks for it once, then it ends with **USB ready**.
    - Note whether the password window opens in front of bootible or hides behind it.
 4. Press **Eject**, unplug the stick and plug it back in.
    - **Pass:** a drive named **BOOTIBLE** opens, with a `bootible` folder holding `provision.sh`, `README.txt` and `config.json`. Don't run `provision.sh`.
 
 ## 4. A SteamOS stick
 
-1. Open the **Full reimage** tab, choose the stick, tick the box and press **Write USB**. Enter the password, and press **Cancel** while it says **Writing SteamOS to the USB drive**.
+1. Open the **Full reimage** tab, choose the stick, tick the box and press **Write USB**. Press **Continue** when it says **Ready to write**, enter the password, and press **Cancel** while it says **Writing SteamOS to the USB drive**.
    - **Pass:** it stops, and says the USB drive was erased and is not finished.
 2. Write it again and let it finish.
    - **Pass:** it doesn't download SteamOS again, writes it and ends with **USB ready**.
