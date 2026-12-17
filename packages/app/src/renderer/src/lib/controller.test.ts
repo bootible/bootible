@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ADJUSTING,
@@ -285,6 +287,24 @@ describe("moving with the D-pad", () => {
     expect(document.activeElement).toBe(done);
     pad.tap({ direction: "up" });
     expect(document.activeElement).toBe(last);
+  });
+
+  it("the app's own title and notice bars stay in view, and say so", () => {
+    // They sit outside the part that scrolls. Unmarked, the title bar took focus
+    // from a list whose earlier rows had scrolled out above it.
+    const page = new DOMParser().parseFromString(
+      readFileSync(join(__dirname, "../../index.html"), "utf8"),
+      "text/html",
+    );
+    const views = page.querySelector(".views");
+    for (const bar of [".sysbar", "#earlier-write", "#app-update"]) {
+      const el = page.querySelector(bar);
+      expect(views?.contains(el), bar).toBe(false);
+      expect(el?.hasAttribute("data-pinned"), bar).toBe(true);
+    }
+    for (const foot of page.querySelectorAll(".wizard-foot")) {
+      expect(foot.hasAttribute("data-pinned"), foot.id).toBe(true);
+    }
   });
 
   it("reaches a control drawn over another, the way its middle lies and no other", () => {

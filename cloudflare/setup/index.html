@@ -12,7 +12,7 @@
   </head>
   <body data-view="platform" class="web">
     <div class="device">
-      <header class="sysbar">
+      <header class="sysbar" data-pinned>
         <button class="brand" type="button" id="brand-home" title="Choose a device" aria-label="bootible: choose a device"><img class="brand-mark" id="brand-mark" alt="" /><span class="wordmark">bootible<span class="dot"></span></span></button>
         <span class="sysbar-right">
           <span class="shell-note" id="shell-note" role="status"></span>
@@ -21,7 +21,7 @@
 
       <!-- A write that was still running when the app was last closed
            (see features/earlier-write.ts). -->
-      <div class="earlier-write" id="earlier-write" hidden></div>
+      <div class="earlier-write" id="earlier-write" data-pinned hidden></div>
 
       <div class="views">
 
