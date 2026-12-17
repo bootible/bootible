@@ -128,15 +128,15 @@ These are the shapes the evidence supports. None has been prototyped.
 
 Things all three share:
 - **Emulator dual-screen presets.** Config files for melonDS, Azahar and Cemu would be pushed into each app's storage. Whether they survive app updates, and whether the stock firmware allows writing them without root, is unverified.
-- **No AYN settings keys are known.** The `settings` keys behind performance mode, fan curve, controller style and per-app screen assignment are not documented anywhere found. They have to be discovered on a device by diffing `settings list system|secure|global` before and after each toggle.
+- **AYN's settings keys** for controller style, performance, fan, L2/R2 mode and the charge limit were read off a Thor: see "Performance and fan modes" in [research-ayn-thor-setup.md](research-ayn-thor-setup.md). Per-app screen assignment is still unknown.
 - **The codename `odin2thor` is shared with the Odin 2 line.** An AYN profile may cover more than one device; this is untested.
 
 ## Gaps
 
-- **Current state of the stock firmware.** No source found gives the current build or Android version; the newest build found is 1.0.0.377 (early 2026). Whether AYN has shipped Android 14 or later is unknown.
+- **Current state of the stock firmware.** Read off a Thor: build V1.0.0.492, dated 11 December 2026, is still Android 13 with the January 2024 security patch.
 - **Wireless debugging on the Thor.** Nothing found says whether `adb pair` works, whether pairing survives a reboot, or whether the screen must stay on. Not tested anywhere found.
 - **Root, the bootloader and "Run Script as Root".** AYN's bootloader policy, how to root stock firmware, and what "Run Script as Root" does are all unknown.
-- **Display IDs and settings keys.** Nothing documents the display IDs, the per-app screen-assignment storage, or any AYN `settings` keys.
+- **Display IDs.** On firmware V1.0.0.492 the top screen is display 0 (1080x1920, mounted sideways) and the bottom is display 4 (1080x1240), both up to 120 Hz. Where the per-app screen assignment is stored is unknown.
 - **Thor Lite.** Whether it has shipped, and how it differs (SD865 GPU, Adreno 650) for Winlator/PC titles.
 - **Obtainium.** The contents of the RJNY Obtainium emulation pack, and whether an Obtainium JSON import can be pushed and applied without user taps.
 - **No primary source checked.** The LineageOS wiki and Android Authority pages could not be fetched (403).

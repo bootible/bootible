@@ -820,28 +820,25 @@ Left over:
 
 ## When the AYN Thor arrives
 
-Shipped 5 Dec 2026, not in hand. Slots in whenever it lands. Research:
+In hand. Research:
 [research-ayn-thor.md](research-ayn-thor.md),
 [research-ayn-thor-setup.md](research-ayn-thor-setup.md),
 [research-ayn-thor-video-settings.md](research-ayn-thor-video-settings.md),
 [research-handheld-toolkit.md](research-handheld-toolkit.md).
 
-- [ ] The ADB capture session listed in the research doc: confirm the model string,
-      `wm size` and the button-layout keys, correct `registry/devices/ayn-thor.yml`, then
-      lift the preview.
+- [x] The ADB capture session (18 Dec 2026): `registry/devices/ayn-thor.yml` holds
+      what was read.
+- [ ] Lift the preview, once app installs have passed on a real Thor.
 - [ ] Device check page: record the real make, model and codename; find the command that
       reports both screens; extend the redaction list from the dump. (Screen sizes are
       sent: Gavin, 8 Dec 2026.)
 - [ ] Wireless pairing (`adb pair`) in the app; USB and an already-connected Wi-Fi device
       work now.
 - [ ] Verify for Android.
-- [ ] Performance and fan modes. How they are written is now known from source
-      (12 Dec 2026): two numbers in Android's `system` settings,
-      `performance_mode` and `fan_mode`, which one Thor project writes over the
-      cable with no root. Keys, values, order and what is not confirmed are in
-      [research-ayn-thor-setup.md](research-ayn-thor-setup.md). Not built: it
-      waits for a real Thor to show that a write over the cable moves the fan,
-      and the five read-only commands there go into the capture session.
+- [x] Performance and fan modes: set over the cable by the PC app (18 Dec 2026).
+- [ ] L2/R2 mode and the 80% charge limit could be set the same way. The keys are in
+      [research-ayn-thor-setup.md](research-ayn-thor-setup.md); which L2/R2 number is
+      which mode still has to be read.
 - [ ] Dual-screen emulator layouts (each emulator's settings file has to be read
       first). Listed as skipped when applying, never as done.
 

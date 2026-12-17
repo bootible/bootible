@@ -60,10 +60,10 @@ Most of these are seen in one go by a clean reimage and a full setup run.
 
 Shipped 5 Dec 2026. The capture session comes first; the rest waits on it.
 
-20. [ ] **ADB capture session.** Confirm the model string, `wm size` and the button-layout keys, and run the five read-only commands in [research-ayn-thor-setup.md](research-ayn-thor-setup.md). Then correct `registry/devices/ayn-thor.yml` and lift the preview. `npx tsx test/android/thor-capture.mts` does the reading in one command and prints what differs from the registry; its parsing is tested against fixture output only.
+20. [x] **ADB capture session.** Run on a Thor on firmware V1.0.0.492 (18 Dec 2026). The model string, the top screen's size and the button-layout keys match; `registry/devices/ayn-thor.yml` now records what was read. The preview is lifted once item 23 passes.
 21. [ ] **Device check page.** Record the real make, model and codename; find the command that reports both screens; extend the redaction list from the dump. The capture reads `dumpsys display` for both screens and shares the page's redaction list (`packages/site/src/redact.ts`), which now also removes user and account names and email addresses; check its output for anything still left in.
-22. [ ] **Performance and fan modes.** Show that a write over the cable moves the fan. Not built until then.
-23. [ ] **The Android app and the PC app's Android setup.** Both have run only against an emulator dressed as the Thor.
+22. [x] **Performance and fan modes.** A write over the cable moves the fan (18 Dec 2026), and the PC app now sets both.
+23. [ ] **The Android app and the PC app's Android setup.** The PC app's settings steps and their undo passed on a real Thor (`npx tsx test/android/adb-emulator.mts --real`). Installing apps, from the PC and from the Android app, has run only on an emulator.
 24. [ ] **Dual-screen emulator layouts.** Each emulator's settings file has to be read from the device first. The capture finds and pulls settings-shaped files from each emulator's `Android/data` folder and the shared RetroArch, ES-DE and PPSSPP folders. Settings kept in an app's private storage cannot be read over ADB without root.
 
 ## Mac

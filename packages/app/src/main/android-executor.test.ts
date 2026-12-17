@@ -238,6 +238,28 @@ describe("applyAndroid", () => {
 });
 
 describe("undoAndroid", () => {
+  it("undoes the latest change first, and keeps what failed in its order", async () => {
+    const entry = (id: string) => ({ id, label: id, undo: [`settings delete global ${id}`] });
+    const { deps, ran, receipts } = fakeDeps(thorDevice());
+    receipts.set("THOR1", ["a", "b", "c"].map(entry));
+    await undoAndroid(deps, "R5CT");
+    expect(ran.filter((c) => c.startsWith("settings delete"))).toEqual([
+      "settings delete global c",
+      "settings delete global b",
+      "settings delete global a",
+    ]);
+
+    receipts.set("THOR1", ["a", "b", "c"].map(entry));
+    const { adb } = deps;
+    deps.adb = async (args) =>
+      /delete global [ab]$/.test(args.at(-1) ?? "")
+        ? { code: 1, stdout: "", stderr: "device offline" }
+        : adb(args);
+    const result = await undoAndroid(deps, "R5CT");
+    expect(result).toMatchObject({ ok: 1, failed: 2, changed: ["a", "b"] });
+    expect(receipts.get("THOR1")?.map((e) => e.id)).toEqual(["a", "b"]);
+  });
+
   it("runs the recorded undo commands and clears them", async () => {
     const { deps, ran, receipts } = fakeDeps(thorDevice());
     receipts.set("THOR1", [{ id: "x", label: "Something", undo: ["settings delete global foo"] }]);

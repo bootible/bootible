@@ -1,5 +1,7 @@
 import {
   AYN_CONTROLLER_STYLES,
+  AYN_FAN_MODES,
+  AYN_PERFORMANCE_MODES,
   CHILD_PROCESS_APPS,
   DUAL_SCREEN_APPS,
 } from "@bootible/core/browser";
@@ -109,7 +111,7 @@ function configure(): Partial<Capabilities> {
     },
     selects: {
       title: "Device settings",
-      note: `Set from ${thisComputer()} over the USB cable. Only AYN and Retroid handhelds have this setting; on any other device the step is skipped.`,
+      note: `Set from ${thisComputer()} over the USB cable. Only AYN and Retroid handhelds have these settings, and bootible sets the performance and fan modes on AYN ones only; anywhere else the step is skipped.`,
       fields: [
         {
           id: "controller-style",
@@ -122,6 +124,28 @@ function configure(): Partial<Capabilities> {
             if (picked) androidState.ayn.controllerStyle = picked.id;
           },
         },
+        {
+          id: "performance-mode",
+          label: "Performance mode",
+          help: "Higher modes let games run faster and use more battery. Changing the mode also changes the fan, unless you pick a fan mode here.",
+          options: AYN_PERFORMANCE_MODES,
+          value: androidState.ayn.performance,
+          set: (id) => {
+            const picked = AYN_PERFORMANCE_MODES.find((mode) => mode.id === id);
+            if (picked) androidState.ayn.performance = picked.id;
+          },
+        },
+        {
+          id: "fan-mode",
+          label: "Fan mode",
+          help: "Quiet can't be used with High Performance: the step is skipped.",
+          options: AYN_FAN_MODES,
+          value: androidState.ayn.fan,
+          set: (id) => {
+            const picked = AYN_FAN_MODES.find((mode) => mode.id === id);
+            if (picked) androidState.ayn.fan = picked.id;
+          },
+        },
       ],
     },
   };
@@ -132,6 +156,8 @@ function summary(step: string): SummaryRow[] {
     const own = ownApkApps();
     const withFile = own.filter((app) => androidState.apkFiles[app.id]).length;
     const style = AYN_CONTROLLER_STYLES.find((s) => s.id === androidState.ayn.controllerStyle);
+    const performance = AYN_PERFORMANCE_MODES.find((m) => m.id === androidState.ayn.performance);
+    const fan = AYN_FAN_MODES.find((m) => m.id === androidState.ayn.fan);
     const rows: SummaryRow[] = [
       { key: "apps", value: String(pickedAndroid("apps")) },
       { key: "emulators", value: String(pickedAndroid("emulators")) },
@@ -151,6 +177,8 @@ function summary(step: string): SummaryRow[] {
         detail: true,
       },
       { key: "controller", value: style?.label ?? "Leave as is", detail: true },
+      { key: "performance", value: performance?.label ?? "Leave as is", detail: true },
+      { key: "fan", value: fan?.label ?? "Leave as is", detail: true },
     );
     return rows;
   }

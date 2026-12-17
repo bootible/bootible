@@ -118,7 +118,3 @@ The Android update is also checked on an emulator in CI (`android.yml`, job self
 | 9. The runstrip log line | The same job: the setup log must not name runstrip.bat. It named a file no setup has; fixed, and the line now says the apps install for your account when the window is done |
 | 33. NVDA speech gaps | NVDA on a GitHub Windows runner on every app pull request (`windows-journeys.yml`, job `screen-reader`); the speech log is an artifact. Three of the five gaps were the test's own log missing late speech, and are gone; the keyboard faults it found are fixed. Two remain, listed in `test/sr/README.md` |
 | The Windows update itself | A GitHub Windows runner (`windows-journeys.yml`, job `windows-update`) installs a test-signed A, serves B from a local feed, and checks that A downloads B, offers "Restart to update", installs B, and refuses a B signed by another certificate. The Qualcomm laptop still checks it against the real release and Certum signature |
-
-## Not tests
-
-- **22. Performance and fan modes:** not built yet. This is a feature to build after session 4 shows the fan can be read.
