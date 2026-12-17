@@ -13,7 +13,12 @@
  *
  * Pure, no Node imports.
  */
-import type { AndroidConfig, AynControllerStyle } from "./android-config";
+import type {
+  AndroidConfig,
+  AynControllerStyle,
+  AynFanMode,
+  AynPerformanceMode,
+} from "./android-config";
 import { CHILD_PROCESS_APPS, DUAL_SCREEN_APPS } from "./android-config";
 import { ANDROID_VENDORS, type AndroidFacts, type ProbedSetting } from "./android-device";
 import { type AndroidSource, androidCatalog, androidPackageFor, type CatalogApp } from "./catalog";
@@ -170,8 +175,8 @@ function childProcessStep(config: AndroidConfig, facts: AndroidFacts | null): An
 }
 
 /** temp_abxy_layout_mode 0 = Xbox, 1 = Nintendo, with flip_button_layout set the
- *  other way and no_create_gamepad_button_layout 0: the values Handheld Toolkit
- *  writes on AYN and Retroid devices. */
+ *  other way and no_create_gamepad_button_layout 0: what AYN's own settings write
+ *  (read off a Thor), and what Handheld Toolkit writes on AYN and Retroid devices. */
 const LAYOUT_VALUES: Record<Exclude<AynControllerStyle, "unchanged">, Record<string, string>> = {
   xbox: {
     "system/temp_abxy_layout_mode": "0",
@@ -184,6 +189,92 @@ const LAYOUT_VALUES: Record<Exclude<AynControllerStyle, "unchanged">, Record<str
     "system/no_create_gamepad_button_layout": "0",
   },
 };
+
+const PERFORMANCE = "system/performance_mode" satisfies ProbedSetting;
+const FAN = "system/fan_mode" satisfies ProbedSetting;
+
+/** What AYN's own settings write for each mode, read off a Thor. */
+const PERFORMANCE_VALUES: Record<Exclude<AynPerformanceMode, "unchanged">, string> = {
+  standard: "0",
+  medium: "1",
+  high: "2",
+};
+const FAN_VALUES: Record<Exclude<AynFanMode, "unchanged">, string> = {
+  quiet: "1",
+  smart: "4",
+  sports: "5",
+};
+
+/** Changing the performance mode makes the firmware pick a fan mode of its own
+ *  within a second, so anything that sets the fan waits for that first. */
+const FIRMWARE_SETTLES = "sleep 3";
+
+function put(setting: ProbedSetting, value: string): string {
+  const [ns, key] = setting.split("/");
+  return `settings put ${ns} ${key} ${value}`;
+}
+
+function performanceAndFanSteps(config: AndroidConfig, facts: AndroidFacts | null): AndroidStep[] {
+  const steps: AndroidStep[] = [];
+  const { performance, fan } = config.ayn;
+  const notAyn =
+    facts && facts.vendor !== "ayn" ? "bootible only sets this on AYN devices" : undefined;
+  const before = facts?.settings ?? {};
+
+  let performanceChanges = false;
+  if (performance !== "unchanged") {
+    const value = PERFORMANCE_VALUES[performance];
+    const step = {
+      id: "performance-mode",
+      label: "Set the performance mode",
+      kind: "settings" as const,
+    };
+    if (notAyn) steps.push({ ...step, status: "skip", reason: notAyn });
+    else if (before[PERFORMANCE] === value) {
+      steps.push({ ...step, status: "done", reason: "Already set" });
+    } else {
+      performanceChanges = true;
+      steps.push({
+        ...step,
+        status: "todo",
+        commands: [put(PERFORMANCE, value), FIRMWARE_SETTLES],
+        // A Thor whose mode was never changed has no value and runs in Standard.
+        undo: [
+          put(PERFORMANCE, before[PERFORMANCE] ?? PERFORMANCE_VALUES.standard),
+          FIRMWARE_SETTLES,
+          restore(FAN, before[FAN]),
+        ],
+      });
+    }
+  }
+
+  if (fan !== "unchanged") {
+    const value = FAN_VALUES[fan];
+    const step = { id: "fan-mode", label: "Set the fan mode", kind: "settings" as const };
+    const high =
+      performance === "unchanged"
+        ? before[PERFORMANCE] === PERFORMANCE_VALUES.high
+        : performance === "high";
+    if (notAyn) steps.push({ ...step, status: "skip", reason: notAyn });
+    else if (high && fan === "quiet") {
+      steps.push({
+        ...step,
+        status: "skip",
+        reason: "AYN doesn't allow the Quiet fan with High Performance",
+      });
+    } else if (!performanceChanges && before[FAN] === value) {
+      steps.push({ ...step, status: "done", reason: "Already set" });
+    } else {
+      steps.push({
+        ...step,
+        status: "todo",
+        commands: [put(FAN, value)],
+        undo: [restore(FAN, before[FAN])],
+      });
+    }
+  }
+  return steps;
+}
 
 function vendorSteps(config: AndroidConfig, facts: AndroidFacts | null): AndroidStep[] {
   const steps: AndroidStep[] = [];
@@ -208,35 +299,13 @@ function vendorSteps(config: AndroidConfig, facts: AndroidFacts | null): Android
         ...step,
         status: "todo",
         ...(vendorName ? { reason: `${vendorName} controller setting` } : {}),
-        commands: keys.map((k) => {
-          const [ns, key] = k.split("/");
-          return `settings put ${ns} ${key} ${values[k]}`;
-        }),
+        commands: keys.map((k) => put(k, values[k] as string)),
         undo: keys.map((k) => restore(k, facts?.settings[k])),
       });
     }
   }
 
-  const unknownHow =
-    "bootible can read this but doesn't know how to set it yet (needs a Thor to check)";
-  if (config.ayn.performance !== "unchanged") {
-    steps.push({
-      id: "performance-mode",
-      label: "Set the performance mode",
-      kind: "settings",
-      status: "skip",
-      reason: notVendor ?? unknownHow,
-    });
-  }
-  if (config.ayn.fan !== "unchanged") {
-    steps.push({
-      id: "fan-mode",
-      label: "Set the fan mode",
-      kind: "settings",
-      status: "skip",
-      reason: notVendor ?? unknownHow,
-    });
-  }
+  steps.push(...performanceAndFanSteps(config, facts));
   return steps;
 }
 

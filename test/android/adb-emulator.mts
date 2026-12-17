@@ -179,10 +179,13 @@ for (const a of apps) {
   const pkg = androidPackageFor(a.android as NonNullable<typeof a.android>, facts.abis);
   apks.set(pkg, standInApk(pkg));
 }
+// Whichever layout the device doesn't have, so the step has something to change.
+const style = (await setting("system/temp_abxy_layout_mode")) === "1" ? "xbox" : "nintendo";
+const layout = style === "xbox" ? { abxy: "0", flip: "1" } : { abxy: "1", flip: "0" };
 const config: AndroidConfig = normalizeAndroidConfig({
   apps: apps.map((a) => a.id),
   liftChildProcessLimit: true,
-  ayn: { performance: "high", fan: "unchanged", controllerStyle: "nintendo" },
+  ayn: { performance: "high", fan: "sports", controllerStyle: style },
 });
 const before = Object.fromEntries(
   await Promise.all(
@@ -191,6 +194,8 @@ const before = Object.fromEntries(
       "system/temp_abxy_layout_mode",
       "system/flip_button_layout",
       "system/no_create_gamepad_button_layout",
+      "system/performance_mode",
+      "system/fan_mode",
     ].map(async (k) => [k, await setting(k)] as const),
   ),
 );
@@ -214,12 +219,10 @@ if (sdkLevel >= 31) {
     `the child-process limit is skipped on API ${sdkLevel}, which has none`,
   );
 }
-check((await setting("system/temp_abxy_layout_mode")) === "1", "the Nintendo button layout is set");
-check((await setting("system/flip_button_layout")) === "0", "the button flip is set for Nintendo");
-check(
-  events.some((e) => e.id === "performance-mode" && e.status === "skipped"),
-  "the performance mode is skipped with its reason, not written",
-);
+check((await setting("system/temp_abxy_layout_mode")) === layout.abxy, `the ${style} button layout is set`);
+check((await setting("system/flip_button_layout")) === layout.flip, `the button flip is set for ${style}`);
+check((await setting("system/performance_mode")) === "2", "the performance mode is High Performance");
+check((await setting("system/fan_mode")) === "5", "the fan mode is Sport, after the firmware's own reset");
 
 // 3. Again: nothing fails and every change keeps its first undo.
 events.length = 0;
@@ -232,7 +235,9 @@ check(new Set(receipt.map((r) => r.id)).size === receipt.length, "each change is
 const undone = await undoAndroid(deps(thorAdb), serial);
 check(undone.failed === 0, `Undo puts everything back (${undone.ok} ok, ${undone.failed} failed)`);
 for (const [key, was] of Object.entries(before)) {
-  check((await setting(key)) === was, `${key} is back to ${was}`);
+  // A performance mode that was never set goes back to Standard, which is what it ran in.
+  const expected = key === "system/performance_mode" && was === "null" ? "0" : was;
+  check((await setting(key)) === expected, `${key} is back to ${expected}`);
 }
 
 if (!real) for (const pkg of [...apks.keys(), "com.odin.settings"]) await realAdb(["-s", serial, "uninstall", pkg]);

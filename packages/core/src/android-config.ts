@@ -15,9 +15,7 @@ export type AynFanMode = "unchanged" | "quiet" | "smart" | "sports";
 /** Face-button layout: Xbox (A at the bottom) or Nintendo (A on the right). */
 export type AynControllerStyle = "unchanged" | "xbox" | "nintendo";
 
-/** AYN's own settings (Thor Settings). The controller layout's keys are known
- *  (android-plan.ts); performance and fan modes can be read but how to set them
- *  isn't, so those are saved with the profile and skipped when applying. */
+/** AYN's own settings (Thor Settings), written over ADB (android-plan.ts). */
 export interface AynSettings {
   performance: AynPerformanceMode;
   fan: AynFanMode;
@@ -62,18 +60,19 @@ export const ANDROID_GROUP_NOTES: Readonly<Partial<Record<AppCategory, string>>>
     "EmuDeck for Android is Patreon early access: install it from the Android tab of EmuDeck on a Windows PC.",
 };
 
-/** Options for the AYN settings pickers, in display order. */
+/** Options for the AYN settings pickers, in display order, by the names AYN's own
+ *  settings use. */
 export const AYN_PERFORMANCE_MODES: readonly { id: AynPerformanceMode; label: string }[] = [
   { id: "unchanged", label: "Leave as is" },
   { id: "standard", label: "Standard" },
-  { id: "medium", label: "Medium" },
-  { id: "high", label: "High" },
+  { id: "medium", label: "Performance" },
+  { id: "high", label: "High Performance" },
 ];
 export const AYN_FAN_MODES: readonly { id: AynFanMode; label: string }[] = [
   { id: "unchanged", label: "Leave as is" },
   { id: "quiet", label: "Quiet" },
   { id: "smart", label: "Smart" },
-  { id: "sports", label: "Sports" },
+  { id: "sports", label: "Sport" },
 ];
 export const AYN_CONTROLLER_STYLES: readonly { id: AynControllerStyle; label: string }[] = [
   { id: "unchanged", label: "Leave as is" },

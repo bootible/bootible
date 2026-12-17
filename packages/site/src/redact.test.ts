@@ -163,6 +163,16 @@ describe("redactReport: values", () => {
     expect(report).toContain("[ro.com.android.dateformat]: [MM-dd-yyyy]");
   });
 
+  it("does not cut Android out of the report when that is the Bluetooth name", () => {
+    const report = redactReport({
+      getprop: "[net.bt.name]: [Android]\n[ro.com.android.dateformat]: [MM-dd-yyyy]",
+      packages: "package:com.android.settings\n",
+    });
+    expect(report).toContain(`[net.bt.name]: [${REMOVED}]`);
+    expect(report).toContain("[ro.com.android.dateformat]: [MM-dd-yyyy]");
+    expect(report).toContain("package:com.android.settings");
+  });
+
   it("does not spread trivially common removed values", () => {
     const report = redactReport({
       getprop: "[ro.runtime.firstboot]: [1234567]\n[ro.boot.mac]: [true]",

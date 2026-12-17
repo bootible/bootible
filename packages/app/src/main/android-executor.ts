@@ -313,19 +313,20 @@ export async function storeAppsInstalled(
   };
 }
 
-/** Put back every setting bootible changed on this device. */
+/** Put back every setting bootible changed on this device, the latest change first:
+ *  undoing an AYN performance mode also puts back the fan mode from before it. */
 export async function undoAndroid(deps: ExecutorDeps, serial: string): Promise<AndroidApplyResult> {
   const result: AndroidApplyResult = { ok: 0, failed: 0, skipped: 0, dryRun: false, changed: [] };
   const facts = await probe(deps, serial);
   const left: ReceiptEntry[] = [];
-  for (const entry of deps.readReceipt(facts.deviceId)) {
+  for (const entry of [...deps.readReceipt(facts.deviceId)].reverse()) {
     const label = `Undo: ${entry.label}`;
     deps.emit({ id: entry.id, label, status: "running" });
     const error = await shell(deps, serial, entry.undo);
     if (error) {
       deps.emit({ id: entry.id, label, status: "failed", detail: error });
       result.failed++;
-      left.push(entry);
+      left.unshift(entry);
     } else {
       deps.emit({ id: entry.id, label, status: "ok" });
       result.ok++;

@@ -144,14 +144,34 @@ describe("Android configure: the shared sections, not its own page (findings 26,
     expect(main("configure").textContent).not.toMatch(/Set it up|Dry run|Find devices|ADB/);
   });
 
-  it("has no performance or fan setting: they changed nothing (finding 42)", async () => {
+  it("has the controller, performance and fan settings, by AYN's own names", async () => {
     await enterConfigure();
-    expect(main("configure").textContent).not.toMatch(/Performance mode|Fan mode/i);
-    const selects = section("configure", "selects")?.querySelectorAll("select");
-    expect(selects).toHaveLength(1);
-    expect(section("configure", "selects")?.querySelector("label")?.textContent).toBe(
+    const selects = [
+      ...(section("configure", "selects")?.querySelectorAll<HTMLSelectElement>("select") ?? []),
+    ];
+    const labels = [...(section("configure", "selects")?.querySelectorAll("label") ?? [])];
+    expect(labels.map((l) => l.textContent)).toEqual([
       "Controller style",
-    );
+      "Performance mode",
+      "Fan mode",
+    ]);
+    expect(selects.map((s) => s.value)).toEqual(["unchanged", "unchanged", "unchanged"]);
+    expect([...(selects[1]?.options ?? [])].map((o) => o.text)).toEqual([
+      "Leave as is",
+      "Standard",
+      "Performance",
+      "High Performance",
+    ]);
+    const [, performance, fan] = selects as [
+      HTMLSelectElement,
+      HTMLSelectElement,
+      HTMLSelectElement,
+    ];
+    performance.value = "high";
+    performance.dispatchEvent(new Event("change", { bubbles: true }));
+    fan.value = "sports";
+    fan.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(androidState.ayn).toMatchObject({ performance: "high", fan: "sports" });
   });
 
   it("the controller style is a labelled select bound to the state and the rail", async () => {
@@ -280,7 +300,7 @@ describe("Android steps: only what it has (finding 40)", () => {
     expect(saved[0]?.deviceModel).toBe("ayn-thor");
     expect(saved[0]?.ui).toMatchObject({ apps: ["retroarch"], ayn: { controllerStyle: "xbox" } });
 
-    // A profile from before the performance and fan selects were removed.
+    // A profile that already held a performance and fan mode.
     androidProfile.apply({
       name: "Old",
       ui: {

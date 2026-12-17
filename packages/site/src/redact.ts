@@ -36,9 +36,10 @@ const EMAIL_ADDRESS = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g;
 
 /** Values shorter than this are not hunted for elsewhere in the report. */
 const MIN_VALUE_LENGTH = 6;
-/** Removed values too common to hunt for: short numbers, booleans, and plain lowercase
- *  words ("android", "running"), which would otherwise be cut out of key names too. */
-const COMMON_VALUE = /^(\d{1,7}|true|false|null)$/i;
+/** Removed values too common to hunt for: short numbers, booleans, "Android" (the
+ *  Bluetooth name an AYN Thor ships with) and plain lowercase words ("running"), which
+ *  would otherwise be cut out of key names too. */
+const COMMON_VALUE = /^(\d{1,7}|true|false|null|android)$/i;
 const PLAIN_WORD = /^[a-z]+$/;
 
 /** The first line of a getprop entry; the entry ends on the line that closes with "]". */

@@ -92,13 +92,11 @@ Also seen once: Lynx Launcher (bottom-screen launcher, reported to conflict with
 
 ## A finding for the capture session: AYN's built-in service
 
-ClusterTune says it first tries "PServer", a service built into AYN and Retroid devices, before falling back to root. Wayfinder says it uses the same system service that Thor Settings' "Run Script as Root" uses. This is how apps on the device change performance and fan settings without root: OdinTools' source confirms it (next section). bootible probably does not need the service: one Thor project writes the same settings over the cable.
-
-On the Thor, capture the service list and the system packages alongside the settings diff.
+The Thor has it: `service list` shows `PServerBinder`. ClusterTune says it first tries "PServer", a service built into AYN and Retroid devices, before falling back to root. Wayfinder says it uses the same system service that Thor Settings' "Run Script as Root" uses. This is how apps on the device change performance and fan settings without root: OdinTools' source confirms it (next section). bootible probably does not need the service: one Thor project writes the same settings over the cable.
 
 ## Performance and fan modes: how they are written
 
-Read from source on 12 December 2026. Nothing was run on a device.
+Read from source, then confirmed on a Thor (12 GB, 256 GB) on firmware V1.0.0.492.
 
 Both modes are whole numbers in Android's `system` settings table.
 
@@ -120,27 +118,33 @@ Both modes are whole numbers in Android's `system` settings table.
 - Write the performance mode first, wait a few seconds, then write the fan mode. Changing the performance mode makes the firmware reset the fan mode.
 - The fan choices depend on the performance mode: Performance does not allow Off, and High Performance allows neither Off nor Quiet.
 
-**What this means for bootible.** The two modes can very likely be set over the cable the app already uses, with two `settings put system` commands. That fits the Thor's route: nothing is installed and nothing is typed on the device.
+**Confirmed on the Thor.**
+
+Changing each setting by hand in AYN's settings, with the settings tables read once a second:
+
+| Setting | What AYN writes |
+|---|---|
+| Controller style | Xbox: `temp_abxy_layout_mode` 0, `flip_button_layout` 1. Standard (Nintendo): 1 and 0. The property `persist.sys.gamepad.type` follows: 1 for Xbox, 0 for Standard |
+| Performance | `performance_mode` 0, 1 or 2. The property `persist.vendor.debug.mode` follows with the same number |
+| Fan | `fan_mode` 0, 1, 4 or 5 for Off, Quiet, Smart and Sport |
+| L2/R2 mode | `trigger_input_mode` 0, 1 or 2. Which number is which mode was not recorded |
+| 80% charge limit | `percent_80_charge_limit` 1 when on |
+| Charging separation | `is_charging_separation` 1 when on |
+
+- `performance_mode`, `temp_abxy_layout_mode`, `trigger_input_mode` and `percent_80_charge_limit` have no value until they are first changed. A Thor with no `performance_mode` runs in Standard.
+- The same writes from a PC with plain `adb shell settings put system …` have the same effect as AYN's menu: both properties follow on their own, so bootible does not set them.
+- The fan moves. `/sys/class/gpio5_pwm2/speed`, which `adb shell` can read, gave 0 for Off, about 5,100 for Quiet, 4,500 for Smart when cool and 9,000 for Sport. Sport takes several seconds to spin up.
+- Changing the performance mode resets the fan within a second: to Smart for Performance and High Performance, and to Quiet for Standard.
+- Over the cable the firmware accepts Quiet and even Off with High Performance, which AYN's menu does not offer. bootible does not set those.
+
+**What bootible does.** The PC app offers the performance and fan modes. It writes the performance mode, waits for the firmware to reset the fan, then writes the fan mode. Undo runs the latest change first.
 
 **Not confirmed.**
 
-- That a write over the cable moves the fan and the clocks, and does not only change the stored number. No source shows a reading taken after such a write.
-- That the values hold on firmware later than 1.0.0.377, and on the Thor Lite.
-- Whether the property `persist.vendor.debug.mode` also has to be set. Wayfinder sets both; the others set only the setting, and a cable connection probably cannot set that property.
-- The units of `fan_speed`: one source gives 25000 to 50000, another 35 to 100 percent. bootible should not offer Custom until this is read from a device.
+- How much faster each performance mode runs. A short shell loop showed no clear difference, and the clock limits are not readable over the cable.
+- That the values hold on the Thor Lite, or on Retroid devices. bootible skips the two modes on Retroid.
+- The units of `fan_speed`, the custom fan speed. One source gives 25000 to 50000, another 35 to 100 percent; the Thor had no value for it.
 - Whether a restart or one of AYN's per-app profiles overwrites what bootible sets.
-
-**On a real Thor, read-only, this settles most of it:**
-
-```
-adb shell settings get system performance_mode
-adb shell settings get system fan_mode
-adb shell settings get system fan_speed
-adb shell getprop persist.vendor.debug.mode
-adb shell service list
-```
-
-Run the first four before and after changing each mode by hand in the Thor's settings. Whether a write over the cable takes effect needs one write, put back afterwards, with the device in hand.
 
 ## Settings people change by hand
 

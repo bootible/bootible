@@ -188,13 +188,78 @@ describe("buildAndroidPlan: AYN settings", () => {
     expect(byId(steps, "controller-layout")?.status).toBe("skip");
   });
 
-  it("skips performance and fan modes with the reason, never as done", () => {
+  it("sets the performance mode, then the fan once the firmware has reset it", () => {
     const steps = buildAndroidPlan(
-      config({ ayn: { performance: "high", fan: "quiet", controllerStyle: "unchanged" } }),
-      facts(),
+      config({ ayn: { performance: "high", fan: "sports", controllerStyle: "unchanged" } }),
+      facts({ settings: { "system/performance_mode": "0", "system/fan_mode": "1" } }),
     );
-    expect(byId(steps, "performance-mode")?.status).toBe("skip");
-    expect(byId(steps, "fan-mode")?.reason).toMatch(/doesn't know how to set it/);
+    expect(steps.map((s) => s.id).slice(-2)).toEqual(["performance-mode", "fan-mode"]);
+    expect(byId(steps, "performance-mode")).toMatchObject({
+      status: "todo",
+      commands: ["settings put system performance_mode 2", "sleep 3"],
+      undo: ["settings put system performance_mode 0", "sleep 3", "settings put system fan_mode 1"],
+    });
+    expect(byId(steps, "fan-mode")).toMatchObject({
+      status: "todo",
+      commands: ["settings put system fan_mode 5"],
+      undo: ["settings put system fan_mode 1"],
+    });
+  });
+
+  it("puts a performance mode that was never set back to Standard", () => {
+    const steps = buildAndroidPlan(
+      config({ ayn: { performance: "medium", fan: "unchanged", controllerStyle: "unchanged" } }),
+      facts({ settings: { "system/performance_mode": null, "system/fan_mode": "4" } }),
+    );
+    expect(byId(steps, "performance-mode")?.commands?.[0]).toBe(
+      "settings put system performance_mode 1",
+    );
+    expect(byId(steps, "performance-mode")?.undo?.[0]).toBe(
+      "settings put system performance_mode 0",
+    );
+  });
+
+  it("sets the fan again when the performance mode changes, even if it already matches", () => {
+    const settings = { "system/performance_mode": "0", "system/fan_mode": "1" } as const;
+    const fanStep = (performance: "standard" | "medium") =>
+      byId(
+        buildAndroidPlan(
+          config({ ayn: { performance, fan: "quiet", controllerStyle: "unchanged" } }),
+          facts({ settings }),
+        ),
+        "fan-mode",
+      );
+    expect(fanStep("standard")?.status).toBe("done");
+    expect(fanStep("medium")?.status).toBe("todo");
+  });
+
+  it("does not set the Quiet fan with High Performance, chosen or already on", () => {
+    for (const [performance, now] of [
+      ["high", "0"],
+      ["unchanged", "2"],
+    ] as const) {
+      const steps = buildAndroidPlan(
+        config({ ayn: { performance, fan: "quiet", controllerStyle: "unchanged" } }),
+        facts({ settings: { "system/performance_mode": now, "system/fan_mode": "4" } }),
+      );
+      expect(byId(steps, "fan-mode")).toMatchObject({
+        status: "skip",
+        reason: "AYN doesn't allow the Quiet fan with High Performance",
+      });
+    }
+  });
+
+  it("skips performance and fan modes on other makers' devices", () => {
+    const steps = buildAndroidPlan(
+      config({ ayn: { performance: "high", fan: "smart", controllerStyle: "unchanged" } }),
+      facts({ vendor: "retroid" }),
+    );
+    for (const id of ["performance-mode", "fan-mode"]) {
+      expect(byId(steps, id)).toMatchObject({
+        status: "skip",
+        reason: "bootible only sets this on AYN devices",
+      });
+    }
   });
 
   it("skips dual-screen layouts until an emulator's file has been read off a Thor", () => {

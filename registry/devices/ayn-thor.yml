@@ -10,13 +10,13 @@ os: android
 # shows it as a preview.
 # Research: docs/v2/research-ayn-thor.md
 #
-# Recognised over ADB by model and the AYN settings app. The model aliases and
-# the top screen's size come from Handheld Toolkit's device catalogue
-# (docs/v2/research-handheld-toolkit.md), not a Thor bootible has read: confirm
-# `getprop ro.product.model` and `wm size` on a device. Project Barry's PB-OS
-# Installer, which has read a Thor, matches on maker `AYN`, model `AYN Thor` and
-# chip `SM8550` (packages/core/src/known-handhelds.ts has the other handhelds
-# from the same list).
+# Recognised over ADB by model and the AYN settings app. Read off a Thor on
+# firmware V1.0.0.492 (Android 13): maker `AYN`, model `AYN Thor`, codename
+# `kalama`, chip `QCS8550`, `wm size` 1080x1920 for the top screen (the panel is
+# mounted sideways), and a second built-in screen of 1080x1240. `resolutions` is
+# what `wm size` is matched against, so it lists the top screen only. The `Thor`
+# alias comes from Handheld Toolkit's device catalogue
+# (docs/v2/research-handheld-toolkit.md).
 adb_detect:
   models:
     - AYN Thor
