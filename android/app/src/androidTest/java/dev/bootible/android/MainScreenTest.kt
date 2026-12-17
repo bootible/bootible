@@ -2,6 +2,7 @@ package dev.bootible.android
 
 import android.view.KeyEvent
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsOff
@@ -40,6 +41,19 @@ class MainScreenTest {
     private fun waitForText(tag: String, text: String) {
         compose.waitUntil(10_000) {
             compose.onAllNodes(hasTestTag(tag) and hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    /** Wait until this has the focus; if it never does, say what has it. */
+    private fun waitForFocus(tag: String) {
+        try {
+            compose.waitUntil(5_000) {
+                compose.onAllNodes(hasTestTag(tag) and isFocused()).fetchSemanticsNodes().isNotEmpty()
+            }
+        } catch (e: ComposeTimeoutException) {
+            val has = compose.onAllNodes(isFocused()).fetchSemanticsNodes().map { it.config.toString() }
+            val touch = compose.activity.window.decorView.isInTouchMode
+            throw AssertionError("$tag never had the focus. Focused: $has. Touch mode: $touch", e)
         }
     }
 
@@ -153,18 +167,15 @@ class MainScreenTest {
         choose("discord")
         compose.onNodeWithTag("install").performClick()
         InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_DOWN)
-        fun focused(tag: String) = compose.waitUntil(5_000) {
-            compose.onAllNodes(hasTestTag(tag) and isFocused()).fetchSemanticsNodes().isNotEmpty()
-        }
-        focused("store-install:chrome")
+        waitForFocus("store-install:chrome")
         compose.onNodeWithTag("store-install:chrome").performKeyInput { pressKey(Key.ButtonA) }
         compose.waitForIdle()
         assertEquals(listOf("com.android.chrome"), world.opened)
         // Its button goes with the tick, and the next app takes the focus.
         installedFromPlay("com.android.chrome")
-        focused("store-install:discord")
+        waitForFocus("store-install:discord")
         installedFromPlay("com.discord")
-        focused("store-done")
+        waitForFocus("store-done")
     }
 
     @Test
@@ -182,9 +193,7 @@ class MainScreenTest {
         // A real key event, because setInTouchMode doesn't reach the window before
         // Android 13.
         InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_DOWN)
-        compose.waitUntil(5_000) {
-            compose.onAllNodes(hasTestTag("app:obtainium") and isFocused()).fetchSemanticsNodes().isNotEmpty()
-        }
+        waitForFocus("app:obtainium")
         compose.onNodeWithTag("app:obtainium").performKeyInput { pressKey(Key.DirectionDown) }
         compose.onNodeWithTag("app:fdroid").assertIsFocused()
         compose.onNodeWithTag("app:fdroid").performKeyInput { pressKey(Key.ButtonA) }
