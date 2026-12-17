@@ -9,6 +9,7 @@ import dev.bootible.android.core.DeviceFacts
 import dev.bootible.android.core.Downloader
 import dev.bootible.android.core.InstallRunner
 import dev.bootible.android.core.InstalledApps
+import dev.bootible.android.core.PendingStoreApps
 import dev.bootible.android.core.SelfUpdater
 import dev.bootible.android.core.StoreOpener
 import dev.bootible.android.core.parseCatalog
@@ -18,7 +19,7 @@ import dev.bootible.android.platform.InstallPermission
 import dev.bootible.android.platform.PackageManagerApps
 import dev.bootible.android.platform.PackageSigning
 import dev.bootible.android.platform.PlayStoreOpener
-import dev.bootible.android.platform.ReturnSignal
+import dev.bootible.android.platform.SavedStoreApps
 import dev.bootible.android.platform.SessionInstaller
 import dev.bootible.android.platform.SystemInstallPermission
 import dev.bootible.android.platform.readDeviceFacts
@@ -33,13 +34,13 @@ class Graph(
     val installer: AppInstaller,
     val store: StoreOpener,
     val permission: InstallPermission,
-    val returnSignal: ReturnSignal,
+    val pendingStoreApps: PendingStoreApps,
     val deviceFacts: () -> DeviceFacts,
     /** bootible's own updates; null where it doesn't update itself (a build made
      *  on a PC, and the tests). */
     val selfUpdater: SelfUpdater? = null,
 ) {
-    fun runner(): InstallRunner = InstallRunner(installed, resolver, downloader, installer, store)
+    fun runner(): InstallRunner = InstallRunner(installed, resolver, downloader, installer)
 }
 
 object Bootible {
@@ -60,7 +61,6 @@ object Bootible {
     private fun build(context: Context): Graph {
         val catalog = loadCatalog(context)
         val installed = PackageManagerApps(context)
-        val back = ReturnSignal()
         val downloader = HttpDownloader(context)
         // Only copies signed with the release key update themselves: a test build
         // (debug key) couldn't install a release over itself anyway. A debug build
@@ -86,9 +86,9 @@ object Bootible {
             resolver = HttpApkResolver(),
             downloader = downloader,
             installer = SessionInstaller(context),
-            store = PlayStoreOpener(context, back),
+            store = PlayStoreOpener(context),
             permission = SystemInstallPermission(context),
-            returnSignal = back,
+            pendingStoreApps = SavedStoreApps(context),
             deviceFacts = { readDeviceFacts(context, catalog, installed) },
             selfUpdater = selfUpdater,
         )

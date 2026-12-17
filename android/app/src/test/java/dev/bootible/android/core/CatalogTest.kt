@@ -22,12 +22,23 @@ class CatalogTest {
     fun readsEverySourceKind() {
         val kinds = catalog.apps.map { it.android.source::class }.toSet()
         assertEquals(
-            setOf(Source.Github::class, Source.Fdroid::class, Source.Vendor::class, Source.Play::class, Source.Byo::class),
+            setOf(
+                Source.Github::class,
+                Source.Fdroid::class,
+                Source.Vendor::class,
+                Source.Url::class,
+                Source.Play::class,
+                Source.Byo::class,
+            ),
             kinds,
         )
         val obtainium = catalog.app("obtainium")!!
         assertEquals("dev.imranr.obtainium", obtainium.android.packageName)
         assertEquals("ImranR98/Obtainium", (obtainium.android.source as Source.Github).repo)
+        assertEquals("org.telegram.messenger", catalog.app("telegram")!!.android.playPackage)
+        val bitwarden = Regex((catalog.app("bitwarden")!!.android.source as Source.Github).tagPattern!!)
+        assertTrue(bitwarden.containsMatchIn("v2026.12.0-bwpm"))
+        assertTrue(!bitwarden.containsMatchIn("v2026.12.0-bwa"))
     }
 
     @Test
@@ -70,14 +81,14 @@ class CatalogTest {
     @Test
     fun refusesAnotherSchema() {
         assertThrows(IllegalArgumentException::class.java) {
-            parseCatalog("""{"schema":2,"groups":[]}""")
+            parseCatalog("""{"schema":${CATALOG_SCHEMA + 1},"groups":[]}""")
         }
     }
 
     @Test
     fun ignoresFieldsItDoesNotKnow() {
         val c = parseCatalog(
-            """{"schema":1,"future":true,"groups":[{"id":"g","label":"G","apps":[
+            """{"schema":$CATALOG_SCHEMA,"future":true,"groups":[{"id":"g","label":"G","apps":[
               {"id":"a","name":"A","extra":1,"android":{"package":"p","source":{"kind":"fdroid"}}}]}]}""",
         )
         assertEquals("p", c.app("a")!!.android.packageName)

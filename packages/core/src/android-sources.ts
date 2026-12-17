@@ -97,15 +97,39 @@ export const VENDOR_PAGE_HOSTS: readonly string[] = [
   "www.ppsspp.org",
   "stable.eden-emu.dev",
   "decompbuddy.com",
+  "product-details.mozilla.org",
+  "updates.signal.org",
+  "get.videolan.org",
 ];
+
+/** The string in a JSON object's `key`, or null for anything else. */
+function jsonString(text: string, key: string): string | null {
+  try {
+    const value = (JSON.parse(text) as Record<string, unknown> | null)?.[key];
+    return typeof value === "string" ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The device's processor types then the default, of those a vendor builds for. */
+function abisFrom(built: readonly string[], abis: readonly string[]): string[] {
+  return [...new Set([...abis, DEFAULT_ABI])].filter((abi) => built.includes(abi));
+}
 
 /**
  * Candidate APK URLs from a vendor's download page, newest first (the newest
  * listing can exist before its Android build does, so the caller tries each).
  * Returns [] for a page bootible doesn't know how to read. `pkg`: the package
- * wanted, for a vendor whose per-processor builds are separate apps.
+ * wanted, for a vendor whose per-processor builds are separate apps. `abis`: the
+ * device's processor types, preferred first, for a vendor with a build per type.
  */
-export function vendorApkCandidates(page: string, html: string, pkg = ""): string[] {
+export function vendorApkCandidates(
+  page: string,
+  html: string,
+  pkg = "",
+  abis: readonly string[] = [],
+): string[] {
   const host = new URL(page).host;
   if (host === "buildbot.libretro.com") {
     // /stable/<version>/android/RetroArch_<build>.apk, the build named by the
@@ -133,6 +157,26 @@ export function vendorApkCandidates(page: string, html: string, pkg = ""): strin
         ].flatMap((m) => (m[1] ? [m[1]] : [])),
       ),
     ].slice(0, 3);
+  }
+  if (host === "product-details.mozilla.org") {
+    const v = jsonString(html, "version");
+    if (!v || !/^\d+(\.\d+)+$/.test(v)) return [];
+    return abisFrom(["arm64-v8a", "armeabi-v7a", "x86_64"], abis).map(
+      (abi) =>
+        `https://ftp.mozilla.org/pub/fenix/releases/${v}/android/fenix-${v}-android-${abi}/fenix-${v}.multi.android-${abi}.apk`,
+    );
+  }
+  if (host === "updates.signal.org") {
+    const url = jsonString(html, "url");
+    return url?.startsWith("https://updates.signal.org/android/") ? [url] : [];
+  }
+  if (host === "get.videolan.org") {
+    // A folder listing with one APK per processor type; each address sends the
+    // download to a mirror near the person.
+    return abisFrom(["arm64-v8a", "armeabi-v7a", "x86_64", "x86"], abis).flatMap((abi) => {
+      const file = new RegExp(`href="(VLC-Android-[\\d.]+-${abi}\\.apk)"`).exec(html)?.[1];
+      return file ? [`https://get.videolan.org/vlc-android/last/${file}`] : [];
+    });
   }
   if (host === "decompbuddy.com") {
     // Its page links the current Android build on GitHub, which is in an older

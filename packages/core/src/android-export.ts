@@ -16,7 +16,7 @@ import { type AndroidInstall, androidCatalog, groupByCategory } from "./catalog"
 import type { DeviceAdbDetect, DeviceEntry } from "./registry";
 
 /** Bumped when the shape changes in a way an older app can't read. */
-export const ANDROID_EXPORT_SCHEMA = 1;
+export const ANDROID_EXPORT_SCHEMA = 2;
 
 /** Where the native app reads the export from, relative to the repo root. */
 export const ANDROID_EXPORT_PATH = "android/app/src/main/assets/catalog.json";

@@ -24,9 +24,10 @@ export {
   PROBED_SETTINGS,
   parseAdbDevices,
   parseAndroidFacts,
+  parsePackages,
 } from "./android-device";
-export type { AndroidStep, AndroidStepKind } from "./android-plan";
-export { buildAndroidPlan } from "./android-plan";
+export type { AndroidStep, AndroidStepKind, PlayStoreApp } from "./android-plan";
+export { buildAndroidPlan, playStoreApps, playStoreCommand } from "./android-plan";
 export type { GithubRelease } from "./android-sources";
 export {
   fdroidApkUrl,
@@ -74,6 +75,7 @@ export type {
   RegionOption,
   SaveResult,
   SetupStepEvent,
+  StoreCheckResult,
   StripKitUsbRequest,
   UsbBuildRequest,
   UsbDisk,

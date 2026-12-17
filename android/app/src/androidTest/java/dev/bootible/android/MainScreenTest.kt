@@ -18,6 +18,7 @@ import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.pressKey
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import dev.bootible.android.core.InstalledVersion
 import dev.bootible.android.ui.MainActivity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -62,10 +63,7 @@ class MainScreenTest {
     fun choosesAppsAndInstallsThemWithAResultEach() {
         world.unavailable += "org.fdroid.fdroid"
         compose.onNodeWithTag("app:fdroid").performClick().assertIsOn()
-        compose.onNodeWithTag("app-list").performScrollToKey("app:firefox")
-        compose.onNodeWithTag("app:firefox").performClick().assertIsOn()
-        compose.onNodeWithTag("app-list").performScrollToKey("app:obtainium")
-        compose.onNodeWithTag("chosen-count").assertTextContains("3 chosen")
+        compose.onNodeWithTag("chosen-count").assertTextContains("2 chosen")
         compose.onNodeWithTag("install").performClick()
 
         compose.onNodeWithTag("status-list").assertExists()
@@ -74,15 +72,104 @@ class MainScreenTest {
         compose.onNodeWithTag("status-word:obtainium").assertTextContains("Installed")
         compose.onNodeWithTag("status-word:fdroid").assertTextContains("Skipped")
         compose.onNode(hasText("Couldn't reach the download site", substring = true)).assertExists()
-        // Firefox is Play Store only: its page was opened, and it isn't installed yet.
-        compose.onNodeWithTag("status-word:firefox").assertTextContains("Skipped")
-        assertEquals(listOf("org.mozilla.firefox"), world.opened)
-        compose.onNodeWithTag("summary").assertTextContains("1 installed · 2 skipped · 0 failed", substring = true)
+        compose.onNodeWithTag("summary").assertTextContains("1 installed · 1 skipped · 0 failed", substring = true)
+    }
+
+    private fun choose(id: String) {
+        compose.onNodeWithTag("app-list").performScrollToKey("app:$id")
+        compose.onNodeWithTag("app:$id").performClick().assertIsOn()
+    }
+
+    private fun installedFromPlay(pkg: String) {
+        world.installed[pkg] = InstalledVersion(1, "1.0", fromPlay = true)
+    }
+
+    @Test
+    fun playStoreAppsComeInOneListAfterTheRest() {
+        choose("chrome")
+        choose("discord")
+        compose.onNodeWithTag("install").performClick()
+        waitForText("progress-title", "Finish in the Play Store")
+        compose.onNodeWithTag("by-bootible").assertExists()
+        compose.onNode(hasText("1 app installed by bootible")).assertExists()
+        compose.onNodeWithTag("store-count").assertTextContains("0 of 2 installed")
+        compose.onNodeWithTag("store-note").assertTextContains("Sign in to the Play Store", substring = true)
+        // Nothing opens by itself.
+        assertEquals(emptyList<String>(), world.opened)
+
+        // Any order: the second one first, and only its page opens.
+        compose.onNodeWithTag("store-install:discord").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("com.discord"), world.opened)
+        installedFromPlay("com.discord")
+        waitForText("store-count", "1 of 2 installed")
+        compose.onNodeWithTag("store-installed:discord").assertExists()
+        compose.onNodeWithTag("store-install:discord").assertDoesNotExist()
+        compose.onNodeWithTag("store-install:chrome").assertExists()
+
+        installedFromPlay("com.android.chrome")
+        waitForText("progress-title", "Finished")
+        compose.onNodeWithTag("store-count").assertTextContains("2 of 2 installed")
+        compose.onNodeWithTag("store-done").performClick()
+        compose.onNodeWithTag("app-list").assertExists()
+        compose.onNodeWithTag("store-reminder").assertDoesNotExist()
+    }
+
+    @Test
+    fun whatIsSkippedStaysOnTheListForLater() {
+        compose.onNodeWithTag("choose-none").performClick()
+        choose("chrome")
+        choose("discord")
+        // Only Play Store apps: straight to the list, with nothing to download.
+        compose.onNodeWithTag("install").performClick()
+        compose.onNodeWithTag("store-count").assertTextContains("0 of 2 installed")
+        compose.onNodeWithTag("by-bootible").assertDoesNotExist()
+        compose.onNodeWithTag("store-done").performClick()
+        assertEquals(setOf("chrome", "discord"), world.pending)
+        compose.onNode(hasText("2 apps are left to install from the Play Store.")).assertExists()
+        compose.onNodeWithTag("store-show").performClick()
+        compose.onNodeWithTag("store-install:chrome").assertExists()
+        compose.onNodeWithTag("store-done").performClick()
+        // Unticking one takes it off.
+        compose.onNodeWithTag("choose-none").performClick()
+        compose.onNodeWithTag("store-reminder").assertDoesNotExist()
+        assertEquals(emptySet<String>(), world.pending)
+    }
+
+    @Test
+    fun noPlayStoreIsSaidOnTheList() {
+        world.hasPlayStore = false
+        choose("chrome")
+        compose.onNodeWithTag("install").performClick()
+        waitForText("progress-title", "Finish in the Play Store")
+        compose.onNodeWithTag("store-install:chrome").performClick()
+        waitForText("store-problem", "no Play Store")
+    }
+
+    @Test
+    fun theControllerWorksThroughTheList() {
+        compose.onNodeWithTag("choose-none").performClick()
+        choose("chrome")
+        choose("discord")
+        compose.onNodeWithTag("install").performClick()
+        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_DOWN)
+        fun focused(tag: String) = compose.waitUntil(5_000) {
+            compose.onAllNodes(hasTestTag(tag) and isFocused()).fetchSemanticsNodes().isNotEmpty()
+        }
+        focused("store-install:chrome")
+        compose.onNodeWithTag("store-install:chrome").performKeyInput { pressKey(Key.ButtonA) }
+        compose.waitForIdle()
+        assertEquals(listOf("com.android.chrome"), world.opened)
+        // Its button goes with the tick, and the next app takes the focus.
+        installedFromPlay("com.android.chrome")
+        focused("store-install:discord")
+        installedFromPlay("com.discord")
+        focused("store-done")
     }
 
     @Test
     fun anAppAlreadyInstalledIsSkipped() {
-        world.installed["dev.imranr.obtainium"] = dev.bootible.android.core.InstalledVersion(5, "1.0.0")
+        world.installed["dev.imranr.obtainium"] = InstalledVersion(5, "1.0.0")
         compose.onNodeWithTag("install").performClick()
         waitForText("summary", "0 to go")
         compose.onNodeWithTag("status-word:obtainium").assertTextContains("Skipped")

@@ -6,7 +6,8 @@ import java.io.File
  * Installing the chosen apps on this device, one at a time: the on-device version
  * of the PC app's android-executor.ts. The Android parts (network, files,
  * PackageInstaller, Play Store) sit behind the ports below, so the rules are
- * tested on the JVM and the UI tests run against fakes.
+ * tested on the JVM and the UI tests run against fakes. Apps only the Play Store
+ * has are not part of a run: the person installs those from a list at the end.
  *
  * No false failures: Failed means the device or the download is wrong. When
  * bootible couldn't check something (no network, GitHub refusing, nothing fits),
@@ -21,8 +22,6 @@ sealed interface AppStatus {
     data class Downloading(val fraction: Float?) : AppStatus
     /** Android is asking the person to confirm. */
     data object Installing : AppStatus
-    /** The Play Store page is open for the person to tap Install. */
-    data object InStore : AppStatus
     data class Installed(val detail: String) : AppStatus
     data class Skipped(val reason: String) : AppStatus
     data class Failed(val reason: String) : AppStatus
@@ -30,8 +29,10 @@ sealed interface AppStatus {
     val finished: Boolean get() = this is Installed || this is Skipped || this is Failed
 }
 
-/** An installed app's version, from PackageManager. */
-data class InstalledVersion(val code: Long, val name: String?)
+/** An installed app's version, from PackageManager. `fromPlay`: the Play Store
+ *  installed it and keeps it up to date, and its key can differ from the maker's
+ *  own download, which then couldn't replace it. */
+data class InstalledVersion(val code: Long, val name: String?, val fromPlay: Boolean = false)
 
 /** What a downloaded APK says it is, from PackageManager.getPackageArchiveInfo. */
 data class ArchiveInfo(val packageName: String, val versionCode: Long, val versionName: String?)
@@ -80,9 +81,16 @@ fun interface AppInstaller {
 }
 
 fun interface StoreOpener {
-    /** Open `pkg`'s Play Store page and wait until the person is back in bootible.
-     *  False when there is no store to open. */
-    suspend fun openAndWait(pkg: String): Boolean
+    /** Open `pkg`'s Play Store page. False when there is no Play Store to open. */
+    fun open(pkg: String): Boolean
+}
+
+/** The Play Store apps chosen and not installed yet, kept so the list is still
+ *  there if Android closes bootible while the person is in the Play Store. */
+interface PendingStoreApps {
+    fun load(): Set<String>
+
+    fun save(ids: Set<String>)
 }
 
 /** The leading dotted number of a version or tag ("v1.7.5-beta" gives [1, 7, 5]). */
@@ -114,19 +122,16 @@ private fun installedLabel(v: InstalledVersion): String =
 /** One app to install: the catalog entry and the package for this device. */
 data class InstallJob(val app: CatalogApp, val pkg: String)
 
-/** The jobs for these apps, in the order they run: downloads first, then the
- *  Play Store pages (each takes the person out of bootible). */
-fun planJobs(apps: List<CatalogApp>, abis: List<String>): List<InstallJob> {
-    val (store, direct) = apps.partition { it.android.source is Source.Play }
-    return (direct + store).map { InstallJob(it, it.android.packageFor(abis)) }
-}
+/** The jobs a run does for these apps: not the Play Store's, which are the
+ *  person's to install. */
+fun planJobs(apps: List<CatalogApp>, abis: List<String>): List<InstallJob> =
+    apps.filter { it.android.source !is Source.Play }.map { InstallJob(it, it.android.packageFor(abis)) }
 
 class InstallRunner(
     private val installed: InstalledApps,
     private val resolver: ApkResolver,
     private val downloader: Downloader,
     private val installer: AppInstaller,
-    private val store: StoreOpener,
 ) {
     /**
      * Install each job in turn, reporting every change of status. Every app ends
@@ -158,21 +163,13 @@ class InstallRunner(
     }
 
     private suspend fun runOne(job: InstallJob, abis: List<String>, report: (AppStatus) -> Unit): AppStatus {
-        val app = job.app
+        val android = job.app.android
         val have = installed.versionOf(job.pkg)
-        return when (val source = app.android.source) {
-            is Source.Play -> {
-                if (have != null) {
-                    return AppStatus.Skipped("Already installed (${installedLabel(have)}); the Play Store keeps it up to date")
-                }
-                report(AppStatus.InStore)
-                if (!store.openAndWait(job.pkg)) {
-                    return AppStatus.Skipped("This device has no Play Store to install it from")
-                }
-                val now = installed.versionOf(job.pkg)
-                if (now != null) AppStatus.Installed("Installed from the Play Store")
-                else AppStatus.Skipped("Not installed yet: finish it in the Play Store")
-            }
+        val fromPlay = have?.takeIf { it.fromPlay } ?: android.playPackage?.let { installed.versionOf(it) }
+        if (fromPlay != null) {
+            return AppStatus.Skipped("Already installed (${installedLabel(fromPlay)}); the Play Store keeps it up to date")
+        }
+        return when (val source = android.source) {
             is Source.Byo -> AppStatus.Skipped("Sold by its maker: get it from ${source.page}")
             else -> download(job, have, abis, report)
         }

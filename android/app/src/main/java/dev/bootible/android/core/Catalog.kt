@@ -49,6 +49,9 @@ data class AndroidInstall(
     val source: Source,
     /** Per-processor builds that are separate apps: the package by processor type. */
     val abiPackages: Map<String, String> = emptyMap(),
+    /** The Play Store's copy, when the maker gives it another package from its own
+     *  download: a device that has it already has the app. */
+    val playPackage: String? = null,
 ) {
     /** The package installed on a device with these processor types (preferred
      *  first), as androidPackageFor in core's catalog.ts. */
@@ -65,6 +68,8 @@ sealed interface Source {
         val repo: String,
         val assetPattern: String,
         val prerelease: Boolean = false,
+        /** The repository releases more than one app: this one's tags match it. */
+        val tagPattern: String? = null,
     ) : Source
 
     @Serializable
@@ -74,6 +79,11 @@ sealed interface Source {
     @Serializable
     @SerialName("vendor")
     data class Vendor(val page: String) : Source
+
+    /** The maker's own address that always gives the newest APK. */
+    @Serializable
+    @SerialName("url")
+    data class Url(val url: String) : Source
 
     @Serializable
     @SerialName("play")
@@ -102,7 +112,7 @@ data class AdbDetect(
 data class VendorInfo(val name: String, val settingsPackage: String)
 
 /** The export schema this app reads. */
-const val CATALOG_SCHEMA = 1
+const val CATALOG_SCHEMA = 2
 
 private val catalogJson = Json {
     ignoreUnknownKeys = true

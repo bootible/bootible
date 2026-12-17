@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import dev.bootible.android.core.CompanionView
+import dev.bootible.android.core.Phase
 import dev.bootible.android.core.companionViewFor
 
 /**
@@ -74,9 +75,18 @@ fun CompanionScreen(model: SetupModel) {
                 }
             }
             CompanionView.Progress -> {
-                Text("Installing", color = t.ink, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
-                Summary(model)
-                StatusList(model, Modifier.padding(top = 12.dp).testTag("companion-status-list"))
+                val store = model.phase == Phase.Done && model.storeApps.isNotEmpty()
+                Text(
+                    if (store) storeTitle(model) else "Installing",
+                    color = t.ink,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                )
+                if (store) StoreCount(model, "companion-store-count")
+                if (model.runOrder.isNotEmpty()) {
+                    Summary(model)
+                    StatusList(model, Modifier.padding(top = 12.dp).testTag("companion-status-list"))
+                }
             }
         }
     }

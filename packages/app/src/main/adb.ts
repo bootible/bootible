@@ -27,6 +27,7 @@ import {
   CHANNELS,
   type OpResult,
   parseAdbDevices,
+  type StoreCheckResult,
 } from "@bootible/core";
 import { app, type WebContents } from "electron";
 import { adbFiles, platformToolsUrl, unzipCommands } from "./adb-tools";
@@ -34,8 +35,10 @@ import {
   type AdbResult,
   applyAndroid,
   type ExecutorDeps,
+  openStorePage,
   planFor,
   type ReceiptEntry,
+  storeAppsInstalled,
   undoAndroid,
 } from "./android-executor";
 import { resolveApk } from "./apk-resolve";
@@ -273,6 +276,16 @@ export async function androidApply(
   return req.dryRun
     ? applyAndroid(deps(sender), req)
     : asJob("Setting up your Android device", () => applyAndroid(deps(sender), req));
+}
+
+/** Open one app's Play Store page on the device, when the person asks. */
+export function androidStoreOpen(serial: string, appId: string): Promise<OpResult> {
+  return openStorePage({ adb }, serial, appId);
+}
+
+/** Which of the Play Store apps are on the device now. */
+export function androidStoreCheck(serial: string): Promise<StoreCheckResult> {
+  return storeAppsInstalled({ adb }, serial);
 }
 
 export async function androidUndo(

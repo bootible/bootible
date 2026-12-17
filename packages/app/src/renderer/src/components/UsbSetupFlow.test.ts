@@ -7,7 +7,9 @@ import type {
   AndroidFacts,
   AndroidPlanResult,
   AndroidPlanStep,
+  OpResult,
   SetupStepEvent,
+  StoreCheckResult,
 } from "@bootible/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { type UsbSetupApi, UsbSetupFlow } from "./UsbSetupFlow";
@@ -107,6 +109,8 @@ function mount(setup: Setup = {}) {
     ),
     undo: vi.fn(async () => done({ ok: 1, skipped: 0 })),
     cancel: vi.fn(async () => ({ ok: true })),
+    openStore: vi.fn(async (): Promise<OpResult> => ({ ok: true })),
+    checkStore: vi.fn(async (): Promise<StoreCheckResult> => ({ ok: true, installed: [] })),
     onStep: vi.fn((cb: (event: SetupStepEvent) => void) => {
       onStep = cb;
       return () => {
@@ -687,5 +691,164 @@ describe("UsbSetupFlow: it ends in the shared completion panel (finding 40)", ()
     expect(m.api.plan).toHaveBeenCalledTimes(1);
     // Still only a preview on a device that isn't the picked one.
     expect(m.button("setup").disabled).toBe(true);
+  });
+});
+
+describe("UsbSetupFlow: the apps only the Play Store has", () => {
+  const play = (id: string, name: string, status: "todo" | "done" = "todo"): AndroidPlanStep => ({
+    id: `app:${id}`,
+    label: `${name}, from the Play Store`,
+    kind: status === "done" ? "install" : "store",
+    status,
+    app: { id, name, package: `pkg.${id}`, source: { kind: "play" } },
+  });
+  const withPlay: AndroidPlanResult = {
+    ...thorPlan,
+    steps: [...steps, play("chrome", "Chrome"), play("discord", "Discord")],
+  };
+  const list = (m: ReturnType<typeof mount>) => m.q<HTMLElement>(".store-apps");
+  const install = (m: ReturnType<typeof mount>, id: string) =>
+    m.q<HTMLButtonElement>(`[data-store-app="${id}"] .store-install`);
+  const count = (m: ReturnType<typeof mount>) => m.q(".store-count").textContent;
+
+  async function finished() {
+    const m = await entered({ plan: withPlay });
+    m.button("setup").click();
+    await flush();
+    m.finish(done());
+    await flush();
+    await flush();
+    return m;
+  }
+
+  it("are in the plan but not in the run, and their list waits for it to end", async () => {
+    const m = await entered({ plan: withPlay });
+    expect(m.row("app:chrome").textContent).toContain("Chrome, from the Play Store");
+    expect(list(m).hidden).toBe(true);
+    m.button("setup").click();
+    await flush();
+    expect(m.row("app:chrome")).toBeNull();
+    m.emit({ id: "app:retroarch", label: "Install RetroArch", status: "running" });
+    expect(m.q(".media-progress-msg").textContent).toBe("Step 1 of 3: Install RetroArch");
+    expect(list(m).hidden).toBe(true);
+    m.finish(done());
+    await flush();
+    expect(list(m).hidden).toBe(false);
+    expect(count(m)).toBe("0 of 2 installed");
+    expect(m.q(".media-complete-next").textContent).toContain("in the list below");
+    expect(m.api.openStore).not.toHaveBeenCalled();
+    // Still the one primary button on the screen.
+    expect(m.flow.root.querySelectorAll(".btn-primary")).toHaveLength(1);
+  });
+
+  it("Install opens that app's page only, and the tick comes when it is there", async () => {
+    const m = await finished();
+    vi.useFakeTimers();
+    try {
+      const button = install(m, "discord");
+      expect(button.textContent).toBe("Install Discord");
+      button.focus();
+      button.click();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(m.api.openStore).toHaveBeenCalledTimes(1);
+      expect(m.api.openStore).toHaveBeenCalledWith("THOR1", "discord");
+      expect(m.q('[data-store-app="discord"]').textContent).toContain("tap Install there");
+
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(count(m)).toBe("0 of 2 installed");
+      m.api.checkStore.mockResolvedValue({ ok: true, installed: ["discord"] });
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(m.q<HTMLElement>('[data-store-app="discord"]').dataset.installed).toBe("true");
+      expect(button.hidden).toBe(true);
+      expect(count(m)).toBe("1 of 2 installed");
+      // The keyboard goes to the next app to install, not nowhere.
+      expect(document.activeElement).toBe(install(m, "chrome"));
+
+      // Nothing is waiting any more, so the device isn't asked again.
+      const asked = m.api.checkStore.mock.calls.length;
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(m.api.checkStore).toHaveBeenCalledTimes(asked);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("the last one says so, and nothing is left to set up", async () => {
+    const m = await finished();
+    vi.useFakeTimers();
+    try {
+      m.api.checkStore.mockResolvedValue({ ok: true, installed: ["chrome", "discord"] });
+      install(m, "chrome").click();
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(count(m)).toBe("All 2 installed. You can unplug your AYN Thor.");
+      expect(list(m).hidden).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a page that wouldn't open, or a device that doesn't answer, says so and keeps the list", async () => {
+    const m = await finished();
+    vi.useFakeTimers();
+    try {
+      m.api.openStore.mockResolvedValueOnce({
+        ok: false,
+        error: { message: "This device has no Play Store.", detail: "unable to resolve Intent" },
+      });
+      install(m, "chrome").click();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(m.q(".store-problem").textContent).toContain("no Play Store");
+
+      m.api.checkStore.mockRejectedValueOnce(new Error("gone"));
+      install(m, "chrome").click();
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(m.q(".store-problem").textContent).toContain("still plugged in");
+      expect(count(m)).toBe("0 of 2 installed");
+      // Plugged back in: it carries on by itself.
+      m.api.checkStore.mockResolvedValue({ ok: true, installed: ["chrome"] });
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(m.q(".store-problem").textContent).toBe("");
+      expect(count(m)).toBe("1 of 2 installed");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("coming back later with only those left goes straight to the list", async () => {
+    const m = await entered({
+      plan: {
+        ...thorPlan,
+        steps: [
+          ...steps.filter((s) => s.status === "done"),
+          play("chrome", "Chrome"),
+          play("discord", "Discord", "done"),
+        ],
+      },
+    });
+    expect(m.button("setup").disabled).toBe(true);
+    expect(m.why()).toBe("What's left comes from the Play Store. Use the list below.");
+    expect(list(m).hidden).toBe(false);
+    expect(count(m)).toBe("1 of 2 installed");
+    expect(install(m, "discord").hidden).toBe(true);
+  });
+
+  it("isn't offered for a device that isn't the picked one", async () => {
+    const m = await entered({
+      scan: { state: "ok", devices: [phone] },
+      plan: { ...phonePlan, steps: [play("chrome", "Chrome")] },
+    });
+    expect(list(m).hidden).toBe(true);
+  });
+
+  it("a dry run opens nothing and says the person installs them", async () => {
+    const m = await entered({ plan: withPlay });
+    m.button("dry-run").click();
+    await flush();
+    m.finish(done({ dryRun: true }));
+    await flush();
+    expect(m.q(".media-complete-next").textContent).toContain(
+      "You install 2 apps from the Play Store yourself, at the end.",
+    );
+    expect(list(m).hidden).toBe(true);
   });
 });

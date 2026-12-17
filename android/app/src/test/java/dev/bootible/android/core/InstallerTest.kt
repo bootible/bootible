@@ -8,8 +8,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class InstallerTest {
-    private fun app(id: String, source: Source, pkg: String = "pkg.$id", abiPackages: Map<String, String> = emptyMap()) =
-        CatalogApp(id = id, name = id.uppercase(), android = AndroidInstall(pkg, source, abiPackages))
+    private fun app(
+        id: String,
+        source: Source,
+        pkg: String = "pkg.$id",
+        abiPackages: Map<String, String> = emptyMap(),
+        playPackage: String? = null,
+    ) = CatalogApp(id = id, name = id.uppercase(), android = AndroidInstall(pkg, source, abiPackages, playPackage))
 
     private val github = Source.Github("o/r", """^app\.apk$""")
 
@@ -21,9 +26,7 @@ class InstallerTest {
             Download.Done(File.createTempFile("bootible", ".apk"), ArchiveInfo(pkg, 200, "2.0.0"))
         }
         var installResult: InstallResult = InstallResult.Success
-        var storeOpens = true
         val installedFiles = mutableListOf<String>()
-        val opened = mutableListOf<String>()
         val downloads = mutableListOf<String>()
 
         fun runner() = InstallRunner(
@@ -38,10 +41,6 @@ class InstallerTest {
                 installedFiles += pkg
                 if (installResult == InstallResult.Success) installed[pkg] = InstalledVersion(200, "2.0.0")
                 installResult
-            },
-            store = { pkg ->
-                opened += pkg
-                storeOpens
             },
         )
     }
@@ -143,27 +142,32 @@ class InstallerTest {
     }
 
     @Test
-    fun storeAppsOpenThePlayStoreLast() = runTest {
-        val f = Fakes()
-        val log = run(f, listOf(app("store", Source.Play), app("a", github)))
-        assertEquals(listOf("a", "store"), log.map { it.first }.distinct())
-        assertEquals(listOf("pkg.store"), f.opened)
-        assertEquals(AppStatus.Skipped("Not installed yet: finish it in the Play Store"), log.final("store"))
+    fun playStoreAppsAreNotPartOfARun() = runTest {
+        val log = run(Fakes(), listOf(app("store", Source.Play), app("a", github)))
+        assertEquals(listOf("a"), log.map { it.first }.distinct())
     }
 
     @Test
-    fun aStoreAppAlreadyInstalledIsSkipped() = runTest {
+    fun aCopyThePlayStoreInstalledIsLeftToIt() = runTest {
         val f = Fakes()
-        f.installed["pkg.store"] = InstalledVersion(1, "1")
-        assertTrue(run(f, listOf(app("store", Source.Play))).final("store") is AppStatus.Skipped)
-        assertTrue(f.opened.isEmpty())
+        f.installed["pkg.a"] = InstalledVersion(100, "1.0.0", fromPlay = true)
+        assertEquals(
+            AppStatus.Skipped("Already installed (version 1.0.0); the Play Store keeps it up to date"),
+            run(f, listOf(app("a", github))).final("a"),
+        )
+        assertTrue(f.downloads.isEmpty())
     }
 
     @Test
-    fun noPlayStoreIsASkip() = runTest {
+    fun aPlayStoreCopyUnderAnotherPackageCountsAsInstalled() = runTest {
         val f = Fakes()
-        f.storeOpens = false
-        assertEquals(AppStatus.Skipped("This device has no Play Store to install it from"), run(f, listOf(app("s", Source.Play))).final("s"))
+        val telegram = app("t", Source.Url("https://t/apk"), "pkg.t.web", playPackage = "pkg.t")
+        assertTrue(run(f, listOf(telegram)).final("t") is AppStatus.Installed)
+        f.installed.clear()
+        f.installed["pkg.t"] = InstalledVersion(5, "5.0")
+        f.downloads.clear()
+        assertTrue(run(f, listOf(telegram)).final("t") is AppStatus.Skipped)
+        assertTrue(f.downloads.isEmpty())
     }
 
     @Test

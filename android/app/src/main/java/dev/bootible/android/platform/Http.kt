@@ -66,7 +66,8 @@ class HttpApkResolver(
                 when (val source = app.android.source) {
                     is Source.Github -> github(source, abis)
                     Source.Fdroid -> fdroid(pkg)
-                    is Source.Vendor -> vendor(source.page, pkg)
+                    is Source.Vendor -> vendor(source.page, pkg, abis)
+                    is Source.Url -> fixed(source.url)
                     Source.Play -> Resolution.Unavailable("Installs from the Play Store")
                     is Source.Byo -> Resolution.Unavailable("Sold by its maker: get it from ${source.page}")
                 }
@@ -86,15 +87,19 @@ class HttpApkResolver(
         }
         // The API refused (60 calls an hour per address): read the latest
         // release's page instead.
-        val tag = (if (source.prerelease) newestTag(source.repo) else latestTag(source.repo))
-            ?: return Resolution.Unavailable("GitHub didn't say which release of ${source.repo} is the latest")
-        val page = fetch("$githubWeb/${source.repo}/releases/expanded_assets/$tag")
-        val html = page.text
-            ?: return Resolution.Unavailable("GitHub answered ${page.status} for ${source.repo}'s release")
-        val release = GithubRelease(tag = tag, assets = parseGithubAssetLinks(html))
-        val hit = pickGithubAsset(listOf(release), source.assetPattern, true, abis)
-            ?: return Resolution.Unavailable("${source.repo} $tag has no build for this device")
-        return Resolution.Found(hit.url, versionName = hit.tag)
+        val tags = if (source.prerelease || source.tagPattern != null) feedTags(source) else listOfNotNull(latestTag(source.repo))
+        if (tags.isEmpty()) {
+            return Resolution.Unavailable("GitHub didn't say which release of ${source.repo} is the latest")
+        }
+        for (tag in tags) {
+            val page = fetch("$githubWeb/${source.repo}/releases/expanded_assets/$tag")
+            val html = page.text
+                ?: return Resolution.Unavailable("GitHub answered ${page.status} for ${source.repo}'s release")
+            val release = GithubRelease(tag = tag, assets = parseGithubAssetLinks(html))
+            pickGithubAsset(listOf(release), source.assetPattern, true, abis)
+                ?.let { return Resolution.Found(it.url, versionName = it.tag) }
+        }
+        return Resolution.Unavailable("${source.repo} ${tags.first()} has no build for this device")
     }
 
     /** The release GitHub calls the latest, which is never a pre-release. */
@@ -109,9 +114,14 @@ class HttpApkResolver(
         return location?.substringAfter("/tag/", "")?.takeIf { it.isNotEmpty() }
     }
 
-    /** The newest release of a project that ships its builds as pre-releases. */
-    private fun newestTag(repo: String): String? =
-        fetch("$githubWeb/$repo/releases.atom").text?.let { parseGithubFeedTags(it).firstOrNull() }
+    /** The newest few releases from the project's feed, which lists what "latest"
+     *  leaves out: pre-releases, and the other apps in a shared repository. */
+    private fun feedTags(source: Source.Github): List<String> {
+        val ours = source.tagPattern?.let(::Regex)
+        return fetch("$githubWeb/${source.repo}/releases.atom").text
+            ?.let { feed -> parseGithubFeedTags(feed).filter { ours == null || ours.containsMatchIn(it) }.take(3) }
+            .orEmpty()
+    }
 
     private fun fdroid(pkg: String): Resolution {
         val page = fetch("https://f-droid.org/api/v1/packages/$pkg")
@@ -120,21 +130,27 @@ class HttpApkResolver(
         return Resolution.Found(build.url, versionCode = build.versionCode)
     }
 
-    private fun vendor(pageUrl: String, pkg: String): Resolution {
+    private fun vendor(pageUrl: String, pkg: String, abis: List<String>): Resolution {
         val page = fetch(pageUrl)
         val html = page.text ?: return Resolution.Unavailable("$pageUrl answered ${page.status}")
-        for (url in vendorApkCandidates(pageUrl, html, pkg)) {
-            val head = open(url, method = "HEAD")
-            val ok = try {
-                head.responseCode in 200..299
-            } catch (ignored: IOException) {
-                false
-            } finally {
-                head.disconnect()
-            }
-            if (ok) return Resolution.Found(url)
+        for (url in vendorApkCandidates(pageUrl, html, pkg, abis)) {
+            if (reachable(url)) return Resolution.Found(url)
         }
         return Resolution.Unavailable("No download found on $pageUrl")
+    }
+
+    private fun fixed(url: String): Resolution =
+        if (reachable(url)) Resolution.Found(url) else Resolution.Unavailable("$url isn't answering")
+
+    private fun reachable(url: String): Boolean {
+        val head = open(url, method = "HEAD")
+        return try {
+            head.responseCode in 200..299
+        } catch (ignored: IOException) {
+            false
+        } finally {
+            head.disconnect()
+        }
     }
 }
 

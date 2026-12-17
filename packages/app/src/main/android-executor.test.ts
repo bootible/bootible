@@ -5,8 +5,10 @@ import {
   type AdbResult,
   applyAndroid,
   type ExecutorDeps,
+  openStorePage,
   planFor,
   type ReceiptEntry,
+  storeAppsInstalled,
   undoAndroid,
 } from "./android-executor";
 
@@ -344,5 +346,63 @@ describe("apps the device can't run", () => {
       config: config({ apps: ["obtainium"] }),
     });
     expect(modern.installs[0]).toContain("-g");
+  });
+});
+
+describe("apps only the Play Store has", () => {
+  it("a run leaves them alone: no page opens by itself, and they aren't counted", async () => {
+    const { deps, ran, events } = fakeDeps(thorDevice());
+    const result = await applyAndroid(deps, {
+      serial: "R5CT",
+      dryRun: false,
+      config: config({ apps: ["obtainium", "chrome", "discord"] }),
+    });
+    expect(result).toMatchObject({ ok: 1, failed: 0, skipped: 0 });
+    expect(ran.filter((cmd) => cmd.startsWith("am start"))).toEqual([]);
+    expect(events.map((e) => e.id)).not.toContain("app:chrome");
+  });
+
+  it("opens the one page asked for", async () => {
+    const { deps, ran } = fakeDeps(thorDevice());
+    expect(await openStorePage(deps, "R5CT", "chrome")).toEqual({ ok: true });
+    expect(ran).toEqual([
+      "am start -a android.intent.action.VIEW -d 'market://details?id=com.android.chrome' -p com.android.vending",
+    ]);
+  });
+
+  it("opens nothing for an app that doesn't come from the Play Store", async () => {
+    const { deps, ran } = fakeDeps(thorDevice());
+    expect((await openStorePage(deps, "R5CT", "obtainium")).ok).toBe(false);
+    expect((await openStorePage(deps, "R5CT", "x'; reboot")).ok).toBe(false);
+    expect(ran).toEqual([]);
+  });
+
+  it("says when there is no Play Store, and when the page wouldn't open", async () => {
+    const answer = (over: Partial<AdbResult>) =>
+      openStorePage(
+        { adb: async () => ({ code: 0, stdout: "", stderr: "", ...over }) },
+        "R5CT",
+        "chrome",
+      );
+    const none = await answer({
+      stdout: "Error: Activity not started, unable to resolve Intent { act=VIEW }",
+    });
+    expect(none.error?.message).toContain("no Play Store");
+    const gone = await answer({ code: 1, stderr: "error: device 'R5CT' not found" });
+    expect(gone.error?.message).toContain("still plugged in");
+    expect(gone.error?.detail).toContain("not found");
+  });
+
+  it("reads which of them are on the device, and never calls no answer an empty list", async () => {
+    const { deps } = fakeDeps({
+      ...thorDevice(),
+      packages: ["com.android.chrome", "dev.imranr.obtainium"],
+    });
+    expect(await storeAppsInstalled(deps, "R5CT")).toEqual({ ok: true, installed: ["chrome"] });
+    const silent = await storeAppsInstalled(
+      { adb: async () => ({ code: 1, stdout: "", stderr: "error: no devices" }) },
+      "R5CT",
+    );
+    expect(silent).toMatchObject({ ok: false, error: { detail: "error: no devices" } });
   });
 });

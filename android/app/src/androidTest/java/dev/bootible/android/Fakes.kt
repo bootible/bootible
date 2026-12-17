@@ -7,9 +7,9 @@ import dev.bootible.android.core.DeviceFacts
 import dev.bootible.android.core.Download
 import dev.bootible.android.core.InstallResult
 import dev.bootible.android.core.InstalledVersion
+import dev.bootible.android.core.PendingStoreApps
 import dev.bootible.android.core.Resolution
 import dev.bootible.android.platform.InstallPermission
-import dev.bootible.android.platform.ReturnSignal
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.delay
@@ -24,6 +24,9 @@ class FakeWorld(
     /** Packages whose download can't be found. */
     val unavailable = mutableSetOf<String>()
     val opened = mutableListOf<String>()
+    var hasPlayStore = true
+    /** The Play Store list kept from before bootible started. */
+    var pending = emptySet<String>()
 
     fun graph(): Graph {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
@@ -46,14 +49,19 @@ class FakeWorld(
                 InstallResult.Success
             },
             store = { pkg ->
-                opened += pkg
-                true
+                if (hasPlayStore) opened += pkg
+                hasPlayStore
             },
             permission = object : InstallPermission {
                 override fun granted() = permissionGranted
                 override fun settingsIntent() = Intent()
             },
-            returnSignal = ReturnSignal(),
+            pendingStoreApps = object : PendingStoreApps {
+                override fun load() = pending
+                override fun save(ids: Set<String>) {
+                    pending = ids
+                }
+            },
             deviceFacts = { facts },
         )
     }

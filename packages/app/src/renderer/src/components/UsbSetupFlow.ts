@@ -9,8 +9,10 @@ import type {
   AndroidPlanStep,
   OpResult,
   SetupStepEvent,
+  StoreCheckResult,
   UserError,
 } from "@bootible/core";
+import { playStoreApps } from "@bootible/core/browser";
 import { el } from "../lib/dom";
 import { onLinux, onMac, thisComputer } from "../lib/host";
 import { withIcon } from "../lib/icons";
@@ -18,6 +20,7 @@ import { ChoiceCards } from "./ChoiceCards";
 import { CompletionPanel } from "./CompletionPanel";
 import { ErrorNote } from "./ErrorNote";
 import { uid } from "./Field";
+import { PlayStoreList } from "./PlayStoreList";
 import { ProgressPanel } from "./ProgressPanel";
 import { StatusMessage } from "./StatusMessage";
 import { StepList, type StepRow, stepEventRow } from "./StepList";
@@ -30,6 +33,8 @@ export interface UsbSetupApi {
   apply(req: AndroidApplyRequest): Promise<AndroidApplyResult>;
   undo(serial: string): Promise<AndroidApplyResult>;
   cancel(): Promise<OpResult>;
+  openStore(serial: string, appId: string): Promise<OpResult>;
+  checkStore(serial: string): Promise<StoreCheckResult>;
   onStep(cb: (event: SetupStepEvent) => void): () => void;
 }
 
@@ -135,7 +140,8 @@ const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n =
  * 2. review the plan, which is checked as soon as the right device is connected,
  * 3. run it, with live steps, progress and Cancel,
  * 4. the shared completion panel: what was done, skipped and failed, the way to
- *    put changed settings back, and what to do next.
+ *    put changed settings back, and what to do next. Apps only the Play Store has
+ *    follow in a list of their own, which the person works through.
  *
  * Only the device picked in bootible can be changed. Anything else that is
  * connected (a phone, a TV, another handheld) is named for what it is and can
@@ -153,6 +159,8 @@ export function UsbSetupFlow(o: UsbSetupOptions): UsbSetupHandle {
   let planning = false;
   let planError: UserError | null = null;
   let run: Run | null = null;
+  /** A setup has ended for the plan on screen: the Play Store list follows it. */
+  let setUp = false;
   /** Bumped on every scan and plan, so a slower earlier answer is dropped. */
   let scans = 0;
   let plans = 0;
@@ -219,7 +227,38 @@ export function UsbSetupFlow(o: UsbSetupOptions): UsbSetupHandle {
   undoBtn.type = "button";
   undoBtn.dataset.action = "undo";
 
-  root.append(connectStep, planStep, goStep, complete.root);
+  // ── and the apps only the Play Store has ──
+  const store = PlayStoreList({
+    device: () => expected().name,
+    open: async (appId) => {
+      const api = o.api();
+      return api && serial
+        ? api.openStore(serial, appId)
+        : { ok: false, error: api ? PLAN_FAILED : NO_BRIDGE };
+    },
+    check: async () => {
+      const api = o.api();
+      const target = serial;
+      if (!api || !target) return { ok: false, error: api ? PLAN_FAILED : NO_BRIDGE };
+      const found = await api.checkStore(target);
+      // The plan follows the device, so what is left to do stays true.
+      if (found.ok && plan && serial === target) {
+        const there = new Set(found.installed);
+        plan = {
+          ...plan,
+          steps: plan.steps.map((s) =>
+            s.app?.source.kind === "play"
+              ? { ...s, status: there.has(s.app.id) ? ("done" as const) : ("todo" as const) }
+              : s,
+          ),
+        };
+        sync();
+      }
+      return found;
+    },
+  });
+
+  root.append(connectStep, planStep, goStep, complete.root, store.root);
 
   const expected = (): { id: string; name: string } => {
     const device = o.device();
@@ -231,7 +270,11 @@ export function UsbSetupFlow(o: UsbSetupOptions): UsbSetupHandle {
     `${target ?? ""}\n${JSON.stringify(o.config())}`;
   /** The connected device is the one picked in bootible. */
   const recognised = (): boolean => plan?.device?.id === expected().id && plan.facts !== null;
-  const todo = (): number => plan?.steps.filter((s) => s.status === "todo").length ?? 0;
+  /** The steps a run does itself: the Play Store's apps are the person's. */
+  const runSteps = (): AndroidPlanStep[] => plan?.steps.filter((s) => s.kind !== "store") ?? [];
+  const todo = (): number => runSteps().filter((s) => s.status === "todo").length;
+  const storeLeft = (): number =>
+    playStoreApps(plan?.steps ?? []).filter((app) => !app.installed).length;
 
   /** What the connected device is, once it has been read. */
   const identity = (): string => {
@@ -261,11 +304,24 @@ export function UsbSetupFlow(o: UsbSetupOptions): UsbSetupHandle {
       return `Only your ${expected().name} can be set up. This device can be previewed with Dry run.`;
     }
     if (plan.steps.length === 0) return "Nothing to set up yet. Go back and pick apps or settings.";
-    if (todo() === 0) return "Everything you picked is already on the device.";
+    if (todo() === 0) {
+      return storeLeft()
+        ? "What's left comes from the Play Store. Use the list below."
+        : "Everything you picked is already on the device.";
+    }
     return "";
   };
 
+  /** The list shows once everything else is done, or a setup has ended, for as
+   *  long as there is something on it to install. */
+  function syncStore(): void {
+    const due = run === null && !planning && recognised() && (setUp || todo() === 0);
+    if (due && (storeLeft() > 0 || store.shown)) store.show(playStoreApps(plan?.steps ?? []));
+    else store.hide();
+  }
+
   function sync(): void {
+    syncStore();
     const busy = run !== null;
     const reason = blocked();
     setupBtn.disabled = busy || reason !== "";
@@ -483,6 +539,7 @@ export function UsbSetupFlow(o: UsbSetupOptions): UsbSetupHandle {
     planning = true;
     planError = null;
     plan = null;
+    setUp = false;
     // A new plan replaces whatever the last run left on screen.
     complete.hide();
     panel.reset();
@@ -558,12 +615,14 @@ export function UsbSetupFlow(o: UsbSetupOptions): UsbSetupHandle {
     if (was !== (next !== null)) o.onRunningChange?.(next !== null);
   };
 
-  const finish = (kind: Run, result: AndroidApplyResult, storeSteps: boolean): void => {
+  const finish = (kind: Run, result: AndroidApplyResult): void => {
     if (result.blocked) {
       panel.update({ pct: 0, status: "error", message: result.blocked });
       return;
     }
     panel.reset();
+    if (kind === "setup") setUp = true;
+    const left = storeLeft();
     const device = expected().name;
     const facts: [string, string][] = result.dryRun
       ? [
@@ -579,7 +638,9 @@ export function UsbSetupFlow(o: UsbSetupOptions): UsbSetupHandle {
     let next: string;
     if (result.dryRun) {
       title = "Dry run finished";
-      next = "Nothing on the device was changed. Press Set it up when you are ready.";
+      next = `Nothing on the device was changed. Press Set it up when you are ready.${
+        left ? ` You install ${plural(left, "app")} from the Play Store yourself, at the end.` : ""
+      }`;
     } else if (kind === "undo") {
       title = result.failed ? "Some settings couldn't be put back" : "Settings put back";
       next = result.failed
@@ -594,8 +655,8 @@ export function UsbSetupFlow(o: UsbSetupOptions): UsbSetupHandle {
       next = "The steps marked Failed above didn't go through. Press Set it up to try those again.";
     } else {
       title = "Setup finished";
-      next = storeSteps
-        ? `Apps from the Play Store were opened on your ${device}: tap Install on each, then unplug it.`
+      next = left
+        ? `Next, install the apps in the list below from the Play Store. Keep your ${device} plugged in while you do.`
         : `Your ${device} is set up. You can unplug it.`;
     }
     complete.actions.replaceChildren();
@@ -628,8 +689,7 @@ export function UsbSetupFlow(o: UsbSetupOptions): UsbSetupHandle {
     complete.hide();
     panel.reset();
     if (kind === "undo") steps.set([]);
-    else steps.set((plan?.steps ?? []).map(planRow));
-    const storeSteps = (plan?.steps ?? []).some((s) => s.kind === "store" && s.status === "todo");
+    else steps.set(runSteps().map(planRow));
     const total = (): number => Math.max(steps.size, 1);
     const settled = new Set<string>();
     panel.update({
@@ -670,7 +730,7 @@ export function UsbSetupFlow(o: UsbSetupOptions): UsbSetupHandle {
       off();
     }
     setRunning(null);
-    if (result) finish(kind, result, storeSteps);
+    if (result) finish(kind, result);
     else panel.update({ pct: 0, status: "error", message: RUN_FAILED, detail });
     sync();
     // A real run changed the device: read it again so "Set it up" follows what

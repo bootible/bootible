@@ -456,6 +456,41 @@ body:is([data-view="configure"], [data-view="apps"], [data-view="access"], [data
   background: var(--raised);
 }
 
+/* ── media: the apps only the Play Store has (PlayStoreList) ─────────────── */
+
+.store-note,
+.store-count {
+  margin: 0;
+  max-width: 78ch;
+  font-size: var(--text-md);
+  line-height: var(--leading-body);
+}
+
+.store-note {
+  color: var(--dim);
+}
+
+.store-count {
+  color: var(--ink);
+  font-weight: var(--weight-bold);
+}
+
+.store-problem:empty {
+  display: none;
+}
+
+.store-row {
+  grid-template-columns: minmax(120px, auto) minmax(0, 1fr) auto;
+  align-items: center;
+  min-height: var(--control-md);
+}
+
+.store-install {
+  min-height: var(--control-sm);
+  padding: 0 var(--space-3);
+  font-size: var(--text-sm);
+}
+
 .step-text {
   display: flex;
   flex-direction: column;

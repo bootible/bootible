@@ -23,8 +23,6 @@ import dev.bootible.android.core.ScreenRoles
 import dev.bootible.android.core.decideScreenRoles
 
 class MainActivity : ComponentActivity() {
-    private val graph by lazy { Bootible.graph(applicationContext) }
-
     private val model: SetupModel by viewModels {
         viewModelFactory { initializer { SetupModel(Bootible.graph(applicationContext)) } }
     }
@@ -73,13 +71,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        graph.returnSignal.resumed()
+        model.resumed()
         model.refreshPermission()
         model.checkSelfUpdate()
     }
 
     override fun onPause() {
-        graph.returnSignal.paused()
+        model.paused()
         super.onPause()
     }
 
