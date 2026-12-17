@@ -22,7 +22,8 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
 
 const apps: AndroidAppOption[] = [
   { id: "obtainium", name: "Obtainium", category: "Utility", source: "github", recommended: true },
-  { id: "firefox", name: "Firefox", category: "Browser", source: "play" },
+  { id: "firefox", name: "Firefox", category: "Browser", source: "vendor" },
+  { id: "chrome", name: "Chrome", category: "Browser", source: "play" },
   { id: "droiddeck", name: "DroidDeck", category: "Launcher", source: "github" },
   {
     id: "neostation",
@@ -74,6 +75,8 @@ function stubApi() {
     apply: vi.fn(async () => ({ ok: 1, failed: 0, skipped: 0, dryRun: false, changed: [] })),
     undo: vi.fn(async () => ({ ok: 0, failed: 0, skipped: 0, dryRun: false, changed: [] })),
     cancel: vi.fn(async () => ({ ok: true })),
+    openStore: vi.fn(async () => ({ ok: true })),
+    checkStore: vi.fn(async () => ({ ok: true, installed: [] })),
     onStep: vi.fn((_cb: (event: SetupStepEvent) => void) => () => {}),
   };
   const api = {
@@ -203,7 +206,7 @@ describe("Android configure: the shared sections, not its own page (findings 26,
     await enterApps();
     const body = document.querySelector("#apps-body") as HTMLElement;
     expect(body.textContent).not.toContain("RetroArch");
-    expect(body.textContent).toContain("Play Store: you tap Install on the device");
+    expect(body.textContent).toContain("Play Store: you install it from a list at the end");
     expect(body.textContent).toContain("Your own APK: choose the file on the configure screen");
     expect(androidState.liftChildProcessLimit).toBe(false);
     body.querySelector<HTMLInputElement>('[data-item="droiddeck"]')?.click();

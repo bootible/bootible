@@ -18,6 +18,7 @@ import dev.bootible.android.core.DeviceFacts
 import dev.bootible.android.core.InstallResult
 import dev.bootible.android.core.InstalledApps
 import dev.bootible.android.core.InstalledVersion
+import dev.bootible.android.core.PendingStoreApps
 import dev.bootible.android.core.SigningCheck
 import dev.bootible.android.core.Signers
 import dev.bootible.android.core.StoreOpener
@@ -27,7 +28,6 @@ import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.withContext
 
 /** Installed apps and their versions, from PackageManager (QUERY_ALL_PACKAGES
@@ -35,11 +35,21 @@ import kotlinx.coroutines.withContext
 class PackageManagerApps(private val context: Context) : InstalledApps {
     override fun versionOf(pkg: String): InstalledVersion? = try {
         val info = context.packageManager.getPackageInfo(pkg, 0)
-        InstalledVersion(info.longVersionCode, info.versionName)
+        InstalledVersion(info.longVersionCode, info.versionName, fromPlay = installerOf(pkg) == PLAY_STORE)
     } catch (ignored: PackageManager.NameNotFoundException) {
         null
     }
+
+    private fun installerOf(pkg: String): String? =
+        if (Build.VERSION.SDK_INT >= 30) {
+            context.packageManager.getInstallSourceInfo(pkg).installingPackageName
+        } else {
+            context.packageManager.getInstallerPackageName(pkg)
+        }
 }
+
+/** Google's Play Store. */
+private const val PLAY_STORE = "com.android.vending"
 
 /** What this device says about itself. */
 fun readDeviceFacts(context: Context, catalog: Catalog, apps: InstalledApps): DeviceFacts {
@@ -70,56 +80,33 @@ class SystemInstallPermission(private val context: Context) : InstallPermission 
         Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))
 }
 
-/**
- * Signals that the person is back in bootible after leaving it (a Play Store
- * page), or pressed Continue because the store opened beside bootible on the
- * other screen and bootible never left the front.
- */
-class ReturnSignal {
-    private val channel = Channel<Unit>(Channel.CONFLATED)
-    @Volatile private var away = false
-
-    fun paused() {
-        away = true
-    }
-
-    fun resumed() {
-        if (away) {
-            away = false
-            channel.trySend(Unit)
-        }
-    }
-
-    fun continuePressed() {
-        channel.trySend(Unit)
-    }
-
-    /** Forget a return from before the wait began. */
-    fun reset() {
-        channel.tryReceive()
-    }
-
-    suspend fun await() {
-        channel.receive()
+/** Opens an app's page in the Play Store itself, so a device with another store
+ *  (Aurora) doesn't stop to ask which one to use. */
+class PlayStoreOpener(private val context: Context) : StoreOpener {
+    override fun open(pkg: String): Boolean = try {
+        context.startActivity(
+            Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$pkg"))
+                .setPackage(PLAY_STORE)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+        true
+    } catch (ignored: ActivityNotFoundException) {
+        false
     }
 }
 
-/** Opens Play Store pages, then waits for the person to come back. */
-class PlayStoreOpener(private val context: Context, private val back: ReturnSignal) : StoreOpener {
-    override suspend fun openAndWait(pkg: String): Boolean {
-        back.reset()
-        val opened = withContext(Dispatchers.Main) {
-            listOf("market://details?id=$pkg", "https://play.google.com/store/apps/details?id=$pkg").any { uri ->
-                try {
-                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(uri)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                    true
-                } catch (ignored: ActivityNotFoundException) {
-                    false
-                }
-            }
-        }
-        if (opened) back.await()
-        return opened
+/** The unfinished Play Store list, in bootible's own preferences. */
+class SavedStoreApps(context: Context) : PendingStoreApps {
+    private val prefs = context.getSharedPreferences("setup", Context.MODE_PRIVATE)
+
+    override fun load(): Set<String> = prefs.getStringSet(KEY, emptySet()).orEmpty().toSet()
+
+    override fun save(ids: Set<String>) {
+        prefs.edit().putStringSet(KEY, ids).apply()
+    }
+
+    private companion object {
+        const val KEY = "play-store-apps"
     }
 }
 

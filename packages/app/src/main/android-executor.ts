@@ -19,12 +19,17 @@ import {
   type AndroidPlanResult,
   type AndroidPlanStep,
   type AndroidSource,
+  androidCatalog,
   buildAndroidPlan,
   type DeviceEntry,
   identifyAndroidDevice,
   normalizeAndroidConfig,
+  type OpResult,
   parseAndroidFacts,
+  parsePackages,
+  playStoreCommand,
   type SetupStepEvent,
+  type StoreCheckResult,
 } from "@bootible/core";
 
 export interface AdbResult {
@@ -186,6 +191,8 @@ export async function applyAndroid(
 
   const receipt = deps.readReceipt(plan.facts.deviceId);
   for (const step of plan.steps) {
+    // The person installs these from the list at the end (openStorePage).
+    if (step.kind === "store") continue;
     const base = { id: step.id, label: step.label };
     if (deps.cancelled?.()) {
       deps.emit({ ...base, status: "skipped", detail: "Cancelled before this step ran" });
@@ -243,6 +250,67 @@ export async function applyAndroid(
   if (!req.dryRun) deps.writeReceipt(plan.facts.deviceId, receipt);
   result.changed = receipt.map((r) => r.label);
   return result;
+}
+
+const playOnly = () => androidCatalog().filter((a) => a.android?.source.kind === "play");
+
+/** Open one app's Play Store page on the device. Only an app the catalog gets
+ *  from the Play Store: the id comes from the screen, the package from here. */
+export async function openStorePage(
+  deps: Pick<ExecutorDeps, "adb">,
+  serial: string,
+  appId: string,
+): Promise<OpResult> {
+  const app = playOnly().find((a) => a.id === appId);
+  if (!app?.android) {
+    return { ok: false, error: { message: "bootible doesn't get that app from the Play Store." } };
+  }
+  const r = await deps.adb(["-s", serial, "shell", playStoreCommand(app.android.package)]);
+  const out = `${r.stdout}\n${r.stderr}`.trim();
+  // `am start` says so in words and can still exit 0.
+  if (/unable to resolve Intent/i.test(out)) {
+    return {
+      ok: false,
+      error: {
+        message: `This device has no Play Store, so it can't install ${app.name} this way.`,
+        detail: out,
+      },
+    };
+  }
+  if (r.code !== 0 || /^(Error|Exception|java\.|Security)/m.test(out)) {
+    return {
+      ok: false,
+      error: {
+        message: `Couldn't open ${app.name} on the device. Make sure it is unlocked and still plugged in, then press Install again.`,
+        detail: out || `exit ${r.code}`,
+      },
+    };
+  }
+  return { ok: true };
+}
+
+/** Which Play Store apps are on the device now, for the list's ticks. */
+export async function storeAppsInstalled(
+  deps: Pick<ExecutorDeps, "adb">,
+  serial: string,
+): Promise<StoreCheckResult> {
+  const r = await deps.adb(["-s", serial, "shell", "pm list packages"]);
+  const packages = new Set(parsePackages(r.stdout));
+  if (r.code !== 0 || packages.size === 0) {
+    return {
+      ok: false,
+      error: {
+        message: "Couldn't check the device. Make sure it is unlocked and still plugged in.",
+        detail: (r.stderr || r.stdout).trim() || `exit ${r.code}`,
+      },
+    };
+  }
+  return {
+    ok: true,
+    installed: playOnly().flatMap((a) =>
+      a.android && packages.has(a.android.package) ? [a.id] : [],
+    ),
+  };
 }
 
 /** Put back every setting bootible changed on this device. */

@@ -21,7 +21,8 @@ const SOURCE_LABEL: Record<AndroidAppOption["source"], string> = {
   github: "GitHub release",
   fdroid: "F-Droid",
   vendor: "Developer's site",
-  play: "Play Store: you tap Install on the device",
+  url: "Developer's site",
+  play: "Play Store: you install it from a list at the end",
   byo: "Your own APK: choose the file on the configure screen",
 };
 

@@ -27,11 +27,12 @@ export interface AndroidStep {
   status: "todo" | "done" | "skip";
   /** Why a step is done or skipped, or what the user has to do. */
   reason?: string;
-  /** install / store: the app. */
-  app?: { id: string; package: string; source: AndroidSource };
+  /** install / store: the app. A store step is the user's own: the run leaves it
+   *  out, and the list at the end opens the app's page when they ask. */
+  app?: { id: string; name: string; package: string; source: AndroidSource };
   /** install of a bring-your-own app: the APK file the user chose. */
   file?: string;
-  /** store / settings: the `adb shell` commands, in order. */
+  /** settings: the `adb shell` commands, in order. */
   commands?: string[];
   /** settings: the commands that undo it. */
   undo?: string[];
@@ -48,6 +49,36 @@ function restore(setting: ProbedSetting, before: string | null | undefined): str
   return before == null ? `settings delete ${ns} ${key}` : `settings put ${ns} ${key} ${before}`;
 }
 
+/** Open an app's Play Store page on the device: in the Play Store itself, so a
+ *  device with another store (Aurora) doesn't stop to ask which one to use. */
+export function playStoreCommand(pkg: string): string {
+  return `am start -a android.intent.action.VIEW -d 'market://details?id=${pkg}' -p com.android.vending`;
+}
+
+/** The apps only the Play Store has, of those picked, and whether each is on the
+ *  device: the list the user works through at the end. */
+export interface PlayStoreApp {
+  id: string;
+  name: string;
+  package: string;
+  installed: boolean;
+}
+
+export function playStoreApps(steps: readonly AndroidStep[]): PlayStoreApp[] {
+  return steps.flatMap((s) =>
+    s.app?.source.kind === "play"
+      ? [
+          {
+            id: s.app.id,
+            name: s.app.name,
+            package: s.app.package,
+            installed: s.status === "done",
+          },
+        ]
+      : [],
+  );
+}
+
 function appSteps(config: AndroidConfig, facts: AndroidFacts | null, catalog: CatalogApp[]) {
   const installed = new Set(facts?.packages ?? []);
   return config.apps.flatMap((id): AndroidStep[] => {
@@ -55,8 +86,11 @@ function appSteps(config: AndroidConfig, facts: AndroidFacts | null, catalog: Ca
     const android = app?.android;
     if (!app || !android) return [];
     const pkg = androidPackageFor(android, facts?.abis ?? []);
-    const base = { id: `app:${id}`, app: { id, package: pkg, source: android.source } };
-    if (installed.has(pkg)) {
+    const base = {
+      id: `app:${id}`,
+      app: { id, name: app.name, package: pkg, source: android.source },
+    };
+    if (installed.has(pkg) || (android.playPackage && installed.has(android.playPackage))) {
       return [
         {
           ...base,
@@ -71,11 +105,10 @@ function appSteps(config: AndroidConfig, facts: AndroidFacts | null, catalog: Ca
       return [
         {
           ...base,
-          label: `Open ${app.name} in the Play Store`,
+          label: `${app.name}, from the Play Store`,
           kind: "store",
           status: "todo",
-          reason: "Tap Install on the device",
-          commands: [`am start -a android.intent.action.VIEW -d 'market://details?id=${pkg}'`],
+          reason: "You install this one yourself, from a list at the end.",
         },
       ];
     }

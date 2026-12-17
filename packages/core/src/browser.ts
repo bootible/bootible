@@ -28,6 +28,7 @@ export {
   parsePackages,
   parsePhysicalSize,
 } from "./android-device";
+export { playStoreApps } from "./android-plan";
 // What the web builder needs to list choices and make a script (design-web-builder.md).
 export { deviceSummary } from "./app-view";
 export { APP_GROUPS } from "./apps";

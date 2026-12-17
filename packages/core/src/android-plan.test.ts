@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { type AndroidConfig, DEFAULT_ANDROID_CONFIG } from "./android-config";
 import type { AndroidFacts } from "./android-device";
-import { buildAndroidPlan } from "./android-plan";
+import { buildAndroidPlan, playStoreApps, playStoreCommand } from "./android-plan";
 
 function config(over: Partial<AndroidConfig> = {}): AndroidConfig {
   return {
@@ -33,16 +33,42 @@ const byId = (steps: ReturnType<typeof buildAndroidPlan>, id: string) =>
   steps.find((s) => s.id === id);
 
 describe("buildAndroidPlan: apps", () => {
-  it("installs a downloadable app and opens a Play-only one in the store", () => {
-    const steps = buildAndroidPlan(config({ apps: ["obtainium", "firefox"] }), facts());
+  it("installs a downloadable app, and leaves a Play-only one to the person", () => {
+    const steps = buildAndroidPlan(config({ apps: ["obtainium", "chrome"] }), facts());
     expect(byId(steps, "app:obtainium")).toMatchObject({ kind: "install", status: "todo" });
-    expect(byId(steps, "app:firefox")).toMatchObject({
+    const chrome = byId(steps, "app:chrome");
+    expect(chrome).toMatchObject({
+      label: "Chrome, from the Play Store",
       kind: "store",
       status: "todo",
-      commands: [
-        "am start -a android.intent.action.VIEW -d 'market://details?id=org.mozilla.firefox'",
-      ],
     });
+    // Nothing for a run to open by itself.
+    expect(chrome?.commands).toBeUndefined();
+  });
+
+  it("lists the Play Store apps picked, with the ones already there", () => {
+    const steps = buildAndroidPlan(
+      config({ apps: ["obtainium", "chrome", "discord"] }),
+      facts({ packages: ["com.discord"] }),
+    );
+    expect(playStoreApps(steps)).toEqual([
+      { id: "chrome", name: "Chrome", package: "com.android.chrome", installed: false },
+      { id: "discord", name: "Discord", package: "com.discord", installed: true },
+    ]);
+  });
+
+  it("opens a page in the Play Store itself, not whichever store answers", () => {
+    expect(playStoreCommand("com.discord")).toBe(
+      "am start -a android.intent.action.VIEW -d 'market://details?id=com.discord' -p com.android.vending",
+    );
+  });
+
+  it("a Play Store copy under another package counts as the app being there", () => {
+    const telegram = (packages: string[]) =>
+      byId(buildAndroidPlan(config({ apps: ["telegram"] }), facts({ packages })), "app:telegram");
+    expect(telegram([])?.status).toBe("todo");
+    expect(telegram(["org.telegram.messenger"])?.status).toBe("done");
+    expect(telegram(["org.telegram.messenger.web"])?.status).toBe("done");
   });
 
   it("marks an app already on the device as done", () => {

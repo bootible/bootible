@@ -15,6 +15,45 @@ class SourcesTest {
     }
 
     @Test
+    fun `Firefox's address is built from Mozilla's version list, for the processor`() {
+        val page = "https://product-details.mozilla.org/1.0/mobile_versions.json"
+        val json = """{"alpha_version":"164.0a1","version":"162.0.1"}"""
+        fun apk(abi: String) =
+            "https://ftp.mozilla.org/pub/fenix/releases/162.0.1/android/fenix-162.0.1-android-$abi/fenix-162.0.1.multi.android-$abi.apk"
+        assertEquals(listOf(apk("arm64-v8a")), vendorApkCandidates(page, json))
+        assertEquals(
+            listOf(apk("armeabi-v7a"), apk("arm64-v8a")),
+            vendorApkCandidates(page, json, abis = listOf("armeabi-v7a", "armeabi")),
+        )
+        assertEquals(emptyList<String>(), vendorApkCandidates(page, """{"version":"../evil"}"""))
+        assertEquals(emptyList<String>(), vendorApkCandidates(page, "<html>"))
+    }
+
+    @Test
+    fun `Signal's address comes from its feed, only from its own server`() {
+        val page = "https://updates.signal.org/android/latest.json"
+        val url = "https://updates.signal.org/android/Signal-Android-website-prod-universal-release-8.39.5.apk"
+        assertEquals(listOf(url), vendorApkCandidates(page, """{"versionCode":1,"url":"$url"}"""))
+        assertEquals(emptyList<String>(), vendorApkCandidates(page, """{"url":"https://evil.test/a.apk"}"""))
+        assertEquals(emptyList<String>(), vendorApkCandidates(page, "null"))
+    }
+
+    @Test
+    fun `VLC's build for the processor comes from its folder listing`() {
+        val page = "https://get.videolan.org/vlc-android/last/"
+        val html = listOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64").joinToString("\n") { abi ->
+            """<a href="VLC-Android-3.7.1-$abi.apk">a</a><a href="VLC-Android-3.7.1-$abi.apk.sha256">b</a>"""
+        }
+        fun apk(abi: String) = "${page}VLC-Android-3.7.1-$abi.apk"
+        assertEquals(listOf(apk("arm64-v8a")), vendorApkCandidates(page, html))
+        assertEquals(
+            listOf(apk("x86_64"), apk("x86"), apk("arm64-v8a")),
+            vendorApkCandidates(page, html, abis = listOf("x86_64", "x86")),
+        )
+        assertEquals(emptyList<String>(), vendorApkCandidates(page, "<html>"))
+    }
+
+    @Test
     fun `a release feed gives its tags newest first, once each`() {
         fun link(tag: String) = """<link href="https://github.com/o/r/releases/tag/$tag"/>"""
         assertEquals(

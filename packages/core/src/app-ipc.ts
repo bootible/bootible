@@ -60,6 +60,8 @@ export const CHANNELS = {
   androidDevices: "android:devices",
   androidPlan: "android:plan",
   androidStep: "android:step",
+  androidStoreCheck: "android:store-check",
+  androidStoreOpen: "android:store-open",
   androidUndo: "android:undo",
   deckApps: "deck:apps",
   deckExport: "deck:export",
@@ -389,6 +391,10 @@ export interface AndroidApplyResult {
   /** System settings changed and not yet put back, with how to undo them. */
   changed: string[];
 }
+
+/** Which of the catalog's Play Store apps are on a device, by app id, or why
+ *  that couldn't be read: never an empty list for a device that didn't answer. */
+export type StoreCheckResult = { ok: true; installed: string[] } | { ok: false; error: UserError };
 
 export interface UsbDisk {
   number: number;

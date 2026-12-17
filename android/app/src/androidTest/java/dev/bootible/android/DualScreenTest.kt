@@ -8,8 +8,10 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToKey
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import dev.bootible.android.core.InstalledVersion
 import dev.bootible.android.ui.MainActivity
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -68,5 +70,21 @@ class DualScreenTest {
             .assertTextContains("Installed")
         compose.onNodeWithTag("stop").assertDoesNotExist()
         compose.onNodeWithTag("back-to-apps").assertExists()
+    }
+
+    @Test
+    fun thePlayStoreListIsOnTheScreenWithTheControls() {
+        compose.waitUntil(10_000) { compose.activity.screenRoles?.companion != null }
+        compose.onNodeWithTag("app-list").performScrollToKey("app:chrome")
+        compose.onNodeWithTag("app:chrome").performClick()
+        compose.onNodeWithTag("install").performClick()
+        compose.waitUntil(15_000) { companionHas("companion-store-count", "0 of 1 installed") }
+        // The buttons are here; how the other apps went is over there, once.
+        compose.onNodeWithTag("store-install:chrome").assertExists()
+        compose.onNode(hasTestTag("status-word:obtainium") and hasAnyAncestor(hasTestTag("companion-status-list")))
+            .assertTextContains("Installed")
+        compose.onNodeWithTag("store-install:chrome").performClick()
+        world.installed["com.android.chrome"] = InstalledVersion(1, "1.0", fromPlay = true)
+        compose.waitUntil(10_000) { companionHas("companion-store-count", "1 of 1 installed") }
     }
 }

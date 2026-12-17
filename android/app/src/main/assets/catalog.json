@@ -1,5 +1,5 @@
 {
-  "schema": 1,
+  "schema": 2,
   "groups": [
     {
       "id": "utilities",
@@ -212,7 +212,8 @@
           "android": {
             "package": "org.mozilla.firefox",
             "source": {
-              "kind": "play"
+              "kind": "vendor",
+              "page": "https://product-details.mozilla.org/1.0/mobile_versions.json"
             }
           }
         },
@@ -267,7 +268,8 @@
           "android": {
             "package": "org.thoughtcrime.securesms",
             "source": {
-              "kind": "play"
+              "kind": "vendor",
+              "page": "https://updates.signal.org/android/latest.json"
             }
           }
         },
@@ -277,10 +279,12 @@
           "recommended": false,
           "dualScreen": false,
           "android": {
-            "package": "org.telegram.messenger",
+            "package": "org.telegram.messenger.web",
             "source": {
-              "kind": "play"
-            }
+              "kind": "url",
+              "url": "https://telegram.org/dl/android/apk"
+            },
+            "playPackage": "org.telegram.messenger"
           }
         }
       ]
@@ -298,7 +302,8 @@
           "android": {
             "package": "org.videolan.vlc",
             "source": {
-              "kind": "play"
+              "kind": "vendor",
+              "page": "https://get.videolan.org/vlc-android/last/"
             }
           }
         },
@@ -334,7 +339,9 @@
           "android": {
             "package": "org.jellyfin.mobile",
             "source": {
-              "kind": "play"
+              "kind": "github",
+              "repo": "jellyfin/jellyfin-android",
+              "assetPattern": "^jellyfin-android-v[\\d.]+-proprietary-release\\.apk$"
             }
           }
         }
@@ -614,7 +621,8 @@
           "android": {
             "package": "com.valvesoftware.steamlink",
             "source": {
-              "kind": "play"
+              "kind": "url",
+              "url": "https://media.steampowered.com/steamlink/android/latest/steamlink-android.apk"
             }
           }
         },
@@ -678,7 +686,7 @@
           "android": {
             "package": "org.dolphinemu.dolphinemu",
             "source": {
-              "kind": "play"
+              "kind": "fdroid"
             }
           }
         },
@@ -897,7 +905,9 @@
           "android": {
             "package": "com.tailscale.ipn",
             "source": {
-              "kind": "play"
+              "kind": "github",
+              "repo": "tailscale/tailscale-android",
+              "assetPattern": "^tailscale-android-universal-[\\d.]+\\.apk$"
             }
           }
         },
@@ -976,7 +986,10 @@
           "android": {
             "package": "com.x8bit.bitwarden",
             "source": {
-              "kind": "play"
+              "kind": "github",
+              "repo": "bitwarden/android",
+              "assetPattern": "^com\\.x8bit\\.bitwarden\\.apk$",
+              "tagPattern": "-bwpm$"
             }
           }
         },
@@ -1029,6 +1042,9 @@
     "buildbot.libretro.com",
     "www.ppsspp.org",
     "stable.eden-emu.dev",
-    "decompbuddy.com"
+    "decompbuddy.com",
+    "product-details.mozilla.org",
+    "updates.signal.org",
+    "get.videolan.org"
   ]
 }

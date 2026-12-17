@@ -72,7 +72,10 @@ fun MainScreen(model: SetupModel, companion: Boolean, onAllowInstalls: () -> Uni
     ) {
         when (model.phase) {
             Phase.Choosing -> ChooseScreen(model, onAllowInstalls)
-            Phase.Running, Phase.Done -> ProgressScreen(model, compact = companion)
+            Phase.Running -> ProgressScreen(model, compact = companion)
+            Phase.Done ->
+                if (model.storeApps.isEmpty()) ProgressScreen(model, compact = companion)
+                else StoreScreen(model, compact = companion)
         }
     }
 }
@@ -150,6 +153,7 @@ private fun ColumnScope.ChooseScreen(model: SetupModel, onAllowInstalls: () -> U
     val firstId = model.catalog.apps.firstOrNull()?.id
     Header(model)
     SelfUpdateBar(model)
+    StoreReminder(model)
     Spacer(Modifier.padding(top = 8.dp))
     var listHasFocus by remember { mutableStateOf(false) }
     LazyColumn(
@@ -266,7 +270,7 @@ private fun Tag(text: String) {
 }
 
 @Composable
-private fun PrimaryButton(
+fun PrimaryButton(
     text: String,
     tag: String,
     enabled: Boolean = true,
@@ -288,12 +292,12 @@ private fun PrimaryButton(
 }
 
 @Composable
-private fun SecondaryButton(text: String, tag: String, onClick: () -> Unit) {
+fun SecondaryButton(text: String, tag: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val t = LocalTokens.current
     OutlinedButton(
         onClick = onClick,
         shape = RowShape,
-        modifier = Modifier
+        modifier = modifier
             .heightIn(min = 48.dp)
             .focusRing(RowShape)
             .onButtonA(onClick)
@@ -313,15 +317,6 @@ private fun ColumnScope.ProgressScreen(model: SetupModel, compact: Boolean) {
         modifier = Modifier.testTag("progress-title"),
     )
     Summary(model)
-    val inStore = model.runOrder.any { model.statuses[it.id] == AppStatus.InStore }
-    if (inStore) {
-        Text(
-            "Tap Install in the Play Store, then come back to bootible.",
-            color = t.dim,
-            fontSize = 13.sp,
-            modifier = Modifier.padding(top = 8.dp),
-        )
-    }
     if (compact) {
         val current = model.runOrder.firstOrNull { model.statuses[it.id]?.finished == false && model.statuses[it.id] != AppStatus.Waiting }
         Column(Modifier.weight(1f).padding(top = 16.dp)) {
@@ -344,7 +339,6 @@ private fun ColumnScope.ProgressScreen(model: SetupModel, compact: Boolean) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (running) {
-            if (inStore) SecondaryButton("Continue", "continue") { model.continueFromStore() }
             SecondaryButton("Stop", "stop") { model.stop() }
         } else {
             val first = remember { FocusRequester() }
@@ -413,7 +407,6 @@ private fun describe(status: AppStatus, t: Tokens): Described = when (status) {
         null,
     )
     AppStatus.Installing -> Described("Installing", t.info, "Confirm the install on screen")
-    AppStatus.InStore -> Described("Play Store", t.info, "Tap Install in the Play Store")
     is AppStatus.Installed -> Described("Installed", t.success, status.detail)
     is AppStatus.Skipped -> Described("Skipped", t.warning, status.reason)
     is AppStatus.Failed -> Described("Failed", t.danger, status.reason)

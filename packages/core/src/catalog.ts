@@ -81,6 +81,10 @@ export interface AndroidInstall {
    *  package by processor type. The first of the device's types (preferred
    *  first) listed here wins, so list the 64-bit type too; otherwise `package`. */
   abiPackages?: Readonly<Record<string, string>>;
+  /** The Play Store's copy, when the maker gives it another package from its own
+   *  download. A device that has it already has the app, so bootible doesn't add
+   *  a second one. */
+  playPackage?: string;
 }
 
 /** The package bootible installs and looks for on a device with these processor
@@ -99,14 +103,25 @@ export type AndroidSource =
   /** The newest GitHub release whose asset matches `assetPattern`. `{abi}` in the
    *  pattern stands for the processor type ("arm64-v8a", "armeabi-v7a", …) when
    *  the project ships one build per type: the device's own is picked.
-   *  `prerelease`: the project ships betas as pre-releases, so consider those too. */
-  | { kind: "github"; repo: string; assetPattern: string; prerelease?: boolean }
+   *  `prerelease`: the project ships betas as pre-releases, so consider those too.
+   *  `tagPattern` (a regex): the repository releases more than one app, and this
+   *  one's releases are the tags that match. */
+  | {
+      kind: "github";
+      repo: string;
+      assetPattern: string;
+      prerelease?: boolean;
+      tagPattern?: string;
+    }
   /** f-droid.org's build of `package`. */
   | { kind: "fdroid" }
   /** The vendor's own download page or feed: no fixed "latest" URL, so the newest
    *  APK is resolved from it. */
   | { kind: "vendor"; page: string }
-  /** Play Store only — opened on the device for the user to tap Install. */
+  /** The vendor's own address that always gives the newest APK. */
+  | { kind: "url"; url: string }
+  /** Play Store only: listed at the end of a setup, where the user opens each
+   *  app's page and taps Install. */
   | { kind: "play" }
   /** Sold or gated (e.g. a Patreon download): the user gets the APK from `page`
    *  and chooses the file, and bootible installs it. */
@@ -369,7 +384,14 @@ export const CATALOG: readonly CatalogApp[] = [
     category: "Browser",
     winget: { id: "Mozilla.Firefox" },
     flatpak: "org.mozilla.firefox",
-    android: play("org.mozilla.firefox"),
+    // Mozilla's version list names the release; its download server has the APK.
+    android: {
+      package: "org.mozilla.firefox",
+      source: {
+        kind: "vendor",
+        page: "https://product-details.mozilla.org/1.0/mobile_versions.json",
+      },
+    },
   },
   {
     id: "chrome",
@@ -406,7 +428,10 @@ export const CATALOG: readonly CatalogApp[] = [
     category: "Communication",
     winget: { id: "OpenWhisperSystems.Signal" },
     flatpak: "org.signal.Signal",
-    android: play("org.thoughtcrime.securesms"),
+    android: {
+      package: "org.thoughtcrime.securesms",
+      source: { kind: "vendor", page: "https://updates.signal.org/android/latest.json" },
+    },
   },
   {
     id: "telegram",
@@ -414,7 +439,13 @@ export const CATALOG: readonly CatalogApp[] = [
     category: "Communication",
     winget: { id: "Telegram.TelegramDesktop" },
     flatpak: "org.telegram.desktop",
-    android: play("org.telegram.messenger"),
+    // Telegram's own download is a separate app from the Play Store's, and
+    // updates itself.
+    android: {
+      package: "org.telegram.messenger.web",
+      source: { kind: "url", url: "https://telegram.org/dl/android/apk" },
+      playPackage: "org.telegram.messenger",
+    },
   },
   { id: "slack", name: "Slack", category: "Communication", flatpak: "com.slack.Slack" },
   { id: "element", name: "Element (Matrix)", category: "Communication", flatpak: "im.riot.Riot" },
@@ -427,7 +458,10 @@ export const CATALOG: readonly CatalogApp[] = [
     category: "Media",
     winget: { id: "VideoLAN.VLC" },
     flatpak: "org.videolan.VLC",
-    android: play("org.videolan.vlc"),
+    android: {
+      package: "org.videolan.vlc",
+      source: { kind: "vendor", page: "https://get.videolan.org/vlc-android/last/" },
+    },
   },
   {
     id: "spotify",
@@ -457,7 +491,12 @@ export const CATALOG: readonly CatalogApp[] = [
     category: "Media",
     winget: { id: "Jellyfin.JellyfinMediaPlayer" },
     flatpak: "org.jellyfin.JellyfinDesktop",
-    android: play("org.jellyfin.mobile"),
+    // "proprietary" is the build with Chromecast support, as on the Play Store.
+    android: gh(
+      "org.jellyfin.mobile",
+      "jellyfin/jellyfin-android",
+      "^jellyfin-android-v[\\d.]+-proprietary-release\\.apk$",
+    ),
   },
 
   // ── AI ───────────────────────────────────────────────────────────────────────
@@ -725,7 +764,13 @@ export const CATALOG: readonly CatalogApp[] = [
     name: "Steam Link",
     category: "Streaming",
     winget: { id: "Valve.SteamLink" },
-    android: play("com.valvesoftware.steamlink"),
+    android: {
+      package: "com.valvesoftware.steamlink",
+      source: {
+        kind: "url",
+        url: "https://media.steampowered.com/steamlink/android/latest/steamlink-android.apk",
+      },
+    },
   },
   {
     id: "chiaki",
@@ -835,7 +880,7 @@ export const CATALOG: readonly CatalogApp[] = [
       exe: "Dolphin.exe",
     },
     flatpak: "org.DolphinEmu.dolphin-emu",
-    android: play("org.dolphinemu.dolphinemu"),
+    android: fdroid("org.dolphinemu.dolphinemu"),
   },
   {
     id: "pcsx2",
@@ -1083,7 +1128,11 @@ export const CATALOG: readonly CatalogApp[] = [
     name: "Tailscale",
     category: "Network",
     winget: { id: "Tailscale.Tailscale" },
-    android: play("com.tailscale.ipn"),
+    android: gh(
+      "com.tailscale.ipn",
+      "tailscale/tailscale-android",
+      "^tailscale-android-universal-[\\d.]+\\.apk$",
+    ),
   },
   { id: "protonvpn", name: "ProtonVPN", category: "Network", winget: { id: "Proton.ProtonVPN" } },
   { id: "nordvpn", name: "NordVPN", category: "Network", winget: { id: "NordSecurity.NordVPN" } },
@@ -1134,7 +1183,16 @@ export const CATALOG: readonly CatalogApp[] = [
     category: "Password",
     winget: { id: "Bitwarden.Bitwarden" },
     flatpak: "com.bitwarden.desktop",
-    android: play("com.x8bit.bitwarden"),
+    // The repository also releases Bitwarden Authenticator, tagged "-bwa".
+    android: {
+      package: "com.x8bit.bitwarden",
+      source: {
+        kind: "github",
+        repo: "bitwarden/android",
+        assetPattern: "^com\\.x8bit\\.bitwarden\\.apk$",
+        tagPattern: "-bwpm$",
+      },
+    },
   },
   {
     id: "keepassxc",

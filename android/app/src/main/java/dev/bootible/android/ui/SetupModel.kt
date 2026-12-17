@@ -18,7 +18,11 @@ import dev.bootible.android.core.Source
 import dev.bootible.android.core.identifyDevice
 import dev.bootible.android.core.planJobs
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+
+/** How often to look for a Play Store app that has finished installing. */
+private const val STORE_CHECK_EVERY_MS = 2_000L
 
 /** The screens' state: which apps are chosen, and how each install is going. */
 class SetupModel(private val graph: Graph) : ViewModel() {
@@ -31,7 +35,14 @@ class SetupModel(private val graph: Graph) : ViewModel() {
 
     private val defaults: Set<String> = catalog.defaultApps.filter { catalog.app(it) != null }.toSet()
 
-    var selected by mutableStateOf(defaults)
+    /** The Play Store apps chosen in a run and not installed yet. Always part of
+     *  the choice, so unticking one takes it off, and kept on the device. */
+    var storePending by mutableStateOf(
+        graph.pendingStoreApps.load().filter { id -> catalog.app(id)?.let { isStoreApp(it) && !has(it) } == true }.toSet(),
+    )
+        private set
+
+    var selected by mutableStateOf(defaults + storePending)
         private set
 
     var phase by mutableStateOf(Phase.Choosing)
@@ -46,6 +57,20 @@ class SetupModel(private val graph: Graph) : ViewModel() {
     var canInstall by mutableStateOf(graph.permission.granted())
         private set
 
+    /** The Play Store list on screen, and what is still to install from it. */
+    var storeApps by mutableStateOf(emptyList<CatalogApp>())
+        private set
+    val storeLeft: List<CatalogApp> get() = storeApps.filter { it.id in storePending }
+
+    /** The apps whose page was opened from the list, and the last of them. */
+    var storeOpened by mutableStateOf(emptySet<String>())
+        private set
+    var storeLastOpened by mutableStateOf<String?>(null)
+        private set
+    var storeProblem by mutableStateOf<String?>(null)
+        private set
+
+    private var storeWatch: Job? = null
     private var job: Job? = null
 
     /** bootible's own update: none, ready to install, or one Android won't take. */
@@ -95,16 +120,75 @@ class SetupModel(private val graph: Graph) : ViewModel() {
     val needsInstallPermission: Boolean
         get() = !canInstall && chosenApps.any { it.android.source !is Source.Play && it.android.source !is Source.Byo }
 
-    fun toggle(id: String) {
-        selected = if (id in selected) selected - id else selected + id
+    fun toggle(id: String) = choose(if (id in selected) selected - id else selected + id)
+
+    fun chooseRecommended() = choose(defaults)
+
+    fun chooseNone() = choose(emptySet())
+
+    private fun choose(ids: Set<String>) {
+        selected = ids
+        keepPending(storePending intersect ids)
     }
 
-    fun chooseRecommended() {
-        selected = defaults
+    private fun isStoreApp(app: CatalogApp): Boolean = app.android.source is Source.Play
+
+    private fun has(app: CatalogApp): Boolean =
+        graph.installed.versionOf(app.android.packageFor(facts.abis)) != null
+
+    private fun keepPending(ids: Set<String>) {
+        if (ids == storePending) return
+        storePending = ids
+        graph.pendingStoreApps.save(ids)
     }
 
-    fun chooseNone() {
-        selected = emptySet()
+    /** Take what is installed now off what is left. */
+    private fun refreshStore() {
+        keepPending(storePending.filter { id -> catalog.app(id)?.let { !has(it) } == true }.toSet())
+    }
+
+    /** bootible is in front: look for finished installs now, and again while it
+     *  stays there (the Play Store carries on downloading behind it). */
+    fun resumed() {
+        storeWatch?.cancel()
+        storeWatch = viewModelScope.launch {
+            while (true) {
+                refreshStore()
+                delay(STORE_CHECK_EVERY_MS)
+            }
+        }
+    }
+
+    fun paused() {
+        storeWatch?.cancel()
+        storeWatch = null
+    }
+
+    /** Open one app's Play Store page: only ever from its own Install button. */
+    fun openInStore(app: CatalogApp) {
+        if (graph.store.open(app.android.packageFor(facts.abis))) {
+            storeProblem = null
+            storeOpened = storeOpened + app.id
+            storeLastOpened = app.id
+        } else {
+            storeProblem = "This device has no Play Store, so ${app.name} can't be installed this way."
+        }
+    }
+
+    private fun listStoreApps(apps: List<CatalogApp>) {
+        storeApps = apps
+        storeOpened = emptySet()
+        storeLastOpened = null
+        storeProblem = null
+    }
+
+    /** Back to the apps left from an earlier run, with nothing else to install. */
+    fun showStoreList() {
+        if (phase != Phase.Choosing || storePending.isEmpty()) return
+        runOrder = emptyList()
+        statuses.clear()
+        listStoreApps(catalog.apps.filter { it.id in storePending })
+        phase = Phase.Done
     }
 
     fun refreshPermission() {
@@ -119,6 +203,12 @@ class SetupModel(private val graph: Graph) : ViewModel() {
         runOrder = jobs.map { it.app }
         statuses.clear()
         jobs.forEach { statuses[it.app.id] = AppStatus.Waiting }
+        listStoreApps(chosenApps.filter(::isStoreApp))
+        keepPending(storeApps.filterNot(::has).map { it.id }.toSet())
+        if (jobs.isEmpty()) {
+            phase = Phase.Done
+            return
+        }
         phase = Phase.Running
         job = viewModelScope.launch {
             graph.runner().run(jobs, facts.abis) { id, status ->
@@ -139,9 +229,6 @@ class SetupModel(private val graph: Graph) : ViewModel() {
         }
         phase = Phase.Done
     }
-
-    /** The Play Store opened beside bootible rather than over it: carry on. */
-    fun continueFromStore() = graph.returnSignal.continuePressed()
 
     fun backToChoosing() {
         if (phase != Phase.Done) return

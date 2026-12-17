@@ -161,6 +161,44 @@ describe("vendorApkCandidates", () => {
     expect(vendorApkCandidates("https://decompbuddy.com/download", html)).toEqual([apk]);
     expect(vendorApkCandidates("https://decompbuddy.com/download", "<html>")).toEqual([]);
   });
+  it("builds Firefox's address from Mozilla's version list, for the device's processor", () => {
+    const page = "https://product-details.mozilla.org/1.0/mobile_versions.json";
+    const json = JSON.stringify({ alpha_version: "164.0a1", version: "162.0.1" });
+    const apk = (abi: string) =>
+      `https://ftp.mozilla.org/pub/fenix/releases/162.0.1/android/fenix-162.0.1-android-${abi}/fenix-162.0.1.multi.android-${abi}.apk`;
+    expect(vendorApkCandidates(page, json)).toEqual([apk("arm64-v8a")]);
+    expect(vendorApkCandidates(page, json, "", ["armeabi-v7a", "armeabi"])).toEqual([
+      apk("armeabi-v7a"),
+      apk("arm64-v8a"),
+    ]);
+    expect(vendorApkCandidates(page, JSON.stringify({ version: "../evil" }))).toEqual([]);
+    expect(vendorApkCandidates(page, "<html>")).toEqual([]);
+  });
+  it("takes the address in Signal's feed, only from Signal's own server", () => {
+    const page = "https://updates.signal.org/android/latest.json";
+    const url =
+      "https://updates.signal.org/android/Signal-Android-website-prod-universal-release-8.39.5.apk";
+    expect(vendorApkCandidates(page, JSON.stringify({ versionCode: 1, url }))).toEqual([url]);
+    expect(vendorApkCandidates(page, JSON.stringify({ url: "https://evil.test/a.apk" }))).toEqual(
+      [],
+    );
+    expect(vendorApkCandidates(page, "null")).toEqual([]);
+  });
+  it("takes VLC's build for the device's processor from its folder listing", () => {
+    const page = "https://get.videolan.org/vlc-android/last/";
+    const html = ["arm64-v8a", "armeabi-v7a", "x86", "x86_64"]
+      .flatMap((abi) => ["", ".sha256"].map((end) => `VLC-Android-3.7.1-${abi}.apk${end}`))
+      .map((file) => `<a href="${file}">${file}</a>`)
+      .join("\n");
+    const apk = (abi: string) => `${page}VLC-Android-3.7.1-${abi}.apk`;
+    expect(vendorApkCandidates(page, html)).toEqual([apk("arm64-v8a")]);
+    expect(vendorApkCandidates(page, html, "", ["x86_64", "x86"])).toEqual([
+      apk("x86_64"),
+      apk("x86"),
+      apk("arm64-v8a"),
+    ]);
+    expect(vendorApkCandidates(page, "<html>")).toEqual([]);
+  });
   it("returns nothing for an unknown page", () => {
     expect(vendorApkCandidates("https://example.org/", "x")).toEqual([]);
   });
@@ -174,6 +212,38 @@ describe("parseGithubFeedTags", () => {
       parseGithubFeedTags(link("v0.95.0-beta.2") + link("v0.95.0-beta.2") + link("v1%2Bb")),
     ).toEqual(["v0.95.0-beta.2", "v1+b"]);
     expect(parseGithubFeedTags("<feed/>")).toEqual([]);
+  });
+});
+
+describe("apps the Play Store has and bootible downloads itself", () => {
+  it("only the ones with no download of their own are left to the Play Store", () => {
+    const play = androidCatalog()
+      .filter((a) => a.android?.source.kind === "play")
+      .map((a) => a.id);
+    expect(play.sort()).toEqual([
+      "1password",
+      "chatgpt",
+      "chrome",
+      "claude",
+      "cyberghost",
+      "discord",
+      "duckstation",
+      "expressvpn",
+      "geforcenow",
+      "gemini",
+      "opera",
+      "plex",
+      "spotify",
+      "surfshark",
+      "tunnelbear",
+      "xbox",
+    ]);
+  });
+  it("Bitwarden's releases are told from its authenticator's by their tag", () => {
+    const source = androidCatalog().find((a) => a.id === "bitwarden")?.android?.source;
+    const tags = source?.kind === "github" ? new RegExp(source.tagPattern ?? "^$") : /^$/;
+    expect(tags.test("v2026.12.0-bwpm")).toBe(true);
+    expect(tags.test("v2026.12.0-bwa")).toBe(false);
   });
 });
 

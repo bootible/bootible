@@ -43,6 +43,7 @@ import type {
   RemovalEntry,
   SaveResult,
   SetupStepEvent,
+  StoreCheckResult,
   StripKitUsbRequest,
   UsbBuildRequest,
   UsbDisk,
@@ -131,6 +132,12 @@ const api = {
       ipcRenderer.invoke(CHANNELS.androidUndo, serial),
     /** Stop the running setup after its current step. */
     cancel: (): Promise<OpResult> => ipcRenderer.invoke(CHANNELS.androidCancel),
+    /** Open one app's Play Store page on the device. */
+    openStore: (serial: string, appId: string): Promise<OpResult> =>
+      ipcRenderer.invoke(CHANNELS.androidStoreOpen, serial, appId),
+    /** Which of the Play Store apps are on the device now. */
+    checkStore: (serial: string): Promise<StoreCheckResult> =>
+      ipcRenderer.invoke(CHANNELS.androidStoreCheck, serial),
     onStep: (cb: (event: SetupStepEvent) => void): (() => void) => {
       const listener = (_e: unknown, event: SetupStepEvent) => cb(event);
       ipcRenderer.on(CHANNELS.androidStep, listener);

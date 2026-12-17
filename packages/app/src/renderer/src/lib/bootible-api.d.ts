@@ -42,6 +42,7 @@ import type {
   RemovalEntry,
   SaveResult,
   SetupStepEvent,
+  StoreCheckResult,
   StripKitUsbRequest,
   UsbBuildRequest,
   UsbDisk,
@@ -117,6 +118,10 @@ export interface BootibleApi {
     undo(serial: string): Promise<AndroidApplyResult>;
     /** Stop the running setup after its current step. */
     cancel(): Promise<OpResult>;
+    /** Open one app's Play Store page on the device. */
+    openStore(serial: string, appId: string): Promise<OpResult>;
+    /** Which of the Play Store apps are on the device now, by app id. */
+    checkStore(serial: string): Promise<StoreCheckResult>;
     /** Subscribe to step progress; returns the unsubscribe. */
     onStep(cb: (event: SetupStepEvent) => void): () => void;
   };

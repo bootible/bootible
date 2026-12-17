@@ -136,15 +136,31 @@ private fun compareVersions(a: String, b: String): Int {
 private val LIBRETRO_VERSION = Regex("""href="/stable/(\d+(?:\.\d+)+)/"""")
 private val PPSSPP_APK = Regex("""href="(https://www\.ppsspp\.org/files/[\w.]+/ppsspp\.apk)"""")
 
+private val DOTTED_VERSION = Regex("""\d+(\.\d+)+""")
+
+/** The string in a JSON object's `key`, or null for anything else. */
+private fun jsonString(text: String, key: String): String? =
+    (runCatching { lenientJson.parseToJsonElement(text) }.getOrNull() as? JsonObject)?.string(key)
+
+/** The device's processor types then the default, of those a vendor builds for. */
+private fun abisFrom(built: List<String>, abis: List<String>): List<String> =
+    (abis + DEFAULT_ABI).distinct().filter { it in built }
+
 private val DECOMP_BUDDY_APK =
     Regex("""https://github\.com/TanookiStudios/decomp-buddy/releases/download/[\w.-]+/[\w.-]+\.apk""")
 
 /**
  * Candidate APK URLs from a vendor's download page, newest first; empty for a
  * page bootible doesn't know how to read. `pkg`: the package wanted, for a vendor
- * whose per-processor builds are separate apps.
+ * whose per-processor builds are separate apps. `abis`: the device's processor
+ * types, preferred first, for a vendor with a build per type.
  */
-fun vendorApkCandidates(page: String, html: String, pkg: String = ""): List<String> {
+fun vendorApkCandidates(
+    page: String,
+    html: String,
+    pkg: String = "",
+    abis: List<String> = emptyList(),
+): List<String> {
     val host = runCatching { URI(page).host }.getOrNull() ?: return emptyList()
     return when (host) {
         "buildbot.libretro.com" -> {
@@ -156,6 +172,21 @@ fun vendorApkCandidates(page: String, html: String, pkg: String = ""): List<Stri
         }
         "www.ppsspp.org" ->
             PPSSPP_APK.findAll(html).map { it.groupValues[1] }.distinct().take(3).toList()
+        "product-details.mozilla.org" -> {
+            val v = jsonString(html, "version")?.takeIf { DOTTED_VERSION.matches(it) } ?: return emptyList()
+            abisFrom(listOf("arm64-v8a", "armeabi-v7a", "x86_64"), abis).map {
+                "https://ftp.mozilla.org/pub/fenix/releases/$v/android/fenix-$v-android-$it/fenix-$v.multi.android-$it.apk"
+            }
+        }
+        "updates.signal.org" ->
+            listOfNotNull(jsonString(html, "url")?.takeIf { it.startsWith("https://updates.signal.org/android/") })
+        // A folder listing with one APK per processor type; each address sends the
+        // download to a mirror near the person.
+        "get.videolan.org" ->
+            abisFrom(listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86"), abis).mapNotNull { abi ->
+                Regex("""href="(VLC-Android-[\d.]+-$abi\.apk)"""").find(html)
+                    ?.let { "https://get.videolan.org/vlc-android/last/${it.groupValues[1]}" }
+            }
         "decompbuddy.com" -> listOfNotNull(DECOMP_BUDDY_APK.find(html)?.value)
         "stable.eden-emu.dev" -> {
             val root = runCatching { lenientJson.parseToJsonElement(html) }.getOrNull() as? JsonObject
