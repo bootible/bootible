@@ -6,14 +6,17 @@ import { toB64 } from "./cloud-crypto";
 import {
   DECKY_PLUGIN_PINS,
   flatpakRefs,
+  offFlathubApps,
   passwordManagerAppId,
   passwordManagers,
 } from "./deck-apps";
 import type { DeckConfig } from "./deck-config";
 import { deckWallpaperFile, normalizeDeckConfig } from "./deck-config";
 import { keyboardFitBlock } from "./deck-keyboard-fit";
+import { deckReleaseInstall, deckWebApp, GH_RELEASE_FILE, WEB_APP_BROWSER } from "./deck-release";
 import { normaliseModel } from "./device-match";
 import { describeDeckPlan, planLines } from "./plan-description";
+import { shq } from "./shell-quote";
 import {
   madeOnLine,
   NOTHING_CHANGED,
@@ -147,6 +150,22 @@ function flatpakBlock(cfg: DeckConfig): string {
   return `say "Installing ${refs.length} Flatpak app(s)"
 ${refs.map(fpInstall).join("\n")}
 ok "flatpak apps done"`;
+}
+
+/** Apps that aren't on Flathub: a file from the project's GitHub release, or a
+ *  shortcut to a website. */
+function offFlathubBlock(cfg: DeckConfig): string {
+  const apps = offFlathubApps(cfg.flatpakApps);
+  const blocks: string[] = [];
+  if (apps.some((a) => a.release)) blocks.push(GH_LATEST, GH_RELEASE_FILE);
+  for (const a of apps) {
+    if (a.release) blocks.push(deckReleaseInstall(a.name, a.release));
+  }
+  if (apps.some((a) => a.webApp)) {
+    blocks.push(`say "Installing Chrome, which the web apps open in"`, fpInstall(WEB_APP_BROWSER));
+    for (const a of apps) if (a.webApp) blocks.push(deckWebApp(a.id, a.name, a.webApp.url));
+  }
+  return blocks.join("\n");
 }
 
 /** Adds the keys on stdin to the device's key file, leaving the ones already
@@ -534,11 +553,6 @@ for d in roms bios saves states; do install -d "$EMU/$d"; done
 install -d "$HOME/Desktop"
 curl -fsSL https://www.emudeck.com/EmuDeck.desktop -o "$HOME/Desktop/EmuDeck.desktop" && chmod +x "$HOME/Desktop/EmuDeck.desktop" || warn "EmuDeck download failed"
 ok "EmuDeck staged at $EMU — run the wizard from Desktop"`;
-}
-
-/** Single-quote a value for safe embedding in the generated bash. */
-export function shq(value: string): string {
-  return `'${value.replace(/'/g, "'\\''")}'`;
 }
 
 /** Where Sunshine reads its config: the deck user's Flatpak, and root's when the
@@ -1083,6 +1097,7 @@ sudo hostnamectl set-hostname ${shq(cfg.hostname)}`);
 
   for (const block of [
     flatpakBlock(cfg),
+    offFlathubBlock(cfg),
     browserDefaultBlock(cfg),
     deckyBlock(cfg),
     protonBlock(cfg),

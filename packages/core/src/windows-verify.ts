@@ -9,6 +9,7 @@ import type { Exec } from "./secrets";
 import { streamingServers } from "./streaming-server";
 import { KEEP_GUARD, REMOVAL_CATALOG, stripModuleIds } from "./strip";
 import { CHECK_MARKER, type CheckSpec } from "./verify";
+import { webAppShortcut } from "./web-app";
 
 /**
  * Deep verify for a Windows handheld (ROG Ally).
@@ -374,6 +375,14 @@ function moduleChecks(module: string, cfg: BootibleConfig): CheckSpec[] {
             body: `$p = Join-Path ${makerDownloadHome(made.folder)} ${psq(made.exe)}
     if (Test-Path -LiteralPath $p) { return $true }
     return "${app.name.replace(/[`$"]/g, "")} isn't installed ($p is missing)"`,
+          };
+        }
+        if (app?.webApp) {
+          return {
+            id: `apps:web:${slug}`,
+            label: app.name,
+            body: `if (Test-Path -LiteralPath ${webAppShortcut(app.name)}) { return $true }
+    return ${psq(`${app.name} isn't in the Start menu`)}`,
           };
         }
         const g = app?.githubRelease;

@@ -100,6 +100,13 @@ fun parseGithubAssetLinks(html: String): List<GithubAsset> =
         if (name.isEmpty()) null else GithubAsset(decodeUriComponent(name), "https://github.com$path")
     }.toList()
 
+private val FEED_TAG = Regex("""/releases/tag/([^"<]+)"""")
+
+/** The newest tags in a project's `releases.atom` feed, newest first. Unlike the
+ *  releases/latest page it lists pre-releases, and it has no hourly limit. */
+fun parseGithubFeedTags(atom: String): List<String> =
+    FEED_TAG.findAll(atom).map { decodeUriComponent(it.groupValues[1]) }.distinct().toList()
+
 /** decodeURIComponent: percent escapes only ("+" stays a plus). */
 private fun decodeUriComponent(s: String): String =
     URLDecoder.decode(s.replace("+", "%2B"), "UTF-8")
@@ -129,6 +136,9 @@ private fun compareVersions(a: String, b: String): Int {
 private val LIBRETRO_VERSION = Regex("""href="/stable/(\d+(?:\.\d+)+)/"""")
 private val PPSSPP_APK = Regex("""href="(https://www\.ppsspp\.org/files/[\w.]+/ppsspp\.apk)"""")
 
+private val DECOMP_BUDDY_APK =
+    Regex("""https://github\.com/TanookiStudios/decomp-buddy/releases/download/[\w.-]+/[\w.-]+\.apk""")
+
 /**
  * Candidate APK URLs from a vendor's download page, newest first; empty for a
  * page bootible doesn't know how to read. `pkg`: the package wanted, for a vendor
@@ -146,6 +156,7 @@ fun vendorApkCandidates(page: String, html: String, pkg: String = ""): List<Stri
         }
         "www.ppsspp.org" ->
             PPSSPP_APK.findAll(html).map { it.groupValues[1] }.distinct().take(3).toList()
+        "decompbuddy.com" -> listOfNotNull(DECOMP_BUDDY_APK.find(html)?.value)
         "stable.eden-emu.dev" -> {
             val root = runCatching { lenientJson.parseToJsonElement(html) }.getOrNull() as? JsonObject
                 ?: return emptyList()

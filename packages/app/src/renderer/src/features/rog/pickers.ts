@@ -114,7 +114,7 @@ function binding(
 export const rogPickers: Partial<Record<PickerKind, PickerBinding>> = {
   apps: binding("apps", {
     title: "Choose apps",
-    sub: "Tick a whole group, or expand it and pick individual items. Each becomes a winget install.",
+    sub: "Tick a whole group, or expand it and pick individual items. Each is installed during setup.",
     noun: "app",
     loading: "Loading apps…",
     failed: "Couldn't load the app catalog.",

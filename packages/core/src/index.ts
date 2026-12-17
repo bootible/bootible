@@ -31,6 +31,7 @@ export type { GithubRelease } from "./android-sources";
 export {
   fdroidApkUrl,
   parseGithubAssetLinks,
+  parseGithubFeedTags,
   pickGithubAsset,
   vendorApkCandidates,
 } from "./android-sources";

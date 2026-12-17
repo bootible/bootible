@@ -1,37 +1,45 @@
 /**
- * Flatpak app catalog for SteamOS / Linux handhelds — now a DERIVED VIEW of the
- * unified CATALOG (catalog.ts). Flatpak is the install method that survives
+ * App catalog for SteamOS / Linux handhelds — a DERIVED VIEW of the unified
+ * CATALOG (catalog.ts). Everything installs under the home folder, which survives
  * SteamOS updates. The desktop app offers these by id; the generated provision
- * script installs the `ref` for each chosen id via `flatpak install --user`.
+ * script installs each chosen id from Flathub (`ref`), from the project's GitHub
+ * release (`release`), or as a shortcut to a website (`webApp`).
  */
-import { type AppCategory, type CatalogApp, deckCatalog } from "./catalog";
+import { type AppCategory, type DeckRelease, deckCatalog } from "./catalog";
 
 export interface FlatpakApp {
   /** Stable id used in DeckConfig.flatpakApps and the UI. */
   id: string;
-  /** Flathub application id (the thing actually installed). */
-  ref: string;
+  /** Flathub application id, for an app that is on Flathub. */
+  ref?: string;
+  /** The GitHub release file it installs from, for an app that isn't. */
+  release?: DeckRelease;
+  /** The website it opens, for a service with no app. */
+  webApp?: { url: string };
   name: string;
   category: AppCategory;
   /** Recommended-on-by-default (only Flatseal, per v1). */
   recommended?: boolean;
+  /** One line on what it is, and any limit worth knowing before choosing it. */
+  desc?: string;
   note?: string;
 }
 
-/** The Deck app catalog — derived from CATALOG (every flatpak-installable app).
+/** The Deck app catalog — derived from CATALOG (every app but the modules).
  *  Password managers are excluded here: they have a dedicated Deck picker with a
  *  Flatpak/Distrobox method choice (see PASSWORD_MANAGERS), so listing them in the
  *  general apps picker too would double them up. */
 export const FLATPAK_APPS: readonly FlatpakApp[] = deckCatalog()
-  .filter(
-    (a): a is CatalogApp & { flatpak: string } => Boolean(a.flatpak) && a.category !== "Password",
-  )
+  .filter((a) => (a.flatpak || a.deckRelease || a.webApp) && a.category !== "Password")
   .map((a) => ({
     id: a.id,
     ref: a.flatpak,
+    release: a.deckRelease,
+    webApp: a.webApp,
     name: a.name,
     category: a.category,
     recommended: a.recommended,
+    desc: a.desc,
     note: a.note,
   }));
 
@@ -40,6 +48,14 @@ const APP_BY_ID = new Map(FLATPAK_APPS.map((a) => [a.id, a]));
 /** Resolve chosen app ids to their Flathub refs, skipping unknown ids. */
 export function flatpakRefs(ids: readonly string[]): string[] {
   return ids.map((id) => APP_BY_ID.get(id)?.ref).filter((r): r is string => !!r);
+}
+
+/** The chosen apps that aren't on Flathub: from a GitHub release, or a website. */
+export function offFlathubApps(ids: readonly string[]): FlatpakApp[] {
+  return ids.flatMap((id) => {
+    const app = APP_BY_ID.get(id);
+    return app && (app.release || app.webApp) ? [app] : [];
+  });
 }
 
 /**

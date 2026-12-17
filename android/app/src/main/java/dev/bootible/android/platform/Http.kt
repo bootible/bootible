@@ -11,6 +11,7 @@ import dev.bootible.android.core.Resolution
 import dev.bootible.android.core.Source
 import dev.bootible.android.core.fdroidBuild
 import dev.bootible.android.core.parseGithubAssetLinks
+import dev.bootible.android.core.parseGithubFeedTags
 import dev.bootible.android.core.parseGithubReleases
 import dev.bootible.android.core.pickGithubAsset
 import dev.bootible.android.core.vendorApkCandidates
@@ -85,14 +86,7 @@ class HttpApkResolver(
         }
         // The API refused (60 calls an hour per address): read the latest
         // release's page instead.
-        val latest = open("$githubWeb/${source.repo}/releases/latest", followRedirects = false)
-        val location = try {
-            latest.responseCode
-            latest.getHeaderField("Location")
-        } finally {
-            latest.disconnect()
-        }
-        val tag = location?.substringAfter("/tag/", "")?.takeIf { it.isNotEmpty() }
+        val tag = (if (source.prerelease) newestTag(source.repo) else latestTag(source.repo))
             ?: return Resolution.Unavailable("GitHub didn't say which release of ${source.repo} is the latest")
         val page = fetch("$githubWeb/${source.repo}/releases/expanded_assets/$tag")
         val html = page.text
@@ -102,6 +96,22 @@ class HttpApkResolver(
             ?: return Resolution.Unavailable("${source.repo} $tag has no build for this device")
         return Resolution.Found(hit.url, versionName = hit.tag)
     }
+
+    /** The release GitHub calls the latest, which is never a pre-release. */
+    private fun latestTag(repo: String): String? {
+        val latest = open("$githubWeb/$repo/releases/latest", followRedirects = false)
+        val location = try {
+            latest.responseCode
+            latest.getHeaderField("Location")
+        } finally {
+            latest.disconnect()
+        }
+        return location?.substringAfter("/tag/", "")?.takeIf { it.isNotEmpty() }
+    }
+
+    /** The newest release of a project that ships its builds as pre-releases. */
+    private fun newestTag(repo: String): String? =
+        fetch("$githubWeb/$repo/releases.atom").text?.let { parseGithubFeedTags(it).firstOrNull() }
 
     private fun fdroid(pkg: String): Resolution {
         val page = fetch("https://f-droid.org/api/v1/packages/$pkg")

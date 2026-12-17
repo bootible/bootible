@@ -10,6 +10,8 @@ name: Windows for real
 # - kept-download: the Ally clean-install stick's real Windows download from
 #   Microsoft, its speed in the summary, and a second write that uses the kept
 #   download instead of fetching it again.
+# - app-installs: the apps that come from a GitHub release or are a website,
+#   installed by the setup's own steps and found by the app's own Verify.
 # - ally-setup: an Ally setup with Apollo and Sunshine, made by core as the app
 #   makes its kit and run to the end. The app's own Verify must find Apollo,
 #   Apollo must sit beside Sunshine without taking its folder, settings, service
@@ -29,6 +31,7 @@ on:
       - "packages/core/src/strip.ts"
       - "packages/core/src/winget.ts"
       - "packages/core/src/github-install.ts"
+      - "packages/core/src/web-app.ts"
       - "packages/core/src/ally-modules.ts"
       - "packages/core/src/windows-verify.ts"
       - "packages/core/src/beacon.ts"
@@ -49,6 +52,7 @@ on:
       - "packages/core/src/strip.ts"
       - "packages/core/src/winget.ts"
       - "packages/core/src/github-install.ts"
+      - "packages/core/src/web-app.ts"
       - "packages/core/src/ally-modules.ts"
       - "packages/core/src/windows-verify.ts"
       - "packages/core/src/beacon.ts"
@@ -121,3 +125,18 @@ jobs:
         # The script itself starts powershell.exe (5.1), as bootible.bat does on
         # a handheld. The runner's account is an administrator with no prompt.
         run: npx tsx test/windows-real/ally-setup.mts
+
+  app-installs:
+    name: Apps from GitHub and the web
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+      - name: Install
+        run: npm ci -w @bootible/core --include-workspace-root
+      - name: Install each app with the setup's own steps, then run its Verify check
+        run: npx tsx test/windows-real/app-installs.mts

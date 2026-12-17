@@ -4,6 +4,7 @@ import {
   fdroidApkUrl,
   type GithubRelease,
   parseGithubAssetLinks,
+  parseGithubFeedTags,
   pickGithubAsset,
   VENDOR_PAGE_HOSTS,
   vendorApkCandidates,
@@ -153,8 +154,26 @@ describe("vendorApkCandidates", () => {
       vendorApkCandidates("https://stable.eden-emu.dev/latest/release.json", "<html>"),
     ).toEqual([]);
   });
+  it("takes the Android build Decomp Buddy's page links, past the desktop ones", () => {
+    const apk =
+      "https://github.com/TanookiStudios/decomp-buddy/releases/download/v0.30.4/Decomp.Buddy-Android-0.1.0.apk";
+    const html = `<a href="https://github.com/TanookiStudios/decomp-buddy/releases/latest/download/Decomp.Buddy-x86_64.flatpak">Deck</a><a href="${apk}">Android</a>`;
+    expect(vendorApkCandidates("https://decompbuddy.com/download", html)).toEqual([apk]);
+    expect(vendorApkCandidates("https://decompbuddy.com/download", "<html>")).toEqual([]);
+  });
   it("returns nothing for an unknown page", () => {
     expect(vendorApkCandidates("https://example.org/", "x")).toEqual([]);
+  });
+});
+
+describe("parseGithubFeedTags", () => {
+  it("lists the tags newest first, once each", () => {
+    const link = (tag: string) =>
+      `<link rel="alternate" type="text/html" href="https://github.com/o/r/releases/tag/${tag}"/>`;
+    expect(
+      parseGithubFeedTags(link("v0.95.0-beta.2") + link("v0.95.0-beta.2") + link("v1%2Bb")),
+    ).toEqual(["v0.95.0-beta.2", "v1+b"]);
+    expect(parseGithubFeedTags("<feed/>")).toEqual([]);
   });
 });
 

@@ -42,7 +42,13 @@ export interface AndroidConfig {
 
 /** The emulators the dual-screen presets apply to (bottom screen = DS touch screen,
  *  3DS lower screen, Wii U GamePad). */
-export const DUAL_SCREEN_APPS: readonly string[] = ["melonds", "watermelonds", "azahar", "cemu"];
+export const DUAL_SCREEN_APPS: readonly string[] = [
+  "melonds",
+  "watermelonds",
+  "azahar",
+  "azahar-rf",
+  "cemu",
+];
 
 /** Apps that need the child-process limit lifted (DroidDeck's README: on Android
  *  12 and later its Steam session is killed otherwise). */
