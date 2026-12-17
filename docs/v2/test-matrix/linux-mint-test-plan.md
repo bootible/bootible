@@ -26,7 +26,7 @@ The Linux app has passed its automated tests, but nobody has used it on a real L
 
 ## If you already tested 2.0.0-alpha.4
 
-Wait until bootible has updated itself to a newer version than 2.0.0-alpha.4 (the version is at the bottom of the window). Then do only tests 5 and 6, and the first step of test 8. This is what changed:
+Wait until bootible has updated itself to 2.0.0-alpha.5 (the version is at the bottom of the window). Then do only tests 5 and 6, and the first step of test 8. This is what changed:
 
 - The **Unable to mount** message came from Cinnamon, not bootible: both opened the Windows ISO at the same time. bootible now lets Cinnamon open it.
 - The write had not stopped at 43%. Splitting the Windows image showed no progress and ignored **Cancel** until it was done. Long steps now count up in GB, and **Cancel** stops them.
@@ -54,7 +54,7 @@ Start with the older version, so you can see it update to the new one.
 4. Choose **Continue without an account**. You should see **What are you setting up?**
 5. Leave it open while it downloads the new version, until a bar offers **Restart to update**. Press it.
    - **Pass:** bootible closes and opens again by itself, and the bar is gone.
-   - **If no bar appears:** say so in your report, then download the AppImage from [release 2.0.0-alpha.4](https://github.com/bootible/bootible/releases/tag/v2.0.0-alpha.4) and carry on with that. **Don't do the tests below on alpha.2 or alpha.3: neither can write a stick on Linux.**
+   - **If no bar appears:** say so in your report, then download the AppImage from [release 2.0.0-alpha.5](https://github.com/bootible/bootible/releases/tag/v2.0.0-alpha.5) and carry on with that. **Use that version or newer for the tests below.**
 6. Close bootible and open it again.
    - **Pass:** it goes straight to **What are you setting up?** without asking you to sign in.
 
