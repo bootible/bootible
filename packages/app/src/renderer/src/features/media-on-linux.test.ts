@@ -51,7 +51,9 @@ describe("the Deck sticks on Linux", () => {
 
   it("says when the password is asked for on the reimage", () => {
     host("linux");
-    expect(write(deckMedia(), "reimage").flow.startMessage).toMatch(/tells you when it needs your password/);
+    expect(write(deckMedia(), "reimage").flow.startMessage).toMatch(
+      /tells you when it needs your password/,
+    );
   });
 });
 

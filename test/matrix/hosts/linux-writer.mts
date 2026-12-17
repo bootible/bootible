@@ -297,7 +297,8 @@ function writeViaApp(
     ownerUid: process.getuid?.() ?? 0,
     ownerGid: process.getgid?.() ?? 0,
     ...runFiles(),
-    eraseFromPct: 47,
+    // Where the app starts erasing (usb.ts, deck-usb.ts): later for Windows, which has more to get ready.
+    eraseFromPct: media ? 50 : 47,
   };
   writeFileSync(join(work, "job.json"), JSON.stringify(job), { mode: 0o600 });
   const runner = join(app, "resources/app.asar/out/main/linux-writer-runner.js");
