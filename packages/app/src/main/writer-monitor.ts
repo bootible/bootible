@@ -175,12 +175,12 @@ export function buildFormatLauncher(
   ].join(" ");
 }
 
-const STATUSES = new Set(["running", "done", "error", "cancelled"]);
+const STATUSES = new Set(["running", "waiting", "done", "error", "cancelled"]);
 
 interface RawLine {
   pct: number;
   message: string;
-  status: "running" | "done" | "error" | "cancelled";
+  status: "running" | "waiting" | "done" | "error" | "cancelled";
 }
 
 /** Split a chunk of the NDJSON progress file into complete events, returning the
@@ -222,6 +222,8 @@ export interface WriterMonitorOptions {
   /** Called once, when the write is over. */
   onEnd(outcome: JobOutcome, message: string): void;
   onProgress?(pct: number): void;
+  /** Called when the writer waits for the person to go on (see UsbProgress). */
+  onWaiting?(): void;
   promptWaitMs?: number;
   stallMs?: number;
 }
@@ -273,9 +275,15 @@ const PROMPT_COPY: Record<
   },
 };
 
-const STOP_BEFORE_ERASE = "Stopping. Nothing on the USB drive has been changed yet.";
+/** The Windows writer finishes splitting or unpacking an image before it stops. */
+const STOPPING: Record<WriterHost, string> = {
+  windows: "Stopping. This can take a few minutes.",
+  mac: "Stopping. This can take a minute.",
+  linux: "Stopping. This can take a minute.",
+};
+const STOP_BEFORE_ERASE = "Nothing on the USB drive has been changed yet.";
 const STOP_AFTER_ERASE =
-  "Stopping. The USB drive has already been erased, so it won't be usable until you write it again.";
+  "The USB drive has already been erased, so it won't be usable until you write it again.";
 
 export function createWriterMonitor(o: WriterMonitorOptions): WriterMonitor {
   const promptWaitMs = o.promptWaitMs ?? PROMPT_WAIT_MS;
@@ -288,6 +296,7 @@ export function createWriterMonitor(o: WriterMonitorOptions): WriterMonitor {
   let lastPct = 0;
   let lastActivity = o.now();
   let nagged = false;
+  let waiting = false;
 
   const emit = (event: Omit<UsbProgress, "writer">): void => o.emit({ ...event, writer: o.writer });
   const end = (outcome: JobOutcome, event: Omit<UsbProgress, "writer">): void => {
@@ -296,13 +305,13 @@ export function createWriterMonitor(o: WriterMonitorOptions): WriterMonitor {
     emit(event);
     o.onEnd(outcome, event.message);
   };
-  const stopMessage = (): string =>
-    lastPct >= o.eraseFromPct
-      ? STOP_AFTER_ERASE
-      : // The Linux writer asks for the password part-way, so its prompt can be open now.
-        o.host === "linux"
-        ? `${STOP_BEFORE_ERASE} ${copy.stillOpen}`
-        : STOP_BEFORE_ERASE;
+  const stopMessage = (): string => {
+    const stopping = STOPPING[o.host ?? "windows"];
+    if (lastPct >= o.eraseFromPct) return `${stopping} ${STOP_AFTER_ERASE}`;
+    // The Linux writer asks for the password part-way, so its prompt can be open now.
+    const prompt = o.host === "linux" ? ` ${copy.stillOpen}` : "";
+    return `${stopping} ${STOP_BEFORE_ERASE}${prompt}`;
+  };
 
   return {
     get started() {
@@ -320,14 +329,16 @@ export function createWriterMonitor(o: WriterMonitorOptions): WriterMonitor {
         started = true;
         nagged = false;
         lastActivity = o.now();
-        if (line.status === "running") {
+        waiting = line.status === "waiting";
+        if (line.status === "running" || line.status === "waiting") {
           lastPct = Math.max(lastPct, line.pct);
           o.onProgress?.(lastPct);
           emit(
             cancelling
               ? { pct: lastPct, message: stopMessage(), status: "cancelling" }
-              : { pct: lastPct, message: line.message, status: "running" },
+              : { pct: lastPct, message: line.message, status: line.status },
           );
+          if (waiting && !cancelling) o.onWaiting?.();
         } else if (line.status === "done") {
           o.onProgress?.(100);
           end("done", { pct: 100, message: line.message, status: "done" });
@@ -344,7 +355,8 @@ export function createWriterMonitor(o: WriterMonitorOptions): WriterMonitor {
       }
     },
     tick() {
-      if (ended || cancelling || nagged) return;
+      // Waiting for the person is not a write that has stalled.
+      if (ended || cancelling || nagged || waiting) return;
       const idle = o.now() - lastActivity;
       if (!started && idle >= promptWaitMs) {
         nagged = true;

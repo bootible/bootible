@@ -29,8 +29,10 @@ export interface AutounattendConfig {
   computerName?: string;
   /** Windows image name to install. Default "Windows 11 Home". */
   edition?: string;
-  /** BCP-47 locale for input/system/user locale (region + keyboard). Default "en-NZ". */
+  /** BCP-47 locale for the system and user locale (the region). Default "en-NZ". */
   locale?: string;
+  /** BCP-47 locale whose default keyboard layout is used. The region's by default. */
+  keyboard?: string;
   /**
    * Windows display language — MUST match the UI language of the ISO being
    * installed, or Setup can't apply it and falls back to prompting for
@@ -89,11 +91,16 @@ function localAccountBlock(account: LocalAccountMode): string {
       </AutoLogon>`;
 }
 
-function windowsPePass(locale: string, edition: string, uiLanguage: string): string {
+function windowsPePass(
+  locale: string,
+  keyboard: string,
+  edition: string,
+  uiLanguage: string,
+): string {
   return `  <settings pass="windowsPE">
     <component name="Microsoft-Windows-International-Core-WinPE" ${COMPONENT_ATTRS}>
       <SetupUILanguage><UILanguage>${uiLanguage}</UILanguage></SetupUILanguage>
-      <InputLocale>${locale}</InputLocale>
+      <InputLocale>${keyboard}</InputLocale>
       <SystemLocale>${locale}</SystemLocale>
       <UILanguage>${uiLanguage}</UILanguage>
       <UserLocale>${locale}</UserLocale>
@@ -160,11 +167,12 @@ function oobeSystemPass(config: AutounattendConfig): string {
   // profile/cloud-synced config could carry anything, and a stray < or & would
   // otherwise produce invalid XML that fails Setup silently.
   const locale = xmlEscape(config.locale ?? "en-NZ");
+  const keyboard = xmlEscape(config.keyboard ?? config.locale ?? "en-NZ");
   const uiLanguage = xmlEscape(config.uiLanguage ?? "en-GB");
   const accountBlock = isLocal ? localAccountBlock(config.account as LocalAccountMode) : "";
   return `  <settings pass="oobeSystem">
     <component name="Microsoft-Windows-International-Core" ${COMPONENT_ATTRS}>
-      <InputLocale>${locale}</InputLocale>
+      <InputLocale>${keyboard}</InputLocale>
       <SystemLocale>${locale}</SystemLocale>
       <UILanguage>${uiLanguage}</UILanguage>
       <UserLocale>${locale}</UserLocale>
@@ -200,11 +208,12 @@ export function generateAutounattend(config: AutounattendConfig): string {
   // xmlEscape here so windowsPePass (which interpolates these raw) can't emit
   // invalid XML; edition is escaped inside windowsPePass, so leave it plain.
   const locale = xmlEscape(config.locale ?? "en-NZ");
+  const keyboard = xmlEscape(config.keyboard ?? config.locale ?? "en-NZ");
   const edition = config.edition ?? "Windows 11 Home";
   const uiLanguage = xmlEscape(config.uiLanguage ?? "en-GB");
   return `<?xml version="1.0" encoding="utf-8"?>
 <unattend xmlns="urn:schemas-microsoft-com:unattend">
-${windowsPePass(locale, edition, uiLanguage)}
+${windowsPePass(locale, keyboard, edition, uiLanguage)}
 ${specializePass(config)}
 ${oobeSystemPass(config)}
 </unattend>

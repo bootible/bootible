@@ -10,13 +10,14 @@ export interface EarlierWriteApi {
   earlierWrite(): Promise<EarlierWrite | null>;
   dismissEarlierWrite(): Promise<void>;
   cancelWrite(): Promise<CancelWriteResult>;
+  continueWrite(): Promise<void>;
 }
 
 export interface EarlierWriteView {
   kind: Extract<StatusKind, "warning" | "success" | "error" | "info">;
   text: string;
   /** The one button the bar offers, if any. */
-  action: "stop" | "dismiss" | null;
+  action: "stop" | "continue" | "dismiss" | null;
 }
 
 /** What the bar says for a write in this state. */
@@ -37,6 +38,12 @@ export function earlierWriteView(write: EarlierWrite): EarlierWriteView {
       };
     case "cancelled":
       return { kind: "info", text: `${write.label}: ${write.message}`, action: "dismiss" };
+    case "waiting":
+      return {
+        kind: "warning",
+        text: `${write.label} is ready to write and needs your password. Your computer asks for it in a window that names write-usb-drive.sh, which bootible made. To stop instead, choose Cancel in that window.`,
+        action: "continue",
+      };
     case "cancelling":
       return { kind: "warning", text: `${write.label}: ${write.message}`, action: null };
     default:
@@ -47,6 +54,8 @@ export function earlierWriteView(write: EarlierWrite): EarlierWriteView {
       };
   }
 }
+
+const LABELS = { stop: "Stop the write", continue: "Continue", dismiss: "Dismiss" } as const;
 
 const POLL_MS = 2000;
 
@@ -73,17 +82,17 @@ export function watchEarlierWrite(host: HTMLElement, api: EarlierWriteApi): void
     const message = StatusMessage({ kind: view.kind, message: view.text }, { live: false });
     host.replaceChildren(message);
     if (view.action) {
-      const button = el(
-        "button",
-        "btn-ghost earlier-write-action",
-        view.action === "stop" ? "Stop the write" : "Dismiss",
-      );
+      const button = el("button", "btn-ghost earlier-write-action", LABELS[view.action]);
       button.type = "button";
       const action = view.action;
       button.addEventListener("click", () => {
         button.disabled = true;
-        const done = action === "stop" ? api.cancelWrite() : api.dismissEarlierWrite();
-        void Promise.resolve(done)
+        const act = {
+          stop: api.cancelWrite,
+          continue: api.continueWrite,
+          dismiss: api.dismissEarlierWrite,
+        }[action];
+        void Promise.resolve(act())
           .catch(() => {})
           .then(() => check());
       });

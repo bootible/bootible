@@ -25,6 +25,7 @@ function mount(states: (EarlierWrite | null)[]) {
     earlierWrite: vi.fn(async () => states[Math.min(i++, states.length - 1)] ?? null),
     dismissEarlierWrite: vi.fn(async () => {}),
     cancelWrite: vi.fn(async () => ({ ok: true, message: "Stopping." })),
+    continueWrite: vi.fn(async () => {}),
   };
   watchEarlierWrite(host, api);
   return { host, api };
@@ -42,6 +43,17 @@ describe("earlierWriteView", () => {
 
   it("treats a stalled write as still running", () => {
     expect(earlierWriteView({ ...running, status: "stalled" }).action).toBe("stop");
+  });
+
+  it("says why the password is needed when the write waits for it, with Continue", async () => {
+    const waiting: EarlierWrite = { ...running, status: "waiting", message: "Ready to write" };
+    const { host, api } = mount([waiting]);
+    await flush();
+    expect(host.textContent).toContain("needs your password");
+    const button = host.querySelector("button");
+    expect(button?.textContent).toBe("Continue");
+    button?.click();
+    expect(api.continueWrite).toHaveBeenCalledTimes(1);
   });
 
   it("shows the stopping message with no button while it stops", () => {
@@ -125,6 +137,7 @@ describe("watchEarlierWrite", () => {
       },
       dismissEarlierWrite: async () => {},
       cancelWrite: async () => ({ ok: false, message: "" }),
+      continueWrite: async () => {},
     });
     await flush();
     expect(host.hidden).toBe(true);

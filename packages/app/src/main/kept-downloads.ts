@@ -8,7 +8,7 @@
  */
 import { readdir, rm, stat } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
-import type { KeptDownload, KeptRef } from "@bootible/core";
+import { DISPLAY_LANGUAGES, type KeptDownload, type KeptItem, type KeptRef } from "@bootible/core";
 
 const ISO_ID = /^[A-Za-z0-9][A-Za-z0-9-]*$/;
 const IMAGE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*\.img$/;
@@ -41,6 +41,31 @@ export async function findKept(root: string, ref: KeptRef): Promise<KeptDownload
   } catch {
     return null;
   }
+}
+
+/** A kept download's name for people. */
+function keptLabel(ref: KeptRef): string {
+  if (ref.kind === "steamos-image") return `SteamOS, ${ref.name}`;
+  const language = DISPLAY_LANGUAGES.find((l) => ref.isoId === `win11-latest-${l.id}`);
+  return `Windows 11, ${language?.label ?? ref.isoId}`;
+}
+
+/** Everything kept, whichever device it was downloaded for. */
+export async function listKept(root: string): Promise<KeptItem[]> {
+  const refs: KeptRef[] = [];
+  const names = (dir: string): Promise<string[]> => readdir(join(root, dir)).catch(() => []);
+  for (const name of await names("windows")) {
+    if (name.endsWith(".iso")) refs.push({ kind: "windows-iso", isoId: name.slice(0, -4) });
+  }
+  for (const name of await names("steamos")) {
+    if (name.endsWith(".img")) refs.push({ kind: "steamos-image", name });
+  }
+  const items: KeptItem[] = [];
+  for (const ref of refs) {
+    const kept = await findKept(root, ref);
+    if (kept) items.push({ ...kept, ref, label: keptLabel(ref) });
+  }
+  return items;
 }
 
 /** Delete a kept download. False when the name is refused or it can't be deleted. */
@@ -85,7 +110,7 @@ const TEMP_NAMES: ReadonlySet<string> = new Set([
   "Fido.ps1",
 ]);
 const TEMP_PATTERNS: readonly RegExp[] = [
-  /^bootible-run-[0-9a-f]+\.(ndjson|cancel|lock|ps1|job\.json)$/,
+  /^bootible-run-[0-9a-f]+\.(ndjson|cancel|go|lock|ps1|job\.json)$/,
   // The Mac and Linux writers' folders. A writer that was stopped part-way leaves
   // its staged files behind, and they can hold a password.
   /^bootible-(writer|write|files|app)-[A-Za-z0-9]{6}$/,

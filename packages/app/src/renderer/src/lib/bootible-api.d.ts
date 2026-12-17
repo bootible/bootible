@@ -30,6 +30,7 @@ import type {
   HostInstallResult,
   HostSshKey,
   KeptDownload,
+  KeptItem,
   KeptRef,
   LanguageOption,
   OpResult,
@@ -135,6 +136,8 @@ export interface BootibleApi {
   writeUsb(req: UsbWriteReq): Promise<WriteStartResult>;
   /** Ask the running media write (any of the three writers) to stop. */
   cancelWrite(): Promise<CancelWriteResult>;
+  /** Let a write that waits (UsbProgress "waiting") go on to the password prompt. */
+  continueWrite(): Promise<void>;
   onUsbProgress(cb: (event: UsbProgress) => void): void;
   getRemovals(): Promise<RemovalEntry[]>;
   saveStripKitDisk(req: UsbBuildRequest): Promise<SaveResult | null>;
@@ -165,6 +168,8 @@ export interface BootibleApi {
   /** Delete a kept download. False when it could not be deleted. */
   removeKeptDownload(ref: KeptRef): Promise<boolean>;
   /** Show a kept download in the file manager. */
+  /** Every download bootible has kept, for any device. */
+  keptDownloads(): Promise<KeptItem[]>;
   showKeptDownload(ref: KeptRef): Promise<void>;
   /** Long operations running right now (a USB write, an apply), by label. */
   activeJobs(): Promise<{ label: string }[]>;

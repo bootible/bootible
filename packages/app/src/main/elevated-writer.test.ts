@@ -162,9 +162,8 @@ vi.mock("electron", () => ({
   powerSaveBlocker: { start: () => 1, stop: () => {} },
 }));
 
-const { cancelActiveWrite, registerWriteCancel, runElevatedWriter, runsDir } = await import(
-  "./elevated-writer"
-);
+const { cancelActiveWrite, continueActiveWrite, registerWriteCancel, runElevatedWriter, runsDir } =
+  await import("./elevated-writer");
 const { attachJobShell } = await import("./job-shell");
 const { createJobRegistry } = await import("./jobs");
 
@@ -338,6 +337,30 @@ describe("a write on Linux", () => {
     });
     await until("the run's files being removed", () => readdirSync(runsDir()).length === 0);
   });
+
+  it("goes on to the password only when told to, and only once", async () => {
+    world.holdAt = 30;
+    const write = await startWrite("linux");
+    await write.reached(30);
+    const goFile = String(world.linuxLaunch?.job.goFile);
+    expect(goFile).toMatch(/\.go$/);
+
+    // Nothing is waiting yet, so a press does nothing.
+    await continueActiveWrite();
+    expect(existsSync(goFile)).toBe(false);
+
+    const waiting = { pct: 30, message: "Ready to write", status: "waiting" };
+    await appendFile(String(world.linuxLaunch?.job.progressFile), `${JSON.stringify(waiting)}\n`);
+    await until("the app saying it waits", () => write.last()?.status === "waiting");
+    await continueActiveWrite();
+    expect(existsSync(goFile)).toBe(true);
+    await rm(goFile);
+    await continueActiveWrite();
+    expect(existsSync(goFile)).toBe(false);
+
+    world.holdAt = null;
+    await write.over();
+  });
 });
 
 afterEach(async () => {
@@ -376,7 +399,8 @@ describe("Cancel during a slow write", () => {
     const answer = await write.run.cancel();
     expect(answer).toEqual({
       ok: true,
-      message: "Stopping. Nothing on the USB drive has been changed yet.",
+      message:
+        "Stopping. This can take a few minutes. Nothing on the USB drive has been changed yet.",
     });
     expect(write.last()).toMatchObject({ pct: 30, status: "cancelling" });
 

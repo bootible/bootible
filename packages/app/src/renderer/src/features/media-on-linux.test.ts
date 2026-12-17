@@ -42,7 +42,7 @@ describe("the Deck sticks on Linux", () => {
     });
     const flow = write(deckMedia(), "usb").flow;
     expect(flow.mode).toBe("number");
-    expect(flow.startMessage).toMatch(/password is asked for just before/);
+    expect(flow.startMessage).toMatch(/tells you when it needs your password/);
     await flow.start(disk, "", false);
     expect(sent[0]).toMatchObject({ diskNumber: 214 });
     await flow.eject?.(disk, "");
@@ -51,7 +51,7 @@ describe("the Deck sticks on Linux", () => {
 
   it("says when the password is asked for on the reimage", () => {
     host("linux");
-    expect(write(deckMedia(), "reimage").flow.startMessage).toMatch(/password is asked for/);
+    expect(write(deckMedia(), "reimage").flow.startMessage).toMatch(/tells you when it needs your password/);
   });
 });
 
@@ -72,7 +72,7 @@ describe("the Windows handheld on Linux", () => {
     });
     const flow = write(rogMedia(ctx), "usb").flow;
     expect(flow.blocked?.()).not.toMatch(/Linux/);
-    expect(flow.startMessage).toMatch(/password is asked for just before/);
+    expect(flow.startMessage).toMatch(/tells you when it needs your password/);
     await flow.start(disk, "", false);
     expect(sent[0]).toMatchObject({ diskNumber: 214, isoId: "win11-latest-en-gb" });
   });
@@ -88,7 +88,7 @@ describe("the Windows handheld on Linux", () => {
     });
     const flow = write(rogMedia(ctx), "usb").flow;
     expect(flow.mode).toBe("number");
-    expect(flow.startMessage).toMatch(/password is asked for just before/);
+    expect(flow.startMessage).toMatch(/tells you when it needs your password/);
     await flow.start(disk, "214", true);
     expect(sent[0]).toMatchObject({ diskNumber: 214 });
   });

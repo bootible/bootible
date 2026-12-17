@@ -25,13 +25,17 @@ export interface DisplayLanguage {
   uiLanguage: string;
 }
 
-/** Region + keyboard layout. Drives InputLocale/SystemLocale/UserLocale; the
- *  BCP-47 locale selects the region's default keyboard. Independent of the
- *  display language (e.g. an en-GB display with an en-NZ keyboard/region). */
+/** A region, which is also a keyboard layout: the BCP-47 locale names the region's
+ *  formats (SystemLocale/UserLocale) and, as an InputLocale, its default keyboard.
+ *  The two are chosen apart, so a US keyboard can go with a UK region, and both
+ *  are independent of the display language. */
 export interface KeyboardRegion {
   id: string;
   label: string;
   locale: string;
+  /** Windows' name for the region's time zone: where it has several, the one most
+   *  people there live in. */
+  timeZone: string;
 }
 
 /** The default display language — a named const so it's statically known to be
@@ -89,32 +93,37 @@ export const DISPLAY_LANGUAGES: DisplayLanguage[] = [
 ];
 
 /** The default region/keyboard — named const so it's statically known present. */
-const NEW_ZEALAND: KeyboardRegion = { id: "en-NZ", label: "New Zealand", locale: "en-NZ" };
+const NEW_ZEALAND: KeyboardRegion = {
+  id: "en-NZ",
+  label: "New Zealand",
+  locale: "en-NZ",
+  timeZone: "New Zealand Standard Time",
+};
 
 /** Region/keyboard locales. English-speaking regions first (bootible's audience),
  *  then majors. Each locale selects that region's default keyboard layout. */
 export const KEYBOARD_REGIONS: KeyboardRegion[] = [
   NEW_ZEALAND,
-  { id: "en-AU", label: "Australia", locale: "en-AU" },
-  { id: "en-GB", label: "United Kingdom", locale: "en-GB" },
-  { id: "en-US", label: "United States", locale: "en-US" },
-  { id: "en-CA", label: "Canada (English)", locale: "en-CA" },
-  { id: "en-IE", label: "Ireland", locale: "en-IE" },
-  { id: "fr-FR", label: "France", locale: "fr-FR" },
-  { id: "fr-CA", label: "Canada (French)", locale: "fr-CA" },
-  { id: "de-DE", label: "Germany", locale: "de-DE" },
-  { id: "it-IT", label: "Italy", locale: "it-IT" },
-  { id: "es-ES", label: "Spain", locale: "es-ES" },
-  { id: "nl-NL", label: "Netherlands", locale: "nl-NL" },
-  { id: "sv-SE", label: "Sweden", locale: "sv-SE" },
-  { id: "da-DK", label: "Denmark", locale: "da-DK" },
-  { id: "fi-FI", label: "Finland", locale: "fi-FI" },
-  { id: "nb-NO", label: "Norway", locale: "nb-NO" },
-  { id: "pl-PL", label: "Poland", locale: "pl-PL" },
-  { id: "pt-BR", label: "Brazil", locale: "pt-BR" },
-  { id: "ja-JP", label: "Japan", locale: "ja-JP" },
-  { id: "ko-KR", label: "Korea", locale: "ko-KR" },
-  { id: "zh-CN", label: "China", locale: "zh-CN" },
+  { id: "en-AU", label: "Australia", locale: "en-AU", timeZone: "AUS Eastern Standard Time" },
+  { id: "en-GB", label: "United Kingdom", locale: "en-GB", timeZone: "GMT Standard Time" },
+  { id: "en-US", label: "United States", locale: "en-US", timeZone: "Eastern Standard Time" },
+  { id: "en-CA", label: "Canada (English)", locale: "en-CA", timeZone: "Eastern Standard Time" },
+  { id: "en-IE", label: "Ireland", locale: "en-IE", timeZone: "GMT Standard Time" },
+  { id: "fr-FR", label: "France", locale: "fr-FR", timeZone: "Romance Standard Time" },
+  { id: "fr-CA", label: "Canada (French)", locale: "fr-CA", timeZone: "Eastern Standard Time" },
+  { id: "de-DE", label: "Germany", locale: "de-DE", timeZone: "W. Europe Standard Time" },
+  { id: "it-IT", label: "Italy", locale: "it-IT", timeZone: "W. Europe Standard Time" },
+  { id: "es-ES", label: "Spain", locale: "es-ES", timeZone: "Romance Standard Time" },
+  { id: "nl-NL", label: "Netherlands", locale: "nl-NL", timeZone: "W. Europe Standard Time" },
+  { id: "sv-SE", label: "Sweden", locale: "sv-SE", timeZone: "W. Europe Standard Time" },
+  { id: "da-DK", label: "Denmark", locale: "da-DK", timeZone: "Romance Standard Time" },
+  { id: "fi-FI", label: "Finland", locale: "fi-FI", timeZone: "FLE Standard Time" },
+  { id: "nb-NO", label: "Norway", locale: "nb-NO", timeZone: "W. Europe Standard Time" },
+  { id: "pl-PL", label: "Poland", locale: "pl-PL", timeZone: "Central European Standard Time" },
+  { id: "pt-BR", label: "Brazil", locale: "pt-BR", timeZone: "E. South America Standard Time" },
+  { id: "ja-JP", label: "Japan", locale: "ja-JP", timeZone: "Tokyo Standard Time" },
+  { id: "ko-KR", label: "Korea", locale: "ko-KR", timeZone: "Korea Standard Time" },
+  { id: "zh-CN", label: "China", locale: "zh-CN", timeZone: "China Standard Time" },
 ];
 
 /** Defaults — English (United Kingdom) image with a New Zealand keyboard/region,

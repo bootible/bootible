@@ -28,8 +28,8 @@ export interface KeptDownloadRow {
   load(ref: KeptRef | null): Promise<KeptDownload | null>;
 }
 
-const DELETE_FAILED =
-  "Couldn't delete the download. Close anything that has the file open, then try again.";
+export const DELETE_FAILED =
+  "Couldn't delete the download. If a USB drive is being written, wait for that to finish. Otherwise close anything that has the file open, then try again.";
 
 /**
  * @param onRemoved called after the download has been deleted, so the step can

@@ -57,6 +57,12 @@
   display: none;
 }
 
+.media-progress-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
 .media-progress-msg {
   margin: 0;
   color: var(--ink);
@@ -152,7 +158,7 @@
   background: var(--warning-soft);
 }
 
-.media-progress[data-state="stalled"] .media-progress-note {
+.media-progress:is([data-state="stalled"], [data-state="waiting"]) .media-progress-note {
   color: var(--ink);
 }
 

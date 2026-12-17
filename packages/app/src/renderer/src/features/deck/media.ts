@@ -59,6 +59,7 @@ function provisionUsb(): MediaWriteMethod {
         );
       },
       cancel: async () => window.bootible?.cancelWrite?.(),
+      proceed: async () => window.bootible?.continueWrite?.(),
       eject: async (disk, letter) =>
         (await (wholeDisks()
           ? window.bootible?.ejectUsbDisk?.(disk.number)
@@ -132,6 +133,7 @@ function reimageUsb(): MediaWriteMethod {
         );
       },
       cancel: async () => window.bootible?.cancelWrite?.(),
+      proceed: async () => window.bootible?.continueWrite?.(),
       eject: async (disk) => (await window.bootible?.ejectUsbDisk?.(disk.number)) ?? { ok: false },
       nextSteps: () =>
         `Eject the drive and plug it into your ${device()}. Hold Volume Down and press Power, boot from the USB and choose Wipe Device & Install SteamOS, then follow bootible/README.txt on the BOOTIBLE drive.`,

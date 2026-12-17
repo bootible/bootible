@@ -9,7 +9,6 @@
  * their own entry.
  */
 import "./network";
-import { execFileSync } from "node:child_process";
 import {
   appendFileSync,
   chownSync,
@@ -27,6 +26,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { bytesUnder, longRunner, unzippedBytes } from "./long-command";
 import { attachIso, detachDisk } from "./mac-disks";
 import { type MacWriterJob, runMacWriterJob } from "./mac-writer-job";
 import { writePlanToDisk } from "./macos-disk-writer";
@@ -63,12 +63,6 @@ async function download(url: string, to: string, onBytes: (done: number, total: 
     throw new Error(`The download stopped at ${done} of ${total} bytes.`);
 }
 
-/** Run a command for its effect. Its error output is kept for the message. */
-function runQuiet(cmd: string, args: string[]): string {
-  execFileSync(cmd, args, { stdio: ["ignore", "ignore", "pipe"], encoding: "utf8" });
-  return "";
-}
-
 function findImage(dir: string): string | undefined {
   for (const entry of readdirSync(dir, { withFileTypes: true, recursive: true })) {
     if (entry.isFile() && entry.name.endsWith(".img")) return join(entry.parentPath, entry.name);
@@ -80,14 +74,16 @@ async function main(): Promise<void> {
   const jobFile = process.argv[2];
   if (!jobFile) throw new Error("No job file was given to the writer.");
   const job = JSON.parse(readFileSync(jobFile, "utf8")) as MacWriterJob;
+  const run = longRunner(() => existsSync(job.cancelFile));
   try {
     await runMacWriterJob(job, {
       exists: existsSync,
       appendLine: (path, line) => appendFileSync(path, `${line}\n`),
       writeFile: (path, text) => writeFileSync(path, text),
       download,
-      unzipImage: async (zip, into) => {
-        execFileSync("ditto", ["-x", "-k", zip, into]);
+      unzipImage: async (zip, into, onBytes) => {
+        const total = unzippedBytes(zip);
+        await run("ditto", ["-x", "-k", zip, into], () => onBytes(bytesUnder(into), total));
         return findImage(into);
       },
       rename: renameSync,
@@ -99,19 +95,20 @@ async function main(): Promise<void> {
       windows: {
         isoLink: async (choice) =>
           windowsIsoLink(choice, await currentFidoData(async (url) => (await fetch(url)).text())),
-        attach: (iso) => {
+        attach: async (iso) => {
           const mountPoint = tempDir();
           const device = attachIso(iso, mountPoint, runCommand);
           return { mountPoint, detach: () => detachDisk(device, runCommand) };
         },
         installImage: (sourcesDir) => installImageOf(sourcesDir),
-        convertEsd: (image, dir, wimlib) => convertEsd(image, dir, wimlib, runQuiet),
+        convertEsd: (image, dir, wimlib, onPercent) =>
+          convertEsd(image, dir, wimlib, run, { onPercent }),
         driverUrl: (query) => catalogDriverUrl(query),
         unpackCab: async (cab, into) => {
           mkdirSync(into, { recursive: true });
-          execFileSync("tar", ["-xf", cab, "-C", into], { stdio: ["ignore", "ignore", "pipe"] });
+          await run("tar", ["-xf", cab, "-C", into]);
         },
-        stageMedia: (o) => stageWindowsMedia({ ...o, run: runQuiet }),
+        stageMedia: (o) => stageWindowsMedia({ ...o, run }),
         folder: (path) => readFolder(path),
       },
     });

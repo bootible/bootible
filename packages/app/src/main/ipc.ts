@@ -44,14 +44,14 @@ import { applyDevice, exportConfig } from "./apply";
 import { resolveDeckImageUrl, writeDeckProvisionUsb, writeDeckReimageUsb } from "./deck-usb";
 import { startDiscovery, stopDiscovery } from "./discovery";
 import { dismissEarlierWrite, earlierWrite, markBusy } from "./earlier-write";
-import { cancelActiveWrite } from "./elevated-writer";
+import { cancelActiveWrite, continueActiveWrite } from "./elevated-writer";
 import { explain } from "./errors";
 import { fetchGithubKeys } from "./github-keys";
 import { installHostStreaming } from "./host";
 import { missingImages } from "./images";
 import { browseIso } from "./iso";
 import { jobs } from "./jobs";
-import { findKept, removeKept } from "./kept-downloads";
+import { findKept, listKept, removeKept } from "./kept-downloads";
 import { isOpenableLink } from "./nav-guard";
 import { downloadsDir } from "./paths";
 // Config profiles (save/load the whole setup, DPAPI-encrypted secrets) + the
@@ -125,6 +125,7 @@ export function registerIpc(): void {
   ipcMain.handle(CHANNELS.usbWrite, (event, req: UsbWriteRequest) => writeUsb(event.sender, req));
   // Stop the running media write (cooperative: see elevated-writer.ts).
   ipcMain.handle(CHANNELS.usbCancel, () => cancelActiveWrite());
+  ipcMain.handle(CHANNELS.usbContinue, () => continueActiveWrite());
   // Full ROG strip kit: save the 3 files to a folder, or to a USB drive root.
   ipcMain.handle(
     CHANNELS.stripkitDisk,
@@ -238,8 +239,10 @@ export function registerIpc(): void {
   ipcMain.handle(CHANNELS.usbEarlierDismiss, () => dismissEarlierWrite());
   // The kept Windows ISO and SteamOS image. A reference names one, never a path.
   ipcMain.handle(CHANNELS.downloadsKept, (_event, ref: KeptRef) => findKept(downloadsDir(), ref));
+  ipcMain.handle(CHANNELS.downloadsList, () => listKept(downloadsDir()));
+  // A write can be reading it, and would fail part-way on an erased drive.
   ipcMain.handle(CHANNELS.downloadsRemove, (_event, ref: KeptRef) =>
-    removeKept(downloadsDir(), ref),
+    jobs.activeDiskJob() ? false : removeKept(downloadsDir(), ref),
   );
   ipcMain.handle(CHANNELS.downloadsShow, async (_event, ref: KeptRef) => {
     const kept = await findKept(downloadsDir(), ref);

@@ -31,6 +31,7 @@ import type {
   HostInstallResult,
   HostSshKey,
   KeptDownload,
+  KeptItem,
   KeptRef,
   LanguageOption,
   OpResult,
@@ -161,6 +162,8 @@ const api = {
     ipcRenderer.invoke(CHANNELS.usbWrite, req),
   /** Ask the running media write (any of the three writers) to stop. */
   cancelWrite: (): Promise<CancelWriteResult> => ipcRenderer.invoke(CHANNELS.usbCancel),
+  /** Let a write that waits go on to the password prompt. */
+  continueWrite: (): Promise<void> => ipcRenderer.invoke(CHANNELS.usbContinue),
   earlierWrite: (): Promise<EarlierWrite | null> => ipcRenderer.invoke(CHANNELS.usbEarlier),
   dismissEarlierWrite: (): Promise<void> => ipcRenderer.invoke(CHANNELS.usbEarlierDismiss),
   reopenApp: (): Promise<OpResult> => ipcRenderer.invoke(CHANNELS.appReopen),
@@ -176,6 +179,7 @@ const api = {
     ipcRenderer.invoke(CHANNELS.downloadsKept, ref),
   removeKeptDownload: (ref: KeptRef): Promise<boolean> =>
     ipcRenderer.invoke(CHANNELS.downloadsRemove, ref),
+  keptDownloads: (): Promise<KeptItem[]> => ipcRenderer.invoke(CHANNELS.downloadsList),
   showKeptDownload: (ref: KeptRef): Promise<void> =>
     ipcRenderer.invoke(CHANNELS.downloadsShow, ref),
   saveStripKitDisk: (req: UsbBuildRequest): Promise<SaveResult | null> =>

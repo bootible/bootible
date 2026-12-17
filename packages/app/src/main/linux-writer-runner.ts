@@ -11,7 +11,6 @@
  * modules, bundled by electron-vite as their own entry.
  */
 import "./network";
-import { execFileSync } from "node:child_process";
 import {
   appendFileSync,
   chownSync,
@@ -29,14 +28,17 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { findTool, writePlanToLinuxDisk } from "./linux-disk-writer";
 import { attachIsoWithUdisks } from "./linux-iso";
+import { bytesUnder, type LongRunner, longRunner, unzippedBytes } from "./long-command";
 import { type MacWriterJob, runMacWriterJob } from "./mac-writer-job";
 import { runCommand } from "./plan-table";
 import { catalogDriverUrl } from "./update-catalog";
 import { readFolder } from "./volume-files";
 import { currentFidoData, windowsIsoLink } from "./windows-iso-link";
 import { convertEsd, installImageOf, stageWindowsMedia } from "./windows-media";
+import { CANCEL_SENTINEL } from "./writer-monitor";
 
 const temps: string[] = [];
 
@@ -77,34 +79,35 @@ function findImage(dir: string): string | undefined {
 }
 
 /** Unzip with unzip, or with Python's zipfile where unzip isn't installed (SteamOS has Python). */
-function unzip(zip: string, into: string): void {
-  if (findTool("unzip")) {
-    execFileSync("unzip", ["-q", "-o", zip, "-d", into], { stdio: ["ignore", "ignore", "pipe"] });
-    return;
-  }
-  execFileSync("python3", ["-m", "zipfile", "-e", zip, into], {
-    stdio: ["ignore", "ignore", "pipe"],
-  });
-}
-
-/** Run a command for its effect. Its error output is kept for the message. */
-function runQuiet(cmd: string, args: string[]): string {
-  execFileSync(cmd, args, { stdio: ["ignore", "ignore", "pipe"], encoding: "utf8" });
-  return "";
+async function unzip(
+  zip: string,
+  into: string,
+  run: LongRunner,
+  onBytes: (done: number, total: number) => void,
+): Promise<void> {
+  const total = unzippedBytes(zip);
+  const onTick = () => onBytes(bytesUnder(into), total);
+  if (findTool("unzip")) await run("unzip", ["-q", "-o", zip, "-d", into], onTick);
+  else await run("python3", ["-m", "zipfile", "-e", zip, into], onTick);
 }
 
 async function main(): Promise<void> {
   const jobFile = process.argv[2];
   if (!jobFile) throw new Error("No job file was given to the writer.");
   const job = JSON.parse(readFileSync(jobFile, "utf8")) as MacWriterJob;
+  const run = longRunner(() => existsSync(job.cancelFile));
+  const wait = async (ms: number) => {
+    await sleep(ms);
+    if (existsSync(job.cancelFile)) throw new Error(CANCEL_SENTINEL);
+  };
   try {
     await runMacWriterJob(job, {
       exists: existsSync,
       appendLine: (path, line) => appendFileSync(path, `${line}\n`),
       writeFile: (path, text) => writeFileSync(path, text),
       download,
-      unzipImage: async (zip, into) => {
-        unzip(zip, into);
+      unzipImage: async (zip, into, onBytes) => {
+        await unzip(zip, into, run, onBytes);
         return findImage(into);
       },
       rename: renameSync,
@@ -126,19 +129,21 @@ async function main(): Promise<void> {
       pid: process.pid,
       startMessage: "Getting ready",
       asksBeforeErasing: true,
+      openingIso: "Opening the Windows ISO. If a window opens to show its files, you can close it",
+      pause: () => sleep(300),
       windows: {
         isoLink: async (choice) =>
           windowsIsoLink(choice, await currentFidoData(async (url) => (await fetch(url)).text())),
-        attach: (iso) => attachIsoWithUdisks(iso, runCommand),
+        attach: (iso) => attachIsoWithUdisks(iso, runCommand, wait),
         installImage: (sourcesDir) => installImageOf(sourcesDir),
-        convertEsd: (image, dir, wimlib) =>
-          convertEsd(image, dir, wimlib, runQuiet, undefined, "this computer"),
+        convertEsd: (image, dir, wimlib, onPercent) =>
+          convertEsd(image, dir, wimlib, run, { onPercent, computer: "this computer" }),
         driverUrl: (query) => catalogDriverUrl(query),
         unpackCab: async (cab, into) => {
           mkdirSync(into, { recursive: true });
-          runQuiet(job.windows?.cabextract ?? "cabextract", ["-q", "-d", into, cab]);
+          await run(job.windows?.cabextract ?? "cabextract", ["-q", "-d", into, cab]);
         },
-        stageMedia: (o) => stageWindowsMedia({ ...o, run: runQuiet }),
+        stageMedia: (o) => stageWindowsMedia({ ...o, run }),
         folder: (path) => readFolder(path),
       },
     });

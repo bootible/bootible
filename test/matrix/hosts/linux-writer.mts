@@ -16,7 +16,11 @@
 // most systems root can't write to another user's file there, which an earlier
 // version of the writer did and this check, using a folder of its own, missed.
 // A stand-in for a desktop runs during every write, mounting each file system as
-// soon as udev announces it, as Cinnamon does.
+// soon as udev announces it, as Cinnamon does. It mounts the Windows ISO too, a
+// moment after it is attached, and must never find it mounted already: Cinnamon
+// shows "Unable to mount" over the app when it does.
+// The runner waits for the person before it asks for the password; a small shell
+// loop stands in for their Continue.
 // Each write is also cancelled part-way once, and must stop. A Windows install stick is written through the packaged app
 // only, which brings the Windows files: from a small stand-in ISO, opened through
 // udisks as the app does, with its image split into small parts. The WiFi driver
@@ -169,9 +173,9 @@ function checkDisk(
 }
 
 /** The run's files, where the app puts them (elevated-writer.ts). */
-function runFiles(): { progressFile: string; cancelFile: string; lockFile: string } {
+function runFiles(): { progressFile: string; cancelFile: string; lockFile: string; goFile: string } {
   const base = join(tmpdir(), `bootible-run-${randomBytes(6).toString("hex")}`);
-  return { progressFile: `${base}.ndjson`, cancelFile: `${base}.cancel`, lockFile: `${base}.lock` };
+  return { progressFile: `${base}.ndjson`, cancelFile: `${base}.cancel`, lockFile: `${base}.lock`, goFile: `${base}.go` };
 }
 
 const DESKTOP = `
@@ -202,6 +206,26 @@ function startDesktop(dev: string, work: string): { stop(): string[] } {
       const log = join(at, "mounted");
       return existsSync(log) ? readFileSync(log, "utf8").trim().split("\n") : [];
     },
+  };
+}
+
+const ISO_DESKTOP = `
+for _ in $(seq 600); do
+  dev=$(losetup --noheadings --output NAME --associated "$1" | head -n1)
+  if [ -n "$dev" ]; then sleep 1; udisksctl mount --block-device "$dev" > "$2" 2>&1; exit; fi
+  sleep 0.1
+done
+echo "never attached" > "$2"`;
+
+/** The desktop mounting the ISO by itself, a second after it is attached, as
+ *  Cinnamon does. said() is what its own mount answered. */
+function startIsoDesktop(iso: string, work: string): { said(): string; stop(): void } {
+  const log = join(work, "iso-desktop.log");
+  rmSync(log, { force: true });
+  const watcher = spawn("bash", ["-c", ISO_DESKTOP, "desktop", iso, log], { stdio: "ignore" });
+  return {
+    said: () => (existsSync(log) ? readFileSync(log, "utf8").trim() : "nothing"),
+    stop: () => void watcher.kill(),
   };
 }
 
@@ -279,10 +303,18 @@ function writeViaApp(
   const runner = join(app, "resources/app.asar/out/main/linux-writer-runner.js");
   const runApp = () => {
     writeFileSync(job.progressFile, "");
+    const stopContinue = cancelWhen('"status":"waiting"', job.progressFile, job.goFile);
+    const isoDesktop = media && startIsoDesktop(media.iso, work);
     const ran = spawnSync(join(app, "bootible"), [runner, join(work, "job.json")], {
       env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
       encoding: "utf8",
     });
+    stopContinue();
+    if (isoDesktop) {
+      isoDesktop.stop();
+      const said = isoDesktop.said();
+      check(/^Mounted /.test(said), `the desktop's own mount of the ISO answered: ${said}`);
+    }
     const lines = readFileSync(job.progressFile, "utf8")
       .split("\n")
       .filter(Boolean)
@@ -301,6 +333,12 @@ function writeViaApp(
   }
   const { ran, lines, last } = runApp();
   check(!existsSync(job.lockFile), "the runner left its lock file behind");
+  check(lines.some((l) => l.status === "waiting"), "the runner did not wait before asking for the password");
+  check(
+    lines.some((l) => /^(Writing SteamOS|Copying Windows media) .*: \d+\.\d of \d+\.\d GB$/.test(l.message)) ||
+      !(media || baseImage),
+    "the write did not say how many GB it had written",
+  );
   check(last?.status === "done", `the runner did not finish: ${last?.message ?? `exit ${ran.status} ${ran.stderr}`}`);
   const pcts = lines.map((l) => l.pct);
   check(pcts.every((p, i) => i === 0 || p >= (pcts[i - 1] ?? 0)), `progress went backwards: ${pcts.join(", ")}`);

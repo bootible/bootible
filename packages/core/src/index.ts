@@ -64,6 +64,7 @@ export type {
   HostInstallResult,
   HostSshKey,
   KeptDownload,
+  KeptItem,
   KeptRef,
   LanguageOption,
   OpResult,
