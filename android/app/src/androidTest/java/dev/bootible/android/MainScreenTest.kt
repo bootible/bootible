@@ -44,6 +44,15 @@ class MainScreenTest {
         }
     }
 
+    /** The first D-pad press leaves touch mode, as on the handheld, and Android uses
+     *  that press up doing it. A real key event, because setInTouchMode doesn't reach
+     *  the window before Android 13. Touch mode is the whole device's on older
+     *  versions, so an earlier test can have left it already. */
+    private fun leaveTouchMode() {
+        if (!compose.activity.window.decorView.isInTouchMode) return
+        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_DOWN)
+    }
+
     /** Wait until this has the focus; if it never does, say what has it. */
     private fun waitForFocus(tag: String) {
         try {
@@ -166,7 +175,8 @@ class MainScreenTest {
         choose("chrome")
         choose("discord")
         compose.onNodeWithTag("install").performClick()
-        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.onNodeWithTag("store-list").assertExists()
+        leaveTouchMode()
         waitForFocus("store-install:chrome")
         compose.onNodeWithTag("store-install:chrome").performKeyInput { pressKey(Key.ButtonA) }
         compose.waitForIdle()
@@ -188,11 +198,8 @@ class MainScreenTest {
 
     @Test
     fun theDpadMovesAndAOrCentreSelects() {
-        // The first D-pad press leaves touch mode, as on the handheld, and Android
-        // uses that press up doing it; the first app then takes focus by itself.
-        // A real key event, because setInTouchMode doesn't reach the window before
-        // Android 13.
-        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_DOWN)
+        // The first app takes focus by itself.
+        leaveTouchMode()
         waitForFocus("app:obtainium")
         compose.onNodeWithTag("app:obtainium").performKeyInput { pressKey(Key.DirectionDown) }
         compose.onNodeWithTag("app:fdroid").assertIsFocused()

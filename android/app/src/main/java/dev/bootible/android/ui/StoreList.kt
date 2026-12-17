@@ -142,14 +142,10 @@ fun ColumnScope.StoreScreen(model: SetupModel, compact: Boolean) {
             PrimaryButton("Done", "store-done", modifier = Modifier.focusRequester(done)) { model.backToChoosing() }
         }
     }
-    // A finger leaves nothing focused. With a controller something always is: an
-    // app that has just been ticked loses its button, so focus goes to the next.
-    val inputMode = LocalInputModeManager.current.inputMode
-    LaunchedEffect(inputMode, hasFocus, nextId) {
-        if (inputMode != InputMode.Keyboard || hasFocus) return@LaunchedEffect
+    suspend fun focusNext() {
         if (nextId == null) {
             runCatching { done.requestFocus() }
-            return@LaunchedEffect
+            return
         }
         // A row exists only once the list is laid out and it is on screen.
         snapshotFlow { rows.layoutInfo.totalItemsCount }.first { it > 0 }
@@ -159,6 +155,12 @@ fun ColumnScope.StoreScreen(model: SetupModel, compact: Boolean) {
         }
         runCatching { next.requestFocus() }
     }
+    // A finger leaves nothing focused. The first press on the controller always goes
+    // to the next app, wherever Compose put the focus itself (it picks Done).
+    val controller = LocalInputModeManager.current.inputMode == InputMode.Keyboard
+    LaunchedEffect(controller) { if (controller) focusNext() }
+    // An app that has just been ticked loses its button, and the focus with it.
+    LaunchedEffect(hasFocus, nextId) { if (controller && !hasFocus) focusNext() }
 }
 
 @Composable
