@@ -48,6 +48,16 @@ function open(kind: PickerKind): Promise<void> {
 const hydrateDeckPlugins = () => open("plugins");
 const hydrateDeckPm = () => open("password-managers");
 
+it("shows an app's one-line description, so a limit is read before it is ticked", async () => {
+  mountApi({
+    getDeckApps: async () => [
+      { id: "luna", name: "Amazon Luna", category: "Streaming", desc: "Some countries only" },
+    ],
+  });
+  await open("apps");
+  expect(document.getElementById("apps-body")?.textContent).toContain("Some countries only");
+});
+
 beforeEach(() => {
   document.body.innerHTML =
     '<h1 data-field="apps-title"></h1><p data-field="apps-sub"></p>' +

@@ -50,7 +50,7 @@ function formatDownloads(n: number): string {
 
 const apps: PickerBinding = {
   title: "Choose apps",
-  sub: "Tick a category to select all, or expand it and pick individual apps. Each becomes a Flatpak install.",
+  sub: "Tick a category to select all, or expand it and pick individual apps. Each is installed during setup.",
   noun: "app",
   loading: "Loading apps…",
   failed: "Couldn't load the app list.",
@@ -64,6 +64,7 @@ const apps: PickerBinding = {
     interface Row {
       id: string;
       label: string;
+      desc?: string;
       on(): boolean;
       set(on: boolean): void;
     }
@@ -77,6 +78,7 @@ const apps: PickerBinding = {
       place(app.category, {
         id: app.id,
         label: app.name,
+        desc: app.desc,
         on: () => deckState.flatpakApps.includes(app.id),
         set: (on) => setFlatpak(app.id, on),
       });
@@ -87,7 +89,12 @@ const apps: PickerBinding = {
         groups: [...byCat].map(([cat, list]) => ({
           id: cat,
           label: cat,
-          items: list.map((row) => ({ id: row.id, label: row.label, checked: row.on() })),
+          items: list.map((row) => ({
+            id: row.id,
+            label: row.label,
+            sublabel: row.desc,
+            checked: row.on(),
+          })),
         })),
         onToggleItem: (group, id, on) => {
           byCat
@@ -139,6 +146,7 @@ const emulators: PickerBinding = {
             items: emus.map((a) => ({
               id: a.id,
               label: a.name,
+              sublabel: a.desc,
               checked: deckState.flatpakApps.includes(a.id),
             })),
           },

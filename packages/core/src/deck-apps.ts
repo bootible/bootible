@@ -20,6 +20,8 @@ export interface FlatpakApp {
   category: AppCategory;
   /** Recommended-on-by-default (only Flatseal, per v1). */
   recommended?: boolean;
+  /** One line on what it is, and any limit worth knowing before choosing it. */
+  desc?: string;
   note?: string;
 }
 
@@ -37,6 +39,7 @@ export const FLATPAK_APPS: readonly FlatpakApp[] = deckCatalog()
     name: a.name,
     category: a.category,
     recommended: a.recommended,
+    desc: a.desc,
     note: a.note,
   }));
 
