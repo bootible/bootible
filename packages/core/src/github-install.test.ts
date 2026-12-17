@@ -63,6 +63,16 @@ describe("generateGithubReleaseInstall", () => {
     expect(guard).toBeLessThan(s.indexOf("-Name 'BootibleGithubInstall'"));
   });
 
+  it("looks past GitHub's latest release for a project that only ships pre-releases", () => {
+    // RecompLauncher marks every release a pre-release, so releases/latest
+    // answers 404 in the API and sends a browser to the list (December 2026).
+    const s = generateGithubReleaseInstall([{ ...greenlight, prerelease: true }], "$Root");
+    expect(s).toContain("pre=$true");
+    expect(s).toContain("api.github.com/repos/$($g.repo)/releases?per_page=10");
+    expect(s).toContain("https://github.com/$($g.repo)/releases.atom");
+    expect(generateGithubReleaseInstall([greenlight], "$Root")).toContain("pre=$false");
+  });
+
   it("single-quote-escapes embedded values", () => {
     const s = generateGithubReleaseInstall(
       [{ id: "x", repo: "a/b", assetPattern: "it's.exe", silentArgs: "/S" }],

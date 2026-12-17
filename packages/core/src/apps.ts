@@ -6,6 +6,7 @@
 import { type CatalogApp, catalogApp, groupByCategory, windowsCatalog } from "./catalog";
 import type { GithubReleaseApp } from "./github-install";
 import type { MakerDownloadApp } from "./maker-download";
+import type { WebApp } from "./web-app";
 import { getWingetInstallCommands } from "./winget";
 
 export interface AppEntry {
@@ -91,6 +92,15 @@ export function getSelectedGithubReleases(selected: string[]): GithubReleaseApp[
     if (gh) out.push({ id: slug, ...gh });
   }
   return out;
+}
+
+/** Selected services that are websites: each gets a Start menu shortcut.
+ *  Consumed by generateWindowsWebApps in the device script. */
+export function getSelectedWebApps(selected: string[]): WebApp[] {
+  return selected.flatMap((slug) => {
+    const app = catalogApp(slug);
+    return app?.webApp ? [{ id: slug, name: app.name, url: app.webApp.url }] : [];
+  });
 }
 
 /** Selected apps that install from their maker's own site, because winget cannot

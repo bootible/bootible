@@ -13,6 +13,7 @@ import {
   getSelectedAppCommands,
   getSelectedGithubReleases,
   getSelectedMakerDownloads,
+  getSelectedWebApps,
 } from "./apps";
 import { UNIVERSAL_FLOOR } from "./bases";
 import { BEACON_PORT } from "./beacon";
@@ -48,6 +49,7 @@ import {
 } from "./standalone";
 import { normalizeStaticIp, type StaticIp } from "./static-ip";
 import { generateStreamingServerChoice } from "./streaming-server";
+import { generateWindowsWebApps } from "./web-app";
 import { getWindowsDefaultsCommands, resetAtFirstSignIn, WRITTEN_AGAIN } from "./windows-defaults";
 import {
   generateAppInstallerUpdate,
@@ -308,6 +310,7 @@ if ($env:COMPUTERNAME -ne $bootName) {
       "Write-Strip",
     ),
     generateMakerDownloadInstall(getSelectedMakerDownloads(selectedAppSlugs), "Write-Strip"),
+    generateWindowsWebApps(getSelectedWebApps(selectedAppSlugs), "Write-Strip"),
     generateStreamingServerChoice(config, "Write-Strip"),
   ]
     .filter(Boolean)

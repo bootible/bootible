@@ -6,6 +6,24 @@ import org.junit.Test
 
 /** The cases from core's android-sources.test.ts, so the two ports agree. */
 class SourcesTest {
+    @Test
+    fun `Decomp Buddy's page gives the Android build it links`() {
+        val apk = "https://github.com/TanookiStudios/decomp-buddy/releases/download/v0.30.4/Decomp.Buddy-Android-0.1.0.apk"
+        val html = """<a href="https://github.com/TanookiStudios/decomp-buddy/releases/latest/download/Decomp.Buddy-x86_64.flatpak">Deck</a><a href="$apk">Android</a>"""
+        assertEquals(listOf(apk), vendorApkCandidates("https://decompbuddy.com/download", html))
+        assertEquals(emptyList<String>(), vendorApkCandidates("https://decompbuddy.com/download", "<html>"))
+    }
+
+    @Test
+    fun `a release feed gives its tags newest first, once each`() {
+        fun link(tag: String) = """<link href="https://github.com/o/r/releases/tag/$tag"/>"""
+        assertEquals(
+            listOf("v0.95.0-beta.2", "v1+b"),
+            parseGithubFeedTags(link("v0.95.0-beta.2") + link("v0.95.0-beta.2") + link("v1%2Bb")),
+        )
+        assertEquals(emptyList<String>(), parseGithubFeedTags("<feed/>"))
+    }
+
     private val releases = listOf(
         GithubRelease("v2.0-beta", prerelease = true, assets = listOf(GithubAsset("app-2.0.apk", "https://x/2.0"))),
         GithubRelease("v1.9", assets = listOf(GithubAsset("notes.txt", "https://x/n"))),

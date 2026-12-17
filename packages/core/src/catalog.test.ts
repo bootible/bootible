@@ -7,11 +7,18 @@ describe("CATALOG", () => {
     expect(new Set(ids).size).toBe(ids.length);
   });
 
-  it("every entry installs somehow (winget, flatpak, module, android, a GitHub release or the maker's site)", () => {
+  it("every entry installs somehow (winget, flatpak, module, android, a GitHub release, the maker's site or a web app)", () => {
     for (const a of CATALOG) {
       expect(
         Boolean(
-          a.winget || a.flatpak || a.module || a.android || a.githubRelease || a.makerDownload,
+          a.winget ||
+            a.flatpak ||
+            a.module ||
+            a.android ||
+            a.githubRelease ||
+            a.deckRelease ||
+            a.makerDownload ||
+            a.webApp,
         ),
         `${a.id} has no install method`,
       ).toBe(true);
@@ -77,6 +84,23 @@ describe("CATALOG", () => {
     expect(deck.has("emudeck")).toBe(true);
   });
 
+  it("offers the port launchers on Windows, the Deck and Android", () => {
+    for (const id of ["quiver", "decompbuddy", "recomplauncher"]) {
+      for (const list of [windowsCatalog(), deckCatalog(), androidCatalog()]) {
+        expect(
+          list.some((a) => a.id === id),
+          id,
+        ).toBe(true);
+      }
+    }
+  });
+
+  it("offers Amazon Luna where it can be a shortcut: Windows and the Deck", () => {
+    expect(windowsCatalog().some((a) => a.id === "luna")).toBe(true);
+    expect(deckCatalog().some((a) => a.id === "luna")).toBe(true);
+    expect(androidCatalog().some((a) => a.id === "luna")).toBe(false);
+  });
+
   it("closes the parity gaps the design called out", () => {
     // Chrome replaces Chromium, on both platforms; Opera on both
     expect(catalogApp("chromium")).toBeUndefined();
@@ -107,6 +131,12 @@ describe("Android release file patterns", () => {
     ["clustertune", ["ClusterTune-v1.5.0.apk"]],
     ["cocoon", ["cocoon-beta-3-13.apk", "cocoon-312.apk", "cocon-311.apk"]],
     ["argosy", ["argosy-v3.5.0.apk"]],
+    ["quiver", ["QuiverLauncher_4.3.0_arm64.apk"]],
+    ["recomplauncher", ["RecompLauncher_0.95.0-beta.2_arm64.apk"]],
+    ["azahar-rf", ["azahar-rf-333d9c782.apk"]],
+    ["nx2arm", ["nx2arm-v0.5.0-alpha01.apk", "nx2arm-v0.4.1-alpha07.apk"]],
+    ["switchunative", ["SwitchUNative-1.0.25.apk"]],
+    ["xrecomp", ["xrecomp-v0.19.9.apk"]],
   ];
 
   for (const [id, files] of released) {
@@ -128,5 +158,48 @@ describe("Android release file patterns", () => {
     expect("SHA256SUMS.txt").not.toMatch(pattern("thorvolumelink"));
     expect("argosy-v3.5.0-arm64.apk").not.toMatch(pattern("argosy"));
     expect("ClusterTune-v1.5.0.apk.sha256").not.toMatch(pattern("clustertune"));
+    // A test build, and the rolling build named by its commit.
+    expect("azahar-rf-b4888ba34-rc.apk").not.toMatch(pattern("azahar-rf"));
+    expect("xrecomp-71d49150.apk").not.toMatch(pattern("xrecomp"));
   });
+});
+
+describe("desktop release file patterns", () => {
+  // Real file names from each project's GitHub releases, read December 2026.
+  const released: Record<string, { windows: string; deck: string; beside: string[] }> = {
+    quiver: {
+      windows: "QuiverLauncher_4.3.0_x64-setup.exe",
+      deck: "QuiverLauncher_4.3.0_x86_64.flatpak",
+      beside: [
+        "QuiverLauncher_4.3.0_x64-setup.exe.sig",
+        "QuiverLauncher_4.3.0_x86_64.flatpak.sig",
+        "QuiverLauncher_4.3.0_amd64.AppImage",
+        "QuiverLauncher-win-Portable.zip",
+      ],
+    },
+    decompbuddy: {
+      windows: "Decomp.Buddy.Setup.0.38.0.exe",
+      deck: "Decomp.Buddy-x86_64.flatpak",
+      beside: ["Decomp.Buddy.0.38.0.Portable.exe", "Decomp.Buddy.Setup.0.38.0.exe.blockmap"],
+    },
+    recomplauncher: {
+      windows: "RecompLauncher_0.95.0-beta.2_x64-setup.exe",
+      deck: "RecompLauncher_0.95.0-beta.2_amd64.AppImage",
+      beside: [
+        "RecompLauncher_0.95.0-beta.2_amd64.deb",
+        "RecompLauncher_0.95.0-beta.2_aarch64.dmg",
+      ],
+    },
+  };
+
+  for (const [id, files] of Object.entries(released)) {
+    it(`${id} matches its installer and its Deck file, and nothing beside them`, () => {
+      const windows = new RegExp(catalogApp(id)?.githubRelease?.assetPattern ?? "^$");
+      const deck = new RegExp(catalogApp(id)?.deckRelease?.assetPattern ?? "^$");
+      expect(files.windows).toMatch(windows);
+      expect(files.deck).toMatch(deck);
+      for (const other of [...files.beside, files.deck]) expect(other).not.toMatch(windows);
+      for (const other of [...files.beside, files.windows]) expect(other).not.toMatch(deck);
+    });
+  }
 });

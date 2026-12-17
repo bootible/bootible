@@ -48,6 +48,7 @@ interface CatalogApp {
 ```
 
 - **`windowsApps()`** = entries with a `winget` (or a Windows `module`). **`deckApps()`** = entries with a `flatpak` (or a Deck `module`). Both are pure derivations of `CATALOG`.
+- **Other ways in.** An app no store carries has `githubRelease` (Windows: the project's installer), `deckRelease` (Steam Deck: the project's Flatpak bundle or AppImage) or `makerDownload` (Windows: the maker's site). A service that is only a website has `webApp`: a Start menu shortcut that opens Edge on Windows, a menu entry that opens Chrome's Flatpak on the Deck. The same rule holds: an app shows on a device when it has a way to install there. `packages/core/src/catalog.ts` is the full list.
 - **Selection is by `id`.** A build resolves each chosen id to the right install method for that device — winget on Windows, `flatpak install` on the Deck.
 - **Linux-only / Windows-only fall out naturally:** RetroDeck has only a `flatpak` → Deck-only; Apple Music has only an `msstore` winget → Windows-only. No flag needed.
 

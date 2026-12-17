@@ -3,6 +3,7 @@ import {
   getSelectedAppCommands,
   getSelectedGithubReleases,
   getSelectedMakerDownloads,
+  getSelectedWebApps,
 } from "./apps";
 import { type BootibleConfig, secretValues } from "./bootible-config";
 import { type WindowsBuildManifest, writeWindowsManifestPs } from "./build-manifest";
@@ -16,6 +17,7 @@ import type { DeviceEntry } from "./registry";
 import { generateCheckpointOrDefer } from "./restore-points";
 import type { Exec } from "./secrets";
 import { generateStreamingServerChoice } from "./streaming-server";
+import { generateWindowsWebApps } from "./web-app";
 import { resetAtFirstSignIn, WRITTEN_AGAIN } from "./windows-defaults";
 import {
   generateAppInstallerUpdate,
@@ -148,6 +150,7 @@ export function buildBootstrap(opts: BootstrapOptions): Bootstrap {
       "Write-Bootible",
     ),
     generateMakerDownloadInstall(getSelectedMakerDownloads(selectedAppSlugs), "Write-Bootible"),
+    generateWindowsWebApps(getSelectedWebApps(selectedAppSlugs), "Write-Bootible"),
     generateStreamingServerChoice(opts.config, "Write-Bootible"),
   ]
     .filter(Boolean)

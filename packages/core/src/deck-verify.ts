@@ -7,7 +7,8 @@ import {
 } from "./deck-apps";
 import { type DeckConfig, deckWallpaperFile, normalizeDeckConfig } from "./deck-config";
 import { KEYBOARD_FIT_CHECK } from "./deck-keyboard-fit";
-import { shq } from "./deck-provision";
+import { WEB_APP_BROWSER, webAppEntry } from "./deck-release";
+import { shq } from "./shell-quote";
 import { CHECK_MARKER, type CheckSpec, SKIP_CODE } from "./verify";
 
 /**
@@ -84,7 +85,24 @@ export function deckVerifyChecks(input: Partial<DeckConfig>): CheckSpec[] {
   const byId = new Map(FLATPAK_APPS.map((a) => [a.id, a]));
   for (const id of cfg.flatpakApps) {
     const app = byId.get(id);
-    if (app) checks.push(flatpakCheck(id, app.ref, app.name));
+    const ref = app?.ref ?? (app?.release?.kind === "flatpak" ? app.release.ref : undefined);
+    if (app && ref) checks.push(flatpakCheck(id, ref, app.name));
+    if (app?.release?.kind === "appimage") {
+      const file = `${app.release.file}.AppImage`;
+      add(
+        `appimage:${id}`,
+        app.name,
+        `[ -x "$HOME/Applications/"${shq(file)} ] || { echo ${shq(`${file} isn't in ~/Applications`)}; return 1; }`,
+      );
+    }
+    if (app?.webApp) {
+      add(
+        `webapp:${id}`,
+        `${app.name} (web app)`,
+        `[ -f ${webAppEntry(id)} ] || { echo "its menu entry is missing"; return 1; }
+  fp ${WEB_APP_BROWSER}`,
+      );
+    }
   }
 
   const browser = cfg.defaultBrowser ? catalogApp(cfg.defaultBrowser) : undefined;

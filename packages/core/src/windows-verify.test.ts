@@ -139,6 +139,14 @@ describe("windowsVerifyChecks", () => {
     expect(ids).not.toContain("apps:github:greenlight");
   });
 
+  it("looks for a web app's shortcut where the setup puts it", () => {
+    const luna = windowsVerifyChecks(
+      manifest({ baseId: "full-rog", modules: [], selectedApps: ["luna"] }),
+    ).find((c) => c.id === "apps:web:luna");
+    expect(luna?.label).toBe("Amazon Luna");
+    expect(luna?.body).toContain("Start Menu\\Programs\\Amazon Luna.lnk");
+  });
+
   it("skips the after-setup restore point while a restart is due to make it", () => {
     const rp = windowsVerifyChecks(FULL).find((c) => c.id === "restore-point");
     expect(rp?.body).toContain("Get-ScheduledTask -TaskName 'BootibleRestorePoint'");

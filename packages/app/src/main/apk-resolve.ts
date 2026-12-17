@@ -8,6 +8,7 @@ import {
   fdroidApkUrl,
   type GithubRelease,
   parseGithubAssetLinks,
+  parseGithubFeedTags,
   pickGithubAsset,
   vendorApkCandidates,
 } from "@bootible/core";
@@ -41,10 +42,13 @@ async function githubApk(
     if (hit) return hit.url;
     throw new Error(`No release asset of ${repo} matches ${pattern}`);
   }
-  const latest = await fetch(`https://github.com/${repo}/releases/latest`, {
-    headers: { "User-Agent": "bootible" },
-  });
-  const tag = latest.url.split("/tag/")[1];
+  const tag = prerelease
+    ? parseGithubFeedTags(await fetchText(`https://github.com/${repo}/releases.atom`))[0]
+    : (
+        await fetch(`https://github.com/${repo}/releases/latest`, {
+          headers: { "User-Agent": "bootible" },
+        })
+      ).url.split("/tag/")[1];
   if (!tag) throw new Error(`Couldn't read ${repo}'s latest release`);
   const assets = parseGithubAssetLinks(
     await fetchText(`https://github.com/${repo}/releases/expanded_assets/${tag}`),

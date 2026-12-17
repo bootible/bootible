@@ -62,6 +62,18 @@ export function parseGithubAssetLinks(html: string): { name: string; url: string
   });
 }
 
+/** The newest tags in a project's `releases.atom` feed, newest first. Unlike the
+ *  releases/latest page it lists pre-releases, and it has no hourly limit. */
+export function parseGithubFeedTags(atom: string): string[] {
+  return [
+    ...new Set(
+      [...atom.matchAll(/\/releases\/tag\/([^"<]+)"/g)].flatMap((m) =>
+        m[1] ? [decodeURIComponent(m[1])] : [],
+      ),
+    ),
+  ];
+}
+
 /** f-droid.org's suggested build: /api/v1/packages/<pkg> gives the version code,
  *  and the repo serves <pkg>_<code>.apk. */
 export function fdroidApkUrl(pkg: string, apiJson: unknown): string | null {
@@ -84,6 +96,7 @@ export const VENDOR_PAGE_HOSTS: readonly string[] = [
   "buildbot.libretro.com",
   "www.ppsspp.org",
   "stable.eden-emu.dev",
+  "decompbuddy.com",
 ];
 
 /**
@@ -120,6 +133,15 @@ export function vendorApkCandidates(page: string, html: string, pkg = ""): strin
         ].flatMap((m) => (m[1] ? [m[1]] : [])),
       ),
     ].slice(0, 3);
+  }
+  if (host === "decompbuddy.com") {
+    // Its page links the current Android build on GitHub, which is in an older
+    // release than the desktop ones.
+    const apk =
+      /https:\/\/github\.com\/TanookiStudios\/decomp-buddy\/releases\/download\/[\w.-]+\/[\w.-]+\.apk/.exec(
+        html,
+      );
+    return apk ? [apk[0]] : [];
   }
   if (host === "stable.eden-emu.dev") {
     // A GitHub-shaped release feed (its GitHub releases are blocked, HTTP 451):

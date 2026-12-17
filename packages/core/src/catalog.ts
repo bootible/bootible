@@ -50,6 +50,12 @@ export interface CatalogApp {
   };
   /** Steam Deck install via `flatpak install --user <ref>`. */
   flatpak?: string;
+  /** Steam Deck install from a GitHub release, for an app that isn't on Flathub. */
+  deckRelease?: DeckRelease;
+  /** A service its maker offers as a website, with no app to install (e.g. Amazon
+   *  Luna). Windows and the Steam Deck get a shortcut that opens it in a window
+   *  of its own. Not Android: there it would only be a page open in the browser. */
+  webApp?: { url: string };
   /** A bootible-managed install instead of a single package (e.g. EmuDeck). When
    *  set without winget/flatpak, the app is available on both platforms. */
   module?: string;
@@ -124,9 +130,36 @@ function fdroid(pkg: string): AndroidInstall {
   return { package: pkg, source: { kind: "fdroid" } };
 }
 
+/** A Steam Deck install from a GitHub release asset. */
+export type DeckRelease = {
+  /** "owner/repo". */
+  repo: string;
+  /** Regex (string) matched against asset names. */
+  assetPattern: string;
+  /** Every release of the project is marked a pre-release, which GitHub's
+   *  "latest release" address leaves out. */
+  prerelease?: boolean;
+} & (
+  | {
+      /** A .flatpak bundle: one app, whose runtime comes from Flathub. */
+      kind: "flatpak";
+      /** The application id inside the bundle. */
+      ref: string;
+    }
+  | {
+      /** A program in one file, kept in ~/Applications with a menu entry. */
+      kind: "appimage";
+      /** Its file name there, without ".AppImage". */
+      file: string;
+    }
+);
+
 export interface GithubReleaseInstall {
   /** "owner/repo", e.g. "unknownskl/greenlight". */
   repo: string;
+  /** Every release of the project is marked a pre-release, which GitHub's
+   *  "latest release" address leaves out. */
+  prerelease?: boolean;
   /** Regex (string) matched against asset names, e.g. "^Greenlight-Setup-.*\\.exe$". */
   assetPattern: string;
   /** Silent-install args for the downloaded installer, e.g. "/S" (NSIS). */
@@ -563,6 +596,82 @@ export const CATALOG: readonly CatalogApp[] = [
     ),
   },
 
+  // Launchers for fan-made PC and Android ports of console games. None of them
+  // supplies a game: each asks for the player's own copy.
+  {
+    id: "quiver",
+    name: "Quiver Launcher",
+    category: "Launcher",
+    desc: "Finds, installs and updates fan-made ports of console games; uses your own copies",
+    githubRelease: {
+      repo: "QuiverLauncher/quiver-launcher",
+      assetPattern: "^QuiverLauncher_[\\d.]+_x64-setup\\.exe$",
+      silentArgs: "/S",
+      displayName: "Quiver Launcher*",
+    },
+    deckRelease: {
+      kind: "flatpak",
+      ref: "com.quiverlauncher.QuiverLauncher",
+      repo: "QuiverLauncher/quiver-launcher",
+      assetPattern: "^QuiverLauncher_[\\d.]+_x86_64\\.flatpak$",
+    },
+    android: gh(
+      "com.quiverlauncher.app",
+      "QuiverLauncher/quiver-launcher",
+      "^QuiverLauncher_[\\d.]+_arm64\\.apk$",
+    ),
+  },
+  {
+    id: "decompbuddy",
+    name: "Decomp Buddy",
+    category: "Launcher",
+    desc: "Sets up fan-made ports and decompilations from your own game files",
+    githubRelease: {
+      repo: "TanookiStudios/decomp-buddy",
+      assetPattern: "^Decomp\\.Buddy\\.Setup\\.[\\d.]+\\.exe$",
+      silentArgs: "/S",
+      displayName: "Decomp Buddy*",
+    },
+    deckRelease: {
+      kind: "flatpak",
+      ref: "com.tanookistudios.DecompBuddy",
+      repo: "TanookiStudios/decomp-buddy",
+      assetPattern: "^Decomp\\.Buddy-x86_64\\.flatpak$",
+    },
+    // Only some of its releases carry the Android build; its download page always
+    // links the current one.
+    android: {
+      package: "com.tanookistudios.decompbuddy",
+      source: { kind: "vendor", page: "https://decompbuddy.com/download" },
+    },
+  },
+  {
+    id: "recomplauncher",
+    name: "RecompLauncher",
+    category: "Launcher",
+    desc: "Installs and updates recompiled console games; uses your own copies (beta)",
+    githubRelease: {
+      repo: "elripalda/RecompLauncher",
+      assetPattern: "^RecompLauncher_[\\w.-]+_x64-setup\\.exe$",
+      prerelease: true,
+      silentArgs: "/S",
+      displayName: "RecompLauncher*",
+    },
+    deckRelease: {
+      kind: "appimage",
+      file: "RecompLauncher",
+      repo: "elripalda/RecompLauncher",
+      assetPattern: "^RecompLauncher_[\\w.-]+_amd64\\.AppImage$",
+      prerelease: true,
+    },
+    android: gh(
+      "com.recomplauncher.app",
+      "elripalda/RecompLauncher",
+      "^RecompLauncher_[\\w.-]+_arm64\\.apk$",
+      true,
+    ),
+  },
+
   // ── Game streaming ───────────────────────────────────────────────────────────
   {
     id: "moonlight",
@@ -631,6 +740,15 @@ export const CATALOG: readonly CatalogApp[] = [
     category: "Streaming",
     winget: { id: "NVIDIA.GeForceNow" },
     android: play("com.nvidia.geforcenow"),
+  },
+  {
+    id: "luna",
+    name: "Amazon Luna",
+    category: "Streaming",
+    desc: "Cloud gaming in a browser window; US, Canada and 12 European countries only",
+    // Amazon makes no Luna app for Windows, Linux or Android: it supports Chrome
+    // and Edge (its compatible-devices page, December 2026).
+    webApp: { url: "https://luna.amazon.com/" },
   },
   {
     id: "xbox",
@@ -773,6 +891,41 @@ export const CATALOG: readonly CatalogApp[] = [
       "azahar-emu/azahar",
       "^azahar-android-vanilla-[\\d.]+\\.apk$",
     ),
+  },
+  {
+    id: "azahar-rf",
+    name: "Azahar RF (3DS)",
+    category: "Emulator",
+    desc: "Experimental Azahar fork for Snapdragon (Adreno) devices; installs beside Azahar",
+    // Test builds are azahar-rf-<commit>-rc.apk.
+    android: gh("io.github.rfandango.azahar", "rfandango/azahar-rf", "^azahar-rf-[0-9a-f]+\\.apk$"),
+  },
+  {
+    id: "nx2arm",
+    name: "nx2Arm (Switch)",
+    category: "Emulator",
+    desc: "Rebuilds your own Switch games to run natively on the device (alpha)",
+    android: gh("com.nx.arm", "zFitness/nx2arm", "^nx2arm-v[\\w.-]+\\.apk$"),
+  },
+  {
+    id: "switchunative",
+    name: "SwitchUNative (Switch)",
+    category: "Emulator",
+    desc: "Runs your own Switch games as native ports",
+    android: gh(
+      "dev.nxnative.android.switchu",
+      "aidencantcode/SwitchUNative",
+      "^SwitchUNative-[\\d.]+\\.apk$",
+    ),
+  },
+  {
+    id: "xrecomp",
+    name: "XRecomp (Xbox, PS1, N64, GameCube, GBA)",
+    category: "Emulator",
+    desc: "Rebuilds your own console games to run natively; made on an AYN Thor (experimental)",
+    // Android only: its Windows and Linux builds are typed commands, and the
+    // Windows one needs Python and Visual Studio's build tools.
+    android: gh("fr.adserver.xrecomp.shell", "MisterAlex95/Xrecomp", "^xrecomp-v[\\d.]+\\.apk$"),
   },
   {
     id: "eden",
@@ -1000,19 +1153,22 @@ export const CATALOG: readonly CatalogApp[] = [
   },
 ] as const;
 
-/** True when the app runs on Windows (has a winget install or a module). */
+/** True when the app runs on Windows (any of the Windows install methods). */
 export function onWindows(app: CatalogApp): boolean {
   return (
     Boolean(app.winget) ||
     Boolean(app.module) ||
     Boolean(app.githubRelease) ||
-    Boolean(app.makerDownload)
+    Boolean(app.makerDownload) ||
+    Boolean(app.webApp)
   );
 }
 
-/** True when the app runs on SteamOS (has a flatpak install or a module). */
+/** True when the app runs on SteamOS (any of the Deck install methods). */
 export function onSteamOS(app: CatalogApp): boolean {
-  return Boolean(app.flatpak) || Boolean(app.module);
+  return (
+    Boolean(app.flatpak) || Boolean(app.deckRelease) || Boolean(app.webApp) || Boolean(app.module)
+  );
 }
 
 /** True when the app has an Android build. Modules don't count: a bootible module

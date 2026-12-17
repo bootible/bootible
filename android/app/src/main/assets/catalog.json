@@ -523,6 +523,51 @@
               "prerelease": true
             }
           }
+        },
+        {
+          "id": "quiver",
+          "name": "Quiver Launcher",
+          "desc": "Finds, installs and updates fan-made ports of console games; uses your own copies",
+          "recommended": false,
+          "dualScreen": false,
+          "android": {
+            "package": "com.quiverlauncher.app",
+            "source": {
+              "kind": "github",
+              "repo": "QuiverLauncher/quiver-launcher",
+              "assetPattern": "^QuiverLauncher_[\\d.]+_arm64\\.apk$"
+            }
+          }
+        },
+        {
+          "id": "decompbuddy",
+          "name": "Decomp Buddy",
+          "desc": "Sets up fan-made ports and decompilations from your own game files",
+          "recommended": false,
+          "dualScreen": false,
+          "android": {
+            "package": "com.tanookistudios.decompbuddy",
+            "source": {
+              "kind": "vendor",
+              "page": "https://decompbuddy.com/download"
+            }
+          }
+        },
+        {
+          "id": "recomplauncher",
+          "name": "RecompLauncher",
+          "desc": "Installs and updates recompiled console games; uses your own copies (beta)",
+          "recommended": false,
+          "dualScreen": false,
+          "android": {
+            "package": "com.recomplauncher.app",
+            "source": {
+              "kind": "github",
+              "repo": "elripalda/RecompLauncher",
+              "assetPattern": "^RecompLauncher_[\\w.-]+_arm64\\.apk$",
+              "prerelease": true
+            }
+          }
         }
       ]
     },
@@ -703,6 +748,66 @@
               "kind": "github",
               "repo": "azahar-emu/azahar",
               "assetPattern": "^azahar-android-vanilla-[\\d.]+\\.apk$"
+            }
+          }
+        },
+        {
+          "id": "azahar-rf",
+          "name": "Azahar RF (3DS)",
+          "desc": "Experimental Azahar fork for Snapdragon (Adreno) devices; installs beside Azahar",
+          "recommended": false,
+          "dualScreen": true,
+          "android": {
+            "package": "io.github.rfandango.azahar",
+            "source": {
+              "kind": "github",
+              "repo": "rfandango/azahar-rf",
+              "assetPattern": "^azahar-rf-[0-9a-f]+\\.apk$"
+            }
+          }
+        },
+        {
+          "id": "nx2arm",
+          "name": "nx2Arm (Switch)",
+          "desc": "Rebuilds your own Switch games to run natively on the device (alpha)",
+          "recommended": false,
+          "dualScreen": false,
+          "android": {
+            "package": "com.nx.arm",
+            "source": {
+              "kind": "github",
+              "repo": "zFitness/nx2arm",
+              "assetPattern": "^nx2arm-v[\\w.-]+\\.apk$"
+            }
+          }
+        },
+        {
+          "id": "switchunative",
+          "name": "SwitchUNative (Switch)",
+          "desc": "Runs your own Switch games as native ports",
+          "recommended": false,
+          "dualScreen": false,
+          "android": {
+            "package": "dev.nxnative.android.switchu",
+            "source": {
+              "kind": "github",
+              "repo": "aidencantcode/SwitchUNative",
+              "assetPattern": "^SwitchUNative-[\\d.]+\\.apk$"
+            }
+          }
+        },
+        {
+          "id": "xrecomp",
+          "name": "XRecomp (Xbox, PS1, N64, GameCube, GBA)",
+          "desc": "Rebuilds your own console games to run natively; made on an AYN Thor (experimental)",
+          "recommended": false,
+          "dualScreen": false,
+          "android": {
+            "package": "fr.adserver.xrecomp.shell",
+            "source": {
+              "kind": "github",
+              "repo": "MisterAlex95/Xrecomp",
+              "assetPattern": "^xrecomp-v[\\d.]+\\.apk$"
             }
           }
         },
@@ -923,6 +1028,7 @@
   "vendorPageHosts": [
     "buildbot.libretro.com",
     "www.ppsspp.org",
-    "stable.eden-emu.dev"
+    "stable.eden-emu.dev",
+    "decompbuddy.com"
   ]
 }
