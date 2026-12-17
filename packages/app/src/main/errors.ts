@@ -33,11 +33,16 @@ export function thisComputer(os: HostOs): string {
   return os === "windows" ? "this PC" : os === "mac" ? "this Mac" : "this computer";
 }
 
-const FALLBACK: Record<ErrorContext, string | ((os: HostOs) => string)> = {
-  "usb-write":
-    "Writing the USB drive failed. Check the drive is still plugged in, then press Write again.",
-  "deck-write":
-    "Writing the USB drive failed. Check the drive is still plugged in, then press Write again.",
+/** A write that failed for a reason no rule knows. What the system said is under
+ *  "Show details", when it said anything. */
+const writeFailed = (_os: HostOs, raw: string): string =>
+  raw
+    ? "Writing the USB drive failed. Show details has the reason. Check the drive is still plugged in, then press Write again."
+    : "Writing the USB drive failed. Check the drive is still plugged in, then press Write again.";
+
+const FALLBACK: Record<ErrorContext, string | ((os: HostOs, raw: string) => string)> = {
+  "usb-write": writeFailed,
+  "deck-write": writeFailed,
   format:
     "Formatting the drive failed. Close anything using it, check it isn't write-protected, then try again.",
   "disk-list": "Couldn't read the connected drives. Press Retry.",
@@ -111,8 +116,23 @@ export const MAC_PRIVACY_SETTINGS: ErrorLink = {
 export const MAC_PASSWORD_DECLINED =
   "The macOS password prompt was cancelled, so nothing was written. Press Write again and enter your Mac's password.";
 
+/** The Linux password prompt was closed. */
+export const LINUX_PASSWORD_DECLINED =
+  "The password prompt was closed, so nothing was written. Press Write again and enter your password.";
+
+/** One of bootible's own sentences about a write that never began, and nothing
+ *  else: the writers all word it this way. */
+const OWN_WORDS = /^[^\n]*, so nothing was written\.[^\n]*$/;
+
 // Order matters: the first match wins, so the specific shapes come first.
 const RULES: Rule[] = [
+  {
+    // Already says what happened, so it is the message. The fallback would hide
+    // it under the details and guess at a loose drive instead.
+    test: OWN_WORDS,
+    only: ["usb-write", "deck-write"],
+    message: (raw) => raw,
+  },
   {
     // Ahead of every rule that reads the system's own words: they follow in the
     // same text, and "no such device" here is a drive that stopped answering.
@@ -260,7 +280,7 @@ export function explain(context: ErrorContext, error: unknown, os: HostOs = host
       : rule.message(raw, os)
     : typeof fallback === "string"
       ? fallback
-      : fallback(os);
+      : fallback(os, raw);
   return {
     message,
     ...(raw && raw !== message ? { detail: raw } : {}),

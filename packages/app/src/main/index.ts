@@ -1,3 +1,4 @@
+import "./network";
 import { join } from "node:path";
 import { CHANNELS } from "@bootible/core";
 import { app, BrowserWindow, ipcMain, nativeTheme, screen, shell } from "electron";
@@ -29,6 +30,14 @@ const windowStateFile = (): string => join(app.getPath("userData"), "window-stat
 const themeFile = (): string => join(app.getPath("userData"), "theme.json");
 const windowBackground = (): string =>
   nativeTheme.shouldUseDarkColors ? WINDOW_BACKGROUND.dark : WINDOW_BACKGROUND.light;
+
+/** The window and taskbar icon, where the system has no other way to find it.
+ *  Windows and macOS take it from the installed app. An AppImage installs
+ *  nothing, so on Linux the window has to carry it. */
+function windowIcon(): { icon?: string } {
+  if (!app.isPackaged) return { icon: join(repoRoot, "packages/app/build/icon-512.png") };
+  return process.platform === "linux" ? { icon: join(process.resourcesPath, "icon.png") } : {};
+}
 
 /** Remember the window's size and position across launches. */
 function persistBounds(win: BrowserWindow): void {
@@ -81,8 +90,7 @@ function createWindow(): void {
     autoHideMenuBar: true,
     // The renderer's --bg token, so there is no colour jump before first paint.
     backgroundColor: windowBackground(),
-    // Dev window/taskbar icon (packaged builds use the .ico baked into the exe).
-    ...(app.isPackaged ? {} : { icon: join(repoRoot, "packages/app/build/icon-512.png") }),
+    ...windowIcon(),
     webPreferences: {
       preload: join(__dirname, "../preload/index.mjs"),
       sandbox: false,

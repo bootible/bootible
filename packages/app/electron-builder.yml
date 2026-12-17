@@ -83,6 +83,9 @@ linux:
   # build-cabextract.sh build them into vendor/ first; both are GPLv3, so their
   # licences and source ship beside them.
   extraResources:
+    # The window's icon (windowIcon in src/main/index.ts).
+    - from: build/icon-512.png
+      to: icon.png
     - from: vendor/wimlib/linux-${arch}
       to: wimlib
     - from: vendor/wimlib/source

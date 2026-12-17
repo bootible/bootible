@@ -16,6 +16,7 @@ import {
   type ErrorContext,
   explain,
   type HostOs,
+  LINUX_PASSWORD_DECLINED,
   MAC_PASSWORD_DECLINED,
   UAC_DECLINED,
 } from "./errors";
@@ -23,6 +24,13 @@ import type { JobOutcome } from "./jobs";
 
 /** What a writer script throws when it sees the cancel flag (see resources/*.ps1). */
 export const CANCEL_SENTINEL = "BOOTIBLE_CANCELLED";
+
+/** What the Mac and Linux writers throw when a cancel stops the write itself. */
+export class WriteCancelled extends Error {
+  constructor(readonly erased: boolean) {
+    super(CANCEL_SENTINEL);
+  }
+}
 /** How long to wait for the first progress line before nudging about the prompt. */
 export const PROMPT_WAIT_MS = 45_000;
 /** How long with no progress line before saying the write looks stalled. */
@@ -259,7 +267,7 @@ const PROMPT_COPY: Record<
   // it writes, so these show only if the runner can't start.
   linux: {
     waiting: "Still waiting for the USB writer to start.",
-    declined: "The password prompt was closed, so nothing was written.",
+    declined: LINUX_PASSWORD_DECLINED,
     noStart: "The USB writer couldn't start, so nothing was written. Press Write again.",
     stillOpen: "If a password prompt is still open, close it.",
   },
@@ -289,7 +297,12 @@ export function createWriterMonitor(o: WriterMonitorOptions): WriterMonitor {
     o.onEnd(outcome, event.message);
   };
   const stopMessage = (): string =>
-    lastPct >= o.eraseFromPct ? STOP_AFTER_ERASE : STOP_BEFORE_ERASE;
+    lastPct >= o.eraseFromPct
+      ? STOP_AFTER_ERASE
+      : // The Linux writer asks for the password part-way, so its prompt can be open now.
+        o.host === "linux"
+        ? `${STOP_BEFORE_ERASE} ${copy.stillOpen}`
+        : STOP_BEFORE_ERASE;
 
   return {
     get started() {

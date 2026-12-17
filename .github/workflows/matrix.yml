@@ -348,20 +348,23 @@ jobs:
         # the user and only the generated script runs as root, through sudo here
         # and the password prompt in the app. It writes only to loop devices it
         # attached itself.
+        # The sysctl is what desktop systems ship with; the runner has it off.
         if: matrix.host.writer == 'losetup'
         shell: bash
         run: |
+          sudo sysctl fs.protected_regular=2
           sudo apt-get install -y --no-install-recommends gdisk dosfstools exfatprogs
           npx tsx test/matrix/hosts/linux-writer.mts
       - name: Write every stick through the packaged app
         # The same, but written by the app's own runner in Node mode, as the app starts it.
         # udisks lets the person sitting at a desktop open an ISO without a
-        # password. A runner has nobody at a desktop, so a rule lets its user do it.
+        # password, and pkexec asks them for theirs. A runner has nobody at a
+        # desktop, so a rule lets its user do both.
         if: matrix.host.writer == 'losetup'
         shell: bash
         run: |
-          sudo apt-get install -y --no-install-recommends udisks2 genisoimage
-          echo 'polkit.addRule(function(action, subject) { if (action.id.indexOf("org.freedesktop.udisks2.") === 0 && subject.user === "'"$USER"'") return polkit.Result.YES; });' |
+          sudo apt-get install -y --no-install-recommends udisks2 genisoimage pkexec
+          echo 'polkit.addRule(function(action, subject) { if ((action.id.indexOf("org.freedesktop.udisks2.") === 0 || action.id === "org.freedesktop.policykit.exec") && subject.user === "'"$USER"'") return polkit.Result.YES; });' |
             sudo tee /etc/polkit-1/rules.d/10-udisks-runner.rules
           sudo systemctl restart polkit udisks2
           npx tsx test/matrix/hosts/linux-writer.mts --app "$APP_DIR"

@@ -3,20 +3,26 @@
 //
 // Runs as an ordinary user with passwordless sudo, as CI's runners have, so the
 // split the app relies on is tested: the table and files are worked out as the
-// user and only the generated script runs as root (through sudo here, through
-// the password prompt in the app). With --app, each stick is written by the
+// user and only the generated script runs as root, through sudo. With --app, each stick is written by the
 // packaged app's own binary running linux-writer-runner.js in Node mode on a
 // job file, as the app starts it, and the result is read from its progress lines.
+// The app's own pkexec runs the script then: a polkit rule stands in for the
+// person typing their password.
 //
 // For each target: builds its media plan with core, attaches a blank image file
 // as a loop device, writes the plan to that device, then checks the table, file
 // system, label and files against the plan. It only ever writes to loop devices
-// it attached itself. A Windows install stick is written through the packaged app
+// it attached itself. The run's files sit directly in /tmp, as the app's do: on
+// most systems root can't write to another user's file there, which an earlier
+// version of the writer did and this check, using a folder of its own, missed.
+// A stand-in for a desktop runs during every write, mounting each file system as
+// soon as udev announces it, as Cinnamon does.
+// Each write is also cancelled part-way once, and must stop. A Windows install stick is written through the packaged app
 // only, which brings the Windows files: from a small stand-in ISO, opened through
 // udisks as the app does, with its image split into small parts. The WiFi driver
 // is the real one from Microsoft's catalog; if that can't be reached the driver
 // is reported as not checked.
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import {
   appendFileSync,
@@ -25,6 +31,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
@@ -35,6 +42,7 @@ import { writePlanToLinuxDisk } from "../../../packages/app/src/main/linux-disk-
 import { readDiskseq } from "../../../packages/app/src/main/linux-disks.ts";
 import { gptParts } from "../../../packages/app/src/main/linux-image-writer.ts";
 import type { PlanWriteReport } from "../../../packages/app/src/main/plan-table.ts";
+import { WriteCancelled } from "../../../packages/app/src/main/writer-monitor.ts";
 import { fatPathProblem } from "../l1/fat.mts";
 import { STICK_PAYLOADS } from "../l1/payloads.mts";
 import { hashSectors, MiB, SECTOR, sparseFile, standInRecoveryImage } from "../stand-in.mts";
@@ -160,6 +168,80 @@ function checkDisk(
   }
 }
 
+/** The run's files, where the app puts them (elevated-writer.ts). */
+function runFiles(): { progressFile: string; cancelFile: string; lockFile: string } {
+  const base = join(tmpdir(), `bootible-run-${randomBytes(6).toString("hex")}`);
+  return { progressFile: `${base}.ndjson`, cancelFile: `${base}.cancel`, lockFile: `${base}.lock` };
+}
+
+const DESKTOP = `
+echo $$ > "$2/pid"
+udevadm monitor --udev --subsystem-match=block --property | while IFS= read -r line; do
+  case "$line" in
+    UDEV*) dev=; fs=;;
+    DEVNAME=*) dev=\${line#*=};;
+    ID_FS_TYPE=*) fs=\${line#*=};;
+    "") case "$dev" in "$1"p*) if [ -n "$fs" ]; then
+          at="$2/\${dev##*/}"; mkdir -p "$at"; mountpoint -q "$at" || { mount "$dev" "$at" && echo "$dev" >> "$2/mounted"; }
+        fi;; esac;;
+  esac
+done`;
+
+/** A desktop that mounts whatever appears on \`dev\`. stop() ends it and unmounts
+ *  everything; it returns what had been mounted. */
+function startDesktop(dev: string, work: string): { stop(): string[] } {
+  const at = mkdtempSync(join(work, "desktop-"));
+  spawn("sudo", ["-n", "setsid", "bash", "-c", DESKTOP, "desktop", dev, at], { stdio: "ignore" });
+  sh("bash", ["-c", 'for _ in $(seq 100); do [ -s "$1" ] && sleep 0.5 && exit; sleep 0.05; done; exit 1', "wait", join(at, "pid")]);
+  return {
+    stop() {
+      spawnSync("sudo", ["-n", "kill", "--", `-${readFileSync(join(at, "pid"), "utf8").trim()}`]);
+      for (const name of readdirSync(at)) {
+        if (name !== "pid" && name !== "mounted") spawnSync("sudo", ["-n", "umount", join(at, name)]);
+      }
+      const log = join(at, "mounted");
+      return existsSync(log) ? readFileSync(log, "utf8").trim().split("\n") : [];
+    },
+  };
+}
+
+/** Ask to cancel once the progress file holds `text`. The write blocks this
+ *  process, so a small shell loop watches. */
+function cancelWhen(text: string, progressFile: string, cancelFile: string): () => void {
+  const loop = 'while sleep 0.01; do grep -qs "$1" "$2" && { touch "$3"; exit; }; done';
+  const watcher = spawn("bash", ["-c", loop, "watch", text, progressFile, cancelFile], { stdio: "ignore" });
+  return () => void watcher.kill();
+}
+
+/** Cancel before the erase, then just after it begins. Both must stop the write,
+ *  and each must know whether the stick was erased. */
+function checkCancel(
+  write: () => unknown,
+  progressFile: string,
+  cancelFile: string,
+  check: (ok: boolean, message: string) => void,
+): void {
+  const stopped = (): unknown => {
+    try {
+      write();
+      return undefined;
+    } catch (error) {
+      return error;
+    } finally {
+      rmSync(cancelFile, { force: true });
+    }
+  };
+  writeFileSync(cancelFile, "");
+  const before = stopped();
+  check(before instanceof WriteCancelled && !before.erased, `a cancel before the erase gave: ${before}`);
+  check(!readFileSync(progressFile, "utf8").includes("Erasing"), "a cancelled write erased the stick");
+
+  const stopWatching = cancelWhen("Erasing", progressFile, cancelFile);
+  const during = stopped();
+  stopWatching();
+  check(during instanceof WriteCancelled && during.erased, `a cancel after the erase began gave: ${during}`);
+}
+
 /** Write through the packaged app's runner, as the app starts it, and return the report read back from the disk. */
 function writeViaApp(
   app: string,
@@ -175,7 +257,7 @@ function writeViaApp(
   const job = {
     disk: dev,
     diskseq: readDiskseq(basename(dev)),
-    elevate: "sudo",
+    elevate: "pkexec",
     plan,
     ...(baseImage ? { image: { path: baseImage } } : {}),
     ...(media
@@ -190,23 +272,34 @@ function writeViaApp(
       : {}),
     ownerUid: process.getuid?.() ?? 0,
     ownerGid: process.getgid?.() ?? 0,
-    progressFile: join(work, "run.ndjson"),
-    cancelFile: join(work, "run.cancel"),
-    lockFile: join(work, "run.lock"),
+    ...runFiles(),
     eraseFromPct: 47,
   };
   writeFileSync(join(work, "job.json"), JSON.stringify(job), { mode: 0o600 });
-  writeFileSync(job.progressFile, "");
   const runner = join(app, "resources/app.asar/out/main/linux-writer-runner.js");
-  const ran = spawnSync(join(app, "bootible"), [runner, join(work, "job.json")], {
-    env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
-    encoding: "utf8",
-  });
-  const lines = readFileSync(job.progressFile, "utf8")
-    .split("\n")
-    .filter(Boolean)
-    .map((l) => JSON.parse(l) as { pct: number; message: string; status: string });
-  const last = lines.at(-1);
+  const runApp = () => {
+    writeFileSync(job.progressFile, "");
+    const ran = spawnSync(join(app, "bootible"), [runner, join(work, "job.json")], {
+      env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
+      encoding: "utf8",
+    });
+    const lines = readFileSync(job.progressFile, "utf8")
+      .split("\n")
+      .filter(Boolean)
+      .map((l) => JSON.parse(l) as { pct: number; message: string; status: string });
+    return { ran, lines, last: lines.at(-1) };
+  };
+  if (media) {
+    const stopWatching = cancelWhen("Copying Windows media", job.progressFile, job.cancelFile);
+    const { last } = runApp();
+    stopWatching();
+    rmSync(job.cancelFile, { force: true });
+    check(
+      last?.status === "cancelled" && last.message.includes("was erased and is not finished"),
+      `a cancel during the copy gave: ${last?.status} ${last?.message}`,
+    );
+  }
+  const { ran, lines, last } = runApp();
   check(!existsSync(job.lockFile), "the runner left its lock file behind");
   check(last?.status === "done", `the runner did not finish: ${last?.message ?? `exit ${ran.status} ${ran.stderr}`}`);
   const pcts = lines.map((l) => l.pct);
@@ -250,25 +343,38 @@ function writeAndCheck(target: string, plan: MediaPlan, app?: string): string[] 
   const dev = sh("losetup", ["--find", "--show", "--partscan", image], true).trim();
   let report: PlanWriteReport | undefined;
   let windows: ReturnType<typeof writeViaApp>["windows"];
+  const desktop = startDesktop(dev, work);
+  let desktopMounted: string[] | undefined;
   try {
     console.log(`${target}: writing ${plan.media} to ${dev}${app ? " through the packaged app" : ""}`);
     if (app) {
       ({ report, windows } = writeViaApp(app, plan, dev, image, work, recovery, check));
     } else {
-      const progressFile = join(work, "run.ndjson");
-      writeFileSync(progressFile, "");
-      report = writePlanToLinuxDisk({
-        plan,
-        disk: dev,
-        diskseq: readDiskseq(basename(dev)),
-        baseImage: recovery,
-        progressFile,
-        eraseFromPct: 47,
-        elevate: "sudo",
-      });
+      const { progressFile, cancelFile } = runFiles();
+      const write = () => {
+        writeFileSync(progressFile, "");
+        return writePlanToLinuxDisk({
+          plan,
+          disk: dev,
+          diskseq: readDiskseq(basename(dev)),
+          baseImage: recovery,
+          progressFile,
+          cancelFile,
+          eraseFromPct: 47,
+          elevate: "sudo",
+        });
+      };
+      checkCancel(write, progressFile, cancelFile, check);
+      report = write();
+      check(/"pct":95/.test(readFileSync(progressFile, "utf8")), "the script's progress did not reach the app");
     }
+    // The desktop gets the finished stick: without this a broken stand-in would pass.
+    sh("bash", ["-c", 'for _ in $(seq 100); do grep -qx "$1" "$2"/desktop-*/mounted 2>/dev/null && exit; sleep 0.1; done; true', "wait", partitionNode(dev, report.partition.index), work]);
+    desktopMounted = desktop.stop();
+    check(desktopMounted.includes(partitionNode(dev, report.partition.index)), "the desktop was not told about the finished stick");
     checkDisk(plan, dev, image, report, work, check, windows);
   } finally {
+    if (!desktopMounted) desktop.stop();
     sh("losetup", ["--detach", dev], true);
   }
   if (report && plan.base) {
@@ -289,6 +395,10 @@ const appAt = args.indexOf("--app");
 const app = appAt >= 0 ? args.splice(appAt, 2)[1] : undefined;
 if (appAt >= 0 && !app) {
   console.error("--app needs the unpacked app folder");
+  process.exit(2);
+}
+if (readFileSync("/proc/sys/fs/protected_regular", "utf8").trim() === "0") {
+  console.error("Run `sudo sysctl fs.protected_regular=2` first. Desktop systems have it on, and the writer has to work with it.");
   process.exit(2);
 }
 const targets = args.length > 0 ? args : Object.keys(STICK_PAYLOADS);

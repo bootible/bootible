@@ -145,6 +145,9 @@ export function WriteFlow(o: WriteFlowOptions): WriteFlowHandle {
           });
         }
       : undefined,
+    // It only clears the failure: writing again erases again, and each erase is
+    // confirmed with the box that gets the focus.
+    retryLabel: "Dismiss",
     onRetry: () => {
       panel.reset();
       if (picker.selectedDisk()) confirm.focus();

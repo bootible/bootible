@@ -13,7 +13,6 @@ This runs bootible's Linux app on the Deck and writes USB sticks from it. Nothin
 
 - **The stick gets erased.** Plug in only the one you mean to use, and check the name bootible shows for it.
 - **A stick that already holds bootible's Windows installer erases whatever starts from it.** If you use one, don't restart the Deck with it plugged in until test 3 has written over it.
-- **Cancel** works until you enter the password. After that the write carries on to the end, even though bootible says **Stopping**.
 - **Don't choose a reinstall option** if you ever start the Deck from the SteamOS stick. This plan never asks you to.
 
 ## What you need
@@ -40,7 +39,7 @@ This runs bootible's Linux app on the Deck and writes USB sticks from it. Nothin
    - **Pass:** the bootible window opens and fits the screen, with nothing cut off at the bottom.
 3. Choose **Continue without an account**, and leave it open until a bar offers **Restart to update**. Press it.
    - **Pass:** bootible closes and opens again by itself, and the bar is gone.
-   - **If no bar appears:** note it, download the AppImage from [release 2.0.0-alpha.3](https://github.com/bootible/bootible/releases/tag/v2.0.0-alpha.3) and carry on with that.
+   - **If no bar appears:** note it, download the AppImage from [release 2.0.0-alpha.4](https://github.com/bootible/bootible/releases/tag/v2.0.0-alpha.4) and carry on with that. Alpha.2 and alpha.3 can't write a stick on Linux.
 
 ## 3. A setup stick
 
@@ -55,9 +54,11 @@ This runs bootible's Linux app on the Deck and writes USB sticks from it. Nothin
 
 ## 4. A SteamOS stick
 
-1. Open the **Full reimage** tab, choose the stick, tick the box and press **Write USB**.
-   - **Pass:** it downloads SteamOS, writes it and ends with **USB ready**.
-2. Optional: shut the Deck down, hold **Volume Down**, press **Power** and choose the USB stick.
+1. Open the **Full reimage** tab, choose the stick, tick the box and press **Write USB**. Enter the password, and press **Cancel** while it says **Writing SteamOS to the USB drive**.
+   - **Pass:** it stops, and says the USB drive was erased and is not finished.
+2. Write it again and let it finish.
+   - **Pass:** it doesn't download SteamOS again, writes it and ends with **USB ready**.
+3. Optional: shut the Deck down, hold **Volume Down**, press **Power** and choose the USB stick.
    - **Pass:** it starts into SteamOS recovery. **Choose nothing there.** Shut down, unplug the stick and start the Deck as normal.
 
 On Linux, bootible checks the setup files it wrote but not the SteamOS image itself, so starting from the stick is the only proof the image is good.

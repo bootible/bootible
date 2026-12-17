@@ -16,7 +16,6 @@ The Linux app has passed its automated tests, but nobody has used it on a real L
 - **The stick gets erased several times.** Use one with nothing on it that you want, and unplug every other USB drive first.
 - **Never start or restart a computer with the stick from test 5 plugged in.** It is a Windows installer that erases the computer it starts on, without asking. Test 6 writes over it, so do 5 and 6 in one sitting. If you have to stop in between, unplug the stick and label it.
 - bootible doesn't change your PC, apart from the files it downloads and Moonlight if you do test 7.
-- **Cancel** works until you enter your password. After that the write carries on to the end, even though bootible says **Stopping**. We know about that one.
 - Use made-up names and passwords in the app. They are written onto the stick.
 
 ## What you need
@@ -45,7 +44,7 @@ Start with the older version, so you can see it update to the new one.
 4. Choose **Continue without an account**. You should see **What are you setting up?**
 5. Leave it open while it downloads the new version, until a bar offers **Restart to update**. Press it.
    - **Pass:** bootible closes and opens again by itself, and the bar is gone.
-   - **If no bar appears:** say so in your report, then download the AppImage from [release 2.0.0-alpha.3](https://github.com/bootible/bootible/releases/tag/v2.0.0-alpha.3) and carry on with that. **Don't do the tests below on alpha.2.**
+   - **If no bar appears:** say so in your report, then download the AppImage from [release 2.0.0-alpha.4](https://github.com/bootible/bootible/releases/tag/v2.0.0-alpha.4) and carry on with that. **Don't do the tests below on alpha.2 or alpha.3: neither can write a stick on Linux.**
 6. Close bootible and open it again.
    - **Pass:** it goes straight to **What are you setting up?** without asking you to sign in.
 
@@ -79,11 +78,13 @@ This is the most important test. **Read the warning at the top again before you 
 2. Choose the base **Raw Windows** and continue to **Access**. Enter a made-up Windows username, such as `sam`, and leave Wi-Fi off. Continue to **Build media**.
 3. On **Build USB**, choose a language, choose the stick, tick the box and press **Write USB**. While it says it's downloading the Windows 11 ISO, press **Cancel**.
    - **Pass:** it stops, and says nothing on the USB drive was changed.
-4. Tick the box and press **Write USB** again, and let it finish.
-   - **Pass:** it downloads Windows from Microsoft, then prepares it, then asks for your password, then writes and checks the stick. It ends with **USB ready**.
+4. Tick the box and press **Write USB** again. Enter your password, and press **Cancel** while it says **Copying Windows media to the USB drive**.
+   - **Pass:** it stops, and says the USB drive was erased and is not finished.
+5. Tick the box and press **Write USB** once more, and let it finish. It shouldn't download Windows again.
+   - **Pass:** it asks for your password once, writes and checks the stick, and ends with **USB ready**.
    - Note how long the password window waits. If you were away and it closed by itself, say so.
    - If Microsoft refuses the download, copy the message. That can happen, and it's Microsoft's limit, not your PC.
-5. Press **Eject**, unplug the stick and plug it back in.
+6. Press **Eject**, unplug the stick and plug it back in.
    - **Pass:** the drive holds `setup.exe`, `autounattend.xml`, and a `sources` folder with `install.swm` and at least one more file like `install2.swm`.
 
 **Leave your PC running and go straight to test 6.**
@@ -131,6 +132,7 @@ Stick (make and size):
 4  Setup stick:            pass / fail
 5  Windows stick:          pass / fail
 5  Cancel the download:    pass / fail
+5  Cancel the write:       pass / fail
 6  SteamOS stick:          pass / fail
 7  Moonlight:              pass / fail / skipped
 

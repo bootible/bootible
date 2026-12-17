@@ -10,6 +10,7 @@
  * writer's (mac-writer-job.ts). No Electron here: only Node and the writer
  * modules, bundled by electron-vite as their own entry.
  */
+import "./network";
 import { execFileSync } from "node:child_process";
 import {
   appendFileSync,
@@ -118,11 +119,13 @@ async function main(): Promise<void> {
           baseImage: o.baseImage,
           extra: o.extra,
           progressFile: job.progressFile,
+          cancelFile: job.cancelFile,
           eraseFromPct: job.eraseFromPct,
           elevate: job.elevate ?? "pkexec",
         }),
       pid: process.pid,
       startMessage: "Getting ready",
+      asksBeforeErasing: true,
       windows: {
         isoLink: async (choice) =>
           windowsIsoLink(choice, await currentFidoData(async (url) => (await fetch(url)).text())),

@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ADJUSTING,
@@ -264,6 +266,45 @@ describe("moving with the D-pad", () => {
     pad.tap({ direction: "up" });
     pad.tap({ direction: "left" });
     expect(document.activeElement).toBe(only);
+  });
+
+  it("goes through the page before a bar that stays in view over it", () => {
+    // The bar covers part of the list, so its button is nearer than the next row.
+    const row = add(main, "button", [0, 300, 100, 40], "row");
+    const last = add(main, "button", [0, 400, 100, 40], "last row");
+    const bar = document.createElement("div");
+    bar.dataset.pinned = "";
+    main.append(bar);
+    const done = add(bar, "button", [0, 350, 100, 40], "Done");
+    row.focus();
+    const pad = controller();
+    pad.tap({ direction: "down" });
+    expect(document.activeElement).toBe(last);
+    // At the end of the page, scrolled so the bar is under the last row.
+    place(row, [0, 200, 100, 40]);
+    place(last, [0, 300, 100, 40]);
+    pad.tap({ direction: "down" });
+    expect(document.activeElement).toBe(done);
+    pad.tap({ direction: "up" });
+    expect(document.activeElement).toBe(last);
+  });
+
+  it("the app's own title and notice bars stay in view, and say so", () => {
+    // They sit outside the part that scrolls. Unmarked, the title bar took focus
+    // from a list whose earlier rows had scrolled out above it.
+    const page = new DOMParser().parseFromString(
+      readFileSync(join(__dirname, "../../index.html"), "utf8"),
+      "text/html",
+    );
+    const views = page.querySelector(".views");
+    for (const bar of [".sysbar", "#earlier-write", "#app-update"]) {
+      const el = page.querySelector(bar);
+      expect(views?.contains(el), bar).toBe(false);
+      expect(el?.hasAttribute("data-pinned"), bar).toBe(true);
+    }
+    for (const foot of page.querySelectorAll(".wizard-foot")) {
+      expect(foot.hasAttribute("data-pinned"), foot.id).toBe(true);
+    }
   });
 
   it("reaches a control drawn over another, the way its middle lies and no other", () => {

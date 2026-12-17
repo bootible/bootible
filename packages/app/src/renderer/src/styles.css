@@ -85,6 +85,10 @@
   --shell-chrome: 136px;
   /* A row of choice cards narrower than this stacks into one column. */
   --stack-below: 620px;
+  /* The narrowest an option card gets before the cards go into one column. */
+  --card-min: 220px;
+  /* The wizard's bar with Back and Continue: its padding, a button and a line. */
+  --wizard-foot: calc(var(--control-lg) + 2 * var(--space-4) + 1px);
 
   /* Radius and control heights */
   --radius-sm: 6px;
@@ -195,24 +199,28 @@ body {
   scrollbar-gutter: stable both-edges;
 }
 
-/* a slim, themed scrollbar — only shows when content actually overflows */
-.views::-webkit-scrollbar {
+/* a slim, themed scrollbar — only shows when content actually overflows. Every
+   scrolling area has it: Linux draws its own as a light bar with arrows. The
+   clear border is what slims the thumb, on any background. */
+::-webkit-scrollbar {
   width: 10px;
+  height: 10px;
 }
 
-.views::-webkit-scrollbar-track {
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
   background: transparent;
 }
 
-.views::-webkit-scrollbar-thumb {
-  background: var(--line);
-  border-radius: var(--radius-sm);
-  border: 3px solid var(--bg);
+::-webkit-scrollbar-thumb {
+  background: var(--line) content-box;
+  border-radius: var(--radius-lg);
+  border: 3px solid transparent;
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .views::-webkit-scrollbar-thumb:hover {
-    background: var(--muted);
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: var(--muted);
   }
 }
 

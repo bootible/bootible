@@ -5,8 +5,8 @@
  * password prompt, and tails the progress file the job appends to.
  *
  * Progress lines are the Windows scripts' JSON lines ({pct, message, status}).
- * The cancel flag is a file, checked before anything is written and while the
- * image downloads; the disk write itself can't be stopped part-way.
+ * The cancel flag is a file, checked before anything is written, while the image
+ * downloads and as the disk is written and read back.
  */
 import { join } from "node:path/posix";
 import type { MediaPlan } from "@bootible/core";
@@ -15,7 +15,7 @@ import { driverMissNote } from "./update-catalog";
 import { mergeAt, type VolumeDir } from "./volume-files";
 import type { IsoChoice } from "./windows-iso-link";
 import type { InstallImage, WindowsMediaStage } from "./windows-media";
-import { CANCEL_SENTINEL } from "./writer-monitor";
+import { CANCEL_SENTINEL, WriteCancelled } from "./writer-monitor";
 
 export interface MacWriterJob {
   /** The whole disk, as /dev/diskN on a Mac or /dev/sdX on Linux. */
@@ -94,6 +94,8 @@ export interface MacWriterDeps {
   /** The first progress line. A Mac's runner starts once the password is given;
    *  the Linux runner asks for it later, just before it writes. */
   startMessage?: string;
+  /** The Linux writer asks for the password, then says itself when it erases. */
+  asksBeforeErasing?: boolean;
 }
 
 const MB = 1024 ** 2;
@@ -104,7 +106,9 @@ export async function runMacWriterJob(job: MacWriterJob, d: MacWriterDeps): Prom
   const stopIfCancelled = () => {
     if (d.exists(job.cancelFile)) throw new Error(CANCEL_SENTINEL);
   };
-  let erasing = false;
+  const stopPartWay = () => {
+    if (d.exists(job.cancelFile)) throw new WriteCancelled(true);
+  };
 
   if (d.exists(job.cancelFile)) {
     say(0, "Cancelled before anything was written.", "cancelled");
@@ -131,8 +135,7 @@ export async function runMacWriterJob(job: MacWriterJob, d: MacWriterDeps): Prom
     const extra = media ? stageWindows(job, media, d, say) : undefined;
     stopIfCancelled();
 
-    erasing = true;
-    say(job.eraseFromPct, "Erasing the USB drive");
+    if (!d.asksBeforeErasing) say(job.eraseFromPct, "Erasing the USB drive");
     let shown = job.eraseFromPct;
     let checked = -1;
     const copying = "Copying Windows media to the USB drive";
@@ -141,17 +144,18 @@ export async function runMacWriterJob(job: MacWriterJob, d: MacWriterDeps): Prom
       disk: job.disk,
       baseImage,
       extra,
-      onFiles: extra
-        ? (done, total) => {
-            const pct =
-              job.eraseFromPct + Math.floor((done / Math.max(total, 1)) * (95 - job.eraseFromPct));
-            if (pct > shown) {
-              shown = pct;
-              say(pct, copying);
-            }
-          }
-        : undefined,
+      onFiles: (done, total) => {
+        stopPartWay();
+        if (!extra) return;
+        const pct =
+          job.eraseFromPct + Math.floor((done / Math.max(total, 1)) * (95 - job.eraseFromPct));
+        if (pct > shown) {
+          shown = pct;
+          say(pct, copying);
+        }
+      },
       onProgress: (done, total) => {
+        stopPartWay();
         const pct =
           job.eraseFromPct + Math.floor((done / Math.max(total, 1)) * (90 - job.eraseFromPct));
         if (pct > shown) {
@@ -162,6 +166,7 @@ export async function runMacWriterJob(job: MacWriterJob, d: MacWriterDeps): Prom
       // Reading back can take as long as writing did, so its own percentage is
       // in the message: each line also shows the write has not stalled.
       onCheck: (done, total) => {
+        stopPartWay();
         const part = Math.floor((done / Math.max(total, 1)) * 100);
         if (part > checked) {
           checked = part;
@@ -172,7 +177,13 @@ export async function runMacWriterJob(job: MacWriterJob, d: MacWriterDeps): Prom
     say(100, "Done. The USB drive is ready.", "done");
   } catch (error) {
     const message = (error as Error).message;
-    if (message === CANCEL_SENTINEL && !erasing) {
+    if (error instanceof WriteCancelled && error.erased) {
+      say(
+        0,
+        "Cancelled. The USB drive was erased and is not finished, so write it again before you use it.",
+        "cancelled",
+      );
+    } else if (message === CANCEL_SENTINEL) {
       say(0, "Cancelled. Nothing on the USB drive was changed.", "cancelled");
     } else {
       say(0, `Failed: ${message}`, "error");
