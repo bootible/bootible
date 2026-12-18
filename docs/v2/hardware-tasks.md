@@ -74,7 +74,10 @@ Shipped 5 Dec 2026. The capture session comes first; the rest waits on it.
     Background: Each emulator's settings file has to be read from the device first. The capture finds and pulls settings-shaped files from each emulator's `Android/data` folder and the shared RetroArch, ES-DE and PPSSPP folders. Settings kept in an app's private storage cannot be read over ADB without root.
 34. [ ] **Auto-rotate and wallpapers.** Read on a Thor (firmware V1.0.0.492, Android 13):
     - [x] **Auto-rotate.** One setting for the whole device, `system/accelerometer_rotation` (it read 1, on). The PC app has an **Auto-rotate screen** choice, Off unless changed. Not yet run on the Thor by the app.
-    - [ ] **Wallpaper and lock screen.** Android holds one home wallpaper and draws it on both screens (`dumpsys wallpaper` lists display 0 and display 4 under the same wallpaper), and no separate lock-screen wallpaper was set. `cmd wallpaper` can only dim, so a picture cannot be set over ADB alone: an app on the device has to do it. Android 13 has no wallpaper per screen; a different picture on each would need a live wallpaper of bootible's own. Not built.
+    - [ ] **Wallpaper and lock screen.** Not built. What was read:
+        - Android holds one home wallpaper and draws it on both screens (`dumpsys wallpaper` lists display 0 and display 4 under the same wallpaper). No separate lock-screen wallpaper was set.
+        - `cmd wallpaper` can only dim, so the home or lock picture cannot be set over ADB alone: an app on the device has to do it.
+        - AYN's wallpaper picker (`ThemePicker.apk`) has **Only bottom screen**. Its code copies the picture to `/data/user_de/0/com.android.systemui/secondary_wallpaper_ori` through AYN's root command service (`PServerBinder`), sets the property `persist.top_bottom_same_wallpaper`, and sends the broadcast `com.set.secondary.display.wallpaper.action`, which SystemUI receives. The property was unset on the device read. Whether ADB or an ordinary app may call that service has not been tried.
 
 ## Mac
 
