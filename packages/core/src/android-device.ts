@@ -30,11 +30,32 @@ export const PROBED_SETTINGS = [
 ] as const;
 export type ProbedSetting = (typeof PROBED_SETTINGS)[number];
 
+/** Where Azahar's settings file can be: inside the folder the person chose on its
+ *  first run, on internal storage or a card, at most two folders down. Azahar is
+ *  told apart from other Citra forks by a key only it writes. */
+const AZAHAR_CONFIG_GLOBS =
+  "/sdcard/*/config/config.ini /sdcard/*/*/config/config.ini /storage/*-*/*/config/config.ini";
+const AZAHAR_PROBE = `grep -l '^secondary_display_layout' ${AZAHAR_CONFIG_GLOBS} 2>/dev/null | while read -r f; do grep -H -m1 '^layout_option' "$f"; done`;
+
+/** One Azahar settings file and its landscape layout ("" when never set). */
+export interface AzaharConfigFile {
+  path: string;
+  layout: string;
+}
+
+/** `path:layout_option = N` lines from the Azahar probe. */
+export function parseAzaharConfigs(out: string): AzaharConfigFile[] {
+  return [...out.matchAll(/^(\/.+):layout_option *= *(\S*)\s*$/gm)].flatMap((m) =>
+    m[1] ? [{ path: m[1], layout: m[2] ?? "" }] : [],
+  );
+}
+
 /** The read-only shell commands behind AndroidFacts, keyed by what they answer. */
 export const ANDROID_PROBES: Readonly<Record<string, string>> = {
   getprop: "getprop",
   packages: "pm list packages",
   size: "wm size",
+  azahar: AZAHAR_PROBE,
   ...Object.fromEntries(
     PROBED_SETTINGS.map((s) => {
       const [ns, key] = s.split("/");
@@ -68,6 +89,9 @@ export interface AndroidFacts {
   vendor?: string;
   /** Each probed setting's value; null when unset ("null" from `settings get`). */
   settings: Partial<Record<ProbedSetting, string | null>>;
+  /** Azahar's settings files, once it has been opened and given a folder.
+   *  Undefined when the probe didn't run. */
+  azaharConfigs?: AzaharConfigFile[];
 }
 
 /** `[key]: [value]` lines from getprop. */
@@ -128,6 +152,7 @@ export function parseAndroidFacts(
     packages,
     vendor,
     settings,
+    ...(outputs.azahar === undefined ? {} : { azaharConfigs: parseAzaharConfigs(outputs.azahar) }),
   };
 }
 

@@ -261,10 +261,87 @@ describe("buildAndroidPlan: AYN settings", () => {
       });
     }
   });
+});
 
-  it("skips dual-screen layouts until an emulator's file has been read off a Thor", () => {
-    const steps = buildAndroidPlan(config({ apps: ["azahar"], dualScreenPresets: true }), facts());
-    expect(byId(steps, "dual-screen")?.status).toBe("skip");
+describe("buildAndroidPlan: dual-screen layouts", () => {
+  const INI = "/sdcard/Azahar/config/config.ini";
+  const STOP = "am force-stop org.azahar_emu.azahar";
+  const setLayout = (value: string) =>
+    `sed -i 's/^layout_option *=.*/layout_option = ${value}/' '${INI}'`;
+  const azahar = (over: Partial<AndroidFacts> = {}) =>
+    byId(
+      buildAndroidPlan(config({ apps: ["azahar"], dualScreenPresets: true }), facts(over)),
+      "dual-screen:azahar",
+    );
+
+  it("sets Azahar to Single Screen, stopping it first, with the old value to go back to", () => {
+    expect(azahar({ azaharConfigs: [{ path: INI, layout: "2" }] })).toMatchObject({
+      label: "Use both screens in Azahar",
+      status: "todo",
+      commands: [STOP, setLayout("1")],
+      undo: [STOP, setLayout("2")],
+    });
+  });
+
+  it("puts back an unset layout as unset", () => {
+    expect(azahar({ azaharConfigs: [{ path: INI, layout: "" }] })?.undo).toEqual([
+      STOP,
+      setLayout(""),
+    ]);
+  });
+
+  it("is done when Azahar is already on Single Screen", () => {
+    expect(azahar({ azaharConfigs: [{ path: INI, layout: "1" }] })).toMatchObject({
+      status: "done",
+      reason: "Already set",
+    });
+  });
+
+  it("asks for Azahar to be opened once when it has no settings file yet", () => {
+    expect(azahar({ azaharConfigs: [] })).toMatchObject({
+      status: "skip",
+      reason: "Open Azahar once and choose its folder, then run setup again",
+    });
+  });
+
+  it("skips, rather than fails, when the settings couldn't be looked for", () => {
+    expect(azahar()).toMatchObject({
+      status: "skip",
+      reason: "Couldn't look for Azahar's settings",
+    });
+  });
+
+  it("leaves out a settings file whose path can't be quoted safely", () => {
+    const step = azahar({
+      azaharConfigs: [{ path: "/sdcard/it's/config/config.ini", layout: "2" }],
+    });
+    expect(step?.status).toBe("skip");
+    expect(step?.commands).toBeUndefined();
+  });
+
+  it("lists Azahar as to-do in a preview with no device", () => {
+    const steps = buildAndroidPlan(config({ apps: ["azahar"], dualScreenPresets: true }), null);
+    expect(byId(steps, "dual-screen:azahar")?.status).toBe("todo");
+  });
+
+  it("says why the other emulators are left alone", () => {
+    const steps = buildAndroidPlan(
+      config({ apps: ["watermelonds", "cemu"], dualScreenPresets: true }),
+      facts(),
+    );
+    expect(byId(steps, "dual-screen:watermelonds")).toMatchObject({
+      status: "skip",
+      reason: "Uses the second screen without being set",
+    });
+    expect(byId(steps, "dual-screen:cemu")).toMatchObject({
+      status: "skip",
+      reason: "Not worked out on a real device yet",
+    });
+  });
+
+  it("adds no steps when dual-screen layouts are off", () => {
+    const steps = buildAndroidPlan(config({ apps: ["azahar"] }), facts());
+    expect(steps.some((s) => s.id.startsWith("dual-screen"))).toBe(false);
   });
 });
 

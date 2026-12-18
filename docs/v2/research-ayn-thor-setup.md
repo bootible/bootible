@@ -159,6 +159,8 @@ Values from the two written guides. Treat menu wording as approximate.
 | Console Launcher | Not as default launcher. Point it at the ROM folder. |
 | Android | Play Store updates, then the system update (labelled "Thor OTA" in one guide and "Odin FOTA" in another). |
 
+Checked on a Thor: Azahar 2127.1.1 words these "Landscape Screen Layout: Single Screen" and "Secondary Display Layout: Opposite Screen" (already the default). WatermelonDS 0.8.1 has no "Dual Screen Presets" entry: Settings, Screens has "Screen Presets" and "Second display", and Second display already reads "WatermelonDS".
+
 Topics the videos cover with values we could not read: per-app screen assignment, performance and fan profiles, Turnip driver choice, Home button remapping, ES-DE as the home app, RetroArch hotkeys and overrides, Cocoon's first-run wizard.
 
 ## One guide per topic

@@ -64,7 +64,14 @@ Shipped 5 Dec 2026. The capture session comes first; the rest waits on it.
 21. [ ] **Device check page.** Record the real make, model and codename; find the command that reports both screens; extend the redaction list from the dump. The capture reads `dumpsys display` for both screens and shares the page's redaction list (`packages/site/src/redact.ts`), which now also removes user and account names and email addresses; check its output for anything still left in.
 22. [x] **Performance and fan modes.** A write over the cable moves the fan (18 Dec 2026), and the PC app now sets both.
 23. [x] **The Android app and the PC app's Android setup.** Both passed on a real Thor (18 Dec 2026). The PC app's settings steps, one real app installed over the cable (melonDS, found and downloaded from its release page) and the undo: `npx tsx test/android/adb-emulator.mts --real --app melonds`. The Android app (alpha.5), driven with the controller, installed Obtainium, RetroArch and Discord. The Thor is no longer a preview in the device picker. Not covered: the PC app's own window driving a Thor (the test calls the same code without the window), and how much faster each performance mode runs.
-24. [ ] **Dual-screen emulator layouts.** Each emulator's settings file has to be read from the device first. The capture finds and pulls settings-shaped files from each emulator's `Android/data` folder and the shared RetroArch, ES-DE and PPSSPP folders. Settings kept in an app's private storage cannot be read over ADB without root.
+24. [ ] **Dual-screen emulator layouts.** Read on a Thor (firmware V1.0.0.492):
+    - [x] **Azahar 2127.1.1.** Landscape Screen Layout set to Single Screen puts the game on the top screen and the touch screen on the bottom (seen with a game running). It is `layout_option = 1` in `config/config.ini` inside the folder the person picks on Azahar's first run. Written over ADB with Azahar stopped, Azahar showed the new value. bootible sets it once that file exists.
+    - [x] **WatermelonDS 0.8.1.** Second display already reads "WatermelonDS" (the other choice is "Mirror"). Nothing to set. Not seen with a game running.
+    - [ ] **Cemu DualScreen 0.5.2.** The pad-screen choice is in the in-game menu, so it needs a Wii U game. It keeps a readable `Android/data/info.cemu.cemu/files/settings.xml`.
+    - [ ] **melonDS, Azahar RF.** Not read.
+    - Azahar's on-screen controls switch is in its private storage (shared preference `EmulationMenuSettings_ShowOverlay`, on by default). The build is not debuggable, so ADB cannot set it.
+
+    Background: Each emulator's settings file has to be read from the device first. The capture finds and pulls settings-shaped files from each emulator's `Android/data` folder and the shared RetroArch, ES-DE and PPSSPP folders. Settings kept in an app's private storage cannot be read over ADB without root.
 
 ## Mac
 
