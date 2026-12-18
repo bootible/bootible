@@ -2,12 +2,14 @@ export { allyExecutor } from "./ally-executor";
 export { allyBundles, allyCatalog } from "./ally-modules";
 export type {
   AndroidConfig,
+  AutoRotate,
   AynControllerStyle,
   AynFanMode,
   AynPerformanceMode,
   AynSettings,
 } from "./android-config";
 export {
+  AUTO_ROTATE_OPTIONS,
   AYN_CONTROLLER_STYLES,
   AYN_FAN_MODES,
   AYN_PERFORMANCE_MODES,

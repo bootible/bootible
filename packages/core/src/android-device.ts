@@ -27,6 +27,7 @@ export const PROBED_SETTINGS = [
   "system/no_create_gamepad_button_layout",
   "system/performance_mode",
   "system/fan_mode",
+  "system/accelerometer_rotation",
 ] as const;
 export type ProbedSetting = (typeof PROBED_SETTINGS)[number];
 

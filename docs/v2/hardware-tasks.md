@@ -72,6 +72,9 @@ Shipped 5 Dec 2026. The capture session comes first; the rest waits on it.
     - Azahar's on-screen controls switch is in its private storage (shared preference `EmulationMenuSettings_ShowOverlay`, on by default). The build is not debuggable, so ADB cannot set it.
 
     Background: Each emulator's settings file has to be read from the device first. The capture finds and pulls settings-shaped files from each emulator's `Android/data` folder and the shared RetroArch, ES-DE and PPSSPP folders. Settings kept in an app's private storage cannot be read over ADB without root.
+34. [ ] **Auto-rotate and wallpapers.** Read on a Thor (firmware V1.0.0.492, Android 13):
+    - [x] **Auto-rotate.** One setting for the whole device, `system/accelerometer_rotation` (it read 1, on). The PC app has an **Auto-rotate screen** choice, Off unless changed. Not yet run on the Thor by the app.
+    - [ ] **Wallpaper and lock screen.** Android holds one home wallpaper and draws it on both screens (`dumpsys wallpaper` lists display 0 and display 4 under the same wallpaper), and no separate lock-screen wallpaper was set. `cmd wallpaper` can only dim, so a picture cannot be set over ADB alone: an app on the device has to do it. Android 13 has no wallpaper per screen; a different picture on each would need a live wallpaper of bootible's own. Not built.
 
 ## Mac
 

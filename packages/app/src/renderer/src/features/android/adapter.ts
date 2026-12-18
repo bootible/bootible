@@ -1,4 +1,5 @@
 import {
+  AUTO_ROTATE_OPTIONS,
   AYN_CONTROLLER_STYLES,
   AYN_FAN_MODES,
   AYN_PERFORMANCE_MODES,
@@ -111,7 +112,7 @@ function configure(): Partial<Capabilities> {
     },
     selects: {
       title: "Device settings",
-      note: `Set from ${thisComputer()} over the USB cable. Only AYN and Retroid handhelds have these settings, and bootible sets the performance and fan modes on AYN ones only; anywhere else the step is skipped.`,
+      note: `Set from ${thisComputer()} over the USB cable. Only AYN and Retroid handhelds have the controller, performance and fan settings, and bootible sets the performance and fan modes on AYN ones only; anywhere else the step is skipped.`,
       fields: [
         {
           id: "controller-style",
@@ -146,6 +147,17 @@ function configure(): Partial<Capabilities> {
             if (picked) androidState.ayn.fan = picked.id;
           },
         },
+        {
+          id: "auto-rotate",
+          label: "Auto-rotate screen",
+          help: "Off holds the screen the way the handheld is built, so nothing turns when you tilt it. Set on any Android device.",
+          options: AUTO_ROTATE_OPTIONS,
+          value: androidState.autoRotate,
+          set: (id) => {
+            const picked = AUTO_ROTATE_OPTIONS.find((option) => option.id === id);
+            if (picked) androidState.autoRotate = picked.id;
+          },
+        },
       ],
     },
   };
@@ -174,6 +186,12 @@ function summary(step: string): SummaryRow[] {
       {
         key: "many processes",
         value: androidState.liftChildProcessLimit ? "on" : "off",
+        detail: true,
+      },
+      {
+        key: "auto-rotate",
+        value:
+          AUTO_ROTATE_OPTIONS.find((o) => o.id === androidState.autoRotate)?.label ?? "Leave as is",
         detail: true,
       },
       { key: "controller", value: style?.label ?? "Leave as is", detail: true },

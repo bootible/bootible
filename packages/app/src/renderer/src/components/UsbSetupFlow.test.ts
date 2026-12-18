@@ -67,6 +67,7 @@ const config = (): AndroidConfig => ({
   apps: ["retroarch", "firefox"],
   dualScreenPresets: true,
   liftChildProcessLimit: false,
+  autoRotate: "unchanged",
   ayn: { performance: "unchanged", fan: "unchanged", controllerStyle: "xbox" },
   apkFiles: {},
 });

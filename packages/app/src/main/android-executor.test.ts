@@ -85,6 +85,7 @@ function config(over: Partial<AndroidConfig> = {}): AndroidConfig {
     ...structuredClone(DEFAULT_ANDROID_CONFIG),
     apps: [],
     dualScreenPresets: false,
+    autoRotate: "unchanged",
     ...over,
   };
 }
