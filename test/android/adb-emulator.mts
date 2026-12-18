@@ -151,6 +151,7 @@ const deps = (adb: ExecutorDeps["adb"]): ExecutorDeps => ({
   adb,
   registry: () => registry,
   resolveApk: real ? resolveApk : async (pkg) => `stand-in://${pkg}`,
+  stampFile: () => null,
   download: async (url, pkg) => {
     if (real) {
       const res = await fetch(url, { headers: { "User-Agent": "bootible" } });

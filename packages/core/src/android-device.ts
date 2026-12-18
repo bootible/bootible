@@ -51,12 +51,40 @@ export function parseAzaharConfigs(out: string): AzaharConfigFile[] {
   );
 }
 
+/** Cocoon (the home app for two screens) keeps its themes in a folder on shared
+ *  storage, made the first time it is opened. A theme is a folder there. */
+export const COCOON_THEMES_DIR = "/sdcard/Cocoon/themes";
+/** The theme bootible writes: a name and eight hex digits, the way Cocoon names
+ *  the ones it downloads. */
+export const COCOON_THEME_DIR = `${COCOON_THEMES_DIR}/bootible-b0071b1e`;
+/** A file bootible leaves in its theme saying which pictures it holds. */
+export const COCOON_MARKER_FILE = `${COCOON_THEME_DIR}/.bootible`;
+const COCOON_PROBE = `ls -d ${COCOON_THEMES_DIR} 2>/dev/null; cat ${COCOON_MARKER_FILE} 2>/dev/null; true`;
+
+/** Cocoon's themes folder as found on the device. */
+export interface CocoonFacts {
+  /** The themes folder is there: Cocoon has been opened and set up. */
+  themes: boolean;
+  /** What bootible's theme holds ("" when bootible has not written one). */
+  marker: string;
+}
+
+/** The themes folder line and bootible's marker line from the Cocoon probe. */
+export function parseCocoon(out: string): CocoonFacts {
+  const lines = out.split(/\r?\n/).map((line) => line.trim());
+  return {
+    themes: lines.includes(COCOON_THEMES_DIR),
+    marker: lines.find((line) => /^top=\S+ bottom=\S+$/.test(line)) ?? "",
+  };
+}
+
 /** The read-only shell commands behind AndroidFacts, keyed by what they answer. */
 export const ANDROID_PROBES: Readonly<Record<string, string>> = {
   getprop: "getprop",
   packages: "pm list packages",
   size: "wm size",
   azahar: AZAHAR_PROBE,
+  cocoon: COCOON_PROBE,
   ...Object.fromEntries(
     PROBED_SETTINGS.map((s) => {
       const [ns, key] = s.split("/");
@@ -93,6 +121,8 @@ export interface AndroidFacts {
   /** Azahar's settings files, once it has been opened and given a folder.
    *  Undefined when the probe didn't run. */
   azaharConfigs?: AzaharConfigFile[];
+  /** Cocoon's themes folder. Undefined when the probe didn't run. */
+  cocoon?: CocoonFacts;
 }
 
 /** `[key]: [value]` lines from getprop. */
@@ -154,6 +184,7 @@ export function parseAndroidFacts(
     vendor,
     settings,
     ...(outputs.azahar === undefined ? {} : { azaharConfigs: parseAzaharConfigs(outputs.azahar) }),
+    ...(outputs.cocoon === undefined ? {} : { cocoon: parseCocoon(outputs.cocoon) }),
   };
 }
 

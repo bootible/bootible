@@ -20,10 +20,16 @@ import type {
   AynPerformanceMode,
 } from "./android-config";
 import { CHILD_PROCESS_APPS, DUAL_SCREEN_APPS } from "./android-config";
-import { ANDROID_VENDORS, type AndroidFacts, type ProbedSetting } from "./android-device";
+import {
+  ANDROID_VENDORS,
+  type AndroidFacts,
+  COCOON_MARKER_FILE,
+  COCOON_THEME_DIR,
+  type ProbedSetting,
+} from "./android-device";
 import { type AndroidSource, androidCatalog, androidPackageFor, type CatalogApp } from "./catalog";
 
-export type AndroidStepKind = "install" | "store" | "settings";
+export type AndroidStepKind = "install" | "store" | "settings" | "files";
 
 export interface AndroidStep {
   id: string;
@@ -37,7 +43,9 @@ export interface AndroidStep {
   app?: { id: string; name: string; package: string; source: AndroidSource };
   /** install of a bring-your-own app: the APK file the user chose. */
   file?: string;
-  /** settings: the `adb shell` commands, in order. */
+  /** files: the files on this PC copied to the device, before the commands. */
+  push?: { file: string; to: string }[];
+  /** settings / files: the `adb shell` commands, in order. */
   commands?: string[];
   /** settings: the commands that undo it. */
   undo?: string[];
@@ -408,12 +416,137 @@ function dualScreenSteps(
     });
 }
 
+/** What is known about the picture files on this PC, by path: a short hash of the
+ *  file's contents, or null when the file is not there. A path that is absent was
+ *  not looked at (a preview with no file access). */
+export type FileStamps = Readonly<Record<string, string | null>>;
+
+/** The picture types the app's file chooser offers; Cocoon is given the file as
+ *  it is, under a name with the same ending. */
+const PICTURE_ENDINGS = ["png", "jpg", "jpeg", "bmp"] as const;
+
+const fileName = (path: string): string => path.split(/[\\/]/).pop() || path;
+
+/** Cocoon's own names for its two screens' backgrounds. */
+const COCOON_SCREENS = [
+  { side: "top", file: "main", key: "wallpaper_main" },
+  { side: "bottom", file: "external", key: "wallpaper_external" },
+] as const;
+
+/** Write text to a file on the device. The text goes inside single quotes, so it
+ *  must hold none. */
+function writeFileCommand(path: string, text: string): string {
+  return `printf '%s' '${text}' > '${path}'`;
+}
+
+/** Cocoon shows a picture behind each of its two home screens, and takes them
+ *  from a theme: a folder holding the pictures and a file that names them. Themes
+ *  it finds in its folder are listed in its theme picker, where the person picks
+ *  one. It only looks when it starts, so it is stopped after the copy. (Read off
+ *  and tried on a Thor with Cocoon Beta 3.13.) */
+function cocoonStep(
+  config: AndroidConfig,
+  facts: AndroidFacts | null,
+  catalog: CatalogApp[],
+  stamps: FileStamps,
+): AndroidStep[] {
+  const chosen = COCOON_SCREENS.flatMap((screen) => {
+    const path = config.cocoonBackgrounds[screen.side];
+    return path ? [{ ...screen, path }] : [];
+  });
+  if (!chosen.length) return [];
+  const step = {
+    id: "cocoon-backgrounds",
+    label: "Add your backgrounds to Cocoon",
+    kind: "files" as const,
+  };
+  const skip = (reason: string): AndroidStep[] => [{ ...step, status: "skip", reason }];
+
+  const cocoon = catalog.find((a) => a.id === "cocoon")?.android;
+  if (!cocoon) return skip("Cocoon is not in bootible's apps for this device");
+  const pkg = androidPackageFor(cocoon, facts?.abis ?? []);
+
+  const pictures: {
+    side: "top" | "bottom";
+    key: string;
+    path: string;
+    stamp: string | undefined;
+    target: string;
+  }[] = [];
+  for (const screen of chosen) {
+    const name = fileName(screen.path);
+    const ending = name.includes(".") ? (name.split(".").pop() ?? "").toLowerCase() : "";
+    if (!PICTURE_ENDINGS.some((e) => e === ending)) {
+      return skip(`${name} is not a PNG, JPG or BMP picture`);
+    }
+    const stamp = stamps[screen.path];
+    if (stamp === null) {
+      return skip(`${name} is not on this computer. Choose it again on the Save step.`);
+    }
+    pictures.push({ ...screen, stamp, target: `${screen.file}.${ending}` });
+  }
+
+  if (facts && !facts.packages.includes(pkg) && !config.apps.includes("cocoon")) {
+    return skip("Cocoon shows these. Pick Cocoon in your apps.");
+  }
+  if (facts && !facts.cocoon) return skip("Couldn't look for Cocoon's folder");
+  if (facts && !facts.cocoon?.themes) {
+    return skip("Open Cocoon once and finish its setup, then run setup again");
+  }
+
+  const stampOf = (side: "top" | "bottom"): string | undefined => {
+    const picture = pictures.find((p) => p.side === side);
+    return picture ? picture.stamp : "-";
+  };
+  const top = stampOf("top");
+  const bottom = stampOf("bottom");
+  const marker = top && bottom ? `top=${top} bottom=${bottom}` : "";
+  if (marker && facts?.cocoon?.marker === marker) {
+    return [{ ...step, status: "done", reason: "Already there" }];
+  }
+
+  const walls = `${COCOON_THEME_DIR}/wallpapers`;
+  // A picture from an earlier run under another ending, or for a screen that no
+  // longer has one, is removed so the theme holds only what was chosen.
+  const stale = COCOON_SCREENS.flatMap((screen) =>
+    PICTURE_ENDINGS.map((e) => `${screen.file}.${e}`).filter(
+      (target) => !pictures.some((p) => p.target === target),
+    ),
+  );
+  const theme = {
+    name: "bootible",
+    author: "bootible",
+    version: "1.0",
+    description: "Your top and bottom screen backgrounds.",
+    theme_mode: "dark",
+    ...Object.fromEntries(pictures.map((p) => [p.key, p.target])),
+    asset_refs: [],
+  };
+  return [
+    {
+      ...step,
+      status: "todo",
+      reason: "Pick the bootible theme in Cocoon's theme picker to use them",
+      push: pictures.map((p) => ({ file: p.path, to: `${walls}/${p.target}` })),
+      commands: [
+        `rm -f ${stale.map((target) => `'${walls}/${target}'`).join(" ")}`,
+        writeFileCommand(`${COCOON_THEME_DIR}/theme.json`, JSON.stringify(theme)),
+        ...(marker ? [writeFileCommand(COCOON_MARKER_FILE, marker)] : []),
+        `am force-stop ${pkg}`,
+        "input keyevent KEYCODE_HOME",
+      ],
+    },
+  ];
+}
+
 /** The steps for this setup. `facts` is null when no device is connected: the
- *  plan then lists everything as to-do, for a preview. */
+ *  plan then lists everything as to-do, for a preview. `stamps` says which chosen
+ *  picture files are on this PC. */
 export function buildAndroidPlan(
   config: AndroidConfig,
   facts: AndroidFacts | null,
   catalog: CatalogApp[] = androidCatalog(),
+  stamps: FileStamps = {},
 ): AndroidStep[] {
   return [
     ...childProcessStep(config, facts),
@@ -421,5 +554,6 @@ export function buildAndroidPlan(
     ...appSteps(config, facts, catalog),
     ...vendorSteps(config, facts),
     ...dualScreenSteps(config, facts, catalog),
+    ...cocoonStep(config, facts, catalog, stamps),
   ];
 }

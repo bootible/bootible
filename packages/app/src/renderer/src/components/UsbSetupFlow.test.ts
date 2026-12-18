@@ -69,6 +69,7 @@ const config = (): AndroidConfig => ({
   liftChildProcessLimit: false,
   autoRotate: "unchanged",
   ayn: { performance: "unchanged", fan: "unchanged", controllerStyle: "xbox" },
+  cocoonBackgrounds: { top: "", bottom: "" },
   apkFiles: {},
 });
 

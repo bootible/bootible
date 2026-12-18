@@ -80,3 +80,18 @@ describe("android config: bring-your-own APK files", () => {
     expect(cfg.apkFiles).toEqual({ jump: "C:/Jump.apk" });
   });
 });
+
+describe("android config: Cocoon backgrounds", () => {
+  it("has none unless a saved choice names a picture for a screen", () => {
+    expect(DEFAULT_ANDROID_CONFIG.cocoonBackgrounds).toEqual({ top: "", bottom: "" });
+    expect(normalizeAndroidConfig({}).cocoonBackgrounds).toEqual({ top: "", bottom: "" });
+    expect(
+      normalizeAndroidConfig({ cocoonBackgrounds: { top: "C:/pics/top.png" } as never })
+        .cocoonBackgrounds,
+    ).toEqual({ top: "C:/pics/top.png", bottom: "" });
+    expect(
+      normalizeAndroidConfig({ cocoonBackgrounds: { top: 3, bottom: null } as never })
+        .cocoonBackgrounds,
+    ).toEqual({ top: "", bottom: "" });
+  });
+});

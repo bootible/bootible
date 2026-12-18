@@ -4,6 +4,7 @@
  * downloading APKs, and the per-device receipt of settings to put back.
  */
 import { type ChildProcess, execFile } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
   chmodSync,
   createWriteStream,
@@ -186,6 +187,15 @@ async function download(url: string, pkg: string): Promise<string> {
   return file;
 }
 
+/** A short hash of a file's contents, or null when it can't be read here. */
+function stampFile(path: string): string | null {
+  try {
+    return createHash("sha256").update(readFileSync(path)).digest("hex").slice(0, 12);
+  } catch {
+    return null;
+  }
+}
+
 const receiptFile = (deviceId: string) =>
   userDir("android-receipts", `${deviceId.replace(/[^\w.-]/g, "_")}.json`);
 
@@ -251,6 +261,7 @@ function deps(sender?: WebContents): ExecutorDeps {
     adb,
     registry: loadRegistryEntries,
     resolveApk,
+    stampFile,
     download,
     readReceipt,
     writeReceipt,

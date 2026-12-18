@@ -25,6 +25,13 @@ export interface AynSettings {
   controllerStyle: AynControllerStyle;
 }
 
+/** A picture path on this PC for each of Cocoon's screens; "" leaves that screen
+ *  as Cocoon has it. */
+export interface CocoonBackgrounds {
+  top: string;
+  bottom: string;
+}
+
 export interface AndroidConfig {
   /** Chosen catalog ids — each must have an Android build (see androidCatalog). */
   apps: string[];
@@ -40,6 +47,9 @@ export interface AndroidConfig {
    *  `settings put system accelerometer_rotation 0`. */
   autoRotate: AutoRotate;
   ayn: AynSettings;
+  /** Pictures on this PC shown behind Cocoon's home screens: one for the top
+   *  screen, one for the bottom, "" for none. Copied over ADB as a Cocoon theme. */
+  cocoonBackgrounds: CocoonBackgrounds;
   /** The APK file on this PC for each chosen bring-your-own app (source kind
    *  "byo"), by catalog id. */
   apkFiles: Record<string, string>;
@@ -102,6 +112,7 @@ export const DEFAULT_ANDROID_CONFIG: AndroidConfig = {
   liftChildProcessLimit: false,
   autoRotate: "off",
   ayn: { performance: "unchanged", fan: "unchanged", controllerStyle: "unchanged" },
+  cocoonBackgrounds: { top: "", bottom: "" },
   apkFiles: {},
 };
 
@@ -117,6 +128,8 @@ export function normalizeAndroidConfig(partial: Partial<AndroidConfig> | undefin
   const known = new Set(androidCatalog().map((a) => a.id));
   const apps = Array.isArray(p.apps) ? [...new Set(p.apps.filter((id) => known.has(id)))] : d.apps;
   const ayn: Partial<AynSettings> = p.ayn ?? {};
+  const backgrounds: Partial<CocoonBackgrounds> = p.cocoonBackgrounds ?? {};
+  const path = (value: unknown): string => (typeof value === "string" ? value : "");
   const byo = new Set(
     androidCatalog()
       .filter((a) => a.android?.source.kind === "byo")
@@ -141,6 +154,7 @@ export function normalizeAndroidConfig(partial: Partial<AndroidConfig> | undefin
       fan: pick(ayn.fan, AYN_FAN_MODES, d.ayn.fan),
       controllerStyle: pick(ayn.controllerStyle, AYN_CONTROLLER_STYLES, d.ayn.controllerStyle),
     },
+    cocoonBackgrounds: { top: path(backgrounds.top), bottom: path(backgrounds.bottom) },
     apkFiles,
   };
 }

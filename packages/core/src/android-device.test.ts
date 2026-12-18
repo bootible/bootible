@@ -110,7 +110,7 @@ describe("probe output parsing", () => {
 
   it("only probes with read commands", () => {
     for (const cmd of Object.values(ANDROID_PROBES)) {
-      expect(cmd).toMatch(/^(getprop|pm list packages|wm size|settings get |grep -l )/);
+      expect(cmd).toMatch(/^(getprop|pm list packages|wm size|settings get |grep -l |ls -d )/);
       expect(cmd).not.toMatch(/[^2]>|\b(sed|rm|mv|cp|tee)\b/);
     }
   });
@@ -128,6 +128,17 @@ describe("probe output parsing", () => {
     ]);
     expect(parseAndroidFacts("abc", { getprop: GETPROP, azahar: "" }).azaharConfigs).toEqual([]);
     expect(parseAndroidFacts("abc", { getprop: GETPROP }).azaharConfigs).toBeUndefined();
+  });
+
+  it("reads whether Cocoon has a themes folder and what bootible's theme holds", () => {
+    const read = (cocoon?: string) => parseAndroidFacts("abc", { getprop: GETPROP, cocoon }).cocoon;
+    expect(read("/sdcard/Cocoon/themes\ntop=1a2b3c bottom=-\n")).toEqual({
+      themes: true,
+      marker: "top=1a2b3c bottom=-",
+    });
+    expect(read("/sdcard/Cocoon/themes\n")).toEqual({ themes: true, marker: "" });
+    expect(read("")).toEqual({ themes: false, marker: "" });
+    expect(read()).toBeUndefined();
   });
 });
 
