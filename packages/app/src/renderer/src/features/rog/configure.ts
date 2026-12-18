@@ -117,7 +117,7 @@ export function rogConfigure(): Partial<Capabilities> {
     ],
   };
   const groups = [
-    { title: "Always: the floor", rows: plan.floor.map((m) => moduleToggle(m, "floor")) },
+    { title: "Core", rows: plan.floor.map((m) => moduleToggle(m, "floor")) },
     { title: "From your base", rows: plan.base.map((m) => moduleToggle(m, "base")) },
     { title: "Extras", rows: plan.extras.map((m) => moduleToggle(m, "extra")) },
   ];
@@ -160,7 +160,10 @@ export function rogConfigureSummary(): SummaryRow[] {
       value: `${on(basePlan.base)} of ${basePlan.base.length}`,
       detail: true,
     },
-    { key: "extras", value: String(rog.enabledExtras.size), detail: true },
+    // No count for extras when the base offers none: it could never change.
+    ...(basePlan.extras.length
+      ? [{ key: "extras", value: String(rog.enabledExtras.size), detail: true }]
+      : []),
     { key: "apps", value: String(pickedCount("apps")) },
     { key: "emulators", value: String(pickedCount("emulators")) },
     { key: "removals", value: String(rog.selectedRemovals.size), detail: true },

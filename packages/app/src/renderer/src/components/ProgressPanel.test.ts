@@ -119,6 +119,17 @@ describe("ProgressPanel", () => {
     expect(m.go()).toBeNull();
   });
 
+  it("shows no part-filled bar while it waits for Continue", () => {
+    const m = mount();
+    const row = m.bar.closest<HTMLElement>(".media-progress-bar");
+    m.panel.update(ev("running", 45, "Unzipping the image"));
+    expect(row?.hidden).toBe(false);
+    m.panel.update(ev("waiting", 46, "Ready to write"));
+    expect(row?.hidden).toBe(true);
+    click(m.go());
+    expect(row?.hidden).toBe(false);
+  });
+
   it("shows a stalled warning but keeps the step and the Cancel button", () => {
     const m = mount();
     m.panel.update(ev("running", 55, "Copying Windows media"));

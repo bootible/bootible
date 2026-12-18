@@ -23,7 +23,9 @@ export interface StreamingValue {
 export interface StreamingSettingsOptions {
   value: StreamingValue;
   /** Offer "also install on this computer" (the ROG is set up from the computer
-   *  it will stream with; the Deck's other end is a separate machine). */
+   *  it will stream with; the Deck's other end is a separate machine). The computer
+   *  is offered the other end of each role: Moonlight for a device that streams,
+   *  Sunshine for a device that plays streams. */
   showHost?: boolean;
   /** Apollo is picked in the app list. It can't run beside Sunshine, so the
    *  person chooses which one starts with Windows. */
@@ -137,7 +139,7 @@ export function StreamingSettings(o: StreamingSettingsOptions): HTMLElement {
   if (o.showHost && (v.sunshineEnabled || v.moonlight)) {
     const host = el("fieldset", "span-all streaming-host");
     host.append(el("legend", "streaming-host-legend", "Also install on this computer"));
-    if (v.sunshineEnabled) {
+    if (v.moonlight) {
       host.append(
         ToggleRow({
           label: "Sunshine",
@@ -148,7 +150,7 @@ export function StreamingSettings(o: StreamingSettingsOptions): HTMLElement {
         }),
       );
     }
-    if (v.moonlight) {
+    if (v.sunshineEnabled) {
       host.append(
         ToggleRow({
           label: "Moonlight",

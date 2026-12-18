@@ -43,7 +43,7 @@ export const REMOVAL_CATALOG: RemovalEntry[] = [
     name: "Copilot (Win32 leftover)",
     win32: ["Copilot"],
     recommended: true,
-    note: "The Copilot app is removed by the floor; this clears the Win32 stub too.",
+    note: "The Copilot app is removed by the core setup; this clears the Win32 stub too.",
   },
   {
     id: "office-hub",
@@ -109,7 +109,7 @@ export const REMOVAL_CATALOG: RemovalEntry[] = [
     name: "Phone Link",
     appx: ["Microsoft.YourPhone"],
     recommended: false,
-    note: "Handy for calls/notifications — kept unless you tick it.",
+    note: "Handy for calls and notifications.",
   },
 ];
 
