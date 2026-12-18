@@ -7,6 +7,7 @@ export type {
   AynFanMode,
   AynPerformanceMode,
   AynSettings,
+  CocoonBackgrounds,
 } from "./android-config";
 export {
   AUTO_ROTATE_OPTIONS,
@@ -28,7 +29,7 @@ export {
   parseAndroidFacts,
   parsePackages,
 } from "./android-device";
-export type { AndroidStep, AndroidStepKind, PlayStoreApp } from "./android-plan";
+export type { AndroidStep, AndroidStepKind, FileStamps, PlayStoreApp } from "./android-plan";
 export { buildAndroidPlan, playStoreApps, playStoreCommand } from "./android-plan";
 export type { GithubRelease } from "./android-sources";
 export {

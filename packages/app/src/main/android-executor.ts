@@ -53,6 +53,8 @@ export interface ExecutorDeps {
    *  processor types, preferred first (empty for a preview with no device), so a
    *  per-processor build can be picked. */
   resolveApk: (pkg: string, source: AndroidSource, abis: string[]) => Promise<string>;
+  /** A short hash of a file on this PC, or null when it is not there. */
+  stampFile: (path: string) => string | null;
   /** Download a URL to a local file; returns its path. */
   download: (url: string, pkg: string) => Promise<string>;
   /** Pending undos per device, keyed by AndroidFacts.deviceId. */
@@ -99,9 +101,12 @@ export async function planFor(
 ): Promise<AndroidPlanResult> {
   const facts = serial ? await probe(deps, serial) : null;
   const entry = facts ? identifyAndroidDevice(deps.registry(), facts) : null;
+  const wanted = normalizeAndroidConfig(config);
+  const pictures = Object.values(wanted.cocoonBackgrounds).filter(Boolean);
+  const stamps = Object.fromEntries(pictures.map((path) => [path, deps.stampFile(path)]));
   const steps = await withUrls(
     deps,
-    buildAndroidPlan(normalizeAndroidConfig(config), facts),
+    buildAndroidPlan(wanted, facts, undefined, stamps),
     facts?.abis ?? [],
   );
   return { facts, device: entry ? { id: entry.id, name: entry.name } : null, steps };
@@ -121,6 +126,20 @@ async function shell(
     }
   }
   return null;
+}
+
+/** Copy a step's files to the device, then run its commands. adb makes the
+ *  folders a file's path needs. */
+async function copyFiles(
+  deps: ExecutorDeps,
+  serial: string,
+  step: AndroidPlanStep,
+): Promise<string | null> {
+  for (const { file, to } of step.push ?? []) {
+    const r = await deps.adb(["-s", serial, "push", file, to]);
+    if (r.code !== 0) return `${file}: ${`${r.stdout}\n${r.stderr}`.trim() || `exit ${r.code}`}`;
+  }
+  return shell(deps, serial, step.commands ?? []);
 }
 
 /** Android 6 (API 23) added runtime permissions, and `install -g` with them. */
@@ -209,7 +228,9 @@ export async function applyAndroid(
       const detail =
         step.kind === "install"
           ? (step.file ?? step.url ?? `No download: ${step.sourceError}`)
-          : step.commands?.join("; ");
+          : [...(step.push ?? []).map((p) => `${p.file} → ${p.to}`), ...(step.commands ?? [])].join(
+              "; ",
+            );
       deps.emit({ ...base, status: "would-run", detail });
       continue;
     }
@@ -219,7 +240,7 @@ export async function applyAndroid(
       const outcome =
         step.kind === "install"
           ? await install(deps, plan.facts, step)
-          : await shell(deps, req.serial, step.commands ?? []);
+          : await copyFiles(deps, req.serial, step);
       if (outcome !== null && typeof outcome === "object") {
         deps.emit({ ...base, status: "skipped", detail: outcome.skip });
         result.skipped++;

@@ -25,6 +25,33 @@ const device = (): string => session.deviceName || "device";
 const ownApkApps = () =>
   androidApps().filter((app) => app.source === "byo" && androidState.apps.includes(app.id));
 
+const fileName = (path: string): string => path.split(/[\\/]/).pop() || path;
+
+/** The pictures Cocoon shows behind its two home screens. */
+function images(): Capabilities["images"] {
+  const picked = androidState.apps.includes("cocoon");
+  return {
+    title: "Personalise",
+    note: `Shown in Cocoon, the home app for two screens. bootible adds them as a theme called bootible, which you then pick in Cocoon.${picked ? "" : " Pick Cocoon in your apps to use these."}`,
+    items: [
+      {
+        label: "Choose top screen background…",
+        path: androidState.cocoonBackgrounds.top,
+        set: (path) => {
+          androidState.cocoonBackgrounds.top = path;
+        },
+      },
+      {
+        label: "Choose bottom screen background…",
+        path: androidState.cocoonBackgrounds.bottom,
+        set: (path) => {
+          androidState.cocoonBackgrounds.bottom = path;
+        },
+      },
+    ],
+  };
+}
+
 const names = (ids: readonly string[]): string =>
   androidApps()
     .filter((app) => ids.includes(app.id))
@@ -201,7 +228,12 @@ function summary(step: string): SummaryRow[] {
     return rows;
   }
   if (step === "access") {
-    return [{ key: "profile", value: androidProfile.state.loadedName || "not saved" }];
+    const { top, bottom } = androidState.cocoonBackgrounds;
+    return [
+      { key: "top background", value: top ? fileName(top) : "none", detail: true },
+      { key: "bottom background", value: bottom ? fileName(bottom) : "none", detail: true },
+      { key: "profile", value: androidProfile.state.loadedName || "not saved" },
+    ];
   }
   return [{ key: "method", value: "USB cable" }];
 }
@@ -229,7 +261,8 @@ const androidAdapter: DeviceAdapter = {
   },
   copy: {
     configure: `Pick the apps, emulators and settings bootible sets up. It installs them from ${thisComputer()} over a USB cable.`,
-    access: "Save these choices as a profile, to use again or on another PC.",
+    access:
+      "Choose backgrounds for the two screens, then save these choices as a profile, to use again or on another PC.",
     media: "Connect your device, check the plan, then run it.",
   },
   steps: {
@@ -242,7 +275,7 @@ const androidAdapter: DeviceAdapter = {
   },
   configure,
   configureIncomplete: () => "",
-  access: () => ({ profileSave: androidProfile }),
+  access: () => ({ images: images(), profileSave: androidProfile }),
   media,
   pickers: () => androidPickers,
   summary,

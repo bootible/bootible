@@ -276,12 +276,12 @@ describe("Android configure: the shared sections, not its own page (findings 26,
 });
 
 describe("Android steps: only what it has (finding 40)", () => {
-  it("the save step holds the profile save and nothing else", async () => {
+  it("the save step holds the background pictures and the profile save, and nothing else", async () => {
     await enterAccess();
     await tick();
     expect(
       [...main("access").children].map((node) => (node as HTMLElement).dataset.capability),
-    ).toEqual(["profileSave"]);
+    ).toEqual(["images", "profileSave"]);
     // The step is named for what it is here, not "Access".
     expect(field("access-eyebrow")).toBe("Save");
     expect(field("access-title")).toBe("Save your choices");
@@ -289,6 +289,43 @@ describe("Android steps: only what it has (finding 40)", () => {
     expect(
       foot("access").querySelector<HTMLButtonElement>("[data-action=continue]")?.textContent,
     ).toBe("Continue to set up");
+  });
+
+  it("a background is chosen for each screen on its own, and removed again", async () => {
+    const pictures = ["C:\\Pictures\\red sun.png", "C:\\Pictures\\floor.jpg"];
+    Object.assign(api, { browseImage: vi.fn(async () => pictures.shift() ?? null) });
+    await enterAccess();
+    await tick();
+    const personalise = section("access", "images") as HTMLElement;
+    const buttons = [...personalise.querySelectorAll<HTMLButtonElement>(".img-btn")];
+    expect(buttons.map((b) => b.textContent)).toEqual([
+      "Choose top screen background…",
+      "Choose bottom screen background…",
+    ]);
+    // Cocoon is not picked yet, and it is what shows them.
+    expect(personalise.querySelector(".form-hint")?.textContent).toContain(
+      "Pick Cocoon in your apps to use these.",
+    );
+    expect(railText("access", "top background")).toBe("none");
+
+    buttons[1]?.click();
+    await tick();
+    expect(androidState.cocoonBackgrounds).toEqual({
+      top: "",
+      bottom: "C:\\Pictures\\red sun.png",
+    });
+    buttons[0]?.click();
+    await tick();
+    expect(androidState.cocoonBackgrounds.top).toBe("C:\\Pictures\\floor.jpg");
+    expect(railText("access", "top background")).toBe("floor.jpg");
+    expect(railText("access", "bottom background")).toBe("red sun.png");
+    expect(androidProfile.capture("Thor").ui).toMatchObject({
+      cocoonBackgrounds: { top: "C:\\Pictures\\floor.jpg", bottom: "C:\\Pictures\\red sun.png" },
+    });
+
+    personalise.querySelectorAll<HTMLButtonElement>(".link-button")[0]?.click();
+    expect(androidState.cocoonBackgrounds.top).toBe("");
+    expect(railText("access", "top background")).toBe("none");
   });
 
   it("a profile round-trips every choice, and one saved with old settings still loads", async () => {

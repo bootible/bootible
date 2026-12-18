@@ -432,3 +432,124 @@ describe("buildAndroidPlan: bring-your-own APKs", () => {
     expect(byId(steps, "app:jump")).toMatchObject({ status: "done" });
   });
 });
+
+describe("buildAndroidPlan: Cocoon backgrounds", () => {
+  const TOP = "C:\\pics\\Red Sun.PNG";
+  const BOTTOM = "/home/me/floor.jpg";
+  const DIR = "/sdcard/Cocoon/themes/bootible-b0071b1e";
+  const WALLS = `${DIR}/wallpapers`;
+  const writes = (text: string, file: string) => `printf '%s' '${text}' > '${DIR}/${file}'`;
+  const ready = { packages: ["rip.moth.cocoonshell"], cocoon: { themes: true, marker: "" } };
+  const cocoon = (
+    backgrounds: { top?: string; bottom?: string },
+    over: Partial<AndroidFacts> | null = ready,
+    stamps: Record<string, string | null> = { [TOP]: "aaa111", [BOTTOM]: "bbb222" },
+    apps: string[] = [],
+  ) =>
+    byId(
+      buildAndroidPlan(
+        config({ apps, cocoonBackgrounds: { top: "", bottom: "", ...backgrounds } }),
+        over && facts(over),
+        undefined,
+        stamps,
+      ),
+      "cocoon-backgrounds",
+    );
+
+  it("has no step when no background is chosen", () => {
+    expect(cocoon({})).toBeUndefined();
+  });
+
+  it("copies both pictures into a theme Cocoon finds, then stops Cocoon so it looks again", () => {
+    const step = cocoon({ top: TOP, bottom: BOTTOM });
+    expect(step).toMatchObject({
+      label: "Add your backgrounds to Cocoon",
+      kind: "files",
+      status: "todo",
+      reason: "Pick the bootible theme in Cocoon's theme picker to use them",
+      push: [
+        { file: TOP, to: `${WALLS}/main.png` },
+        { file: BOTTOM, to: `${WALLS}/external.jpg` },
+      ],
+    });
+    const commands = step?.commands ?? [];
+    expect(commands.slice(-3)).toEqual([
+      writes("top=aaa111 bottom=bbb222", ".bootible"),
+      "am force-stop rip.moth.cocoonshell",
+      "am start -a android.intent.action.MAIN -c android.intent.category.HOME --display 0",
+    ]);
+    const theme = {
+      name: "bootible",
+      author: "bootible",
+      version: "1.0",
+      description: "Your top and bottom screen backgrounds.",
+      theme_mode: "dark",
+      wallpaper_main: "main.png",
+      wallpaper_external: "external.jpg",
+      asset_refs: [],
+    };
+    expect(commands[1]).toBe(writes(JSON.stringify(theme), "theme.json"));
+    // Nothing to put back: it adds a theme and leaves the person's own alone.
+    expect(step?.undo).toBeUndefined();
+  });
+
+  it("sets one screen alone, and clears a picture left from an earlier run", () => {
+    const step = cocoon({ bottom: BOTTOM });
+    expect(step?.push).toEqual([{ file: BOTTOM, to: `${WALLS}/external.jpg` }]);
+    const [clear = "", theme = ""] = step?.commands ?? [];
+    expect(clear.startsWith("rm -f ")).toBe(true);
+    for (const old of ["main.png", "main.jpg", "main.jpeg", "main.bmp", "external.png"]) {
+      expect(clear).toContain(`'${WALLS}/${old}'`);
+    }
+    expect(clear).not.toContain("external.jpg");
+    expect(theme).toContain('"wallpaper_external":"external.jpg"');
+    expect(theme).not.toContain("wallpaper_main");
+    expect(step?.commands).toContain(writes("top=- bottom=bbb222", ".bootible"));
+  });
+
+  it("is done when the theme already holds these pictures, and not when one changed", () => {
+    const holds = { ...ready, cocoon: { themes: true, marker: "top=aaa111 bottom=bbb222" } };
+    expect(cocoon({ top: TOP, bottom: BOTTOM }, holds)).toMatchObject({
+      status: "done",
+      reason: "Already there",
+    });
+    expect(
+      cocoon({ top: TOP, bottom: BOTTOM }, holds, { [TOP]: "ccc333", [BOTTOM]: "bbb222" }),
+    ).toMatchObject({ status: "todo" });
+    expect(cocoon({ top: TOP }, holds)).toMatchObject({ status: "todo" });
+  });
+
+  it("skips with the reason when Cocoon is not there to show them", () => {
+    const none = { packages: [], cocoon: { themes: false, marker: "" } };
+    expect(cocoon({ top: TOP }, none)).toMatchObject({
+      status: "skip",
+      reason: "Cocoon shows these. Pick Cocoon in your apps.",
+    });
+    // Being installed in this run, or installed and never opened: no folder yet.
+    expect(cocoon({ top: TOP }, none, { [TOP]: "aaa111" }, ["cocoon"])).toMatchObject({
+      status: "skip",
+      reason: "Open Cocoon once and finish its setup, then run setup again",
+    });
+    expect(cocoon({ top: TOP }, { packages: ["rip.moth.cocoonshell"] })).toMatchObject({
+      status: "skip",
+      reason: "Couldn't look for Cocoon's folder",
+    });
+  });
+
+  it("skips a picture that is not on this computer or is not a type it copies", () => {
+    expect(cocoon({ top: TOP }, ready, { [TOP]: null })).toMatchObject({
+      status: "skip",
+      reason: "Red Sun.PNG is not on this computer. Choose it again on the Save step.",
+    });
+    expect(cocoon({ top: "C:\\pics\\clip.mp4" }, ready, {})).toMatchObject({
+      status: "skip",
+      reason: "clip.mp4 is not a PNG, JPG or BMP picture",
+    });
+  });
+
+  it("previews as to-do with no device, and writes no marker for a file it did not read", () => {
+    const step = cocoon({ top: TOP }, null, {});
+    expect(step).toMatchObject({ status: "todo" });
+    expect(step?.commands?.some((c) => c.includes(".bootible"))).toBe(false);
+  });
+});

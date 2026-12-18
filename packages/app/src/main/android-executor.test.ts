@@ -32,6 +32,10 @@ interface FakeDevice {
   installReply?: string;
   /** What the Azahar settings probe prints; nothing found when unset. */
   azahar?: string;
+  /** What the Cocoon probe prints; no themes folder when unset. */
+  cocoon?: string;
+  /** `adb push` fails. */
+  pushFails?: boolean;
 }
 
 /** A pretend device behind adb: answers the probes, records every command. */
@@ -44,6 +48,12 @@ function fakeDeps(device: FakeDevice, over: Partial<ExecutorDeps> = {}) {
   const deps: ExecutorDeps = {
     adb: async (args) => {
       const [, , verb, cmd = ""] = args;
+      if (verb === "push") {
+        ran.push(`push ${args[3]} ${args[4]}`);
+        return device.pushFails
+          ? { code: 1, stdout: "", stderr: "adb: error: failed to copy" }
+          : ok();
+      }
       if (verb === "install") {
         ran.push(`install ${args.at(-1)}`);
         installs.push(args);
@@ -58,6 +68,7 @@ function fakeDeps(device: FakeDevice, over: Partial<ExecutorDeps> = {}) {
         return ok(device.packages.map((p) => `package:${p}`).join("\n"));
       if (cmd === "wm size") return ok("Physical size: 1080x1920");
       if (cmd === ANDROID_PROBES.azahar) return ok(device.azahar ?? "");
+      if (cmd === ANDROID_PROBES.cocoon) return ok(device.cocoon ?? "");
       const get = cmd.match(/^settings get (\w+) (\S+)$/);
       if (get) return ok(device.settings[`${get[1]}/${get[2]}`] ?? "null");
       ran.push(cmd);
@@ -65,6 +76,7 @@ function fakeDeps(device: FakeDevice, over: Partial<ExecutorDeps> = {}) {
     },
     registry: () => [thor],
     resolveApk: async (pkg) => `https://example.test/${pkg}.apk`,
+    stampFile: (path) => (path.includes("gone") ? null : `stamp${path.length}`),
     download: async (_url, pkg) => `C:\\cache\\${pkg}.apk`,
     readReceipt: (id) => [...(receipts.get(id) ?? [])],
     writeReceipt: (id, entries) => receipts.set(id, entries),
@@ -449,5 +461,74 @@ describe("apps only the Play Store has", () => {
       "R5CT",
     );
     expect(silent).toMatchObject({ ok: false, error: { detail: "error: no devices" } });
+  });
+});
+
+describe("applyAndroid: Cocoon backgrounds", () => {
+  const TOP = "C:\\pics\\top.png";
+  const DIR = "/sdcard/Cocoon/themes/bootible-b0071b1e";
+  const MARKER = `top=stamp${TOP.length} bottom=-`;
+  const withCocoon = (over: Partial<FakeDevice> = {}): FakeDevice => ({
+    ...thorDevice(),
+    packages: [...thorDevice().packages, "rip.moth.cocoonshell"],
+    cocoon: "/sdcard/Cocoon/themes\n",
+    ...over,
+  });
+  const run = async (device: FakeDevice, top = TOP, dryRun = false) => {
+    const fake = fakeDeps(device);
+    const result = await applyAndroid(fake.deps, {
+      serial: "R5CT",
+      dryRun,
+      config: config({ cocoonBackgrounds: { top, bottom: "" } }),
+    });
+    return { ...fake, result };
+  };
+
+  it("copies the picture, writes the theme, stops Cocoon, and records nothing to undo", async () => {
+    const { ran, result, events, receipts } = await run(withCocoon());
+    expect(result).toMatchObject({ ok: 1, failed: 0, changed: [] });
+    expect(ran[0]).toBe(`push ${TOP} ${DIR}/wallpapers/main.png`);
+    expect(ran.slice(1).map((c) => c.split(" ")[0])).toEqual([
+      "rm",
+      "printf",
+      "printf",
+      "am",
+      "am",
+    ]);
+    expect(ran).toContain(`printf '%s' '${MARKER}' > '${DIR}/.bootible'`);
+    expect(events.at(-1)).toMatchObject({
+      status: "ok",
+      detail: "Pick the bootible theme in Cocoon's theme picker to use them",
+    });
+    expect(receipts.get("THOR1") ?? []).toEqual([]);
+  });
+
+  it("does nothing when the theme already holds this picture", async () => {
+    const { ran, result } = await run(withCocoon({ cocoon: `/sdcard/Cocoon/themes\n${MARKER}\n` }));
+    expect(ran).toEqual([]);
+    expect(result).toMatchObject({ ok: 0, skipped: 1 });
+  });
+
+  it("fails the step, and writes no theme, when the copy fails", async () => {
+    const { ran, result, events } = await run(withCocoon({ pushFails: true }));
+    expect(result).toMatchObject({ ok: 0, failed: 1 });
+    expect(ran).toHaveLength(1);
+    expect(events.at(-1)?.detail).toContain("failed to copy");
+  });
+
+  it("skips a picture that is not on this computer", async () => {
+    const { ran, result, events } = await run(withCocoon(), "C:\\gone\\top.png");
+    expect(ran).toEqual([]);
+    expect(result).toMatchObject({ skipped: 1, failed: 0 });
+    expect(events.at(-1)?.detail).toBe(
+      "top.png is not on this computer. Choose it again on the Save step.",
+    );
+  });
+
+  it("lists the copy on a dry run and changes nothing", async () => {
+    const { ran, events } = await run(withCocoon(), TOP, true);
+    expect(ran).toEqual([]);
+    expect(events.at(-1)).toMatchObject({ status: "would-run" });
+    expect(events.at(-1)?.detail).toContain(`${TOP} → ${DIR}/wallpapers/main.png`);
   });
 });

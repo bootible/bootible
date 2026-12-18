@@ -127,7 +127,13 @@ function planRow(step: AndroidPlanStep): StepRow {
       detail: step.sourceError,
     };
   }
-  return { ...base, status: "todo", reason: step.reason, detail: step.commands?.join("\n") };
+  const copies = (step.push ?? []).map((p) => `${p.file} → ${p.to}`);
+  return {
+    ...base,
+    status: "todo",
+    reason: step.reason,
+    detail: [...copies, ...(step.commands ?? [])].join("\n") || undefined,
+  };
 }
 
 const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
