@@ -476,7 +476,7 @@ describe("buildAndroidPlan: Cocoon backgrounds", () => {
     expect(commands.slice(-3)).toEqual([
       writes("top=aaa111 bottom=bbb222", ".bootible"),
       "am force-stop rip.moth.cocoonshell",
-      "input keyevent KEYCODE_HOME",
+      "am start -a android.intent.action.MAIN -c android.intent.category.HOME --display 0",
     ]);
     const theme = {
       name: "bootible",

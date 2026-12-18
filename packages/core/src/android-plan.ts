@@ -533,7 +533,7 @@ function cocoonStep(
         writeFileCommand(`${COCOON_THEME_DIR}/theme.json`, JSON.stringify(theme)),
         ...(marker ? [writeFileCommand(COCOON_MARKER_FILE, marker)] : []),
         `am force-stop ${pkg}`,
-        "input keyevent KEYCODE_HOME",
+        "am start -a android.intent.action.MAIN -c android.intent.category.HOME --display 0",
       ],
     },
   ];

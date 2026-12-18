@@ -493,7 +493,7 @@ describe("applyAndroid: Cocoon backgrounds", () => {
       "printf",
       "printf",
       "am",
-      "input",
+      "am",
     ]);
     expect(ran).toContain(`printf '%s' '${MARKER}' > '${DIR}/.bootible'`);
     expect(events.at(-1)).toMatchObject({
