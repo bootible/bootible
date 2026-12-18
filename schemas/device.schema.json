@@ -16,6 +16,10 @@
       "items": { "enum": ["on-device", "host-media-prep", "guided", "android-host"] }
     },
     "os": { "type": "string" },
+    "preview": {
+      "type": "boolean",
+      "description": "True while bootible's setup for this device has not been run on a real one. The device picker marks it as a preview."
+    },
     "detect": {
       "type": "object",
       "description": "Hardware whitelist for auto-detecting this device on the running machine.",

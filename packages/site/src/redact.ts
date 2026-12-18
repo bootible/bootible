@@ -161,6 +161,16 @@ export function serialValues(getprop: string): string[] {
   );
 }
 
+/** What the device is, not which one: its maker, model and codename. A device keeps
+ *  its model as its name until its owner changes it (an AYN Thor is named "AYN Thor"),
+ *  and that name must not take the model out of the whole report. */
+const MODEL_KEY = /^ro\.product\.(\w+\.)?(model|manufacturer|brand|name|device)$/;
+export function modelValues(getprop: string): string[] {
+  return Object.entries(parseGetprop(getprop))
+    .filter(([key]) => MODEL_KEY.test(key))
+    .map(([, value]) => value);
+}
+
 const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** One case-insensitive matcher for every value to hunt for, longest first. */
@@ -171,11 +181,19 @@ function valueMatcher(values: readonly string[]): RegExp | undefined {
 
 /** Removes the given values (those removed by key, and the serial numbers) wherever they
  *  appear, then anything shaped like a MAC or an email address. Trivially common values
- *  are not hunted for. */
-export function scrubber(values: readonly string[]): (text: string) => string {
+ *  are not hunted for, and neither are the values in `keep` (see modelValues). */
+export function scrubber(
+  values: readonly string[],
+  keep: readonly string[] = [],
+): (text: string) => string {
+  const kept = new Set(keep.map((v) => v.toLowerCase()));
   const hunted = valueMatcher(
     values.filter(
-      (v) => v.length >= MIN_VALUE_LENGTH && !COMMON_VALUE.test(v) && !PLAIN_WORD.test(v),
+      (v) =>
+        v.length >= MIN_VALUE_LENGTH &&
+        !COMMON_VALUE.test(v) &&
+        !PLAIN_WORD.test(v) &&
+        !kept.has(v.toLowerCase()),
     ),
   );
   return (text) =>
@@ -190,10 +208,13 @@ export function redactReport(outputs: Outputs): string {
     const raw = outputs[key];
     return { key, command, redacted: raw === undefined ? undefined : REDACTORS[key](raw) };
   });
-  const scrub = scrubber([
-    ...serialValues(outputs.getprop ?? ""),
-    ...byKeyed.flatMap(({ redacted }) => redacted?.removed ?? []),
-  ]);
+  const scrub = scrubber(
+    [
+      ...serialValues(outputs.getprop ?? ""),
+      ...byKeyed.flatMap(({ redacted }) => redacted?.removed ?? []),
+    ],
+    modelValues(outputs.getprop ?? ""),
+  );
   const sections = byKeyed.map(({ key, command, redacted }) => {
     const body = redacted === undefined ? "not read" : scrub(redacted.text).trim() || "(no output)";
     return `## ${key}: ${command}\n${body}`;

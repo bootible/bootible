@@ -173,6 +173,26 @@ describe("redactReport: values", () => {
     expect(report).toContain("package:com.android.settings");
   });
 
+  it("keeps the model when the device is still named after it", () => {
+    const report = redactReport({
+      getprop: "[ro.product.model]: [AYN Thor]\n[ro.product.vendor.model]: [AYN Thor]",
+      global: "device_name=AYN Thor\nwifi_p2p_device_name=ayn thor\n",
+    });
+    expect(report).toContain("[ro.product.model]: [AYN Thor]");
+    expect(report).toContain("[ro.product.vendor.model]: [AYN Thor]");
+    expect(report).toContain(`device_name=${REMOVED}`);
+    expect(report).toContain(`wifi_p2p_device_name=${REMOVED}`);
+  });
+
+  it("still removes a name the owner chose, even one that holds the model", () => {
+    const report = redactReport({
+      getprop: "[ro.product.model]: [AYN Thor]\n[persist.sys.label]: [Lounge AYN Thor]",
+      global: "device_name=Lounge AYN Thor\n",
+    });
+    expect(report).toContain("[ro.product.model]: [AYN Thor]");
+    expect(report).not.toContain("Lounge");
+  });
+
   it("does not spread trivially common removed values", () => {
     const report = redactReport({
       getprop: "[ro.runtime.firstboot]: [1234567]\n[ro.boot.mac]: [true]",

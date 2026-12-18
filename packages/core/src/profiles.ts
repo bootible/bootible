@@ -1,8 +1,10 @@
 import { allyExecutor } from "./ally-executor";
 import { allyBundles, allyCatalog } from "./ally-modules";
+import type { PickStatus } from "./app-ipc";
 import type { Bundle } from "./bundles";
 import type { BootibleModule } from "./modules";
 import type { Executor } from "./orchestrator";
+import type { DeviceEntry } from "./registry";
 import type { Exec } from "./secrets";
 
 /**
@@ -38,4 +40,22 @@ const CARRIER_OSES = new Set(["steamos"]);
 /** True when a device's OS builds via the Deck/Linux host-carrier flow. */
 export function usesDeckCarrier(os: string | undefined): boolean {
   return os !== undefined && CARRIER_OSES.has(os);
+}
+
+/** True when bootible can set a device up: it has a Windows-style
+ *  {@link DeviceProfile}, its OS uses the SteamOS/Linux host-carrier flow, or it
+ *  is set up from the PC over ADB (android-host). */
+function canSetUp(device: DeviceEntry): boolean {
+  return (
+    !!deviceProfile(device.id) ||
+    usesDeckCarrier(device.os) ||
+    device.provisioning_models.includes("android-host")
+  );
+}
+
+/** How the device picker shows a registry device: ready, a preview (its entry
+ *  says the setup hasn't been run on a real one) or coming soon. */
+export function devicePickStatus(device: DeviceEntry): PickStatus {
+  if (!canSetUp(device)) return "coming-soon";
+  return device.preview ? "preview" : "ready";
 }

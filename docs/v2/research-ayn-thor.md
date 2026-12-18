@@ -95,7 +95,7 @@ The groundwork that doesn't need a device is in place:
 - `android-config.ts`
 - the Android setup screen
 
-Picking the Thor opens that screen as a **preview**. Picks and settings save to a profile, and there is no ADB executor to apply them. The rest of this section describes the code before that groundwork.
+Picking the Thor opens that screen. The ADB executor (`packages/app/src/main/android-executor.ts`) applies the picks and settings, and has been run on a real Thor, so the device picker no longer marks the Thor as a preview. The rest of this section describes the code before that groundwork.
 
 - **No ADB code.** v2 contains only placeholders:
   - an `android-host` provisioning model labelled "Push over USB (ADB)" (📄 `packages/core/src/provisioning.ts:30-35`);

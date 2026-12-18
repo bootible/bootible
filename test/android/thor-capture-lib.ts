@@ -22,6 +22,7 @@ import {
   type Redacted,
   redactGetprop,
   redactSettings,
+  modelValues,
   scrubber,
   serialValues,
 } from "../../packages/site/src/redact.ts";
@@ -331,10 +332,13 @@ export function redactCapture(
 ): { outputs: CaptureOutputs; files: Record<string, string> } {
   const first = Object.entries(outputs).map(([k, v]) => [k, REDACTOR[k as CaptureKey](v ?? "")] as const);
   const firstFiles = Object.entries(files).map(([path, text]) => [path, redactKeyed(text)] as const);
-  const scrub = scrubber([
-    ...serialValues(outputs.getprop ?? ""),
-    ...[...first, ...firstFiles].flatMap(([, r]) => r.removed),
-  ]);
+  const scrub = scrubber(
+    [
+      ...serialValues(outputs.getprop ?? ""),
+      ...[...first, ...firstFiles].flatMap(([, r]) => r.removed),
+    ],
+    modelValues(outputs.getprop ?? ""),
+  );
   return {
     outputs: Object.fromEntries(first.map(([k, r]) => [k, scrub(r.text)])),
     files: Object.fromEntries(firstFiles.map(([p, r]) => [p, scrub(r.text)])),

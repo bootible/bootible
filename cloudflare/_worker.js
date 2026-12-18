@@ -469,7 +469,7 @@ ${NEW_SITE_STYLES}
       <h2>Choose your device</h2>
       <a class="on" href="#ally" data-device="ally"><img src="/rog.png" alt="" width="28" height="28"><span>ROG Ally</span></a>
       <a href="#deck" data-device="deck"><img src="/steamdeck.png" alt="" width="28" height="28"><span>Steam Deck</span></a>
-      <a href="#thor" data-device="thor"><img src="/android.png" alt="" width="28" height="28"><span>AYN Thor <small>Preview</small></span></a>
+      <a href="#thor" data-device="thor"><img src="/android.png" alt="" width="28" height="28"><span>AYN Thor</span></a>
     </div>
   </div>
 
@@ -523,7 +523,7 @@ ${NEW_SITE_STYLES}
         </article>
         <article id="thor">
           <div class="art"><img src="/hero-thor.webp" alt="" width="1792" height="1008" loading="lazy"></div>
-          <h3>AYN Thor <small>Preview</small></h3>
+          <h3>AYN Thor</h3>
           <p class="models">Thor. Android.</p>
           <ul>
             <li><strong>On the Thor itself</strong>Install bootible, choose your apps, and confirm each one as Android asks. It adds to what is there and erases nothing.</li>

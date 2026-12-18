@@ -82,7 +82,7 @@ The nightly SteamOS VM now checks the rest of items 1 to 8 (see the table below)
 
 1. Turn on USB debugging. Plug the Thor into the PC and allow the PC.
 2. Tell Claude. Claude runs `npx tsx test/android/thor-capture.mts`, which reads the model, both screens, the buttons and each emulator's settings file over ADB, writes nothing to the Thor, and prints what differs from the registry. Leave it plugged in.
-3. On the Thor, open `bootible.dev/check` and use **Add to the registry**.
+3. On the PC, open `bootible.dev/check` in Chrome or Edge with the Thor still plugged in. Press **Check this device**, pick the Thor in the browser's list, and tap **Allow** on the Thor. Then use **Add to the registry**. The page reads the Thor from the computer; opened on the Thor itself it has nothing to press. Claude stops its own ADB first (`adb kill-server`), because only one program can hold the cable.
 4. Install `bootible-android.apk` from the release. Choose a few apps with the controller and confirm each install.
 5. On the PC, run the PC app's Android setup over the cable. Claude also runs `npx tsx test/android/adb-emulator.mts --real`, which applies the controller settings over the cable, checks them and puts them back.
 6. Do the Thor lines of the [handheld test plan](handheld-test-plan.md), including the second screen.

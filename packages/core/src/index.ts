@@ -331,7 +331,7 @@ export {
   visibleProfiles,
 } from "./profile-schema";
 export type { DeviceProfile } from "./profiles";
-export { deviceProfile, usesDeckCarrier } from "./profiles";
+export { devicePickStatus, deviceProfile, usesDeckCarrier } from "./profiles";
 export type { ProvisioningMethod, ProvisioningMethodId } from "./provisioning";
 export { provisioningMethods } from "./provisioning";
 export type { BuildChoice } from "./provisioning-plan";
