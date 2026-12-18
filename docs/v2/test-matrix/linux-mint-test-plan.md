@@ -24,15 +24,14 @@ The Linux app has passed its automated tests, but nobody has used it on a real L
 - A USB stick of 16 GB or more.
 - 25 GB of free disk space, and an internet connection that can take about 12 GB of downloads.
 
-## If you already tested 2.0.0-alpha.4
+## If you already tested 2.0.0-alpha.5
 
-Wait until bootible has updated itself to 2.0.0-alpha.5 (the version is at the bottom of the window). Then do only tests 5 and 6, and the first step of test 8. This is what changed:
+Wait until bootible has updated itself to 2.0.0-alpha.6 (the version is at the bottom of the window). Then do only test 7. This is what changed:
 
-- The **Unable to mount** message came from Cinnamon, not bootible: both opened the Windows ISO at the same time. bootible now lets Cinnamon open it.
-- The write had not stopped at 43%. Splitting the Windows image showed no progress and ignored **Cancel** until it was done. Long steps now count up in GB, and **Cancel** stops them.
-- bootible says why it needs your password before the password window opens, and waits for **Continue**.
-- **Region** and **Keyboard layout** are separate, and the region sets the time zone.
-- Every download is listed on **What are you setting up?**, where you can delete it.
+- Under **Also install on this computer**, the computer was offered the same streaming app as the handheld. It is now offered the other end: Moonlight for a handheld that streams, Sunshine for one that plays streams.
+- No part-filled bar while a write waits for **Continue**.
+- The summary shows no extras count when the base offers no extras.
+- "Always: the floor" now reads "Core", as the summary does.
 
 ## 1. Before you start
 
@@ -54,7 +53,7 @@ Start with the older version, so you can see it update to the new one.
 4. Choose **Continue without an account**. You should see **What are you setting up?**
 5. Leave it open while it downloads the new version, until a bar offers **Restart to update**. Press it.
    - **Pass:** bootible closes and opens again by itself, and the bar is gone.
-   - **If no bar appears:** say so in your report, then download the AppImage from [release 2.0.0-alpha.5](https://github.com/bootible/bootible/releases/tag/v2.0.0-alpha.5) and carry on with that. **Use that version or newer for the tests below.**
+   - **If no bar appears:** say so in your report, then download the AppImage from [release 2.0.0-alpha.6](https://github.com/bootible/bootible/releases/tag/v2.0.0-alpha.6) and carry on with that. **Use that version or newer for the tests below.**
 6. Close bootible and open it again.
    - **Pass:** it goes straight to **What are you setting up?** without asking you to sign in.
 
