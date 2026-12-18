@@ -33,6 +33,8 @@ export interface DeviceEntry {
   provisioning_models: ProvisioningModel[];
   /** Registry OS id ("steamos", "windows", …); drives platform + carrier routing. */
   os?: string;
+  /** True while the setup has not been run on a real one of these. */
+  preview?: boolean;
   capabilities?: Capabilities;
   detect?: DeviceDetect;
   adb_detect?: DeviceAdbDetect;

@@ -267,8 +267,8 @@ export interface RegionOption {
   label: string;
 }
 
-/** ready: buildable end to end. preview: you can open its setup screens and save a
- *  profile, but nothing applies it yet (no executor). coming-soon: inert card. */
+/** ready: buildable end to end. preview: set up the same way, but the setup has
+ *  not been run on a real one of these yet. coming-soon: inert card. */
 export type PickStatus = "ready" | "preview" | "coming-soon";
 
 export interface PlatformOption {

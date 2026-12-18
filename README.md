@@ -37,7 +37,7 @@ If you have the older `bootible.exe`, which ran without installing, it does not 
 |--------|----------|--------|
 | **ROG Ally** (all variants) | Windows 11 | Alpha |
 | **Steam Deck** | SteamOS | Alpha |
-| **AYN Thor** | Android 13 | Preview, not yet tried on a real Thor |
+| **AYN Thor** | Android 13 | Alpha |
 | Bazzite | Fedora | Planned |
 | More handhelds | Various | Planned |
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { allyBundles, allyCatalog } from "./ally-modules";
 import { bundleModules } from "./bundles";
-import { deviceProfile, usesDeckCarrier } from "./profiles";
+import { devicePickStatus, deviceProfile, usesDeckCarrier } from "./profiles";
 
 describe("deviceProfile", () => {
   it("resolves the Ally profile with catalog, bundles and executor", () => {
@@ -65,5 +65,30 @@ describe("bundleModules", () => {
       "utilities",
       "steam",
     ]);
+  });
+});
+
+describe("devicePickStatus", () => {
+  const device = (over: object) => ({ id: "x", name: "X", provisioning_models: [], ...over });
+
+  it("is ready for a device with a profile, a carrier OS or an ADB setup", () => {
+    expect(devicePickStatus(device({ id: "rog-ally" }))).toBe("ready");
+    expect(devicePickStatus(device({ os: "steamos" }))).toBe("ready");
+    expect(devicePickStatus(device({ os: "android", provisioning_models: ["android-host"] }))).toBe(
+      "ready",
+    );
+  });
+
+  it("is a preview while the entry says the setup hasn't run on a real one", () => {
+    expect(
+      devicePickStatus(
+        device({ os: "android", provisioning_models: ["android-host"], preview: true }),
+      ),
+    ).toBe("preview");
+  });
+
+  it("is coming soon for a device bootible can't set up, preview or not", () => {
+    expect(devicePickStatus(device({ os: "windows" }))).toBe("coming-soon");
+    expect(devicePickStatus(device({ os: "windows", preview: true }))).toBe("coming-soon");
   });
 });

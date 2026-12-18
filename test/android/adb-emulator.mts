@@ -7,9 +7,14 @@
 //   npx tsx test/android/adb-emulator.mts --real
 // The same setup against a real AYN Thor, plugged in with USB debugging allowed:
 // no stand-in settings app, no model or screen size answered for it, and no apps
-// (installing real ones needs their real APKs). It writes the controller settings
-// and the child-process limit, checks them, and puts them back with Undo. It
-// refuses an emulator, and more than one device unless ANDROID_SERIAL names one.
+// unless one is named. It writes the controller settings and the child-process
+// limit, checks them, and puts them back with Undo. It refuses an emulator, and
+// more than one device unless ANDROID_SERIAL names one.
+//
+//   npx tsx test/android/adb-emulator.mts --real --app melonds
+// Also installs that catalog app the way the PC app does: its real APK is found
+// and downloaded from its source, then installed over the cable. The app is
+// removed again at the end. It refuses an app the device already has.
 //
 // The emulator stands in for an AYN Thor. It gets a stand-in of AYN's settings
 // app (com.odin.settings, how bootible tells an AYN device), and the read of its
@@ -19,6 +24,7 @@
 // Apps are stand-in APKs built here with each catalog app's package name, so
 // nothing is downloaded.
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
@@ -39,14 +45,21 @@ import {
   type ReceiptEntry,
   undoAndroid,
 } from "../../packages/app/src/main/android-executor.ts";
+import { resolveApk } from "../../packages/app/src/main/apk-resolve.ts";
 import { parseAdbDevices } from "../../packages/core/src/android-device.ts";
 import { androidPackageFor } from "../../packages/core/src/catalog.ts";
 import { adb as realAdb, run } from "./adb.mts";
 import { chooseDevice } from "./thor-capture-lib.ts";
 
 const repo = join(import.meta.dirname, "..", "..");
-const { values: args } = parseArgs({ options: { real: { type: "boolean", default: false } } });
+const { values: args } = parseArgs({
+  options: { real: { type: "boolean", default: false }, app: { type: "string" } },
+});
 const real = args.real === true;
+if (args.app && !real) {
+  console.error("--app installs a real app, so it needs --real and a real device.");
+  process.exit(2);
+}
 const sdk = process.env.ANDROID_HOME ?? process.env.ANDROID_SDK_ROOT ?? "";
 if (!real && (!sdk || !existsSync(join(sdk, "build-tools")))) {
   console.error("No Android SDK was found. Set ANDROID_HOME to one with build-tools and a platform.");
@@ -137,8 +150,15 @@ const apks = new Map<string, string>();
 const deps = (adb: ExecutorDeps["adb"]): ExecutorDeps => ({
   adb,
   registry: () => registry,
-  resolveApk: async (pkg) => `stand-in://${pkg}`,
-  download: async (_url, pkg) => {
+  resolveApk: real ? resolveApk : async (pkg) => `stand-in://${pkg}`,
+  download: async (url, pkg) => {
+    if (real) {
+      const res = await fetch(url, { headers: { "User-Agent": "bootible" } });
+      if (!res.ok) throw new Error(`${url} answered ${res.status}`);
+      const apk = join(work, `${pkg}.apk`);
+      await writeFile(apk, Buffer.from(await res.arrayBuffer()));
+      return apk;
+    }
     const apk = apks.get(pkg);
     if (!apk) throw new Error(`No stand-in APK for ${pkg}`);
     return apk;
@@ -171,13 +191,21 @@ if (!real) {
   run("adb", ["-s", serial, "install", "-r", standInApk("com.odin.settings")]);
 }
 const apps = real
-  ? []
+  ? androidCatalog().filter((a) => a.android && a.id === args.app)
   : androidCatalog()
       .filter((a) => a.android && ["github", "fdroid"].includes(a.android.source.kind))
       .slice(0, 3);
-for (const a of apps) {
-  const pkg = androidPackageFor(a.android as NonNullable<typeof a.android>, facts.abis);
-  apks.set(pkg, standInApk(pkg));
+if (args.app && apps.length === 0) {
+  console.error(`The catalog has no Android app with the id ${args.app}.`);
+  process.exit(2);
+}
+const wanted = apps.map((a) => androidPackageFor(a.android as NonNullable<typeof a.android>, facts.abis));
+for (const pkg of wanted) {
+  if (!real) apks.set(pkg, standInApk(pkg));
+  else if (facts.packages.includes(pkg)) {
+    console.error(`${pkg} is already on the device, so installing it would prove nothing.`);
+    process.exit(2);
+  }
 }
 // Whichever layout the device doesn't have, so the step has something to change.
 const style = (await setting("system/temp_abxy_layout_mode")) === "1" ? "xbox" : "nintendo";
@@ -208,7 +236,7 @@ const applied = await applyAndroid(deps(thorAdb), { serial, config, dryRun: fals
 for (const e of events.filter((e) => e.status !== "running")) console.log(`  ${e.status}: ${e.label}${e.detail ? ` (${e.detail})` : ""}`);
 check(!applied.blocked && applied.failed === 0, `the setup applies with no failed steps (${applied.ok} ok, ${applied.skipped} skipped, ${applied.failed} failed)`);
 const packages = (await realAdb(["-s", serial, "shell", "pm", "list", "packages"])).stdout;
-for (const pkg of apks.keys()) check(packages.includes(`package:${pkg}\n`) || packages.includes(`package:${pkg}\r`), `${pkg} is installed`);
+for (const pkg of wanted) check(packages.includes(`package:${pkg}\n`) || packages.includes(`package:${pkg}\r`), `${pkg} is installed`);
 // Android 12 (API 31) added the child-process limit; before it the step is skipped.
 const sdkLevel = Number((await realAdb(["-s", serial, "shell", "getprop", "ro.build.version.sdk"])).stdout.trim());
 if (sdkLevel >= 31) {
@@ -240,12 +268,16 @@ for (const [key, was] of Object.entries(before)) {
   check((await setting(key)) === expected, `${key} is back to ${expected}`);
 }
 
-if (!real) for (const pkg of [...apks.keys(), "com.odin.settings"]) await realAdb(["-s", serial, "uninstall", pkg]);
+// Apps are not part of Undo, so the ones this run installed are removed here.
+for (const pkg of real ? wanted : [...wanted, "com.odin.settings"]) {
+  const removed = await realAdb(["-s", serial, "uninstall", pkg]);
+  if (real) check(removed.code === 0, `${pkg} is removed again`);
+}
 
 const summary = [
   real ? "### PC app's Android setup on a real AYN Thor" : "### PC app's Android setup on an emulator dressed as the AYN Thor",
   "",
-  `Android ${facts.androidVersion} (API ${facts.sdk}), ${facts.abis.join(" ")}. Apps: ${[...apks.keys()].join(", ") || "none"}.`,
+  `Android ${facts.androidVersion} (API ${facts.sdk}), ${facts.abis.join(" ")}. Apps: ${wanted.join(", ") || "none"}.`,
   "",
   failures.length === 0 ? "All checks passed." : failures.map((f) => `- FAIL: ${f}`).join("\n"),
 ];

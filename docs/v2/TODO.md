@@ -828,7 +828,8 @@ In hand. Research:
 
 - [x] The ADB capture session (18 Dec 2026): `registry/devices/ayn-thor.yml` holds
       what was read.
-- [ ] Lift the preview, once app installs have passed on a real Thor.
+- [x] Lift the preview (18 Dec 2026): app installs passed on a real Thor, from the
+      Android app and from the PC over the cable.
 - [ ] Device check page: record the real make, model and codename; find the command that
       reports both screens; extend the redaction list from the dump. (Screen sizes are
       sent: Gavin, 8 Dec 2026.)

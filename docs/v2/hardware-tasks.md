@@ -60,10 +60,10 @@ Most of these are seen in one go by a clean reimage and a full setup run.
 
 Shipped 5 Dec 2026. The capture session comes first; the rest waits on it.
 
-20. [x] **ADB capture session.** Run on a Thor on firmware V1.0.0.492 (18 Dec 2026). The model string, the top screen's size and the button-layout keys match; `registry/devices/ayn-thor.yml` now records what was read. The preview is lifted once item 23 passes.
+20. [x] **ADB capture session.** Run on a Thor on firmware V1.0.0.492 (18 Dec 2026). The model string, the top screen's size and the button-layout keys match; `registry/devices/ayn-thor.yml` now records what was read. The preview was lifted when item 23 passed.
 21. [ ] **Device check page.** Record the real make, model and codename; find the command that reports both screens; extend the redaction list from the dump. The capture reads `dumpsys display` for both screens and shares the page's redaction list (`packages/site/src/redact.ts`), which now also removes user and account names and email addresses; check its output for anything still left in.
 22. [x] **Performance and fan modes.** A write over the cable moves the fan (18 Dec 2026), and the PC app now sets both.
-23. [ ] **The Android app and the PC app's Android setup.** The PC app's settings steps and their undo passed on a real Thor (`npx tsx test/android/adb-emulator.mts --real`). Installing apps, from the PC and from the Android app, has run only on an emulator.
+23. [x] **The Android app and the PC app's Android setup.** Both passed on a real Thor (18 Dec 2026). The PC app's settings steps, one real app installed over the cable (melonDS, found and downloaded from its release page) and the undo: `npx tsx test/android/adb-emulator.mts --real --app melonds`. The Android app (alpha.5), driven with the controller, installed Obtainium, RetroArch and Discord. The Thor is no longer a preview in the device picker. Not covered: the PC app's own window driving a Thor (the test calls the same code without the window), and how much faster each performance mode runs.
 24. [ ] **Dual-screen emulator layouts.** Each emulator's settings file has to be read from the device first. The capture finds and pulls settings-shaped files from each emulator's `Android/data` folder and the shared RetroArch, ES-DE and PPSSPP folders. Settings kept in an app's private storage cannot be read over ADB without root.
 
 ## Mac
