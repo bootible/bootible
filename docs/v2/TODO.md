@@ -699,6 +699,21 @@ Left over:
       app on a real machine, writing a real stick. A Deck in Desktop Mode can do it
       without being wiped. Plans: [Linux Mint](test-matrix/linux-mint-test-plan.md)
       and [the Deck](test-matrix/linux-steam-deck-test-plan.md).
+      The Linux Mint tester's alpha.5 run (18 Dec 2026, Mint 22.3, Cinnamon): every
+      test passed except 7, where the computer was offered the same streaming app as
+      the handheld, not the other end. Fixed, with the wording and summary notes from
+      the same report. Still open from it, each needing a look on a real Cinnamon
+      desktop:
+      - [ ] After a Windows stick is written, the desktop asks for the password again
+            to delete a loop device, with no word from bootible about why. Either
+            avoid the prompt or say beforehand what it is for.
+      - [ ] While bootible waits for the person during a long write, nothing on a
+            Cinnamon desktop draws the eye. The app flashes its window and sends a
+            notification (`job-shell.ts`) only when its window isn't focused; check
+            what Cinnamon shows, and whether the password could be asked for once,
+            at the start.
+      - [ ] On the SteamOS stick, 15 to 20 seconds pass between bootible saying the
+            password will be asked for and the prompt appearing. Find where they go.
 - [ ] Controller navigation, 44px targets and the admin prompt with a controller
       (UI review findings 80–85), which arrive with the on-device build.
       Built in the renderer on 12 Dec 2026 and checked in a browser at 1280×800

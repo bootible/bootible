@@ -48,9 +48,19 @@ describe("StreamingSettings", () => {
     expect(withHost.querySelector("[data-toggle=moonlight-host]")).not.toBeNull();
   });
 
-  it("only shows a service's host toggle when that service is enabled", () => {
+  it("offers the computer Moonlight when the device streams", () => {
     const root = StreamingSettings({
       value: { ...base, sunshineEnabled: true, moonlight: false },
+      showHost: true,
+      onChange: vi.fn(),
+    });
+    expect(root.querySelector("[data-toggle=moonlight-host]")).not.toBeNull();
+    expect(root.querySelector("[data-toggle=sunshine-host]")).toBeNull();
+  });
+
+  it("offers the computer Sunshine when the device plays streams", () => {
+    const root = StreamingSettings({
+      value: { ...base, sunshineEnabled: false, moonlight: true },
       showHost: true,
       onChange: vi.fn(),
     });
@@ -61,7 +71,7 @@ describe("StreamingSettings", () => {
   it("toggling a host option emits the change", () => {
     const onChange = vi.fn();
     const root = StreamingSettings({
-      value: { ...base, sunshineEnabled: true },
+      value: { ...base, moonlight: true },
       showHost: true,
       onChange,
     });

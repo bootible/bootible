@@ -119,7 +119,6 @@ describe("the summary rail is grouped by step and stays short", () => {
       "base",
       "core",
       "from base",
-      "extras",
       "apps",
       "emulators",
       "removals",

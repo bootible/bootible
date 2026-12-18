@@ -117,7 +117,7 @@ The Windows installer is now gone from the stick.
 
 Skip this if you don't want Moonlight, an app for streaming games, on your PC. Installing it goes with writing a Windows stick, so it means writing one more. **The warning at the top applies again.**
 
-1. Set up the **Windows handheld** again. On **Access**, find the streaming section and turn on **Play streams on this device**. Under **Also install on this computer**, turn on **Moonlight**.
+1. Set up the **Windows handheld** again. On **Access**, find the streaming section and turn on **Stream from this device**. Under **Also install on this computer**, turn on **Moonlight**. (The computer is offered the other end: Moonlight for a handheld that streams, Sunshine for one that plays streams.)
 2. Write the stick as in test 5.
    - **Pass:** Windows isn't downloaded again, bootible says Moonlight was installed, and it's in your menu.
 3. Do test 6 again, so the stick is no longer a Windows installer.

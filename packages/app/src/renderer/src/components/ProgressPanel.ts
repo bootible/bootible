@@ -157,7 +157,8 @@ export function ProgressPanel(o: ProgressPanelOptions): ProgressPanelHandle {
     // Only there when it is the next thing to press: a screen has one primary button.
     if (next === "waiting") actions.prepend(go);
     else go.remove();
-    barRow.hidden = !working && next !== "done";
+    // Not while it waits for Continue: a part-filled bar there reads as work already done.
+    barRow.hidden = next === "waiting" || (!working && next !== "done");
     cancel.hidden = !working || !o.onCancel;
     cancel.disabled = next === "cancelling";
     cancel.textContent = next === "cancelling" ? "Stopping…" : "Cancel";
