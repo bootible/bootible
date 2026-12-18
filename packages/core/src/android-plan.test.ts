@@ -8,6 +8,7 @@ function config(over: Partial<AndroidConfig> = {}): AndroidConfig {
     ...structuredClone(DEFAULT_ANDROID_CONFIG),
     apps: [],
     dualScreenPresets: false,
+    autoRotate: "unchanged",
     ...over,
   };
 }
@@ -260,6 +261,65 @@ describe("buildAndroidPlan: AYN settings", () => {
         reason: "bootible only sets this on AYN devices",
       });
     }
+  });
+});
+
+describe("buildAndroidPlan: auto-rotate", () => {
+  const ROTATION = "system/accelerometer_rotation";
+
+  it("turns it off, and back on to undo", () => {
+    const steps = buildAndroidPlan(
+      config({ autoRotate: "off" }),
+      facts({ settings: { [ROTATION]: "1" } }),
+    );
+    expect(byId(steps, "auto-rotate")).toMatchObject({
+      label: "Turn off auto-rotate",
+      kind: "settings",
+      status: "todo",
+      commands: ["settings put system accelerometer_rotation 0"],
+      undo: ["settings put system accelerometer_rotation 1"],
+    });
+  });
+
+  it("turns it on when asked", () => {
+    const steps = buildAndroidPlan(
+      config({ autoRotate: "on" }),
+      facts({ settings: { [ROTATION]: "0" } }),
+    );
+    expect(byId(steps, "auto-rotate")).toMatchObject({
+      label: "Turn on auto-rotate",
+      status: "todo",
+      commands: ["settings put system accelerometer_rotation 1"],
+      undo: ["settings put system accelerometer_rotation 0"],
+    });
+  });
+
+  it("is done when the device is already that way", () => {
+    const steps = buildAndroidPlan(
+      config({ autoRotate: "off" }),
+      facts({ settings: { [ROTATION]: "0" } }),
+    );
+    expect(byId(steps, "auto-rotate")).toMatchObject({ status: "done", reason: "Already off" });
+    expect(byId(steps, "auto-rotate")?.commands).toBeUndefined();
+  });
+
+  it("undoes a setting that was never set by removing it", () => {
+    const steps = buildAndroidPlan(
+      config({ autoRotate: "off" }),
+      facts({ settings: { [ROTATION]: null } }),
+    );
+    expect(byId(steps, "auto-rotate")?.undo).toEqual([
+      "settings delete system accelerometer_rotation",
+    ]);
+  });
+
+  it("is to-do in a preview with no device, and absent when left as is", () => {
+    expect(byId(buildAndroidPlan(config({ autoRotate: "off" }), null), "auto-rotate")?.status).toBe(
+      "todo",
+    );
+    expect(
+      byId(buildAndroidPlan(config({ autoRotate: "unchanged" }), facts()), "auto-rotate"),
+    ).toBeUndefined();
   });
 });
 

@@ -48,6 +48,14 @@ describe("android config", () => {
     }
   });
 
+  it("turns auto-rotate off unless a saved choice says otherwise", () => {
+    expect(DEFAULT_ANDROID_CONFIG.autoRotate).toBe("off");
+    expect(normalizeAndroidConfig({}).autoRotate).toBe("off");
+    expect(normalizeAndroidConfig({ autoRotate: "unchanged" }).autoRotate).toBe("unchanged");
+    expect(normalizeAndroidConfig({ autoRotate: "on" }).autoRotate).toBe("on");
+    expect(normalizeAndroidConfig({ autoRotate: true as never }).autoRotate).toBe("off");
+  });
+
   it("keeps a saved child-process choice and defaults a bad one", () => {
     expect(normalizeAndroidConfig({ liftChildProcessLimit: true }).liftChildProcessLimit).toBe(
       true,

@@ -174,6 +174,33 @@ function childProcessStep(config: AndroidConfig, facts: AndroidFacts | null): An
   ];
 }
 
+const AUTO_ROTATE = "system/accelerometer_rotation" satisfies ProbedSetting;
+
+/** Android's Auto-rotate screen switch, on any Android device: one setting for
+ *  the whole device (read off a Thor, which has no second one for its bottom
+ *  screen). */
+function autoRotateStep(config: AndroidConfig, facts: AndroidFacts | null): AndroidStep[] {
+  if (config.autoRotate === "unchanged") return [];
+  const value = config.autoRotate === "on" ? "1" : "0";
+  const step = {
+    id: "auto-rotate",
+    label: `Turn ${config.autoRotate} auto-rotate`,
+    kind: "settings" as const,
+  };
+  const before = facts?.settings[AUTO_ROTATE];
+  if (before === value) {
+    return [{ ...step, status: "done", reason: `Already ${config.autoRotate}` }];
+  }
+  return [
+    {
+      ...step,
+      status: "todo",
+      commands: [put(AUTO_ROTATE, value)],
+      undo: [restore(AUTO_ROTATE, before)],
+    },
+  ];
+}
+
 /** temp_abxy_layout_mode 0 = Xbox, 1 = Nintendo, with flip_button_layout set the
  *  other way and no_create_gamepad_button_layout 0: what AYN's own settings write
  *  (read off a Thor), and what Handheld Toolkit writes on AYN and Retroid devices. */
@@ -390,6 +417,7 @@ export function buildAndroidPlan(
 ): AndroidStep[] {
   return [
     ...childProcessStep(config, facts),
+    ...autoRotateStep(config, facts),
     ...appSteps(config, facts, catalog),
     ...vendorSteps(config, facts),
     ...dualScreenSteps(config, facts, catalog),

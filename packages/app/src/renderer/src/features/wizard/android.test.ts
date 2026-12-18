@@ -144,7 +144,7 @@ describe("Android configure: the shared sections, not its own page (findings 26,
     expect(main("configure").textContent).not.toMatch(/Set it up|Dry run|Find devices|ADB/);
   });
 
-  it("has the controller, performance and fan settings, by AYN's own names", async () => {
+  it("has the controller, performance and fan settings by AYN's own names, then auto-rotate", async () => {
     await enterConfigure();
     const selects = [
       ...(section("configure", "selects")?.querySelectorAll<HTMLSelectElement>("select") ?? []),
@@ -154,15 +154,17 @@ describe("Android configure: the shared sections, not its own page (findings 26,
       "Controller style",
       "Performance mode",
       "Fan mode",
+      "Auto-rotate screen",
     ]);
-    expect(selects.map((s) => s.value)).toEqual(["unchanged", "unchanged", "unchanged"]);
+    expect(selects.map((s) => s.value)).toEqual(["unchanged", "unchanged", "unchanged", "off"]);
     expect([...(selects[1]?.options ?? [])].map((o) => o.text)).toEqual([
       "Leave as is",
       "Standard",
       "Performance",
       "High Performance",
     ]);
-    const [, performance, fan] = selects as [
+    const [, performance, fan, rotate] = selects as [
+      HTMLSelectElement,
       HTMLSelectElement,
       HTMLSelectElement,
       HTMLSelectElement,
@@ -172,6 +174,10 @@ describe("Android configure: the shared sections, not its own page (findings 26,
     fan.value = "sports";
     fan.dispatchEvent(new Event("change", { bubbles: true }));
     expect(androidState.ayn).toMatchObject({ performance: "high", fan: "sports" });
+    expect([...rotate.options].map((o) => o.text)).toEqual(["Leave as is", "Off", "On"]);
+    rotate.value = "on";
+    rotate.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(androidState.autoRotate).toBe("on");
   });
 
   it("the controller style is a labelled select bound to the state and the rail", async () => {

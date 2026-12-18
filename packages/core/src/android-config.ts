@@ -15,6 +15,9 @@ export type AynFanMode = "unchanged" | "quiet" | "smart" | "sports";
 /** Face-button layout: Xbox (A at the bottom) or Nintendo (A on the right). */
 export type AynControllerStyle = "unchanged" | "xbox" | "nintendo";
 
+/** Android's Auto-rotate screen switch; "unchanged" leaves it alone. */
+export type AutoRotate = "unchanged" | "off" | "on";
+
 /** AYN's own settings (Thor Settings), written over ADB (android-plan.ts). */
 export interface AynSettings {
   performance: AynPerformanceMode;
@@ -32,6 +35,10 @@ export interface AndroidConfig {
    *  12+), which ends Wine / Proton sessions that fork many processes. Over ADB:
    *  `settings put global settings_enable_monitor_phantom_procs false`. */
   liftChildProcessLimit: boolean;
+  /** Android's own Auto-rotate screen switch. Off holds the screen the way the
+   *  handheld is built, so nothing turns when the device is tilted. Over ADB:
+   *  `settings put system accelerometer_rotation 0`. */
+  autoRotate: AutoRotate;
   ayn: AynSettings;
   /** The APK file on this PC for each chosen bring-your-own app (source kind
    *  "byo"), by catalog id. */
@@ -74,20 +81,26 @@ export const AYN_FAN_MODES: readonly { id: AynFanMode; label: string }[] = [
   { id: "smart", label: "Smart" },
   { id: "sports", label: "Sport" },
 ];
+export const AUTO_ROTATE_OPTIONS: readonly { id: AutoRotate; label: string }[] = [
+  { id: "unchanged", label: "Leave as is" },
+  { id: "off", label: "Off" },
+  { id: "on", label: "On" },
+];
 export const AYN_CONTROLLER_STYLES: readonly { id: AynControllerStyle; label: string }[] = [
   { id: "unchanged", label: "Leave as is" },
   { id: "xbox", label: "Xbox layout (A at the bottom)" },
   { id: "nintendo", label: "Nintendo layout (A on the right)" },
 ];
 
-/** Defaults: the recommended Android apps (Obtainium), presets on, the
- *  child-process limit and AYN settings untouched. */
+/** Defaults: the recommended Android apps (Obtainium), presets on, auto-rotate
+ *  off, the child-process limit and AYN settings untouched. */
 export const DEFAULT_ANDROID_CONFIG: AndroidConfig = {
   apps: androidCatalog()
     .filter((a) => a.recommended)
     .map((a) => a.id),
   dualScreenPresets: true,
   liftChildProcessLimit: false,
+  autoRotate: "off",
   ayn: { performance: "unchanged", fan: "unchanged", controllerStyle: "unchanged" },
   apkFiles: {},
 };
@@ -122,6 +135,7 @@ export function normalizeAndroidConfig(partial: Partial<AndroidConfig> | undefin
       typeof p.liftChildProcessLimit === "boolean"
         ? p.liftChildProcessLimit
         : d.liftChildProcessLimit,
+    autoRotate: pick(p.autoRotate, AUTO_ROTATE_OPTIONS, d.autoRotate),
     ayn: {
       performance: pick(ayn.performance, AYN_PERFORMANCE_MODES, d.ayn.performance),
       fan: pick(ayn.fan, AYN_FAN_MODES, d.ayn.fan),
