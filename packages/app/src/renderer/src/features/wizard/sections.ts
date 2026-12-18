@@ -19,6 +19,7 @@ import {
   type DeviceNameBinding,
   type FilesBinding,
   type ImagesBinding,
+  type LinesBinding,
   type NetworkBinding,
   type OptionsBinding,
   type PickersBinding,
@@ -431,6 +432,38 @@ function selectsSection(binding: SelectsBinding, ctx: ScreenContext): SectionHan
 }
 
 /** The device's name, with the name it will really get shown as it is typed. */
+function linesSection(binding: LinesBinding, ctx: ScreenContext): SectionHandle {
+  const ta = el("textarea", "form-control");
+  ta.dataset.field = "lines";
+  ta.rows = 3;
+  ta.spellcheck = false;
+  ta.placeholder = binding.placeholder;
+  ta.value = binding.value.join("\n");
+  const field = Field({
+    label: binding.label,
+    control: ta,
+    help: binding.help,
+    className: "span-all",
+  });
+  const read = (): void => {
+    const lines = ta.value
+      .split("\n")
+      .map((line) => line.trim())
+      .filter(Boolean);
+    const bad = lines.filter((line) => !binding.valid(line));
+    field.setError(bad.length ? binding.invalidMessage(bad) : null);
+    binding.set(lines.filter((line) => binding.valid(line)));
+  };
+  ta.addEventListener("input", () => {
+    read();
+    ctx.changed();
+  });
+  return {
+    root: Section(binding.title, [el("p", "form-hint span-all", binding.note), field.root]),
+    invalid: () => (field.error() === null ? null : ta),
+  };
+}
+
 function deviceNameSection(binding: DeviceNameBinding, ctx: ScreenContext): SectionHandle {
   const input = textInput();
   input.placeholder = binding.placeholder;
@@ -812,6 +845,7 @@ registerCapability("pickers", pickersSection);
 registerCapability("options", optionsSection);
 registerCapability("files", filesSection);
 registerCapability("selects", selectsSection);
+registerCapability("lines", linesSection);
 registerCapability("removals", removalsSection);
 registerCapability("deviceName", deviceNameSection);
 registerCapability("account", accountSection);

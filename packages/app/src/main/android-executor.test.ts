@@ -34,6 +34,8 @@ interface FakeDevice {
   azahar?: string;
   /** What the Cocoon probe prints; no themes folder when unset. */
   cocoon?: string;
+  /** What the Obtainium mark probe prints; no mark when unset. */
+  obtainium?: string;
   /** `adb push` fails. */
   pushFails?: boolean;
 }
@@ -69,6 +71,7 @@ function fakeDeps(device: FakeDevice, over: Partial<ExecutorDeps> = {}) {
       if (cmd === "wm size") return ok("Physical size: 1080x1920");
       if (cmd === ANDROID_PROBES.azahar) return ok(device.azahar ?? "");
       if (cmd === ANDROID_PROBES.cocoon) return ok(device.cocoon ?? "");
+      if (cmd === ANDROID_PROBES.obtainium) return ok(device.obtainium ?? "");
       const get = cmd.match(/^settings get (\w+) (\S+)$/);
       if (get) return ok(device.settings[`${get[1]}/${get[2]}`] ?? "null");
       ran.push(cmd);
@@ -98,6 +101,7 @@ function config(over: Partial<AndroidConfig> = {}): AndroidConfig {
     apps: [],
     dualScreenPresets: false,
     autoRotate: "unchanged",
+    obtainium: { seed: false, links: [] },
     ...over,
   };
 }
@@ -530,5 +534,47 @@ describe("applyAndroid: Cocoon backgrounds", () => {
     expect(ran).toEqual([]);
     expect(events.at(-1)).toMatchObject({ status: "would-run" });
     expect(events.at(-1)?.detail).toContain(`${TOP} → ${DIR}/wallpapers/main.png`);
+  });
+});
+
+describe("applyAndroid: Obtainium's list", () => {
+  const withObtainium = (over: Partial<FakeDevice> = {}): FakeDevice => ({
+    ...thorDevice(),
+    packages: [...thorDevice().packages, "dev.imranr.obtainium", "me.magnum.melondualds"],
+    ...over,
+  });
+  const run = async (device: FakeDevice, dryRun = false) => {
+    const fake = fakeDeps(device);
+    const result = await applyAndroid(fake.deps, {
+      serial: "R5CT",
+      dryRun,
+      config: config({
+        apps: ["obtainium", "watermelonds"],
+        obtainium: { seed: true, links: ["https://gitlab.com/group/two"] },
+      }),
+    });
+    return { ...fake, result };
+  };
+
+  it("opens the list in Obtainium, marks it, and records nothing to undo", async () => {
+    const { ran, result, receipts } = await run(withObtainium());
+    expect(result).toMatchObject({ ok: 1, failed: 0, changed: [] });
+    expect(ran.map((c) => c.split(" ")[0])).toEqual(["am", "mkdir", "printf"]);
+    expect(ran[0]).toContain("obtainium://apps/");
+    expect(decodeURIComponent(ran[0] ?? "")).toContain("https://gitlab.com/group/two");
+    expect(receipts.get("THOR1") ?? []).toEqual([]);
+  });
+
+  it("sends nothing when the device already has this list's mark", async () => {
+    const first = await run(withObtainium());
+    const mark = first.ran[2]?.split("'")[3] ?? "";
+    const { ran, result } = await run(withObtainium({ obtainium: `${mark}\n` }));
+    expect(ran).toEqual([]);
+    expect(result).toMatchObject({ ok: 0, failed: 0 });
+  });
+
+  it("changes nothing on a dry run", async () => {
+    const { ran } = await run(withObtainium(), true);
+    expect(ran).toEqual([]);
   });
 });

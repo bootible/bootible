@@ -161,6 +161,13 @@ describe("vendorApkCandidates", () => {
     expect(vendorApkCandidates("https://decompbuddy.com/download", html)).toEqual([apk]);
     expect(vendorApkCandidates("https://decompbuddy.com/download", "<html>")).toEqual([]);
   });
+  it("takes PokeDaisy's release from its page, not the beta", () => {
+    const html = `<a href="/dl/v1.7.2-beta.3/PokeDaisy-1.7.2-beta.3.apk">Beta</a><a href="/dl/v1.7.1/PokeDaisy-1.7.1.apk">Android</a>`;
+    expect(vendorApkCandidates("https://pokedaisy.com/", html)).toEqual([
+      "https://pokedaisy.com/dl/v1.7.1/PokeDaisy-1.7.1.apk",
+    ]);
+    expect(vendorApkCandidates("https://pokedaisy.com/", "<html>")).toEqual([]);
+  });
   it("builds Firefox's address from Mozilla's version list, for the device's processor", () => {
     const page = "https://product-details.mozilla.org/1.0/mobile_versions.json";
     const json = JSON.stringify({ alpha_version: "164.0a1", version: "162.0.1" });

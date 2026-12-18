@@ -110,9 +110,18 @@ describe("probe output parsing", () => {
 
   it("only probes with read commands", () => {
     for (const cmd of Object.values(ANDROID_PROBES)) {
-      expect(cmd).toMatch(/^(getprop|pm list packages|wm size|settings get |grep -l |ls -d )/);
+      expect(cmd).toMatch(/^(getprop|pm list packages|wm size|settings get |grep -l |ls -d |cat )/);
       expect(cmd).not.toMatch(/[^2]>|\b(sed|rm|mv|cp|tee)\b/);
     }
+  });
+
+  it("reads the mark of the list Obtainium was given", () => {
+    const read = (obtainium?: string) =>
+      parseAndroidFacts("abc", { getprop: GETPROP, obtainium }).obtainiumMarker;
+    expect(read("2-0a1b2c3d\n")).toBe("2-0a1b2c3d");
+    expect(read("")).toBe("");
+    // The probe didn't run: not known, which is not the same as no mark.
+    expect(read()).toBeUndefined();
   });
 
   it("reads Azahar's settings files and their layout", () => {

@@ -137,7 +137,7 @@ describe("Android configure: the shared sections, not its own page (findings 26,
     await enterConfigure();
     expect(
       [...main("configure").children].map((node) => (node as HTMLElement).dataset.capability),
-    ).toEqual(["profileLoad", "pickers", "files", "options", "selects"]);
+    ).toEqual(["profileLoad", "pickers", "files", "options", "selects", "lines"]);
     // One profile bar here (load); the save bar is on its own step.
     expect(main("configure").querySelectorAll(".profile-bar")).toHaveLength(1);
     // No device connection, plan or apply on configure: those are the last step.
@@ -272,6 +272,43 @@ describe("Android configure: the shared sections, not its own page (findings 26,
     // The app is still picked, so the line says what happens without its file.
     expect(status()).toBe("No file chosen yet, so bootible skips NeoStation.");
     expect(railText("configure", "own APKs")).toBe("0 of 1 chosen");
+  });
+});
+
+describe("Android configure: Obtainium's list", () => {
+  it("has a switch for handing Obtainium the picked apps, on by default", async () => {
+    await enterConfigure();
+    const row = [...(section("configure", "options")?.querySelectorAll(".toggle-row") ?? [])].find(
+      (r) => r.textContent?.includes("Keep apps up to date with Obtainium"),
+    );
+    const box = row?.querySelector<HTMLInputElement>("input[type=checkbox]");
+    expect(box?.checked).toBe(true);
+    box?.click();
+    expect(androidState.obtainium.seed).toBe(false);
+  });
+
+  it("takes as many project links as are typed, one per line, and says which can't be used", async () => {
+    await enterConfigure();
+    const links = section("configure", "lines") as HTMLElement;
+    const box = links.querySelector<HTMLTextAreaElement>("textarea") as HTMLTextAreaElement;
+    expect(links.querySelector("label")?.textContent).toBe("Project links");
+
+    box.value = "https://github.com/owner/one\n\n  gitlab.com/group/two  \nhttps://github.com/a/b";
+    box.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(androidState.obtainium.links).toEqual([
+      "https://github.com/owner/one",
+      "gitlab.com/group/two",
+      "https://github.com/a/b",
+    ]);
+    expect(box.getAttribute("aria-invalid")).toBeNull();
+
+    box.value = "https://github.com/owner/one\nmy favourite app";
+    box.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(androidState.obtainium.links).toEqual(["https://github.com/owner/one"]);
+    expect(box.getAttribute("aria-invalid")).toBe("true");
+    expect(links.querySelector(".form-field-error-text")?.textContent).toBe(
+      "Not a GitHub or GitLab project link, so left out: my favourite app",
+    );
   });
 });
 

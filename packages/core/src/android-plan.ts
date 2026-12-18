@@ -25,9 +25,12 @@ import {
   type AndroidFacts,
   COCOON_MARKER_FILE,
   COCOON_THEME_DIR,
+  OBTAINIUM_MARKER_DIR,
+  OBTAINIUM_MARKER_FILE,
   type ProbedSetting,
 } from "./android-device";
 import { type AndroidSource, androidCatalog, androidPackageFor, type CatalogApp } from "./catalog";
+import { OBTAINIUM_PACKAGE, obtainiumApps, obtainiumLink, obtainiumStamp } from "./obtainium";
 
 export type AndroidStepKind = "install" | "store" | "settings" | "files";
 
@@ -539,6 +542,47 @@ function cocoonStep(
   ];
 }
 
+/** Hand Obtainium the chosen apps it can follow and the person's own links. It
+ *  shows the list and waits for Continue, so the step only opens it. A mark on
+ *  the device says which list was last sent: sending the same one again would
+ *  only ask to overwrite what is there. */
+function obtainiumStep(
+  config: AndroidConfig,
+  facts: AndroidFacts | null,
+  catalog: CatalogApp[],
+): AndroidStep[] {
+  if (!config.obtainium.seed) return [];
+  const apps = obtainiumApps(config, catalog, facts?.abis ?? []);
+  // Obtainium alone is nothing to hand over.
+  if (!apps.some((a) => a.id !== OBTAINIUM_PACKAGE)) return [];
+  const step = {
+    id: "obtainium-apps",
+    label: `Give Obtainium your ${apps.length} apps to keep up to date`,
+    kind: "settings" as const,
+  };
+  if (!config.apps.includes("obtainium") && !facts?.packages.includes(OBTAINIUM_PACKAGE)) {
+    return [
+      { ...step, status: "skip", reason: "Obtainium does this. Pick Obtainium in your apps." },
+    ];
+  }
+  const stamp = obtainiumStamp(apps);
+  if (facts?.obtainiumMarker === stamp) {
+    return [{ ...step, status: "done", reason: "Already given this list" }];
+  }
+  return [
+    {
+      ...step,
+      status: "todo",
+      reason: "Tap Continue in Obtainium on your device to add them",
+      commands: [
+        `am start -a android.intent.action.VIEW -d '${obtainiumLink(apps)}' -p ${OBTAINIUM_PACKAGE}`,
+        `mkdir -p ${OBTAINIUM_MARKER_DIR}`,
+        writeFileCommand(OBTAINIUM_MARKER_FILE, stamp),
+      ],
+    },
+  ];
+}
+
 /** The steps for this setup. `facts` is null when no device is connected: the
  *  plan then lists everything as to-do, for a preview. `stamps` says which chosen
  *  picture files are on this PC. */
@@ -555,5 +599,6 @@ export function buildAndroidPlan(
     ...vendorSteps(config, facts),
     ...dualScreenSteps(config, facts, catalog),
     ...cocoonStep(config, facts, catalog, stamps),
+    ...obtainiumStep(config, facts, catalog),
   ];
 }

@@ -95,3 +95,36 @@ describe("android config: Cocoon backgrounds", () => {
     ).toEqual({ top: "", bottom: "" });
   });
 });
+
+describe("Obtainium's list in the config", () => {
+  it("is on by default, with no extra links", () => {
+    expect(DEFAULT_ANDROID_CONFIG.obtainium).toEqual({ seed: true, links: [] });
+    expect(normalizeAndroidConfig({}).obtainium).toEqual({ seed: true, links: [] });
+  });
+
+  it("keeps the links that name a project, tidied, once each", () => {
+    expect(
+      normalizeAndroidConfig({
+        obtainium: {
+          seed: false,
+          links: [
+            "github.com/owner/one/releases",
+            "https://github.com/owner/one",
+            "nonsense",
+            7,
+            "https://gitlab.com/group/two.git",
+          ],
+        } as never,
+      }).obtainium,
+    ).toEqual({
+      seed: false,
+      links: ["https://github.com/owner/one", "https://gitlab.com/group/two"],
+    });
+  });
+
+  it("falls back to the defaults for values of the wrong kind", () => {
+    expect(
+      normalizeAndroidConfig({ obtainium: { seed: "yes", links: "x" } as never }).obtainium,
+    ).toEqual({ seed: true, links: [] });
+  });
+});

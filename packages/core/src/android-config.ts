@@ -8,6 +8,7 @@
  * "@bootible/core/browser".
  */
 import { type AppCategory, androidCatalog } from "./catalog";
+import { parseRepoLink } from "./obtainium";
 
 /** A Thor Settings choice; "unchanged" leaves the device's own setting alone. */
 export type AynPerformanceMode = "unchanged" | "standard" | "medium" | "high";
@@ -32,6 +33,15 @@ export interface CocoonBackgrounds {
   bottom: string;
 }
 
+/** What Obtainium, the app that keeps apps up to date, is given. */
+export interface ObtainiumSeed {
+  /** Hand Obtainium the chosen apps it can follow, so they stay up to date. */
+  seed: boolean;
+  /** More projects for Obtainium to follow and install: GitHub or GitLab project
+   *  addresses, as many as the person likes. */
+  links: string[];
+}
+
 export interface AndroidConfig {
   /** Chosen catalog ids — each must have an Android build (see androidCatalog). */
   apps: string[];
@@ -50,6 +60,7 @@ export interface AndroidConfig {
   /** Pictures on this PC shown behind Cocoon's home screens: one for the top
    *  screen, one for the bottom, "" for none. Copied over ADB as a Cocoon theme. */
   cocoonBackgrounds: CocoonBackgrounds;
+  obtainium: ObtainiumSeed;
   /** The APK file on this PC for each chosen bring-your-own app (source kind
    *  "byo"), by catalog id. */
   apkFiles: Record<string, string>;
@@ -103,7 +114,8 @@ export const AYN_CONTROLLER_STYLES: readonly { id: AynControllerStyle; label: st
 ];
 
 /** Defaults: the recommended Android apps (Obtainium), presets on, auto-rotate
- *  off, the child-process limit and AYN settings untouched. */
+ *  off, the child-process limit and AYN settings untouched, Obtainium given the
+ *  chosen apps. */
 export const DEFAULT_ANDROID_CONFIG: AndroidConfig = {
   apps: androidCatalog()
     .filter((a) => a.recommended)
@@ -113,6 +125,7 @@ export const DEFAULT_ANDROID_CONFIG: AndroidConfig = {
   autoRotate: "off",
   ayn: { performance: "unchanged", fan: "unchanged", controllerStyle: "unchanged" },
   cocoonBackgrounds: { top: "", bottom: "" },
+  obtainium: { seed: true, links: [] },
   apkFiles: {},
 };
 
@@ -129,6 +142,11 @@ export function normalizeAndroidConfig(partial: Partial<AndroidConfig> | undefin
   const apps = Array.isArray(p.apps) ? [...new Set(p.apps.filter((id) => known.has(id)))] : d.apps;
   const ayn: Partial<AynSettings> = p.ayn ?? {};
   const backgrounds: Partial<CocoonBackgrounds> = p.cocoonBackgrounds ?? {};
+  const seed: Partial<ObtainiumSeed> = p.obtainium ?? {};
+  const links = (Array.isArray(seed.links) ? seed.links : []).flatMap((text) => {
+    const link = typeof text === "string" ? parseRepoLink(text) : null;
+    return link ? [link.url] : [];
+  });
   const path = (value: unknown): string => (typeof value === "string" ? value : "");
   const byo = new Set(
     androidCatalog()
@@ -155,6 +173,10 @@ export function normalizeAndroidConfig(partial: Partial<AndroidConfig> | undefin
       controllerStyle: pick(ayn.controllerStyle, AYN_CONTROLLER_STYLES, d.ayn.controllerStyle),
     },
     cocoonBackgrounds: { top: path(backgrounds.top), bottom: path(backgrounds.bottom) },
+    obtainium: {
+      seed: typeof seed.seed === "boolean" ? seed.seed : d.obtainium.seed,
+      links: [...new Set(links)],
+    },
     apkFiles,
   };
 }

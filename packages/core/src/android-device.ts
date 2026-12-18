@@ -78,6 +78,11 @@ export function parseCocoon(out: string): CocoonFacts {
   };
 }
 
+/** A file bootible leaves on the device saying which list Obtainium was given. */
+export const OBTAINIUM_MARKER_DIR = "/sdcard/.bootible";
+export const OBTAINIUM_MARKER_FILE = `${OBTAINIUM_MARKER_DIR}/obtainium`;
+const OBTAINIUM_PROBE = `cat ${OBTAINIUM_MARKER_FILE} 2>/dev/null; true`;
+
 /** The read-only shell commands behind AndroidFacts, keyed by what they answer. */
 export const ANDROID_PROBES: Readonly<Record<string, string>> = {
   getprop: "getprop",
@@ -85,6 +90,7 @@ export const ANDROID_PROBES: Readonly<Record<string, string>> = {
   size: "wm size",
   azahar: AZAHAR_PROBE,
   cocoon: COCOON_PROBE,
+  obtainium: OBTAINIUM_PROBE,
   ...Object.fromEntries(
     PROBED_SETTINGS.map((s) => {
       const [ns, key] = s.split("/");
@@ -123,6 +129,9 @@ export interface AndroidFacts {
   azaharConfigs?: AzaharConfigFile[];
   /** Cocoon's themes folder. Undefined when the probe didn't run. */
   cocoon?: CocoonFacts;
+  /** The mark of the list Obtainium was last given ("" when none was).
+   *  Undefined when the probe didn't run. */
+  obtainiumMarker?: string;
 }
 
 /** `[key]: [value]` lines from getprop. */
@@ -185,6 +194,7 @@ export function parseAndroidFacts(
     settings,
     ...(outputs.azahar === undefined ? {} : { azaharConfigs: parseAzaharConfigs(outputs.azahar) }),
     ...(outputs.cocoon === undefined ? {} : { cocoon: parseCocoon(outputs.cocoon) }),
+    ...(outputs.obtainium === undefined ? {} : { obtainiumMarker: outputs.obtainium.trim() }),
   };
 }
 

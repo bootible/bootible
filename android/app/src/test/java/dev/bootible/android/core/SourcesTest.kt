@@ -15,6 +15,16 @@ class SourcesTest {
     }
 
     @Test
+    fun `PokeDaisy's page gives the release, not the beta`() {
+        val html = """<a href="/dl/v1.7.2-beta.3/PokeDaisy-1.7.2-beta.3.apk">Beta</a><a href="/dl/v1.7.1/PokeDaisy-1.7.1.apk">Android</a>"""
+        assertEquals(
+            listOf("https://pokedaisy.com/dl/v1.7.1/PokeDaisy-1.7.1.apk"),
+            vendorApkCandidates("https://pokedaisy.com/", html),
+        )
+        assertEquals(emptyList<String>(), vendorApkCandidates("https://pokedaisy.com/", "<html>"))
+    }
+
+    @Test
     fun `Firefox's address is built from Mozilla's version list, for the processor`() {
         val page = "https://product-details.mozilla.org/1.0/mobile_versions.json"
         val json = """{"alpha_version":"164.0a1","version":"162.0.1"}"""
