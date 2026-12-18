@@ -9,6 +9,7 @@ function config(over: Partial<AndroidConfig> = {}): AndroidConfig {
     apps: [],
     dualScreenPresets: false,
     autoRotate: "unchanged",
+    obtainium: { seed: false, links: [] },
     ...over,
   };
 }
@@ -551,5 +552,86 @@ describe("buildAndroidPlan: Cocoon backgrounds", () => {
     const step = cocoon({ top: TOP }, null, {});
     expect(step).toMatchObject({ status: "todo" });
     expect(step?.commands?.some((c) => c.includes(".bootible"))).toBe(false);
+  });
+});
+
+describe("buildAndroidPlan: Obtainium's list", () => {
+  const MARK = "/sdcard/.bootible/obtainium";
+  const seeded = (
+    apps: string[],
+    over: Partial<AndroidFacts> | null = {},
+    links: string[] = [],
+    seed = true,
+  ) =>
+    byId(
+      buildAndroidPlan(config({ apps, obtainium: { seed, links } }), over && facts(over)),
+      "obtainium-apps",
+    );
+
+  it("opens the list in Obtainium, after every other step, and marks what was sent", () => {
+    const steps = buildAndroidPlan(
+      config({ apps: ["obtainium", "watermelonds"], obtainium: { seed: true, links: [] } }),
+      facts(),
+    );
+    const step = steps.at(-1);
+    expect(step).toMatchObject({
+      id: "obtainium-apps",
+      label: "Give Obtainium your 2 apps to keep up to date",
+      kind: "settings",
+      status: "todo",
+      reason: "Tap Continue in Obtainium on your device to add them",
+    });
+    const [open, folder, mark] = step?.commands ?? [];
+    expect(open).toMatch(
+      /^am start -a android\.intent\.action\.VIEW -d 'obtainium:\/\/apps\/[^' ]+' -p dev\.imranr\.obtainium$/,
+    );
+    const sent = JSON.parse(decodeURIComponent(open?.split("'")[1]?.split("/apps/")[1] ?? ""));
+    expect(sent.map((a: { id: string }) => a.id)).toEqual([
+      "dev.imranr.obtainium",
+      "me.magnum.melondualds",
+    ]);
+    expect(folder).toBe("mkdir -p /sdcard/.bootible");
+    expect(mark).toMatch(new RegExp(`^printf '%s' '2-[0-9a-f]{8}' > '${MARK}'$`));
+    // Nothing to put back: the list is the person's to keep or remove in Obtainium.
+    expect(step?.undo).toBeUndefined();
+  });
+
+  it("is done when the device was already given this list, and to do when the list changed", () => {
+    const first = seeded(["obtainium", "watermelonds"]);
+    const mark = first?.commands?.[2]?.split("'")[3] ?? "";
+    expect(seeded(["obtainium", "watermelonds"], { obtainiumMarker: mark })).toMatchObject({
+      status: "done",
+      reason: "Already given this list",
+    });
+    expect(
+      seeded(["obtainium", "watermelonds"], { obtainiumMarker: mark }, ["github.com/o/p"]),
+    ).toMatchObject({ status: "todo", label: "Give Obtainium your 3 apps to keep up to date" });
+  });
+
+  it("has no step when it is turned off, or when there is nothing but Obtainium to hand over", () => {
+    expect(seeded(["obtainium", "watermelonds"], {}, [], false)).toBeUndefined();
+    expect(seeded(["obtainium"])).toBeUndefined();
+    expect(seeded(["obtainium", "chrome", "retroarch"])).toBeUndefined();
+  });
+
+  it("is skipped, saying why, when Obtainium is neither picked nor on the device", () => {
+    expect(seeded(["watermelonds"])).toMatchObject({
+      status: "skip",
+      reason: "Obtainium does this. Pick Obtainium in your apps.",
+    });
+    expect(seeded(["watermelonds"], { packages: ["dev.imranr.obtainium"] })).toMatchObject({
+      status: "todo",
+    });
+  });
+
+  it("hands over the person's own links with only Obtainium picked", () => {
+    expect(seeded(["obtainium"], {}, ["https://gitlab.com/group/two"])).toMatchObject({
+      status: "todo",
+      label: "Give Obtainium your 2 apps to keep up to date",
+    });
+  });
+
+  it("is listed in a preview with no device", () => {
+    expect(seeded(["obtainium", "watermelonds"], null)).toMatchObject({ status: "todo" });
   });
 });

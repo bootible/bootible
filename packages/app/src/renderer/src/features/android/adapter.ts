@@ -5,6 +5,7 @@ import {
   AYN_PERFORMANCE_MODES,
   CHILD_PROCESS_APPS,
   DUAL_SCREEN_APPS,
+  parseRepoLink,
 } from "@bootible/core/browser";
 import type { MediaMethod } from "../../components/MediaBuilder";
 import type { Capabilities } from "../../lib/capabilities";
@@ -122,6 +123,19 @@ function configure(): Partial<Capabilities> {
           ],
         },
         {
+          title: "Updates",
+          rows: [
+            {
+              label: "Keep apps up to date with Obtainium",
+              desc: "Gives Obtainium, an app that updates apps from where their makers release them, the list of what you picked. You tap Continue once on the device.",
+              checked: androidState.obtainium.seed,
+              onChange: (on) => {
+                androidState.obtainium.seed = on;
+              },
+            },
+          ],
+        },
+        {
           title: "Android",
           rows: [
             {
@@ -136,6 +150,20 @@ function configure(): Partial<Capabilities> {
           ],
         },
       ],
+    },
+    lines: {
+      title: "More apps from GitHub or GitLab",
+      note: "Apps bootible doesn't list. Obtainium gets each one, and you tap its download arrow there to install it. Needs Obtainium picked and its switch on.",
+      label: "Project links",
+      help: "One link per line, as many as you like.",
+      placeholder: "https://github.com/owner/project",
+      value: androidState.obtainium.links,
+      set: (lines) => {
+        androidState.obtainium.links = lines;
+      },
+      valid: (line) => parseRepoLink(line) !== null,
+      invalidMessage: (lines) =>
+        `Not a GitHub or GitLab project link, so left out: ${lines.join(", ")}`,
     },
     selects: {
       title: "Device settings",
@@ -219,6 +247,13 @@ function summary(step: string): SummaryRow[] {
         key: "auto-rotate",
         value:
           AUTO_ROTATE_OPTIONS.find((o) => o.id === androidState.autoRotate)?.label ?? "Leave as is",
+        detail: true,
+      },
+      {
+        key: "Obtainium list",
+        value: androidState.obtainium.seed
+          ? `on, ${androidState.obtainium.links.length} extra links`
+          : "off",
         detail: true,
       },
       { key: "controller", value: style?.label ?? "Leave as is", detail: true },

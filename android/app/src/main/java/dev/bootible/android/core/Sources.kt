@@ -146,6 +146,9 @@ private fun jsonString(text: String, key: String): String? =
 private fun abisFrom(built: List<String>, abis: List<String>): List<String> =
     (abis + DEFAULT_ABI).distinct().filter { it in built }
 
+// The page links the newest release and the newest beta: the release is the one
+// whose version has no -beta ending.
+private val POKEDAISY_APK = Regex("""href="(/dl/v([\d.]+)/PokeDaisy-\2\.apk)"""")
 private val DECOMP_BUDDY_APK =
     Regex("""https://github\.com/TanookiStudios/decomp-buddy/releases/download/[\w.-]+/[\w.-]+\.apk""")
 
@@ -187,6 +190,8 @@ fun vendorApkCandidates(
                 Regex("""href="(VLC-Android-[\d.]+-$abi\.apk)"""").find(html)
                     ?.let { "https://get.videolan.org/vlc-android/last/${it.groupValues[1]}" }
             }
+        "pokedaisy.com" ->
+            listOfNotNull(POKEDAISY_APK.find(html)?.let { "https://pokedaisy.com${it.groupValues[1]}" })
         "decompbuddy.com" -> listOfNotNull(DECOMP_BUDDY_APK.find(html)?.value)
         "stable.eden-emu.dev" -> {
             val root = runCatching { lenientJson.parseToJsonElement(html) }.getOrNull() as? JsonObject

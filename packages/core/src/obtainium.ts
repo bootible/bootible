@@ -1,0 +1,135 @@
+/**
+ * Obtainium is an Android app that keeps apps up to date from where their makers
+ * release them. bootible hands it a list of the chosen apps, so they stay current
+ * after setup, and any other projects the person names by link.
+ *
+ * The list goes over in one `obtainium://apps/` link, which Obtainium shows with
+ * a Continue button before it adds anything. It matches apps already on the
+ * device by package, so nothing bootible installed is installed again. (Tried on
+ * an AYN Thor with Obtainium 1.7.5.)
+ *
+ * Pure, no Node imports.
+ */
+import type { AndroidConfig } from "./android-config";
+import { type AndroidInstall, androidPackageFor, type CatalogApp } from "./catalog";
+
+export const OBTAINIUM_PACKAGE = "dev.imranr.obtainium";
+
+/** One app in the list Obtainium is given, in its own import shape. */
+export interface ObtainiumApp {
+  /** The Android package. For a link the person added it is not known yet:
+   *  Obtainium reads it from the APK when it installs the app. */
+  id: string;
+  url: string;
+  author: string;
+  name: string;
+  /** Obtainium's per-app settings, as JSON text. */
+  additionalSettings?: string;
+}
+
+/** The sites whose projects a link can name. */
+const LINK_HOSTS = ["github.com", "gitlab.com"] as const;
+
+/** A project a link names. */
+export interface RepoLink {
+  /** The project's own address, without anything after its name. */
+  url: string;
+  author: string;
+  name: string;
+}
+
+/** The project a pasted link names: a GitHub or GitLab project address, with or
+ *  without the https:// and whatever follows the project's name (/releases, a
+ *  .git ending). Null for anything else. */
+export function parseRepoLink(text: string): RepoLink | null {
+  const trimmed = text.trim();
+  if (!trimmed) return null;
+  let parsed: URL;
+  try {
+    parsed = new URL(/^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`);
+  } catch {
+    return null;
+  }
+  const host = parsed.host.toLowerCase().replace(/^www\./, "");
+  if (!LINK_HOSTS.some((known) => known === host)) return null;
+  const [author, repo] = parsed.pathname.split("/").filter(Boolean);
+  const name = repo?.replace(/\.git$/, "");
+  const part = /^[\w.-]+$/;
+  if (!author || !name || !part.test(author) || !part.test(name)) return null;
+  return { url: `https://${host}/${author}/${name}`, author, name };
+}
+
+/** Where Obtainium follows an app, and with which of its settings. Null for an
+ *  app whose source Obtainium is not given (F-Droid, a maker's own page, the Play
+ *  Store): bootible has not tried those in Obtainium. */
+function tracked(
+  android: AndroidInstall,
+  abis: readonly string[],
+): { url: string; settings: Record<string, unknown> } | null {
+  if (android.obtainium) return { url: android.obtainium, settings: {} };
+  const source = android.source;
+  if (source.kind !== "github") return null;
+  return {
+    url: `https://github.com/${source.repo}`,
+    settings: {
+      ...(source.prerelease ? { includePrereleases: true } : {}),
+      // A project that ships several APKs in a release: the one bootible installs.
+      apkFilterRegEx: source.assetPattern.replace("{abi}", abis[0] ?? "arm64-v8a"),
+    },
+  };
+}
+
+/** The list for Obtainium: every chosen app it can follow, then the person's own
+ *  links that are not among them. `abis`: the device's processor types,
+ *  preferred first. */
+export function obtainiumApps(
+  config: AndroidConfig,
+  catalog: readonly CatalogApp[],
+  abis: readonly string[] = [],
+): ObtainiumApp[] {
+  const apps: ObtainiumApp[] = [];
+  for (const id of config.apps) {
+    const app = catalog.find((a) => a.id === id);
+    if (!app?.android) continue;
+    const source = tracked(app.android, abis);
+    const link = source ? parseRepoLink(source.url) : null;
+    if (!source || !link) continue;
+    apps.push({
+      id: androidPackageFor(app.android, abis),
+      url: link.url,
+      author: link.author,
+      name: app.name,
+      ...(Object.keys(source.settings).length
+        ? { additionalSettings: JSON.stringify(source.settings) }
+        : {}),
+    });
+  }
+  for (const text of config.obtainium.links) {
+    const link = parseRepoLink(text);
+    if (!link || apps.some((a) => a.url.toLowerCase() === link.url.toLowerCase())) continue;
+    apps.push({
+      id: `${link.author}.${link.name}`.toLowerCase(),
+      url: link.url,
+      author: link.author,
+      name: link.name,
+    });
+  }
+  return apps;
+}
+
+/** The link that hands Obtainium the list. It holds no single quote, so it can
+ *  sit inside single quotes in a shell command. */
+export function obtainiumLink(apps: readonly ObtainiumApp[]): string {
+  return `obtainium://apps/${encodeURIComponent(JSON.stringify(apps)).replace(/'/g, "%27")}`;
+}
+
+/** A short mark for a list, to tell whether the device was already given it. */
+export function obtainiumStamp(apps: readonly ObtainiumApp[]): string {
+  // FNV-1a, 32 bits: no secret here, only "is it the same list".
+  let hash = 0x811c9dc5;
+  for (const char of JSON.stringify(apps)) {
+    hash ^= char.codePointAt(0) ?? 0;
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return `${apps.length}-${(hash >>> 0).toString(16).padStart(8, "0")}`;
+}

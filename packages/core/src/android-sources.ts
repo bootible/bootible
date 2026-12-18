@@ -100,6 +100,7 @@ export const VENDOR_PAGE_HOSTS: readonly string[] = [
   "product-details.mozilla.org",
   "updates.signal.org",
   "get.videolan.org",
+  "pokedaisy.com",
 ];
 
 /** The string in a JSON object's `key`, or null for anything else. */
@@ -177,6 +178,12 @@ export function vendorApkCandidates(
       const file = new RegExp(`href="(VLC-Android-[\\d.]+-${abi}\\.apk)"`).exec(html)?.[1];
       return file ? [`https://get.videolan.org/vlc-android/last/${file}`] : [];
     });
+  }
+  if (host === "pokedaisy.com") {
+    // The page links the newest release and the newest beta: the release is the
+    // one whose version has no -beta ending.
+    const apk = /href="(\/dl\/v([\d.]+)\/PokeDaisy-\2\.apk)"/.exec(html)?.[1];
+    return apk ? [`https://pokedaisy.com${apk}`] : [];
   }
   if (host === "decompbuddy.com") {
     // Its page links the current Android build on GitHub, which is in an older

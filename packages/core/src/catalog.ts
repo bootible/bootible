@@ -85,6 +85,9 @@ export interface AndroidInstall {
    *  download. A device that has it already has the app, so bootible doesn't add
    *  a second one. */
   playPackage?: string;
+  /** Where Obtainium follows this app's releases, when that is not a GitHub
+   *  source it can work out for itself: a GitLab project's address. */
+  obtainium?: string;
 }
 
 /** The package bootible installs and looks for on a device with these processor
@@ -1029,6 +1032,28 @@ export const CATALOG: readonly CatalogApp[] = [
       "SapphireRhodonite/WatermelonDS",
       "^WatermelonDS-[\\d.]+\\.apk$",
     ),
+  },
+  {
+    id: "peanuts-native",
+    name: "Peanuts Native (Switch games as apps)",
+    category: "Emulator",
+    desc: "Turns your own Switch game dumps into Android apps, with a companion on the second screen",
+    android: gh(
+      "dev.nxnative.android.peanuts",
+      "igawa6/peanuts-native",
+      "^PeanutsNative-[\\d.]+\\.apk$",
+    ),
+  },
+  {
+    id: "pokedaisy",
+    name: "PokeDaisy (Pokemon, dual screen)",
+    category: "Emulator",
+    desc: "Plays your Pokemon games with a live companion on the second screen",
+    android: {
+      package: "com.pokedaisy.app",
+      source: { kind: "vendor", page: "https://pokedaisy.com/" },
+      obtainium: "https://gitlab.com/pokedaisy/pokedaisy",
+    },
   },
 
   // ── Controller & modding ─────────────────────────────────────────────────────

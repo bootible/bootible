@@ -108,6 +108,22 @@ export interface SelectsBinding {
   }[];
 }
 
+/** A list the person types or pastes, one entry per line (project links, say). */
+export interface LinesBinding {
+  title: string;
+  note: string;
+  label: string;
+  help: string;
+  placeholder: string;
+  value: readonly string[];
+  /** Remember the lines that can be used, as typed. */
+  set(lines: string[]): void;
+  /** Whether a line can be used. */
+  valid(line: string): boolean;
+  /** Said under the field when some lines can't be used, given those lines. */
+  invalidMessage(lines: readonly string[]): string;
+}
+
 export interface ProfileState {
   /** The profile currently loaded, "" for none (drives Update vs Save new). */
   loadedName: string;
@@ -230,6 +246,7 @@ export interface Capabilities {
   files: FilesBinding;
   options: OptionsBinding;
   selects: SelectsBinding;
+  lines: LinesBinding;
   removals: RemovalsBinding;
   deviceName: DeviceNameBinding;
   account: AccountBinding;
@@ -247,7 +264,7 @@ export type CapabilityId = keyof Capabilities;
 
 /** The fixed order sections appear in, on every device. */
 const SCREEN_ORDER = {
-  configure: ["profileLoad", "base", "pickers", "files", "options", "selects", "removals"],
+  configure: ["profileLoad", "base", "pickers", "files", "options", "selects", "lines", "removals"],
   access: [
     "deviceName",
     "account",

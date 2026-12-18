@@ -889,6 +889,36 @@
               "assetPattern": "^WatermelonDS-[\\d.]+\\.apk$"
             }
           }
+        },
+        {
+          "id": "peanuts-native",
+          "name": "Peanuts Native (Switch games as apps)",
+          "desc": "Turns your own Switch game dumps into Android apps, with a companion on the second screen",
+          "recommended": false,
+          "dualScreen": false,
+          "android": {
+            "package": "dev.nxnative.android.peanuts",
+            "source": {
+              "kind": "github",
+              "repo": "igawa6/peanuts-native",
+              "assetPattern": "^PeanutsNative-[\\d.]+\\.apk$"
+            }
+          }
+        },
+        {
+          "id": "pokedaisy",
+          "name": "PokeDaisy (Pokemon, dual screen)",
+          "desc": "Plays your Pokemon games with a live companion on the second screen",
+          "recommended": false,
+          "dualScreen": false,
+          "android": {
+            "package": "com.pokedaisy.app",
+            "source": {
+              "kind": "vendor",
+              "page": "https://pokedaisy.com/"
+            },
+            "obtainium": "https://gitlab.com/pokedaisy/pokedaisy"
+          }
         }
       ]
     },
@@ -1045,6 +1075,7 @@
     "decompbuddy.com",
     "product-details.mozilla.org",
     "updates.signal.org",
-    "get.videolan.org"
+    "get.videolan.org",
+    "pokedaisy.com"
   ]
 }
