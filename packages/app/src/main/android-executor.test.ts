@@ -1,5 +1,5 @@
 import type { AndroidConfig, DeviceEntry, SetupStepEvent } from "@bootible/core";
-import { DEFAULT_ANDROID_CONFIG } from "@bootible/core";
+import { ANDROID_PROBES, DEFAULT_ANDROID_CONFIG } from "@bootible/core";
 import { describe, expect, it } from "vitest";
 import {
   type AdbResult,
@@ -30,6 +30,8 @@ interface FakeDevice {
   abis?: string[];
   /** What `adb install` prints; Success when unset. */
   installReply?: string;
+  /** What the Azahar settings probe prints; nothing found when unset. */
+  azahar?: string;
 }
 
 /** A pretend device behind adb: answers the probes, records every command. */
@@ -55,6 +57,7 @@ function fakeDeps(device: FakeDevice, over: Partial<ExecutorDeps> = {}) {
       if (cmd === "pm list packages")
         return ok(device.packages.map((p) => `package:${p}`).join("\n"));
       if (cmd === "wm size") return ok("Physical size: 1080x1920");
+      if (cmd === ANDROID_PROBES.azahar) return ok(device.azahar ?? "");
       const get = cmd.match(/^settings get (\w+) (\S+)$/);
       if (get) return ok(device.settings[`${get[1]}/${get[2]}`] ?? "null");
       ran.push(cmd);
@@ -124,6 +127,25 @@ describe("applyAndroid", () => {
     expect(receipts.get("THOR1")?.[0]?.undo).toContain(
       "settings delete global settings_enable_monitor_phantom_procs",
     );
+  });
+
+  it("sets Azahar's layout in the settings file it finds, and records the way back", async () => {
+    const ini = "/sdcard/Azahar/config/config.ini";
+    const { deps, ran, receipts } = fakeDeps({
+      ...thorDevice(),
+      azahar: `${ini}:layout_option = 2\n`,
+    });
+    const result = await applyAndroid(deps, {
+      serial: "R5CT",
+      dryRun: false,
+      config: config({ apps: ["azahar"], dualScreenPresets: true }),
+    });
+    expect(result.changed).toEqual(["Use both screens in Azahar"]);
+    expect(ran).toContain(`sed -i 's/^layout_option *=.*/layout_option = 1/' '${ini}'`);
+    expect(receipts.get("THOR1")?.[0]?.undo).toEqual([
+      "am force-stop org.azahar_emu.azahar",
+      `sed -i 's/^layout_option *=.*/layout_option = 2/' '${ini}'`,
+    ]);
   });
 
   it("changes nothing on a dry run", async () => {

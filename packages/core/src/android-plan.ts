@@ -309,18 +309,76 @@ function vendorSteps(config: AndroidConfig, facts: AndroidFacts | null): Android
   return steps;
 }
 
-function dualScreenStep(config: AndroidConfig): AndroidStep[] {
-  if (!config.dualScreenPresets || !config.apps.some((id) => DUAL_SCREEN_APPS.includes(id)))
-    return [];
-  return [
-    {
-      id: "dual-screen",
-      label: "Set up dual-screen layouts",
-      kind: "settings",
+/** Azahar's "Single Screen" landscape layout: the game fills the main screen and
+ *  the second screen shows the other one ("Opposite Screen", its default). */
+const AZAHAR_SINGLE_SCREEN = "1";
+
+/** Rewrite the layout line of an Azahar settings file. The path goes inside
+ *  single quotes, so the caller leaves out a path that has one. */
+function azaharLayoutCommand(path: string, value: string): string {
+  return `sed -i 's/^layout_option *=.*/layout_option = ${value}/' '${path}'`;
+}
+
+/** Azahar keeps its layout in a settings file in the folder the person chose the
+ *  first time they opened it, so there is nothing to write until they have. */
+function azaharStep(
+  name: string,
+  pkg: string,
+  facts: AndroidFacts | null,
+): Omit<AndroidStep, "id" | "label" | "kind"> {
+  const files = facts?.azaharConfigs?.filter((f) => !f.path.includes("'"));
+  if (facts && !files) return { status: "skip", reason: `Couldn't look for ${name}'s settings` };
+  if (facts && !files?.length) {
+    return {
       status: "skip",
-      reason: "Needs each emulator's settings file read off a Thor first",
-    },
-  ];
+      reason: `Open ${name} once and choose its folder, then run setup again`,
+    };
+  }
+  const change = files?.filter((f) => f.layout !== AZAHAR_SINGLE_SCREEN) ?? [];
+  if (files && !change.length) return { status: "done", reason: "Already set" };
+  return {
+    status: "todo",
+    reason: "Game on the top screen, touch screen on the bottom",
+    // Azahar writes its settings back when it closes, so it is stopped first.
+    commands: [
+      `am force-stop ${pkg}`,
+      ...change.map((f) => azaharLayoutCommand(f.path, AZAHAR_SINGLE_SCREEN)),
+    ],
+    undo: [`am force-stop ${pkg}`, ...change.map((f) => azaharLayoutCommand(f.path, f.layout))],
+  };
+}
+
+/** Why bootible leaves an emulator's screens alone. */
+const DUAL_SCREEN_LEFT: Readonly<Record<string, string>> = {
+  watermelonds: "Uses the second screen without being set",
+};
+
+function dualScreenSteps(
+  config: AndroidConfig,
+  facts: AndroidFacts | null,
+  catalog: CatalogApp[],
+): AndroidStep[] {
+  if (!config.dualScreenPresets) return [];
+  return catalog
+    .filter((a) => config.apps.includes(a.id) && DUAL_SCREEN_APPS.includes(a.id))
+    .map((app) => {
+      // "Azahar (3DS)" reads as "Azahar" in a sentence.
+      const name = app.name.replace(/ \(.*\)$/, "");
+      const step = {
+        id: `dual-screen:${app.id}`,
+        label: `Use both screens in ${name}`,
+        kind: "settings" as const,
+      };
+      if (app.id === "azahar" && app.android) {
+        const pkg = androidPackageFor(app.android, facts?.abis ?? []);
+        return { ...step, ...azaharStep(name, pkg, facts) };
+      }
+      return {
+        ...step,
+        status: "skip" as const,
+        reason: DUAL_SCREEN_LEFT[app.id] ?? "Not worked out on a real device yet",
+      };
+    });
 }
 
 /** The steps for this setup. `facts` is null when no device is connected: the
@@ -334,6 +392,6 @@ export function buildAndroidPlan(
     ...childProcessStep(config, facts),
     ...appSteps(config, facts, catalog),
     ...vendorSteps(config, facts),
-    ...dualScreenStep(config),
+    ...dualScreenSteps(config, facts, catalog),
   ];
 }

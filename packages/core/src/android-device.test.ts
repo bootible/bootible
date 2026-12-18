@@ -110,8 +110,24 @@ describe("probe output parsing", () => {
 
   it("only probes with read commands", () => {
     for (const cmd of Object.values(ANDROID_PROBES)) {
-      expect(cmd).toMatch(/^(getprop|pm list packages|wm size|settings get )/);
+      expect(cmd).toMatch(/^(getprop|pm list packages|wm size|settings get |grep -l )/);
+      expect(cmd).not.toMatch(/[^2]>|\b(sed|rm|mv|cp|tee)\b/);
     }
+  });
+
+  it("reads Azahar's settings files and their layout", () => {
+    const found = parseAndroidFacts("abc", {
+      getprop: GETPROP,
+      azahar: `/sdcard/Azahar/config/config.ini:layout_option = 1
+/storage/4A07-84D5/My 3DS/config/config.ini:layout_option =
+`,
+    });
+    expect(found.azaharConfigs).toEqual([
+      { path: "/sdcard/Azahar/config/config.ini", layout: "1" },
+      { path: "/storage/4A07-84D5/My 3DS/config/config.ini", layout: "" },
+    ]);
+    expect(parseAndroidFacts("abc", { getprop: GETPROP, azahar: "" }).azaharConfigs).toEqual([]);
+    expect(parseAndroidFacts("abc", { getprop: GETPROP }).azaharConfigs).toBeUndefined();
   });
 });
 
