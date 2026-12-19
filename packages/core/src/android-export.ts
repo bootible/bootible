@@ -12,7 +12,12 @@
 import { DEFAULT_ANDROID_CONFIG, DUAL_SCREEN_APPS } from "./android-config";
 import { ANDROID_VENDORS } from "./android-device";
 import { VENDOR_PAGE_HOSTS } from "./android-sources";
-import { type AndroidInstall, androidCatalog, groupByCategory } from "./catalog";
+import {
+  type AndroidInstall,
+  androidCatalog,
+  groupByCategory,
+  recommendedOnAndroid,
+} from "./catalog";
 import type { DeviceAdbDetect, DeviceEntry } from "./registry";
 
 /** Bumped when the shape changes in a way an older app can't read. */
@@ -71,7 +76,7 @@ export function androidExport(registry: readonly DeviceEntry[]): AndroidExport {
                 name: a.name,
                 ...(a.desc ? { desc: a.desc } : {}),
                 ...(a.note ? { note: a.note } : {}),
-                recommended: Boolean(a.recommended),
+                recommended: recommendedOnAndroid(a),
                 dualScreen: DUAL_SCREEN_APPS.includes(a.id),
                 android: a.android,
               },

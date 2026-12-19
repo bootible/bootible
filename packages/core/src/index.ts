@@ -159,6 +159,7 @@ export {
   onAndroid,
   onSteamOS,
   onWindows,
+  recommendedOnAndroid,
   windowsCatalog,
 } from "./catalog";
 export type {

@@ -1283,6 +1283,12 @@ export function onAndroid(app: CatalogApp): boolean {
   return Boolean(app.android);
 }
 
+/** True when the app starts out picked on Android. An app the person has to
+ *  bring the file for never does, whatever it is on a desktop (EmuDeck). */
+export function recommendedOnAndroid(app: CatalogApp): boolean {
+  return Boolean(app.recommended) && Boolean(app.android) && app.android?.source.kind !== "byo";
+}
+
 /** The Android-installable apps. */
 export function androidCatalog(): CatalogApp[] {
   return CATALOG.filter((a) => onAndroid(a) && !a.setupOnly);

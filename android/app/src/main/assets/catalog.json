@@ -678,7 +678,7 @@
           "id": "emudeck",
           "name": "EmuDeck",
           "desc": "Manager — sets up emulators, cores & folders for you",
-          "recommended": true,
+          "recommended": false,
           "dualScreen": false,
           "android": {
             "package": "com.emudeck.emudeck",
@@ -1082,8 +1082,7 @@
     }
   ],
   "defaultApps": [
-    "obtainium",
-    "emudeck"
+    "obtainium"
   ],
   "devices": [
     {

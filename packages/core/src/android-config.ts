@@ -7,7 +7,7 @@
  * Pure data, no Node imports: the renderer value-imports it via
  * "@bootible/core/browser".
  */
-import { androidCatalog } from "./catalog";
+import { androidCatalog, recommendedOnAndroid } from "./catalog";
 import { parseRepoLink } from "./obtainium";
 
 /** A Thor Settings choice; "unchanged" leaves the device's own setting alone. */
@@ -110,7 +110,7 @@ export const AYN_CONTROLLER_STYLES: readonly { id: AynControllerStyle; label: st
  *  chosen apps. */
 export const DEFAULT_ANDROID_CONFIG: AndroidConfig = {
   apps: androidCatalog()
-    .filter((a) => a.recommended)
+    .filter(recommendedOnAndroid)
     .map((a) => a.id),
   dualScreenPresets: true,
   liftChildProcessLimit: false,
