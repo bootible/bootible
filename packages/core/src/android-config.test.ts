@@ -10,6 +10,8 @@ import { androidCatalog, catalogApp } from "./catalog";
 describe("android config", () => {
   it("defaults to the recommended Android apps, presets on, AYN settings untouched", () => {
     expect(DEFAULT_ANDROID_CONFIG.apps).toContain("obtainium");
+    // EmuDeck is the desktop default, but on Android it is the person's own file.
+    expect(DEFAULT_ANDROID_CONFIG.apps).not.toContain("emudeck");
     const android = new Set(androidCatalog().map((a) => a.id));
     for (const id of DEFAULT_ANDROID_CONFIG.apps) expect(android.has(id), id).toBe(true);
     expect(DEFAULT_ANDROID_CONFIG.dualScreenPresets).toBe(true);
@@ -28,7 +30,7 @@ describe("android config", () => {
 
   it("drops unknown, desktop-only and duplicate app ids", () => {
     const cfg = normalizeAndroidConfig({
-      apps: ["azahar", "nope", "powertoys", "azahar", "emudeck"],
+      apps: ["azahar", "nope", "powertoys", "azahar", "retrodeck"],
     });
     expect(cfg.apps).toEqual(["azahar"]);
   });

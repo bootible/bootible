@@ -33,8 +33,11 @@ describe("CATALOG", () => {
     expect(deckCatalog().some((a) => a.id === "obtainium")).toBe(false);
     // Shared apps gain an Android build alongside their desktop ones
     expect(android.has("moonlight")).toBe(true);
-    // A module (EmuDeck) is a desktop install, never pushed over ADB
-    expect(android.has("emudeck")).toBe(false);
+    // EmuDeck has an Android app of its own, which the person brings
+    expect(android.has("emudeck")).toBe(true);
+    expect(CATALOG.find((a) => a.id === "emudeck")?.android?.source.kind).toBe("byo");
+    // A desktop-only manager (RetroDeck) stays off Android
+    expect(android.has("retrodeck")).toBe(false);
     // Desktop-only apps stay off Android
     expect(android.has("powertoys")).toBe(false);
   });

@@ -29,6 +29,8 @@ describe("androidExport", () => {
       ),
     );
     expect(out.defaultApps).toEqual(DEFAULT_ANDROID_CONFIG.apps);
+    // The app on the device ticks what is recommended: never a file the person brings.
+    expect(apps.filter((a) => a.recommended && a.android.source.kind === "byo")).toEqual([]);
   });
 
   it("names the Thor with its ADB model aliases and vendor", () => {

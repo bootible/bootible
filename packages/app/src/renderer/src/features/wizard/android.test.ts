@@ -32,6 +32,13 @@ const apps: AndroidAppOption[] = [
     source: "byo",
     page: "https://example.test/neostation",
   },
+  {
+    id: "emudeck",
+    name: "EmuDeck",
+    category: "Emulator",
+    source: "byo",
+    page: "https://example.test/emudeck",
+  },
   { id: "retroarch", name: "RetroArch", category: "Emulator", source: "github" },
   { id: "melonds", name: "melonDS (Nintendo DS)", category: "Emulator", source: "github" },
 ];
@@ -225,6 +232,27 @@ describe("Android configure: the shared sections, not its own page (findings 26,
     // The picker carries the summary rail, kept in step with every tick.
     expect(railSteps("apps")).toEqual(["Configure", "Save", "Set up"]);
     expect(railText("apps", "emulators")).toBe("2");
+  });
+
+  it("EmuDeck is its own switch above the emulator list, on with or without the list", async () => {
+    androidState.apps = ["retroarch"];
+    session.pickerKind = "emulators";
+    await enterApps();
+    const body = document.querySelector("#apps-body") as HTMLElement;
+    expect(body.querySelector('[data-item="emudeck"]')).toBeNull();
+    const row = body.firstElementChild as HTMLElement;
+    expect(row.textContent).toContain("EmuDeck");
+    expect(row.textContent).toContain("your own APK");
+    const sw = row.querySelector<HTMLInputElement>("input[type=checkbox]") as HTMLInputElement;
+    expect(sw.checked).toBe(false);
+
+    sw.click();
+    expect(androidState.apps).toEqual(["retroarch", "emudeck"]);
+    expect(document.querySelector("#apps-count")?.textContent).toBe("2 emulators selected");
+
+    body.querySelector<HTMLInputElement>('[data-item="retroarch"]')?.click();
+    expect(androidState.apps).toEqual(["emudeck"]);
+    expect(document.querySelector("#apps-count")?.textContent).toBe("1 emulator selected");
   });
 
   it("the apps list says where each app comes from, and picking DroidDeck lifts the limit", async () => {
