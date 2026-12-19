@@ -45,7 +45,7 @@ sequenceDiagram
 - **What the server stores.** Each encrypted chunk is an object in the `FILES` bucket, named by its own SHA-256, which the server checks on arrival. A stored file (`file_blob`) is its size and the list of chunk hashes; its name (`ref`) is a hash over those.
 - **What the account stores.** A link (`account_file`) from the account to the stored file, with `info_enc`: the file's key, name and plain hash, encrypted with the account's own key, exactly as `profile.secrets_enc` is.
 - **Proof of holding the file.** When any chunk is already stored, `begin` answers with a chunk index and a fresh nonce. `commit` must carry SHA-256 over the nonce and that encrypted chunk. Only someone holding the file can produce the chunk. A wrong answer ends the upload; the nonce is not offered again.
-- **Limits.** 150 MB a file and 500 MB an account, checked at `begin`. A replaced file is not counted twice.
+- **Limits.** 150 MB a file and 500 MB an account, checked at `begin` and again at `commit`. A replaced file is not counted twice.
 - **Removal.** Removing a link, replacing a file, or deleting the account drops the stored file and its chunks once no account links to it.
 
 ## Routes
@@ -71,12 +71,14 @@ All need a signed-in session. All but the list answer `503 unavailable` where no
 ## What the server can still learn
 
 - Which accounts hold the same file (they link to the same `ref`), and each file's size.
-- Not the contents, the file name, or what the file is.
+- Whether an account holds one particular file, but only by comparing against a copy of that file. This is the cost of a key made from the file's contents: whoever has the file can make the same key.
+- Not the file name, and not the contents of a file it has no copy of.
 
 ## Trade-offs taken
 
 - **Shared copies over per-account ciphertext.** Encrypting each account's copy with its own key would hide which accounts share a file, and would store every copy. One copy was chosen.
-- **A begun upload that is never committed leaves chunks behind.** They are named by hash and reused if the upload is begun again. Nothing clears the rest yet.
+- **A begun upload that is never committed leaves chunks behind.** They are named by hash and reused if the upload is begun again. Nothing clears the rest yet, and they are not counted against the account, so a signed-in account could fill the bucket this way. A sweep of chunks no stored file names is needed before production.
+- **Removing the last link races with adding a new one.** A stored file is dropped when no account links to it. An account linking to it in the same moment could be left with a link to chunks that are gone; its next fetch fails and the file has to be chosen again.
 - **The app on the handheld has no sign-in**, so it cannot fetch these files. Only the PC app does.
 
 ## Where the code is

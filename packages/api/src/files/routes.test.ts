@@ -289,6 +289,23 @@ describe("file routes: limits and removal", () => {
     expect((await t.call("a", "POST", "/api/files/apk-one/begin", big(5000))).status).toBe(200);
   });
 
+  it("does not link a begun file once the account has filled up in the meantime", async () => {
+    const t = setup();
+    const file = await prepare(bytes(500, 4));
+    await t.call("a", "POST", "/api/files/apk-two/begin", file.manifest);
+    await t.call("a", "PUT", "/api/files/apk-two/chunks/0", file.sealed[0]);
+    await t.db
+      .prepare(
+        "INSERT INTO account_file (account_id, id, ref, size, info_enc, updated_at) VALUES ('a', 'apk-one', 'r', ?, 'x', 1)",
+      )
+      .bind(MAX_ACCOUNT_FILE_BYTES - 100)
+      .run();
+    const commit = await t.call("a", "POST", "/api/files/apk-two/commit", { info_enc: "sealed" });
+    expect(commit.status).toBe(413);
+    const listed = (await t.json(await t.call("a", "GET", "/api/files"))).files as { id: string }[];
+    expect(listed.map((f) => f.id)).toEqual(["apk-one"]);
+  });
+
   it("removing a link keeps the stored file while another account holds it, then drops it", async () => {
     const t = setup();
     const first = await t.send("a", "apk-esde", twoChunks());

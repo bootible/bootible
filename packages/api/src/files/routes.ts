@@ -187,6 +187,9 @@ export function fileRoutes(account: (c: Ctx) => Promise<string | null>): Hono<En
     const b = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
     const info = typeof b.info_enc === "string" ? b.info_enc : "";
     if (!info || info.length > MAX_INFO_CHARS) return c.json({ error: "bad-info" }, 400);
+    // Asked again here: other files may have been linked since this one was begun.
+    const kept = await accountBytes(c.env.DATABASE, who.acct, id);
+    if (kept + upload.size > MAX_ACCOUNT_FILE_BYTES) return c.json({ error: "over-limit" }, 413);
 
     if (upload.challenge) {
       const hash = upload.chunks[upload.challenge.index] as string;
