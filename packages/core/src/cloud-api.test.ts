@@ -10,8 +10,10 @@ function mock(
   const calls: { url: string; method?: string; body?: string; headers?: Record<string, string> }[] =
     [];
   const fetchImpl: FetchLike = async (url, init) => {
-    calls.push({ url, method: init?.method, body: init?.body, headers: init?.headers });
-    const r = handler(url, init);
+    // These calls all send JSON; a file chunk's bytes are covered with the routes.
+    const body = typeof init?.body === "string" ? init.body : undefined;
+    calls.push({ url, method: init?.method, body, headers: init?.headers });
+    const r = handler(url, { method: init?.method, body });
     return {
       ok: r.status >= 200 && r.status < 300,
       status: r.status,

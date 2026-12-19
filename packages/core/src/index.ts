@@ -48,6 +48,7 @@ export type {
   AndroidAppOption,
   AndroidPlanResult,
   AndroidPlanStep,
+  ApkAccountState,
   ApplyDeviceResult,
   ApplyProgress,
   AppUpdateRestartResult,
@@ -164,6 +165,7 @@ export {
 } from "./catalog";
 export type {
   CloudApiOptions,
+  CloudFile,
   CloudProfileSummary,
   FetchLike,
   KeyMaterialDTO,

@@ -18,6 +18,7 @@ import {
 } from "./db";
 import { emailChangeNotice, sendEmail } from "./email";
 import type { Env } from "./env";
+import { type BucketLike, deleteAccountFiles, fileRoutes } from "./files/routes";
 import { peekLink } from "./link/db";
 import {
   ACCOUNT_PASSKEYS,
@@ -90,6 +91,8 @@ app.use("*", async (c, next) => {
 app.route("/", linkRoutes(accountId));
 // The short code a setup page saves choices under, and reads them back with.
 app.route("/", setupRoutes());
+// The files an account keeps, encrypted before they are sent.
+app.route("/", fileRoutes(accountId));
 
 // The approve page's second script. Registered before /link/:id, which would take it for an id.
 app.get(UNLOCK_PATH, (c) => {
@@ -684,6 +687,7 @@ app.delete("/api/account", async (c) => {
   const proved = await proof(c, ways.passwordHash, str(body.password), session.session.createdAt);
   if (proved !== "ok") return c.json({ error: proved }, 403);
   await deleteAccountData(c.env.DATABASE, id);
+  await deleteAccountFiles(c.env.DATABASE, c.env.FILES as BucketLike | undefined, id);
   await deleteAccountRecords(c.env.DATABASE, id);
   const { internalAdapter } = await c.get("auth").$context;
   await internalAdapter.deleteUserSessions(id);

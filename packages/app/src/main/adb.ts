@@ -43,6 +43,7 @@ import {
   undoAndroid,
 } from "./android-executor";
 import { resolveApk } from "./apk-resolve";
+import { accountApks } from "./cloud";
 import { explain, hostOs, thisComputer } from "./errors";
 import { jobs } from "./jobs";
 import { loadRegistryEntries } from "./registry";
@@ -275,7 +276,8 @@ export function androidPlan(
   serial: string | null,
   config: Partial<AndroidConfig>,
 ): Promise<AndroidPlanResult> {
-  return planFor(deps(), serial, config);
+  // An APK kept in the account counts as chosen; it is fetched when the setup runs.
+  return accountApks.resolve(config, false).then((known) => planFor(deps(), serial, known));
 }
 
 export async function androidApply(
@@ -283,10 +285,16 @@ export async function androidApply(
   req: AndroidApplyRequest,
 ): Promise<AndroidApplyResult> {
   stopRequested = false; // a cancel belongs to the run it was asked during
-  // A dry run only reads the device, so it doesn't need a close guard.
-  return req.dryRun
-    ? applyAndroid(deps(sender), req)
-    : asJob("Setting up your Android device", () => applyAndroid(deps(sender), req));
+  // A dry run only reads the device, so it doesn't need a close guard, or the files.
+  if (req.dryRun) {
+    return applyAndroid(deps(sender), {
+      ...req,
+      config: await accountApks.resolve(req.config, false),
+    });
+  }
+  return asJob("Setting up your Android device", async () =>
+    applyAndroid(deps(sender), { ...req, config: await accountApks.resolve(req.config, true) }),
+  );
 }
 
 /** Open one app's Play Store page on the device, when the person asks. */

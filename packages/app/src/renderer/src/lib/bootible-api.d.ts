@@ -6,6 +6,7 @@ import type {
   AndroidAppOption,
   AndroidConfig,
   AndroidPlanResult,
+  ApkAccountState,
   AppGroup,
   ApplyDeviceResult,
   ApplyProgress,
@@ -114,6 +115,11 @@ export interface BootibleApi {
     devices(): Promise<AdbDeviceScan>;
     /** Pick an APK file on this PC; null if cancelled. */
     browseApk(name: string): Promise<string | null>;
+    /** Keep this app's APK in the account (sending the file at `path` when it
+     *  isn't there yet), and say where it stands. */
+    keepApk(appId: string, path: string): Promise<ApkAccountState>;
+    /** Take this app's APK out of the account. */
+    forgetApk(appId: string): Promise<void>;
     plan(serial: string | null, config: AndroidConfig): Promise<AndroidPlanResult>;
     apply(req: AndroidApplyRequest): Promise<AndroidApplyResult>;
     undo(serial: string): Promise<AndroidApplyResult>;

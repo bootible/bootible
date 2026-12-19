@@ -1,4 +1,4 @@
-import type { D1Database, Fetcher, KVNamespace } from "@cloudflare/workers-types";
+import type { D1Database, Fetcher, KVNamespace, R2Bucket } from "@cloudflare/workers-types";
 import type { createAuth } from "./auth";
 
 /** Worker bindings + secrets. OAuth secrets are optional — a provider only turns
@@ -7,6 +7,9 @@ import type { createAuth } from "./auth";
 export interface Bindings {
   DATABASE: D1Database;
   KV: KVNamespace;
+  /** Where the files an account keeps are stored, encrypted. Unbound where the
+   *  bucket has not been made yet: the file routes then answer "unavailable". */
+  FILES?: R2Bucket;
   BETTER_AUTH_URL?: string;
   BETTER_AUTH_SECRET?: string;
   GOOGLE_CLIENT_ID?: string;

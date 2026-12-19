@@ -152,6 +152,7 @@ async function setup(sessionAgeMs = 0) {
     "0005_link.sql",
     "0006_link_secrets.sql",
     "0007_passkey.sql",
+    "0008_account_files.sql",
   );
   const env = {
     DATABASE: withAuthShape(db),
@@ -1213,6 +1214,7 @@ describe("deleting the account", () => {
     ["twoFactor", "userId"],
     ["profile", "account_id"],
     ["account_keys", "account_id"],
+    ["account_file", "account_id"],
     ["link_request", "account_id"],
     ["link_token", "account_id"],
     ["link_secret", "account_id"],
@@ -1249,6 +1251,12 @@ describe("deleting the account", () => {
     const later = at + 600_000;
     const soon = new Date(later).toISOString();
     for (const id of ["u1", "u2"]) {
+      await db
+        .prepare(
+          "INSERT INTO account_file (account_id, id, ref, size, info_enc, updated_at) VALUES (?, 'apk-x', 'r', 1, 'sealed', ?)",
+        )
+        .bind(id, at)
+        .run();
       await db
         .prepare(
           `INSERT INTO profile (account_id, id, name, ui_json, secrets_enc, updated_at) VALUES (?, 'p', 'Deck', '{}', 'sealed', ?)`,
