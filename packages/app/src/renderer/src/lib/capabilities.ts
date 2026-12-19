@@ -91,6 +91,10 @@ export interface FilesBinding {
     browse(): Promise<string | null>;
     /** Remember the chosen file; "" clears it. */
     set(path: string): void;
+    /** Where the file stands with the person's bootible account, in words ("" for
+     *  nothing to say). Asked when the row is shown and after each change; it may
+     *  send the file there, so the row says so while it waits. */
+    account?(path: string): Promise<string>;
   }[];
 }
 

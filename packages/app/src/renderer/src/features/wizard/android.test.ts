@@ -3,6 +3,7 @@ import type {
   AdbDeviceScan,
   AndroidAppOption,
   AndroidPlanResult,
+  ApkAccountState,
   Profile,
   SetupStepEvent,
 } from "@bootible/core";
@@ -78,6 +79,10 @@ function stubApi() {
     devices: vi.fn(async () => scan),
     installAdb: vi.fn(async () => ({ found: true })),
     browseApk: vi.fn(async () => "C:\\Downloads\\neostation.apk"),
+    keepApk: vi.fn(
+      async (_id: string, path: string): Promise<ApkAccountState> => (path ? "kept" : "not-kept"),
+    ),
+    forgetApk: vi.fn(async () => undefined),
     plan: vi.fn(async () => thorPlan),
     apply: vi.fn(async () => ({ ok: 1, failed: 0, skipped: 0, dryRun: false, changed: [] })),
     undo: vi.fn(async () => ({ ok: 0, failed: 0, skipped: 0, dryRun: false, changed: [] })),
@@ -232,6 +237,48 @@ describe("Android configure: the shared sections, not its own page (findings 26,
     // The picker carries the summary rail, kept in step with every tick.
     expect(railSteps("apps")).toEqual(["Configure", "Save", "Set up"]);
     expect(railText("apps", "emulators")).toBe("2");
+  });
+
+  it("a chosen APK is kept in the account, and the row says where it stands", async () => {
+    await enterConfigure();
+    const row = section("configure", "files")?.querySelector<HTMLElement>(
+      '[data-file="neostation"]',
+    ) as HTMLElement;
+    const account = () => row.querySelector(".file-pick-account")?.textContent;
+    await tick();
+    expect(account()).toBe("");
+
+    row.querySelector<HTMLButtonElement>("[data-action=choose-file]")?.click();
+    await tick();
+    expect(api.android.keepApk).toHaveBeenLastCalledWith(
+      "neostation",
+      "C:\\Downloads\\neostation.apk",
+    );
+    await tick();
+    expect(account()).toBe(
+      "Kept in your bootible account, so any computer you sign in on can install it.",
+    );
+
+    api.android.keepApk.mockResolvedValueOnce("signed-out");
+    row.querySelector<HTMLButtonElement>("[data-action=choose-file]")?.click();
+    await tick();
+    await tick();
+    expect(account()).toBe("It is only on this PC. Sign in to keep it in your bootible account.");
+
+    row.querySelector<HTMLButtonElement>("[data-action=clear-file]")?.click();
+    expect(api.android.forgetApk).toHaveBeenCalledWith("neostation");
+  });
+
+  it("an APK that is only in the account says bootible will fetch it", async () => {
+    api.android.keepApk.mockResolvedValue("kept");
+    await enterConfigure();
+    const row = section("configure", "files")?.querySelector<HTMLElement>(
+      '[data-file="neostation"]',
+    ) as HTMLElement;
+    await tick();
+    expect(row.querySelector(".file-pick-account")?.textContent).toBe(
+      "In your bootible account. bootible fetches it when it sets up your device.",
+    );
   });
 
   it("EmuDeck is its own switch above the emulator list, on with or without the list", async () => {

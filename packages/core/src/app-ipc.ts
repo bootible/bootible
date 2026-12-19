@@ -53,6 +53,8 @@ export const CHANNELS = {
   configExport: "config:export",
   androidAdbInstall: "android:adb-install",
   androidApkBrowse: "android:apk-browse",
+  androidApkForget: "android:apk-forget",
+  androidApkKeep: "android:apk-keep",
   androidAdbStatus: "android:adb-status",
   androidApply: "android:apply",
   androidApps: "android:apps",
@@ -335,6 +337,21 @@ export interface AndroidPlanResult {
   device: { id: string; name: string } | null;
   steps: AndroidPlanStep[];
 }
+
+/** Where a bring-your-own APK stands with the person's bootible account. */
+export type ApkAccountState =
+  /** The account holds it: any PC signed in to the account can install it. */
+  | "kept"
+  /** No file here and none in the account. */
+  | "not-kept"
+  | "signed-out"
+  /** Signed in, but the account's key has not been unlocked on this PC. */
+  | "locked"
+  /** The service does not keep files yet. */
+  | "unavailable"
+  /** Too big, or the account is full. */
+  | "over-limit"
+  | "failed";
 
 export interface AndroidApplyRequest {
   serial: string;

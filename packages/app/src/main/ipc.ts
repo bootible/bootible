@@ -42,6 +42,7 @@ import {
   listAndroidDevices,
 } from "./adb";
 import { applyDevice, exportConfig } from "./apply";
+import { accountApks } from "./cloud";
 import { resolveDeckImageUrl, writeDeckProvisionUsb, writeDeckReimageUsb } from "./deck-usb";
 import { startDiscovery, stopDiscovery } from "./discovery";
 import { dismissEarlierWrite, earlierWrite, markBusy } from "./earlier-write";
@@ -277,6 +278,10 @@ export function registerIpc(): void {
     });
     return r.canceled || !r.filePaths[0] ? null : r.filePaths[0];
   });
+  ipcMain.handle(CHANNELS.androidApkKeep, (_event, appId: string, path: string) =>
+    accountApks.keep(appId, path),
+  );
+  ipcMain.handle(CHANNELS.androidApkForget, (_event, appId: string) => accountApks.forget(appId));
   ipcMain.handle(CHANNELS.androidAdbStatus, () => adbStatus());
   ipcMain.handle(CHANNELS.androidAdbInstall, () => installAdb());
   ipcMain.handle(CHANNELS.androidDevices, () => listAndroidDevices());

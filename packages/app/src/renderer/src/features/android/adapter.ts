@@ -1,3 +1,4 @@
+import type { ApkAccountState } from "@bootible/core";
 import {
   AUTO_ROTATE_OPTIONS,
   AYN_CONTROLLER_STYLES,
@@ -27,6 +28,24 @@ const ownApkApps = () =>
   androidApps().filter((app) => app.source === "byo" && androidState.apps.includes(app.id));
 
 const fileName = (path: string): string => path.split(/[\\/]/).pop() || path;
+
+/** Where an APK stands with the person's bootible account, in words. */
+function accountWords(state: ApkAccountState | undefined, chosen: boolean): string {
+  if (state === "kept") {
+    return chosen
+      ? "Kept in your bootible account, so any computer you sign in on can install it."
+      : "In your bootible account. bootible fetches it when it sets up your device.";
+  }
+  if (!chosen || !state || state === "not-kept") return "";
+  const why: Record<Exclude<ApkAccountState, "kept" | "not-kept">, string> = {
+    "signed-out": "Sign in to keep it in your bootible account.",
+    locked: "Unlock your bootible account to keep it there.",
+    unavailable: "bootible can't keep files in accounts yet.",
+    "over-limit": "It is too big for your bootible account, or the account is full.",
+    failed: "Couldn't reach your bootible account. bootible tries again next time.",
+  };
+  return `It is only on ${thisComputer()}. ${why[state]}`;
+}
 
 /** The pictures Cocoon shows behind its two home screens. */
 function images(): Capabilities["images"] {
@@ -103,8 +122,11 @@ function configure(): Partial<Capabilities> {
               setAndroidApp(app.id, true);
             } else {
               delete androidState.apkFiles[app.id];
+              void window.bootible?.android?.forgetApk(app.id);
             }
           },
+          account: async (path: string) =>
+            accountWords(await window.bootible?.android?.keepApk(app.id, path), path !== ""),
         })),
     },
     options: {

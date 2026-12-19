@@ -5,6 +5,7 @@
  * social sign-in runs the provider OAuth in an in-app window and reads the
  * resulting session cookie (which is the bearer token).
  */
+
 import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -23,6 +24,7 @@ import {
 } from "@bootible/core";
 import { app, ipcMain, safeStorage, shell } from "electron";
 import { accountCall } from "./account";
+import { apkAccount } from "./account-apks";
 import {
   cloudFailure,
   httpFailure,
@@ -106,6 +108,12 @@ function api(): CloudApi {
     authHeader: () => (token ? `Bearer ${token}` : undefined),
   });
 }
+
+/** The APKs the person keeps in their account, sent and fetched with its key. */
+export const accountApks = apkAccount({
+  access: () => (!token ? "signed-out" : !dek ? "locked" : { api: api(), dek }),
+  cacheDir: () => join(app.getPath("userData"), "account-files"),
+});
 
 // ── E2E data key (DEK) — unwrapped key cached in the OS keychain, never sent ──
 const dekFile = () => join(app.getPath("userData"), "cloud-dek.bin");

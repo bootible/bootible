@@ -6,6 +6,7 @@ import type {
   AndroidAppOption,
   AndroidConfig,
   AndroidPlanResult,
+  ApkAccountState,
   AppGroup,
   ApplyDeviceResult,
   ApplyProgress,
@@ -125,6 +126,10 @@ const api = {
     devices: (): Promise<AdbDeviceScan> => ipcRenderer.invoke(CHANNELS.androidDevices),
     browseApk: (name: string): Promise<string | null> =>
       ipcRenderer.invoke(CHANNELS.androidApkBrowse, name),
+    keepApk: (appId: string, path: string): Promise<ApkAccountState> =>
+      ipcRenderer.invoke(CHANNELS.androidApkKeep, appId, path),
+    forgetApk: (appId: string): Promise<void> =>
+      ipcRenderer.invoke(CHANNELS.androidApkForget, appId),
     plan: (serial: string | null, config: AndroidConfig): Promise<AndroidPlanResult> =>
       ipcRenderer.invoke(CHANNELS.androidPlan, serial, config),
     apply: (req: AndroidApplyRequest): Promise<AndroidApplyResult> =>

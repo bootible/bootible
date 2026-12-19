@@ -379,11 +379,24 @@ function filesSection(binding: FilesBinding, ctx: ScreenContext): SectionHandle 
     clear.dataset.action = "clear-file";
     actions.append(choose, clear);
 
+    const account = el("p", "form-hint file-pick-account");
+    account.setAttribute("role", "status");
     let path = item.path;
+    let asked = 0;
+    const showAccount = (): void => {
+      if (!item.account) return;
+      const mine = ++asked;
+      account.textContent = path ? "Saving to your bootible account…" : "";
+      void item.account(path).then((words) => {
+        // Only the answer to the latest question is shown.
+        if (mine === asked) account.textContent = words;
+      });
+    };
     const show = (): void => {
       status.textContent = path || item.emptyHint();
       choose.textContent = path ? "Choose another…" : item.chooseLabel;
       clear.hidden = path === "";
+      showAccount();
     };
     const set = (next: string): void => {
       path = next;
@@ -402,7 +415,7 @@ function filesSection(binding: FilesBinding, ctx: ScreenContext): SectionHandle 
       choose.focus();
     });
     show();
-    row.append(el("p", "option-name", item.label), status, actions);
+    row.append(el("p", "option-name", item.label), status, account, actions);
     rows.push(row);
   }
   return { root: Section(binding.title, rows) };
