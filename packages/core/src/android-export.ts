@@ -9,7 +9,7 @@
  *
  * Pure, no Node imports: the caller loads the registry.
  */
-import { ANDROID_GROUP_NOTES, DEFAULT_ANDROID_CONFIG, DUAL_SCREEN_APPS } from "./android-config";
+import { DEFAULT_ANDROID_CONFIG, DUAL_SCREEN_APPS } from "./android-config";
 import { ANDROID_VENDORS } from "./android-device";
 import { VENDOR_PAGE_HOSTS } from "./android-sources";
 import { type AndroidInstall, androidCatalog, groupByCategory } from "./catalog";
@@ -62,9 +62,7 @@ export function androidExport(registry: readonly DeviceEntry[]): AndroidExport {
     groups: groupByCategory(androidCatalog()).map((g) => ({
       id: g.meta.id,
       label: g.meta.label,
-      notes: [g.meta.note, ANDROID_GROUP_NOTES[g.category]].filter(
-        (n): n is string => typeof n === "string",
-      ),
+      notes: g.meta.note ? [g.meta.note] : [],
       apps: g.apps.flatMap((a) =>
         a.android
           ? [

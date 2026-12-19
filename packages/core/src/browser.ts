@@ -12,7 +12,6 @@
 
 export type { AndroidConfig, AynSettings } from "./android-config";
 export {
-  ANDROID_GROUP_NOTES,
   AUTO_ROTATE_OPTIONS,
   AYN_CONTROLLER_STYLES,
   AYN_FAN_MODES,

@@ -7,7 +7,7 @@
  * Pure data, no Node imports: the renderer value-imports it via
  * "@bootible/core/browser".
  */
-import { type AppCategory, androidCatalog } from "./catalog";
+import { androidCatalog } from "./catalog";
 import { parseRepoLink } from "./obtainium";
 
 /** A Thor Settings choice; "unchanged" leaves the device's own setting alone. */
@@ -79,14 +79,6 @@ export const DUAL_SCREEN_APPS: readonly string[] = [
 /** Apps that need the child-process limit lifted (DroidDeck's README: on Android
  *  12 and later its Steam session is killed otherwise). */
 export const CHILD_PROCESS_APPS: readonly string[] = ["droiddeck"];
-
-/** Extra group notes on the Android screen, after the shared one. EmuDeck for
- *  Android has no public download (Patreon early access, installed from the
- *  Windows EmuDeck app's Android tab), so it can't be a catalog entry. */
-export const ANDROID_GROUP_NOTES: Readonly<Partial<Record<AppCategory, string>>> = {
-  Emulator:
-    "EmuDeck for Android is Patreon early access: install it from the Android tab of EmuDeck on a Windows PC.",
-};
 
 /** Options for the AYN settings pickers, in display order, by the names AYN's own
  *  settings use. */

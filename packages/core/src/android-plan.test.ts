@@ -407,6 +407,25 @@ describe("buildAndroidPlan: dual-screen layouts", () => {
 });
 
 describe("buildAndroidPlan: bring-your-own APKs", () => {
+  it("EmuDeck and ES-DE are the person's own files; ES-DE Companion is downloaded", () => {
+    const steps = buildAndroidPlan(
+      config({
+        apps: ["emudeck", "esde", "esde-companion"],
+        apkFiles: { emudeck: "C:/Downloads/emudeck-early.apk" },
+      }),
+      facts(),
+    );
+    expect(byId(steps, "app:emudeck")).toMatchObject({
+      kind: "install",
+      status: "todo",
+      file: "C:/Downloads/emudeck-early.apk",
+    });
+    expect(byId(steps, "app:esde")).toMatchObject({ kind: "install", status: "skip" });
+    expect(byId(steps, "app:esde")?.reason).toContain("patreon.com/es_de");
+    expect(byId(steps, "app:esde-companion")).toMatchObject({ kind: "install", status: "todo" });
+    expect(byId(steps, "app:esde-companion")?.file).toBeUndefined();
+  });
+
   it("skips a bring-your-own app with no APK chosen, saying where to get it", () => {
     const steps = buildAndroidPlan(config({ apps: ["jump"] }), facts());
     expect(byId(steps, "app:jump")).toMatchObject({ kind: "install", status: "skip" });

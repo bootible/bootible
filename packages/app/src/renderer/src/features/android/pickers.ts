@@ -1,11 +1,7 @@
 import type { AndroidAppOption, AppCategory } from "@bootible/core";
-import {
-  ANDROID_GROUP_NOTES,
-  CATEGORY_META,
-  CATEGORY_ORDER,
-  CHILD_PROCESS_APPS,
-} from "@bootible/core/browser";
+import { CATEGORY_META, CATEGORY_ORDER, CHILD_PROCESS_APPS } from "@bootible/core/browser";
 import { GroupedPicker, type PickerItem } from "../../components/GroupedPicker";
+import { ToggleRow } from "../../components/ToggleRow";
 import { countSelectedInView } from "../../lib/app-selection";
 import type { PickerKind } from "../../lib/capabilities";
 import type { PickerBinding } from "../../lib/device-adapter";
@@ -16,6 +12,10 @@ import { androidApps, androidState, loadAndroidApps, setAndroidApp } from "./sta
 // from one catalog; each count describes only what its own list shows.
 
 const EMULATOR: AppCategory = "Emulator";
+
+/** EmuDeck is a manager, not a per-system emulator, so it is its own row above
+ *  the list (as on the Steam Deck), and can be on with or without the list. */
+const EMUDECK = "emudeck";
 
 const SOURCE_LABEL: Record<AndroidAppOption["source"], string> = {
   github: "GitHub release",
@@ -66,20 +66,35 @@ function binding(
     ...copy,
     count: () => pickedAndroid(kind),
     async load(changed) {
-      const visible = (await loadAndroidApps()).filter(inList(kind));
+      const listed = (await loadAndroidApps()).filter(inList(kind));
+      const emudeck = kind === "emulators" ? listed.find((app) => app.id === EMUDECK) : undefined;
+      const visible = listed.filter((app) => app !== emudeck);
       const groups = CATEGORY_ORDER.map((category) => ({
         category,
         list: visible.filter((app) => app.category === category),
       })).filter((group) => group.list.length > 0);
+      const manager = emudeck
+        ? [
+            ToggleRow({
+              label: emudeck.name,
+              checked: androidState.apps.includes(EMUDECK),
+              desc: "Installs and sets up emulators for you. Its wizard runs on the device. Pick emulators below as well for systems EmuDeck doesn't cover, or instead of it.",
+              changes: "installs EmuDeck from your own APK, chosen on the configure screen",
+              className: "span-all",
+              onChange: (on) => {
+                toggle(EMUDECK, on);
+                changed();
+              },
+            }),
+          ]
+        : [];
       return [
+        ...manager,
         GroupedPicker({
           groups: groups.map((group) => ({
             id: group.category,
             label: categoryLabel(group.category),
-            note:
-              [CATEGORY_META[group.category].note, ANDROID_GROUP_NOTES[group.category]]
-                .filter(Boolean)
-                .join(" ") || undefined,
+            note: CATEGORY_META[group.category].note || undefined,
             // Open the only group, and any group with something picked in it.
             open:
               groups.length === 1 || group.list.some((app) => androidState.apps.includes(app.id)),
@@ -109,7 +124,7 @@ export const androidPickers: Partial<Record<PickerKind, PickerBinding>> = {
   }),
   emulators: binding("emulators", {
     title: "Choose emulators",
-    sub: "Pick the systems you play. Bring your own legally owned backups.",
+    sub: "EmuDeck sets emulators up for you, or pick the ones you want. Bring your own legally owned backups.",
     noun: "emulator",
     loading: "Loading emulators…",
     failed: "Couldn't load the emulator list.",

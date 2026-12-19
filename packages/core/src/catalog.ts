@@ -826,6 +826,12 @@ export const CATALOG: readonly CatalogApp[] = [
     category: "Emulator",
     recommended: true,
     module: "emudeck",
+    // Android: early access on EmuDeck's Patreon only, so the user brings the APK
+    // (package read from emudeck-early.apk 0.995, 20 December 2026).
+    android: {
+      package: "com.emudeck.emudeck",
+      source: { kind: "byo", page: "https://www.patreon.com/EmuDeck" },
+    },
     desc: "Manager — sets up emulators, cores & folders for you",
   },
   {
@@ -866,7 +872,24 @@ export const CATALOG: readonly CatalogApp[] = [
       silentArgs: "/S",
       displayName: "ES-DE*",
     },
+    // Android: paid, sent to its Patreon members, and its maker asks that the
+    // APK isn't shared, so the user brings it (package read from ES-DE_3.5.0-65.apk).
+    android: {
+      package: "org.es_de.frontend",
+      source: { kind: "byo", page: "https://www.patreon.com/es_de" },
+    },
     desc: "EmulationStation frontend (left Flathub in 2024)",
+  },
+  {
+    id: "esde-companion",
+    name: "ES-DE Companion",
+    category: "Launcher",
+    desc: "Shows artwork, videos and manuals on the second screen while you browse ES-DE",
+    android: gh(
+      "com.esde.companion",
+      "RobZombie9043/es-de-companion",
+      "^ES-DE-Companion-v[\\d.]+\\.apk$",
+    ),
   },
   {
     id: "dolphin",
@@ -1254,8 +1277,8 @@ export function onSteamOS(app: CatalogApp): boolean {
   );
 }
 
-/** True when the app has an Android build. Modules don't count: a bootible module
- *  (EmuDeck) is a Windows/SteamOS install, not something pushed over ADB. */
+/** True when the app has an Android build. Being a module doesn't make it one:
+ *  a bootible module is a Windows/SteamOS install, not something pushed over ADB. */
 export function onAndroid(app: CatalogApp): boolean {
   return Boolean(app.android);
 }

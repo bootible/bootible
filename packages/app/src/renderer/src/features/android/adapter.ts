@@ -74,7 +74,7 @@ function configure(): Partial<Capabilities> {
         {
           kind: "emulators",
           label: "Emulators",
-          desc: "Standalone emulators for the systems you play. Bring your own legally owned backups.",
+          desc: "EmuDeck (sets emulators up for you) or the emulators you pick, or both. Bring your own legally owned backups.",
           count: () => pickedAndroid("emulators"),
         },
       ],

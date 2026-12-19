@@ -28,7 +28,7 @@ describe("android config", () => {
 
   it("drops unknown, desktop-only and duplicate app ids", () => {
     const cfg = normalizeAndroidConfig({
-      apps: ["azahar", "nope", "powertoys", "azahar", "emudeck"],
+      apps: ["azahar", "nope", "powertoys", "azahar", "retrodeck"],
     });
     expect(cfg.apps).toEqual(["azahar"]);
   });

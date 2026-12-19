@@ -575,6 +575,21 @@
               "prerelease": true
             }
           }
+        },
+        {
+          "id": "esde-companion",
+          "name": "ES-DE Companion",
+          "desc": "Shows artwork, videos and manuals on the second screen while you browse ES-DE",
+          "recommended": false,
+          "dualScreen": false,
+          "android": {
+            "package": "com.esde.companion",
+            "source": {
+              "kind": "github",
+              "repo": "RobZombie9043/es-de-companion",
+              "assetPattern": "^ES-DE-Companion-v[\\d.]+\\.apk$"
+            }
+          }
         }
       ]
     },
@@ -656,10 +671,23 @@
       "id": "emulators",
       "label": "Emulators",
       "notes": [
-        "Emulators only — bring your own legally-owned, first-party backups.",
-        "EmuDeck for Android is Patreon early access: install it from the Android tab of EmuDeck on a Windows PC."
+        "Emulators only — bring your own legally-owned, first-party backups."
       ],
       "apps": [
+        {
+          "id": "emudeck",
+          "name": "EmuDeck",
+          "desc": "Manager — sets up emulators, cores & folders for you",
+          "recommended": true,
+          "dualScreen": false,
+          "android": {
+            "package": "com.emudeck.emudeck",
+            "source": {
+              "kind": "byo",
+              "page": "https://www.patreon.com/EmuDeck"
+            }
+          }
+        },
         {
           "id": "retroarch",
           "name": "RetroArch",
@@ -675,6 +703,20 @@
             "source": {
               "kind": "vendor",
               "page": "https://buildbot.libretro.com/stable/"
+            }
+          }
+        },
+        {
+          "id": "esde",
+          "name": "ES-DE",
+          "desc": "EmulationStation frontend (left Flathub in 2024)",
+          "recommended": false,
+          "dualScreen": false,
+          "android": {
+            "package": "org.es_de.frontend",
+            "source": {
+              "kind": "byo",
+              "page": "https://www.patreon.com/es_de"
             }
           }
         },
@@ -1040,7 +1082,8 @@
     }
   ],
   "defaultApps": [
-    "obtainium"
+    "obtainium",
+    "emudeck"
   ],
   "devices": [
     {
