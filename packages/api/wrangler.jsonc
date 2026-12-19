@@ -43,8 +43,8 @@
         }
       ],
       "kv_namespaces": [{ "binding": "KV", "id": "135efcf2fe674f46bb2c7fb197ebba52" }],
-      // The files an account keeps. Production has no bucket yet, so its file
-      // routes answer "unavailable" until one is made and bound.
+      // The files an account keeps. Without this binding the file routes answer
+      // "unavailable".
       "r2_buckets": [{ "binding": "FILES", "bucket_name": "bootible-files-staging" }],
       "routes": [{ "pattern": "api.staging.bootible.dev", "custom_domain": true }],
       // Match this to the subdomain you verify in Resend. RESEND_API_KEY is a secret.
@@ -74,6 +74,7 @@
         }
       ],
       "kv_namespaces": [{ "binding": "KV", "id": "2366b28492f541c4af19f3c45abd9fdf" }],
+      "r2_buckets": [{ "binding": "FILES", "bucket_name": "bootible-files" }],
       "routes": [{ "pattern": "api.bootible.dev", "custom_domain": true }],
       // Match this to the subdomain you verify in Resend. RESEND_API_KEY is a secret.
       "ratelimits": [
