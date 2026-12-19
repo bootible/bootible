@@ -39,7 +39,7 @@ This runs bootible's Linux app on the Deck and writes USB sticks from it. Nothin
    - **Pass:** the bootible window opens and fits the screen, with nothing cut off at the bottom.
 3. Choose **Continue without an account**, and leave it open until a bar offers **Restart to update**. Press it.
    - **Pass:** bootible closes and opens again by itself, and the bar is gone.
-   - **If no bar appears:** note it, download the AppImage from [release 2.0.0-alpha.7](https://github.com/bootible/bootible/releases/tag/v2.0.0-alpha.7) and carry on with that. Use that version or newer for the tests below.
+   - **If no bar appears:** note it, download the AppImage from [release 2.0.0-alpha.8](https://github.com/bootible/bootible/releases/tag/v2.0.0-alpha.8) and carry on with that. Use that version or newer for the tests below.
 
 ## 3. A setup stick
 
