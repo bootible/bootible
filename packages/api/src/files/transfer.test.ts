@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFileInfo, receiveFile, sendFile } from "@bootible/core/account-file-transfer";
 import { FILE_CHUNK_BYTES, toHex } from "@bootible/core/account-files";
 import { CloudApi, type FetchLike } from "@bootible/core/cloud-api";
@@ -68,13 +69,11 @@ async function readBack(api: CloudApi, dek: Uint8Array, id: string) {
   if (!info) throw new Error("info did not open");
   const parts: Uint8Array[] = [];
   await receiveFile(api, file, info, async (chunk) => void parts.push(chunk));
-  const whole = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
-  let at = 0;
-  for (const part of parts) {
-    whole.set(part, at);
-    at += part.length;
-  }
-  return { info, whole };
+  // Compared by hash: matching two files of this size byte by byte is slow.
+  const digest = createHash("sha256");
+  for (const part of parts) digest.update(part);
+  const sha256 = digest.digest("hex");
+  return { info, sha256, size: parts.reduce((n, p) => n + p.length, 0) };
 }
 
 const dekA = new Uint8Array(32).fill(1);
@@ -90,11 +89,12 @@ describe("a file kept in the account, end to end", () => {
   it("is sent in chunks and reads back the same, with its name", async () => {
     const w = world();
     const a = w.client("a");
-    await sendFile(a, dekA, "apk-esde", await local("ES-DE_3.5.0-65.apk", apk()));
+    const whole = await local("ES-DE_3.5.0-65.apk", apk());
+    await sendFile(a, dekA, "apk-esde", whole);
     expect(w.sent).toHaveLength(3);
     const back = await readBack(a, dekA, "apk-esde");
     expect(back.info.name).toBe("ES-DE_3.5.0-65.apk");
-    expect(back.whole).toEqual(apk());
+    expect(back).toMatchObject({ sha256: whole.sha256, size: whole.size });
   });
 
   it("the same file from a second account is linked without a byte of it being sent again", async () => {
@@ -103,12 +103,13 @@ describe("a file kept in the account, end to end", () => {
     const stored = w.objects.size;
     w.sent.length = 0;
     const b = w.client("b");
-    await sendFile(b, dekB, "apk-esde", await local("my-copy.apk", apk()));
+    const whole = await local("my-copy.apk", apk());
+    await sendFile(b, dekB, "apk-esde", whole);
     expect(w.sent).toEqual([]);
     expect(w.objects.size).toBe(stored);
     const back = await readBack(b, dekB, "apk-esde");
     expect(back.info.name).toBe("my-copy.apk");
-    expect(back.whole).toEqual(apk());
+    expect(back).toMatchObject({ sha256: whole.sha256, size: whole.size });
   });
 
   it("one account's key does not open another's file details", async () => {
