@@ -89,6 +89,30 @@ describe("obtainiumApps", () => {
     ]);
   });
 
+  it("follows Eden on its own site, telling Obtainium what kind of site it is", () => {
+    expect(list(["eden"])).toEqual([
+      {
+        id: "dev.eden.eden_emulator",
+        url: "https://git.eden-emu.dev/eden-emu/eden",
+        author: "eden-emu",
+        name: "Eden (Switch)",
+        additionalSettings: JSON.stringify({ apkFilterRegEx: "standard\\.apk$" }),
+        overrideSource: "Codeberg",
+      },
+    ]);
+  });
+
+  it("follows RPCSX and Azahar RF on GitHub", () => {
+    expect(list(["rpcsx", "azahar-rf"]).map((a) => [a.id, a.url])).toEqual([
+      ["net.rpcsx", "https://github.com/RPCSX/rpcsx-ui-android"],
+      ["io.github.rfandango.azahar", "https://github.com/rfandango/azahar-rf"],
+    ]);
+  });
+
+  it("takes a site that is not GitHub or GitLab only from the catalog, never from a pasted link", () => {
+    expect(list([], ["https://git.eden-emu.dev/eden-emu/eden"])).toEqual([]);
+  });
+
   it("leaves out apps from the Play Store, F-Droid or a maker's own page", () => {
     expect(list(["chrome", "retroarch", "firefox"])).toEqual([]);
   });

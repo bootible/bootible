@@ -8,6 +8,7 @@
  * packages and settings keys come from.
  */
 import { matchModel } from "./device-match";
+import { ESDE_PROBE, type EsdeFacts, parseEsde } from "./esde-rules";
 import type { DeviceEntry } from "./registry";
 
 /** Handheld makers recognised by their own settings app, which is a firmer sign
@@ -91,6 +92,7 @@ export const ANDROID_PROBES: Readonly<Record<string, string>> = {
   azahar: AZAHAR_PROBE,
   cocoon: COCOON_PROBE,
   obtainium: OBTAINIUM_PROBE,
+  esde: ESDE_PROBE,
   ...Object.fromEntries(
     PROBED_SETTINGS.map((s) => {
       const [ns, key] = s.split("/");
@@ -132,6 +134,9 @@ export interface AndroidFacts {
   /** The mark of the list Obtainium was last given ("" when none was).
    *  Undefined when the probe didn't run. */
   obtainiumMarker?: string;
+  /** ES-DE's folder, its rules file and EmuDeck's builds. Undefined when the
+   *  probe didn't run. */
+  esde?: EsdeFacts;
 }
 
 /** `[key]: [value]` lines from getprop. */
@@ -195,6 +200,7 @@ export function parseAndroidFacts(
     ...(outputs.azahar === undefined ? {} : { azaharConfigs: parseAzaharConfigs(outputs.azahar) }),
     ...(outputs.cocoon === undefined ? {} : { cocoon: parseCocoon(outputs.cocoon) }),
     ...(outputs.obtainium === undefined ? {} : { obtainiumMarker: outputs.obtainium.trim() }),
+    ...(outputs.esde === undefined ? {} : { esde: parseEsde(outputs.esde) }),
   };
 }
 

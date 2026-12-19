@@ -871,6 +871,11 @@
             "source": {
               "kind": "vendor",
               "page": "https://stable.eden-emu.dev/latest/release.json"
+            },
+            "obtainium": {
+              "url": "https://git.eden-emu.dev/eden-emu/eden",
+              "source": "Codeberg",
+              "apk": "standard\\.apk$"
             }
           }
         },
@@ -885,6 +890,21 @@
               "kind": "github",
               "repo": "Vita3K/Vita3K-builds",
               "assetPattern": "^vita3k-\\d+-[0-9a-f]+-android\\.apk$"
+            }
+          }
+        },
+        {
+          "id": "rpcsx",
+          "name": "RPCSX (PS3)",
+          "desc": "PlayStation 3 emulator, early and demanding; 64-bit devices only",
+          "recommended": false,
+          "dualScreen": false,
+          "android": {
+            "package": "net.rpcsx",
+            "source": {
+              "kind": "github",
+              "repo": "RPCSX/rpcsx-ui-android",
+              "assetPattern": "^rpcsx-release\\.apk$"
             }
           }
         },

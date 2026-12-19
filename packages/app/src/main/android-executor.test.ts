@@ -36,6 +36,8 @@ interface FakeDevice {
   cocoon?: string;
   /** What the Obtainium mark probe prints; no mark when unset. */
   obtainium?: string;
+  /** What the ES-DE probe prints; no folder and no EmuDeck builds when unset. */
+  esde?: string;
   /** `adb push` fails. */
   pushFails?: boolean;
 }
@@ -72,6 +74,7 @@ function fakeDeps(device: FakeDevice, over: Partial<ExecutorDeps> = {}) {
       if (cmd === ANDROID_PROBES.azahar) return ok(device.azahar ?? "");
       if (cmd === ANDROID_PROBES.cocoon) return ok(device.cocoon ?? "");
       if (cmd === ANDROID_PROBES.obtainium) return ok(device.obtainium ?? "");
+      if (cmd === ANDROID_PROBES.esde) return ok(device.esde ?? "");
       const get = cmd.match(/^settings get (\w+) (\S+)$/);
       if (get) return ok(device.settings[`${get[1]}/${get[2]}`] ?? "null");
       ran.push(cmd);
@@ -575,6 +578,45 @@ describe("applyAndroid: Obtainium's list", () => {
 
   it("changes nothing on a dry run", async () => {
     const { ran } = await run(withObtainium(), true);
+    expect(ran).toEqual([]);
+  });
+});
+
+describe("applyAndroid: ES-DE and EmuDeck's builds", () => {
+  const RETROARCH = "emudeck.retroarch/com.retroarch.browser.retroactivity.RetroActivityFuture";
+  const withBoth = (esde: string): FakeDevice => ({
+    ...thorDevice(),
+    packages: [...thorDevice().packages, "com.emudeck.emudeck", "org.es_de.frontend"],
+    esde,
+  });
+  const run = async (device: FakeDevice, dryRun = false) => {
+    const fake = fakeDeps(device);
+    const result = await applyAndroid(fake.deps, {
+      serial: "R5CT",
+      dryRun,
+      config: config({ apps: [] }),
+    });
+    return { ...fake, result };
+  };
+
+  it("writes ES-DE a rules file naming the EmuDeck build the device has", async () => {
+    const { ran, result, receipts } = await run(withBoth(`dir=/sdcard/ES-DE\n${RETROARCH}\n`));
+    expect(result).toMatchObject({ ok: 1, failed: 0, changed: [] });
+    expect(ran.map((c) => c.split(" ")[0])).toEqual(["mkdir", "printf", "am"]);
+    expect(ran[1]).toContain(`<entry>${RETROARCH}</entry>`);
+    expect(ran[1]).toContain("> '/sdcard/ES-DE/custom_systems/es_find_rules.xml'");
+    expect(ran[2]).toBe("am force-stop org.es_de.frontend");
+    expect(receipts.get("THOR1") ?? []).toEqual([]);
+  });
+
+  it("writes nothing until EmuDeck has installed a build, and does not fail", async () => {
+    const { ran, result } = await run(withBoth("dir=/sdcard/ES-DE\nNo activity found\n"));
+    expect(ran).toEqual([]);
+    expect(result).toMatchObject({ ok: 0, failed: 0 });
+  });
+
+  it("changes nothing on a dry run", async () => {
+    const { ran } = await run(withBoth(`dir=/sdcard/ES-DE\n${RETROARCH}\n`), true);
     expect(ran).toEqual([]);
   });
 });

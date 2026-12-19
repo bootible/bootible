@@ -654,3 +654,78 @@ describe("buildAndroidPlan: Obtainium's list", () => {
     expect(seeded(["obtainium", "watermelonds"], null)).toMatchObject({ status: "todo" });
   });
 });
+
+describe("buildAndroidPlan: ES-DE and EmuDeck's builds", () => {
+  const both = ["emudeck", "esde"];
+  const esde = (over: Partial<NonNullable<AndroidFacts["esde"]>> = {}) => ({
+    dir: "/sdcard/ES-DE",
+    rules: { kind: "none" as const },
+    forks: ["RETROARCH", "CEMU"],
+    ...over,
+  });
+  const rules = (apps: string[], device: Partial<AndroidFacts> | null) =>
+    byId(buildAndroidPlan(config({ apps }), device && facts(device)), "esde-emudeck-rules");
+
+  it("is only for someone who has both", () => {
+    expect(rules(["esde"], { esde: esde() })).toBeUndefined();
+    expect(rules(["emudeck"], { esde: esde() })).toBeUndefined();
+    expect(rules([], { esde: esde() })).toBeUndefined();
+  });
+
+  it("writes rules for the builds the device has, EmuDeck's first", () => {
+    const step = rules(both, { esde: esde() });
+    expect(step).toMatchObject({
+      status: "todo",
+      kind: "files",
+      reason: "For RetroArch, Cemu. ES-DE reads it the next time it opens.",
+    });
+    const [mkdir, write, stop] = step?.commands ?? [];
+    expect(mkdir).toBe("mkdir -p '/sdcard/ES-DE/custom_systems'");
+    expect(write).toContain("> '/sdcard/ES-DE/custom_systems/es_find_rules.xml'");
+    expect(write).toContain("<entry>emudeck.retroarch/");
+    expect(write).toContain("<entry>com.retroarch.aarch64/");
+    expect(write).toContain("<entry>emudeck.cemu.cemu/");
+    expect(write).not.toContain("dolphinemu");
+    expect(stop).toBe("am force-stop org.es_de.frontend");
+  });
+
+  it("counts apps already on the device as chosen", () => {
+    const device = { packages: ["com.emudeck.emudeck", "org.es_de.frontend"], esde: esde() };
+    expect(rules([], device)).toMatchObject({ status: "todo" });
+  });
+
+  it("waits for ES-DE and EmuDeck to be set up on the device", () => {
+    expect(rules(both, { esde: esde({ dir: "" }) })).toMatchObject({
+      status: "skip",
+      reason: "Open ES-DE once and finish its setup, then run setup again",
+    });
+    expect(rules(both, { esde: esde({ forks: [] }) })).toMatchObject({
+      status: "skip",
+      reason: "Go through EmuDeck on your device first, then run setup again",
+    });
+  });
+
+  it("says so when it could not look, and does not call that a failure", () => {
+    expect(rules(both, {})).toMatchObject({
+      status: "skip",
+      reason: "Couldn't look for ES-DE's folder",
+    });
+  });
+
+  it("leaves a rules file of the person's own alone", () => {
+    expect(rules(both, { esde: esde({ rules: { kind: "own" } }) })).toMatchObject({
+      status: "skip",
+      reason: "ES-DE has a rules file of your own there. bootible leaves it alone.",
+    });
+  });
+
+  it("is done when its file already names the same builds, and rewrites it when they change", () => {
+    const holds = (text: string) => esde({ rules: { kind: "bootible", holds: text } });
+    expect(rules(both, { esde: holds("RETROARCH CEMU") })).toMatchObject({ status: "done" });
+    expect(rules(both, { esde: holds("RETROARCH") })).toMatchObject({ status: "todo" });
+  });
+
+  it("is listed in a preview with no device", () => {
+    expect(rules(both, null)).toMatchObject({ status: "todo" });
+  });
+});
