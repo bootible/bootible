@@ -7,7 +7,7 @@ purpose: { design: 90, reference: 10 }
 
 # Files kept in a bootible account
 
-*Status: built, with automated tests only. Not yet run on staging: the staging bucket is not made. Production has no bucket yet, so its file routes answer `unavailable` and the app says the file is only on this PC.*
+*Status: built and run on staging, where an 84 MB file was sent, read back, linked a second time with nothing sent, and removed. Not yet run from the app window or against a device. Production has no bucket yet, so its file routes answer `unavailable` and the app says the file is only on this PC.*
 
 ## Intent
 
