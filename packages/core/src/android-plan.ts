@@ -30,6 +30,7 @@ import {
   type ProbedSetting,
 } from "./android-device";
 import { type AndroidSource, androidCatalog, androidPackageFor, type CatalogApp } from "./catalog";
+import { ESDE_FORKS, esdeRulesHold, esdeRulesLines, esdeRulesPath } from "./esde-rules";
 import { OBTAINIUM_PACKAGE, obtainiumApps, obtainiumLink, obtainiumStamp } from "./obtainium";
 
 export type AndroidStepKind = "install" | "store" | "settings" | "files";
@@ -583,6 +584,65 @@ function obtainiumStep(
   ];
 }
 
+/** Write lines to a file on the device. Each goes inside single quotes, so none
+ *  may hold one. */
+function writeLinesCommand(path: string, lines: readonly string[]): string {
+  return `printf '%s\\n' ${lines.map((line) => `'${line}'`).join(" ")} > '${path}'`;
+}
+
+/** Point ES-DE at the emulators EmuDeck installed as its own builds, which ES-DE
+ *  does not know by name. Both have to be set up on the device first: ES-DE makes
+ *  its folder on its first run, and EmuDeck installs its builds when the person
+ *  goes through it. Only builds the device says it has are written. */
+function esdeRulesStep(
+  config: AndroidConfig,
+  facts: AndroidFacts | null,
+  catalog: CatalogApp[],
+): AndroidStep[] {
+  const packageOf = (id: string): string | undefined => {
+    const android = catalog.find((a) => a.id === id)?.android;
+    return android ? androidPackageFor(android, facts?.abis ?? []) : undefined;
+  };
+  const wanted = (id: string): boolean => {
+    const pkg = packageOf(id);
+    return config.apps.includes(id) || (pkg !== undefined && !!facts?.packages.includes(pkg));
+  };
+  if (!wanted("emudeck") || !wanted("esde")) return [];
+  const step = {
+    id: "esde-emudeck-rules",
+    label: "Point ES-DE at the emulators EmuDeck installed",
+    kind: "files" as const,
+  };
+  const skip = (reason: string): AndroidStep[] => [{ ...step, status: "skip", reason }];
+  if (!facts) return [{ ...step, status: "todo" }];
+  const esde = facts.esde;
+  if (!esde) return skip("Couldn't look for ES-DE's folder");
+  if (!esde.dir) return skip("Open ES-DE once and finish its setup, then run setup again");
+  if (!esde.forks.length) {
+    return skip("Go through EmuDeck on your device first, then run setup again");
+  }
+  if (esde.rules.kind === "own") {
+    return skip("ES-DE has a rules file of your own there. bootible leaves it alone.");
+  }
+  if (esdeRulesHold(esde, esde.forks)) {
+    return [{ ...step, status: "done", reason: "Already there" }];
+  }
+  const names = ESDE_FORKS.filter((f) => esde.forks.includes(f.emulator)).map((f) => f.name);
+  const pkg = packageOf("esde");
+  return [
+    {
+      ...step,
+      status: "todo",
+      reason: `For ${names.join(", ")}. ES-DE reads it the next time it opens.`,
+      commands: [
+        `mkdir -p '${esde.dir}/custom_systems'`,
+        writeLinesCommand(esdeRulesPath(esde.dir), esdeRulesLines(esde.forks)),
+        ...(pkg ? [`am force-stop ${pkg}`] : []),
+      ],
+    },
+  ];
+}
+
 /** The steps for this setup. `facts` is null when no device is connected: the
  *  plan then lists everything as to-do, for a preview. `stamps` says which chosen
  *  picture files are on this PC. */
@@ -600,5 +660,6 @@ export function buildAndroidPlan(
     ...dualScreenSteps(config, facts, catalog),
     ...cocoonStep(config, facts, catalog, stamps),
     ...obtainiumStep(config, facts, catalog),
+    ...esdeRulesStep(config, facts, catalog),
   ];
 }

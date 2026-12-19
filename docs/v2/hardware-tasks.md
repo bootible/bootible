@@ -86,6 +86,12 @@ Shipped 5 Dec 2026. The capture session comes first; the rest waits on it.
         - GitLab has no beta mark, so Obtainium follows PokeDaisy's newest release, beta or not.
         - The mark is written when the list is opened, so a person who taps **Cancel** is not asked again until the list changes.
         - Not tried: the choices in the PC app's own window, and apps from F-Droid or a maker's own page, which are left out of the list.
+        - Not tried: Eden. Its releases are on its own Forgejo site (`git.eden-emu.dev/eden-emu/eden`), so bootible hands Obtainium that address with the source named as `Codeberg` (Obtainium's name for any Forgejo site, read from its source) and the file filter `standard\.apk$`. The site answered with v0.2.1 and four Android files when asked directly; Obtainium itself has not been given the entry.
+35. [ ] **ES-DE with EmuDeck's own emulator builds.** Not tried: it needs EmuDeck and ES-DE set up on the Thor.
+    - EmuDeck for Android (0.995) installs RetroArch, Dolphin and Cemu as its own builds, under the packages `emudeck.retroarch`, `emudeck.dolphinemu.dolphinemu` and `emudeck.cemu.cemu` (read from its APK). ES-DE 3.5.0-65 looks for the ordinary packages only (read from the rules file in its APK), so it cannot start them.
+    - ES-DE reads `custom_systems/es_find_rules.xml` in its own folder before its own rules, and an emulator named there replaces the shipped entry whole (read from `FindRules::loadFindRules` in ES-DE's source). bootible writes that file when both apps are chosen, naming EmuDeck's build first and then the packages ES-DE shipped with.
+    - Only a build the device says it has is written. The activity names are the ones ES-DE starts in the ordinary builds; bootible asks the device for each (`cmd package resolve-activity`, which answered correctly for RetroArch and Cemu on the Thor) and leaves out any that is not there.
+    - To check on the device: that a game starts in each EmuDeck build from ES-DE, and that RetroArch finds its cores and settings. ES-DE's RetroArch commands build those paths from the package name, and EmuDeck keeps its settings elsewhere.
 
 ## Mac
 

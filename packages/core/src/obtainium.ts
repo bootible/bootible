@@ -25,6 +25,8 @@ export interface ObtainiumApp {
   name: string;
   /** Obtainium's per-app settings, as JSON text. */
   additionalSettings?: string;
+  /** Obtainium's name for the kind of site, when the address alone doesn't say. */
+  overrideSource?: string;
 }
 
 /** The sites whose projects a link can name. */
@@ -42,6 +44,12 @@ export interface RepoLink {
  *  without the https:// and whatever follows the project's name (/releases, a
  *  .git ending). Null for anything else. */
 export function parseRepoLink(text: string): RepoLink | null {
+  return projectAt(text, LINK_HOSTS);
+}
+
+/** The project an address names: `host/author/name`. `hosts` limits which sites
+ *  count; null takes any, for an address that comes from the catalog. */
+function projectAt(text: string, hosts: readonly string[] | null): RepoLink | null {
   const trimmed = text.trim();
   if (!trimmed) return null;
   let parsed: URL;
@@ -51,7 +59,7 @@ export function parseRepoLink(text: string): RepoLink | null {
     return null;
   }
   const host = parsed.host.toLowerCase().replace(/^www\./, "");
-  if (!LINK_HOSTS.some((known) => known === host)) return null;
+  if (hosts && !hosts.some((known) => known === host)) return null;
   const [author, repo] = parsed.pathname.split("/").filter(Boolean);
   const name = repo?.replace(/\.git$/, "");
   const part = /^[\w.-]+$/;
@@ -65,8 +73,16 @@ export function parseRepoLink(text: string): RepoLink | null {
 function tracked(
   android: AndroidInstall,
   abis: readonly string[],
-): { url: string; settings: Record<string, unknown> } | null {
-  if (android.obtainium) return { url: android.obtainium, settings: {} };
+): { url: string; settings: Record<string, unknown>; overrideSource?: string } | null {
+  const follow = android.obtainium;
+  if (typeof follow === "string") return { url: follow, settings: {} };
+  if (follow) {
+    return {
+      url: follow.url,
+      settings: follow.apk ? { apkFilterRegEx: follow.apk } : {},
+      overrideSource: follow.source,
+    };
+  }
   const source = android.source;
   if (source.kind !== "github") return null;
   return {
@@ -92,7 +108,8 @@ export function obtainiumApps(
     const app = catalog.find((a) => a.id === id);
     if (!app?.android) continue;
     const source = tracked(app.android, abis);
-    const link = source ? parseRepoLink(source.url) : null;
+    // An address the catalog names with its kind of site can be on any host.
+    const link = source ? projectAt(source.url, source.overrideSource ? null : LINK_HOSTS) : null;
     if (!source || !link) continue;
     apps.push({
       id: androidPackageFor(app.android, abis),
@@ -102,6 +119,7 @@ export function obtainiumApps(
       ...(Object.keys(source.settings).length
         ? { additionalSettings: JSON.stringify(source.settings) }
         : {}),
+      ...(source.overrideSource ? { overrideSource: source.overrideSource } : {}),
     });
   }
   for (const text of config.obtainium.links) {

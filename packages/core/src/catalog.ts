@@ -86,8 +86,19 @@ export interface AndroidInstall {
    *  a second one. */
   playPackage?: string;
   /** Where Obtainium follows this app's releases, when that is not a GitHub
-   *  source it can work out for itself: a GitLab project's address. */
-  obtainium?: string;
+   *  source it can work out for itself: a GitLab project's address, or a project
+   *  on a site Obtainium has to be told the kind of. */
+  obtainium?: string | ObtainiumFollow;
+}
+
+/** A project Obtainium can only follow when told what kind of site it is on. */
+export interface ObtainiumFollow {
+  /** The project's address. */
+  url: string;
+  /** Obtainium's own name for the kind of site ("Codeberg" is any Forgejo site). */
+  source: string;
+  /** Which APK of a release to take, as a pattern, when there are several. */
+  apk?: string;
 }
 
 /** The package bootible installs and looks for on a device with these processor
@@ -1007,6 +1018,12 @@ export const CATALOG: readonly CatalogApp[] = [
     android: {
       package: "dev.eden.eden_emulator",
       source: { kind: "vendor", page: "https://stable.eden-emu.dev/latest/release.json" },
+      // The project's own Forgejo site holds the releases.
+      obtainium: {
+        url: "https://git.eden-emu.dev/eden-emu/eden",
+        source: "Codeberg",
+        apk: "standard\\.apk$",
+      },
     },
   },
   {
@@ -1018,6 +1035,13 @@ export const CATALOG: readonly CatalogApp[] = [
       "Vita3K/Vita3K-builds",
       "^vita3k-\\d+-[0-9a-f]+-android\\.apk$",
     ),
+  },
+  {
+    id: "rpcsx",
+    name: "RPCSX (PS3)",
+    category: "Emulator",
+    desc: "PlayStation 3 emulator, early and demanding; 64-bit devices only",
+    android: gh("net.rpcsx", "RPCSX/rpcsx-ui-android", "^rpcsx-release\\.apk$"),
   },
   {
     id: "winlator",
