@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { androidCatalog, CATALOG, catalogApp, deckCatalog, windowsCatalog } from "./catalog";
+import {
+  androidCatalog,
+  androidCategory,
+  CATALOG,
+  catalogApp,
+  deckCatalog,
+  groupByCategory,
+  windowsCatalog,
+} from "./catalog";
 
 describe("CATALOG", () => {
   it("has unique ids", () => {
@@ -205,4 +213,48 @@ describe("desktop release file patterns", () => {
       for (const other of [...files.beside, files.windows]) expect(other).not.toMatch(deck);
     });
   }
+});
+
+describe("Android groups: front ends, game launchers and utilities", () => {
+  const groupOf = (id: string) => {
+    const app = catalogApp(id);
+    if (!app) throw new Error(id);
+    return androidCategory(app);
+  };
+
+  it("lists device front ends apart from the apps that run or install games", () => {
+    for (const id of ["cocoon", "consolelauncher", "daijisho", "neostation", "jump", "esde"]) {
+      expect(groupOf(id), id).toBe("Frontend");
+    }
+    for (const id of [
+      "gamenative",
+      "gamehublite",
+      "droiddeck",
+      "quiver",
+      "decompbuddy",
+      "recomplauncher",
+    ]) {
+      expect(groupOf(id), id).toBe("Launcher");
+    }
+    for (const id of ["argosy", "mjolnir", "obtainium"]) expect(groupOf(id), id).toBe("Utility");
+  });
+
+  it("keeps ES-DE with the emulators on a desktop", () => {
+    expect(catalogApp("esde")?.category).toBe("Emulator");
+    expect(groupByCategory(androidCatalog(), androidCategory).map((g) => g.meta.label)).toContain(
+      "Front ends",
+    );
+    expect(groupByCategory(windowsCatalog()).map((g) => g.meta.label)).not.toContain("Front ends");
+  });
+
+  it("ES-DE Companion adds to ES-DE, and every such app names one in its own group", () => {
+    expect(catalogApp("esde-companion")?.android?.under).toBe("esde");
+    for (const app of androidCatalog()) {
+      const parent = app.android?.under;
+      if (!parent) continue;
+      const found = androidCatalog().find((a) => a.id === parent);
+      expect(found, app.id).toBeTruthy();
+      if (found) expect(androidCategory(found), app.id).toBe(androidCategory(app));
+    }
+  });
 });

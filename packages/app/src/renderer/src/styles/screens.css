@@ -136,9 +136,11 @@ body:is([data-view="configure"], [data-view="apps"], [data-view="access"], [data
 }
 
 /* Indented to the step's name, past its mark. */
+/* A long key wraps inside its own column, so the value beside it keeps room
+   to be read on one line. */
 .rail-rows {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-columns: fit-content(55%) minmax(0, 1fr);
   gap: var(--space-1) var(--space-3);
   margin: 0;
   padding-left: calc(var(--space-6) + var(--space-3));
@@ -252,6 +254,10 @@ body:is([data-view="configure"], [data-view="apps"], [data-view="access"], [data
   background: var(--surface);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-md);
+}
+
+.file-pick[hidden] {
+  display: none;
 }
 
 .file-pick-status {

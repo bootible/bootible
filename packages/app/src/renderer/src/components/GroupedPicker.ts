@@ -17,6 +17,12 @@ export interface PickerItem {
   /** More about the item, shown in a "Details" disclosure under its row. Built
    *  the first time it is opened, so a long list doesn't load every image. */
   detail?: () => HTMLElement;
+  /** Items that add to this one, as tick boxes under its row. They are shown
+   *  while this item is ticked, and unticking it unticks them. */
+  children?: readonly PickerItem[];
+  /** What this item needs from the person (a file to choose, a setting of its
+   *  own), under its row while it is ticked. */
+  extra?: readonly HTMLElement[];
 }
 
 export interface PickerGroup {
@@ -29,6 +35,8 @@ export interface PickerGroup {
   /** Controls shown above the group's items (e.g. "Select recommended"). */
   actions?: HTMLElement[];
   items: readonly PickerItem[];
+  /** Further items of the group, each run under a heading of its own. */
+  more?: readonly { label: string; items: readonly PickerItem[] }[];
 }
 
 export interface GroupedPickerOptions {
@@ -57,6 +65,10 @@ interface Entry {
   node: HTMLElement;
   check: HTMLInputElement;
   hay: string;
+  /** The entries of the item's children: counted with it, shown and hidden with it. */
+  kids: Entry[];
+  /** Show or hide what sits under the row, after its box was changed by code. */
+  sync(): void;
 }
 
 interface GroupView {
@@ -64,6 +76,10 @@ interface GroupView {
   row: HTMLElement;
   details: HTMLDetailsElement;
   entries: Entry[];
+  /** The group's rows as laid out (children are inside their parent's row). */
+  tops: Entry[];
+  /** The headings of the group's labelled runs, each with the rows under it. */
+  runs: { head: HTMLElement; tops: Entry[] }[];
   /** The open state the user chose (a search opens groups without changing it). */
   userOpen: boolean;
 }
@@ -85,14 +101,18 @@ export function GroupedPicker(o: GroupedPickerOptions): HTMLElement {
   }
   const groups = o.groups ?? [];
   const flatItems = o.groups ? [] : (o.items ?? []);
-  if (groups.every((g) => g.items.length === 0) && flatItems.length === 0) {
+  const empty = (g: PickerGroup): boolean =>
+    g.items.length === 0 && (g.more ?? []).every((run) => run.items.length === 0);
+  if (groups.every(empty) && flatItems.length === 0) {
     root.append(
       StatusMessage({ kind: "empty", message: o.emptyMessage ?? "Nothing to choose from." }),
     );
     return root;
   }
 
+  // Every tick box, for the selected count; and the rows a search shows or hides.
   const all: Entry[] = [];
+  const tops: Entry[] = [];
   const views: GroupView[] = [];
   let query = "";
 
@@ -105,7 +125,7 @@ export function GroupedPicker(o: GroupedPickerOptions): HTMLElement {
   const refreshStatus = (): void => {
     const parts: string[] = [];
     if (query) {
-      const shown = all.filter((e) => !e.node.hidden).length;
+      const shown = tops.filter((e) => !e.node.hidden).length;
       parts.push(
         shown === 0 ? `No matches for “${query}”` : `${shown} ${shown === 1 ? "match" : "matches"}`,
       );
@@ -121,8 +141,21 @@ export function GroupedPicker(o: GroupedPickerOptions): HTMLElement {
     cb.type = "checkbox";
     cb.dataset.item = it.id;
     cb.checked = it.checked;
+    const kids: Entry[] = [];
+    const under = el("div", "picker-under");
+    const sync = (): void => {
+      under.hidden = !cb.checked;
+    };
     cb.addEventListener("change", () => {
       o.onToggleItem(groupId, it.id, cb.checked);
+      // What adds to an item goes with it.
+      for (const kid of kids) {
+        if (cb.checked || !kid.check.checked) continue;
+        kid.check.checked = false;
+        o.onToggleItem(groupId, kid.check.dataset.item ?? "", false);
+        kid.sync();
+      }
+      sync();
       onChanged();
       refreshStatus();
     });
@@ -137,8 +170,9 @@ export function GroupedPicker(o: GroupedPickerOptions): HTMLElement {
 
     let node: HTMLElement = row;
     const build = it.detail;
+    const hasUnder = Boolean(it.extra?.length || it.children?.length);
+    if (build || hasUnder) node = el("div", "picker-item");
     if (build) {
-      node = el("div", "picker-item");
       const more = el("details", "picker-detail");
       const sum = el("summary", "picker-detail-sum", "Details");
       sum.append(el("span", "visually-hidden", ` for ${it.label}`));
@@ -148,11 +182,31 @@ export function GroupedPicker(o: GroupedPickerOptions): HTMLElement {
       });
       more.append(sum, body);
       node.append(row, more);
+    } else if (hasUnder) {
+      node.append(row);
+    }
+    if (hasUnder) {
+      under.setAttribute("role", "group");
+      under.setAttribute("aria-label", `With ${it.label}`);
+      under.append(...(it.extra ?? []));
+      for (const child of it.children ?? []) {
+        const kid = itemNode(groupId, child, onChanged);
+        kids.push(kid);
+        under.append(kid.node);
+      }
+      sync();
+      node.append(under);
     }
     const entry: Entry = {
       node,
       check: cb,
-      hay: `${it.label} ${it.sublabel ?? ""} ${it.keywords ?? ""}`.toLowerCase(),
+      // A search for a child's name finds the row it sits under.
+      hay: [
+        `${it.label} ${it.sublabel ?? ""} ${it.keywords ?? ""}`.toLowerCase(),
+        ...kids.map((kid) => kid.hay),
+      ].join(" "),
+      kids,
+      sync,
     };
     all.push(entry);
     return entry;
@@ -163,7 +217,14 @@ export function GroupedPicker(o: GroupedPickerOptions): HTMLElement {
     details.dataset.group = group.id;
     details.open = Boolean(group.open);
     const row = el("div", "app-group-row");
-    const view: GroupView = { row, details, entries: [], userOpen: details.open };
+    const view: GroupView = {
+      row,
+      details,
+      entries: [],
+      tops: [],
+      runs: [],
+      userOpen: details.open,
+    };
     details.addEventListener("toggle", () => {
       // A search opens matching groups itself; that isn't the user's choice.
       if (query || details.open === view.userOpen) return;
@@ -193,14 +254,25 @@ export function GroupedPicker(o: GroupedPickerOptions): HTMLElement {
       actions.append(...group.actions);
       items.append(actions);
     }
-    for (const it of group.items) {
+    const add = (it: PickerItem): Entry => {
       const entry = itemNode(group.id, it, refreshHead);
-      view.entries.push(entry);
+      view.entries.push(entry, ...entry.kids);
+      view.tops.push(entry);
+      tops.push(entry);
       items.append(entry.node);
+      return entry;
+    };
+    for (const it of group.items) add(it);
+    for (const run of group.more ?? []) {
+      if (run.items.length === 0) continue;
+      const head = el("p", "picker-run", run.label);
+      items.append(head);
+      view.runs.push({ head, tops: run.items.map(add) });
     }
 
     gcb.addEventListener("change", () => {
       for (const e of view.entries) e.check.checked = gcb.checked;
+      for (const e of view.entries) e.sync();
       o.onToggleGroup?.(group.id, gcb.checked);
       refreshHead();
       refreshStatus();
@@ -228,7 +300,11 @@ export function GroupedPicker(o: GroupedPickerOptions): HTMLElement {
     list.append(...groups.map(groupNode));
   } else {
     const flat = el("div", "app-items picker-flat");
-    for (const it of flatItems) flat.append(itemNode("", it, () => {}).node);
+    for (const it of flatItems) {
+      const entry = itemNode("", it, () => {});
+      tops.push(entry);
+      flat.append(entry.node);
+    }
     list.append(flat);
   }
 
@@ -238,14 +314,15 @@ export function GroupedPicker(o: GroupedPickerOptions): HTMLElement {
   const applyQuery = (next: string): void => {
     query = next.trim();
     const q = query.toLowerCase();
-    for (const e of all) e.node.hidden = q !== "" && !e.hay.includes(q);
+    for (const e of tops) e.node.hidden = q !== "" && !e.hay.includes(q);
     for (const v of views) {
-      const any = v.entries.some((e) => !e.node.hidden);
+      for (const run of v.runs) run.head.hidden = run.tops.every((e) => e.node.hidden);
+      const any = v.tops.some((e) => !e.node.hidden);
       v.details.hidden = !any;
       v.row.hidden = !any;
       v.details.open = q === "" ? v.userOpen : any;
     }
-    const none = q !== "" && all.every((e) => e.node.hidden);
+    const none = q !== "" && tops.every((e) => e.node.hidden);
     noMatches.hidden = !none;
     list.hidden = none;
     noMatches.replaceChildren(

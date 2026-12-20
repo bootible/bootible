@@ -30,9 +30,17 @@ const apps: AndroidAppOption[] = [
   {
     id: "neostation",
     name: "NeoStation",
-    category: "Launcher",
+    category: "Frontend",
     source: "byo",
     page: "https://example.test/neostation",
+  },
+  { id: "cocoon", name: "Cocoon", category: "Frontend", source: "github" },
+  {
+    id: "neostation-art",
+    name: "NeoStation Art",
+    category: "Frontend",
+    source: "github",
+    under: "neostation",
   },
   {
     id: "emudeck",
@@ -121,6 +129,14 @@ const railText = (step: string, key: string) =>
 const railSteps = (step: string) =>
   [...rail(step).querySelectorAll(".rail-step-name")].map((n) => n.textContent);
 
+/** NeoStation's APK row in the apps list, with NeoStation picked so it shows. */
+async function apkRow(): Promise<HTMLElement> {
+  androidState.apps = ["obtainium", "neostation"];
+  session.pickerKind = "apps";
+  await enterApps();
+  return document.querySelector<HTMLElement>('#apps-body [data-file="neostation"]') as HTMLElement;
+}
+
 let api: ReturnType<typeof stubApi>;
 beforeEach(() => {
   document.body.innerHTML =
@@ -151,7 +167,10 @@ describe("Android configure: the shared sections, not its own page (findings 26,
     await enterConfigure();
     expect(
       [...main("configure").children].map((node) => (node as HTMLElement).dataset.capability),
-    ).toEqual(["profileLoad", "pickers", "files", "options", "selects", "lines"]);
+    ).toEqual(["profileLoad", "pickers", "options", "selects", "lines"]);
+    // An app's own APK is chosen on its row in the list, and Obtainium has one
+    // control, under its own row: neither is a section or a switch here.
+    expect(main("configure").textContent).not.toMatch(/Your own APKs|Keep apps up to date/);
     // One profile bar here (load); the save bar is on its own step.
     expect(main("configure").querySelectorAll(".profile-bar")).toHaveLength(1);
     // No device connection, plan or apply on configure: those are the last step.
@@ -242,10 +261,7 @@ describe("Android configure: the shared sections, not its own page (findings 26,
   });
 
   it("a chosen APK is kept in the account, and the row says where it stands", async () => {
-    await enterConfigure();
-    const row = section("configure", "files")?.querySelector<HTMLElement>(
-      '[data-file="neostation"]',
-    ) as HTMLElement;
+    const row = await apkRow();
     const account = () => row.querySelector(".file-pick-account")?.textContent;
     await tick();
     expect(account()).toBe("");
@@ -273,10 +289,7 @@ describe("Android configure: the shared sections, not its own page (findings 26,
 
   it("an APK that is only in the account says bootible will fetch it", async () => {
     api.android.keepApk.mockResolvedValue("kept");
-    await enterConfigure();
-    const row = section("configure", "files")?.querySelector<HTMLElement>(
-      '[data-file="neostation"]',
-    ) as HTMLElement;
+    const row = await apkRow();
     await tick();
     expect(row.querySelector(".file-pick-account")?.textContent).toBe(
       "In your bootible account. bootible fetches it when it sets up your device.",
@@ -310,23 +323,37 @@ describe("Android configure: the shared sections, not its own page (findings 26,
     const body = document.querySelector("#apps-body") as HTMLElement;
     expect(body.textContent).not.toContain("RetroArch");
     expect(body.textContent).toContain("Play Store: you install it from a list at the end");
-    expect(body.textContent).toContain("Your own APK: choose the file on the configure screen");
+    expect(body.querySelector('[data-item="neostation"]')?.closest("label")?.textContent).toContain(
+      "You bring the APK",
+    );
     expect(androidState.liftChildProcessLimit).toBe(false);
     body.querySelector<HTMLInputElement>('[data-item="droiddeck"]')?.click();
     expect(androidState.apps).toContain("droiddeck");
     expect(androidState.liftChildProcessLimit).toBe(true);
   });
 
-  it("bring-your-own APKs: get it, choose the file (which picks the app), clear it", async () => {
-    await enterConfigure();
-    const row = section("configure", "files")?.querySelector<HTMLElement>(
-      '[data-file="neostation"]',
-    ) as HTMLElement;
+  it("a bring-your-own app is listed once, with its APK chosen under its own row", async () => {
+    session.pickerKind = "apps";
+    await enterApps();
+    const body = document.querySelector("#apps-body") as HTMLElement;
+    // One row for the app, under its group's "You bring the APK" heading.
+    expect(body.querySelectorAll('[data-item="neostation"]')).toHaveLength(1);
+    const group = body.querySelector('[data-group="Frontend"]') as HTMLElement;
+    expect(group.querySelector(".picker-run")?.textContent).toBe("You bring the APK");
+    const row = body.querySelector<HTMLElement>('[data-file="neostation"]') as HTMLElement;
+    const under = row.closest<HTMLElement>(".picker-under") as HTMLElement;
+    // Nothing to choose until the app is picked.
+    expect(under.hidden).toBe(true);
+    body.querySelector<HTMLInputElement>('[data-item="neostation"]')?.click();
+    expect(under.hidden).toBe(false);
+    expect(androidState.apps).toContain("neostation");
+
     const status = () => row.querySelector(".file-pick-status")?.textContent;
-    expect(status()).toBe("Not picked. Choosing its APK adds NeoStation to your apps.");
+    expect(status()).toBe("No file chosen yet, so bootible skips NeoStation.");
     const choose = row.querySelector<HTMLButtonElement>("[data-action=choose-file]");
     expect(choose?.textContent).toBe("Choose APK…");
     expect(row.querySelector<HTMLElement>("[data-action=clear-file]")?.hidden).toBe(true);
+    expect(railText("apps", "own APKs")).toBe("0 of 1 chosen");
 
     row.querySelector<HTMLButtonElement>("[data-action=get-file]")?.click();
     expect(api.openPath).toHaveBeenCalledWith("https://example.test/neostation");
@@ -335,33 +362,93 @@ describe("Android configure: the shared sections, not its own page (findings 26,
     await tick();
     expect(api.android.browseApk).toHaveBeenCalledWith("NeoStation");
     expect(androidState.apkFiles.neostation).toBe("C:\\Downloads\\neostation.apk");
-    expect(androidState.apps).toContain("neostation");
     expect(status()).toBe("C:\\Downloads\\neostation.apk");
     expect(choose?.textContent).toBe("Choose another…");
-    expect(railText("configure", "own APKs")).toBe("1 of 1 chosen");
-    // The app it picked is counted on the Apps row straight away.
-    expect(main("configure").querySelector('[data-picker="apps"]')?.textContent).toContain(
-      "Choose apps (2)",
-    );
+    expect(railText("apps", "own APKs")).toBe("1 of 1 chosen");
 
     row.querySelector<HTMLButtonElement>("[data-action=clear-file]")?.click();
     expect(androidState.apkFiles.neostation).toBeUndefined();
-    // The app is still picked, so the line says what happens without its file.
     expect(status()).toBe("No file chosen yet, so bootible skips NeoStation.");
-    expect(railText("configure", "own APKs")).toBe("0 of 1 chosen");
+    expect(railText("apps", "own APKs")).toBe("0 of 1 chosen");
+  });
+
+  it("EmuDeck's APK is chosen under its own switch, once it is on", async () => {
+    session.pickerKind = "emulators";
+    await enterApps();
+    const body = document.querySelector("#apps-body") as HTMLElement;
+    const row = body.querySelector<HTMLElement>('[data-file="emudeck"]') as HTMLElement;
+    expect(row.hidden).toBe(true);
+    (body.firstElementChild as HTMLElement).querySelector<HTMLInputElement>("input")?.click();
+    expect(row.hidden).toBe(false);
+    expect(row.querySelector("[data-action=get-file]")?.textContent).toBe("Get EmuDeck");
+  });
+
+  it("front ends and game launchers are groups of their own", async () => {
+    session.pickerKind = "apps";
+    await enterApps();
+    const body = document.querySelector("#apps-body") as HTMLElement;
+    const names = (group: string) =>
+      [...body.querySelectorAll(`[data-group="${group}"] > .app-items .app-name`)].map(
+        (n) => n.textContent,
+      );
+    expect([...body.querySelectorAll(".app-group-name")].map((n) => n.textContent)).toEqual([
+      "Utilities",
+      "Browsers",
+      "Front ends",
+      "Game launchers",
+    ]);
+    expect(names("Frontend")).toEqual(["Cocoon", "NeoStation", "NeoStation Art"]);
+    expect(names("Launcher")).toEqual(["DroidDeck"]);
+  });
+
+  it("an app that adds to another is a tick box under it, and goes when it does", async () => {
+    session.pickerKind = "apps";
+    await enterApps();
+    const body = document.querySelector("#apps-body") as HTMLElement;
+    const box = (id: string) =>
+      body.querySelector<HTMLInputElement>(`[data-item="${id}"]`) as HTMLInputElement;
+    const under = box("neostation-art").closest<HTMLElement>(".picker-under") as HTMLElement;
+    expect(under).toBe(box("neostation").closest(".picker-item")?.querySelector(".picker-under"));
+    expect(under.hidden).toBe(true);
+
+    box("neostation").click();
+    box("neostation-art").click();
+    expect(androidState.apps).toEqual(["obtainium", "neostation", "neostation-art"]);
+    expect(document.querySelector("#apps-count")?.textContent).toBe("3 apps selected");
+
+    box("neostation").click();
+    expect(androidState.apps).toEqual(["obtainium"]);
+    expect(under.hidden).toBe(true);
+    expect(document.querySelector("#apps-count")?.textContent).toBe("1 app selected");
   });
 });
 
 describe("Android configure: Obtainium's list", () => {
-  it("has a switch for handing Obtainium the picked apps, on by default", async () => {
-    await enterConfigure();
-    const row = [...(section("configure", "options")?.querySelectorAll(".toggle-row") ?? [])].find(
-      (r) => r.textContent?.includes("Keep apps up to date with Obtainium"),
+  it("has one box, under Obtainium's own row, for handing it the picked apps: on by default", async () => {
+    session.pickerKind = "apps";
+    await enterApps();
+    const body = document.querySelector("#apps-body") as HTMLElement;
+    const box = body.querySelector<HTMLInputElement>(
+      '[data-setting="obtainium-list"]',
+    ) as HTMLInputElement;
+    const under = box.closest<HTMLElement>(".picker-under") as HTMLElement;
+    expect(box.closest("label")?.textContent).toContain(
+      "Manage all GitHub and GitLab apps with Obtainium",
     );
-    const box = row?.querySelector<HTMLInputElement>("input[type=checkbox]");
-    expect(box?.checked).toBe(true);
-    box?.click();
+    // Obtainium is picked, so its box is shown; it is not one of the apps counted.
+    expect(under.hidden).toBe(false);
+    expect(box.checked).toBe(true);
+    expect(railText("apps", "Obtainium")).toBe("manages your apps");
+    expect(document.querySelector("#apps-count")?.textContent).toBe("1 app selected");
+
+    box.click();
     expect(androidState.obtainium.seed).toBe(false);
+    expect(railText("apps", "Obtainium")).toBe("not given your apps");
+    expect(document.querySelector("#apps-count")?.textContent).toBe("1 app selected");
+
+    body.querySelector<HTMLInputElement>('[data-item="obtainium"]')?.click();
+    expect(under.hidden).toBe(true);
+    expect(railText("apps", "Obtainium")).toBe("not picked");
   });
 
   it("takes as many project links as are typed, one per line, and says which can't be used", async () => {
@@ -461,7 +548,7 @@ describe("Android configure: Play Store apps of the person's own", () => {
       'The Play Store has no app for "no such app". Check the spelling, or paste the app\'s Play Store link.',
     );
     expect(find.disabled).toBe(false);
-    expect(railText("configure", "Play Store apps of your own")).toBe("2");
+    expect(railText("configure", "own Play Store apps")).toBe("2");
   });
 
   it("does not list the same app twice, and says when the Play Store couldn't be reached", async () => {

@@ -196,6 +196,21 @@
               "assetPattern": "^app-{abi}-release\\.apk$"
             }
           }
+        },
+        {
+          "id": "argosy",
+          "name": "Argosy (RomM)",
+          "desc": "RomM's Android app: syncs, installs and launches your RomM library",
+          "recommended": false,
+          "dualScreen": false,
+          "android": {
+            "package": "com.nendo.argosy",
+            "source": {
+              "kind": "github",
+              "repo": "rommapp/argosy-launcher",
+              "assetPattern": "^argosy-v[\\d.]+\\.apk$"
+            }
+          }
         }
       ]
     },
@@ -391,55 +406,10 @@
       ]
     },
     {
-      "id": "launchers",
-      "label": "Game launchers",
+      "id": "frontends",
+      "label": "Front ends",
       "notes": [],
       "apps": [
-        {
-          "id": "droiddeck",
-          "name": "DroidDeck",
-          "desc": "SteamOS-style Steam, Proton and desktop on Android (needs ~4 GB)",
-          "recommended": false,
-          "dualScreen": false,
-          "android": {
-            "package": "com.droiddeck.launcher",
-            "source": {
-              "kind": "github",
-              "repo": "Droid-Deck/DroidDeck",
-              "assetPattern": "^DroidDeck-[\\d.]+\\.apk$"
-            }
-          }
-        },
-        {
-          "id": "gamenative",
-          "name": "GameNative",
-          "desc": "Runs your Steam library on Android",
-          "recommended": false,
-          "dualScreen": false,
-          "android": {
-            "package": "app.gamenative",
-            "source": {
-              "kind": "github",
-              "repo": "utkarshdalal/GameNative",
-              "assetPattern": "^gamenative-v[\\d.]+\\.apk$"
-            }
-          }
-        },
-        {
-          "id": "gamehublite",
-          "name": "GameHub Lite",
-          "desc": "Windows / Steam games on Android",
-          "recommended": false,
-          "dualScreen": false,
-          "android": {
-            "package": "gamehub.lite",
-            "source": {
-              "kind": "github",
-              "repo": "Producdevity/gamehub-lite",
-              "assetPattern": "^GameHub-Lite-v[\\d.]+\\.apk$"
-            }
-          }
-        },
         {
           "id": "cocoon",
           "name": "Cocoon",
@@ -453,21 +423,6 @@
               "repo": "KansoMirai/CocoonFE",
               "assetPattern": "^coco?o?n-(?:beta-)?[\\d-]+\\.apk$",
               "prerelease": true
-            }
-          }
-        },
-        {
-          "id": "argosy",
-          "name": "Argosy (RomM)",
-          "desc": "RomM's Android app: syncs, installs and launches your RomM library",
-          "recommended": false,
-          "dualScreen": false,
-          "android": {
-            "package": "com.nendo.argosy",
-            "source": {
-              "kind": "github",
-              "repo": "rommapp/argosy-launcher",
-              "assetPattern": "^argosy-v[\\d.]+\\.apk$"
             }
           }
         },
@@ -532,6 +487,89 @@
           }
         },
         {
+          "id": "esde",
+          "name": "ES-DE",
+          "desc": "EmulationStation frontend (left Flathub in 2024)",
+          "recommended": false,
+          "dualScreen": false,
+          "android": {
+            "package": "org.es_de.frontend",
+            "source": {
+              "kind": "byo",
+              "page": "https://www.patreon.com/es_de"
+            },
+            "category": "Frontend"
+          }
+        },
+        {
+          "id": "esde-companion",
+          "name": "ES-DE Companion",
+          "desc": "Shows artwork, videos and manuals on the second screen while you browse ES-DE",
+          "recommended": false,
+          "dualScreen": false,
+          "android": {
+            "package": "com.esde.companion",
+            "source": {
+              "kind": "github",
+              "repo": "RobZombie9043/es-de-companion",
+              "assetPattern": "^ES-DE-Companion-v[\\d.]+\\.apk$"
+            },
+            "under": "esde"
+          }
+        }
+      ]
+    },
+    {
+      "id": "launchers",
+      "label": "Game launchers",
+      "notes": [],
+      "apps": [
+        {
+          "id": "droiddeck",
+          "name": "DroidDeck",
+          "desc": "SteamOS-style Steam, Proton and desktop on Android (needs ~4 GB)",
+          "recommended": false,
+          "dualScreen": false,
+          "android": {
+            "package": "com.droiddeck.launcher",
+            "source": {
+              "kind": "github",
+              "repo": "Droid-Deck/DroidDeck",
+              "assetPattern": "^DroidDeck-[\\d.]+\\.apk$"
+            }
+          }
+        },
+        {
+          "id": "gamenative",
+          "name": "GameNative",
+          "desc": "Runs your Steam library on Android",
+          "recommended": false,
+          "dualScreen": false,
+          "android": {
+            "package": "app.gamenative",
+            "source": {
+              "kind": "github",
+              "repo": "utkarshdalal/GameNative",
+              "assetPattern": "^gamenative-v[\\d.]+\\.apk$"
+            }
+          }
+        },
+        {
+          "id": "gamehublite",
+          "name": "GameHub Lite",
+          "desc": "Windows / Steam games on Android",
+          "recommended": false,
+          "dualScreen": false,
+          "android": {
+            "package": "gamehub.lite",
+            "source": {
+              "kind": "github",
+              "repo": "Producdevity/gamehub-lite",
+              "assetPattern": "^GameHub-Lite-v[\\d.]+\\.apk$"
+            }
+          }
+        },
+        {
           "id": "quiver",
           "name": "Quiver Launcher",
           "desc": "Finds, installs and updates fan-made ports of console games; uses your own copies",
@@ -573,21 +611,6 @@
               "repo": "elripalda/RecompLauncher",
               "assetPattern": "^RecompLauncher_[\\w.-]+_arm64\\.apk$",
               "prerelease": true
-            }
-          }
-        },
-        {
-          "id": "esde-companion",
-          "name": "ES-DE Companion",
-          "desc": "Shows artwork, videos and manuals on the second screen while you browse ES-DE",
-          "recommended": false,
-          "dualScreen": false,
-          "android": {
-            "package": "com.esde.companion",
-            "source": {
-              "kind": "github",
-              "repo": "RobZombie9043/es-de-companion",
-              "assetPattern": "^ES-DE-Companion-v[\\d.]+\\.apk$"
             }
           }
         }
@@ -703,20 +726,6 @@
             "source": {
               "kind": "vendor",
               "page": "https://buildbot.libretro.com/stable/"
-            }
-          }
-        },
-        {
-          "id": "esde",
-          "name": "ES-DE",
-          "desc": "EmulationStation frontend (left Flathub in 2024)",
-          "recommended": false,
-          "dualScreen": false,
-          "android": {
-            "package": "org.es_de.frontend",
-            "source": {
-              "kind": "byo",
-              "page": "https://www.patreon.com/es_de"
             }
           }
         },

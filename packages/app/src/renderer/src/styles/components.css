@@ -664,6 +664,42 @@ textarea.form-control {
   padding-left: var(--space-8);
 }
 
+/* Under a ticked row: what the item needs, and the items that add to it. In
+   line with the row's text, past its tick box. */
+.picker-under {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: 0 0 var(--space-3) var(--space-8);
+}
+
+/* Only an item with a Details disclosure is ruled off from the one above. */
+.picker-item + .picker-item:not(:has(> .picker-detail)) {
+  border-top: 0;
+}
+
+.picker-under[hidden],
+.picker-run[hidden] {
+  display: none;
+}
+
+/* A setting of the item itself reads as one of its rows, not as a panel. */
+.picker-under > .toggle-row {
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+/* A heading for a run of items inside a group. */
+.picker-run {
+  margin: var(--space-3) 0 var(--space-1);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--dim);
+}
+
 .picker-detail-sum {
   display: inline-flex;
   align-items: center;

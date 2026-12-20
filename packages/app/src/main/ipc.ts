@@ -7,6 +7,7 @@ import {
   APP_GROUPS,
   type AppGroup,
   androidCatalog,
+  androidCategory,
   type BuildChoice,
   buildDeckBundle,
   CHANNELS,
@@ -260,11 +261,12 @@ export function registerIpc(): void {
             {
               id: a.id,
               name: a.name,
-              category: a.category,
+              category: androidCategory(a),
               desc: a.desc,
               recommended: recommendedOnAndroid(a),
               source: a.android.source.kind,
               page: a.android.source.kind === "byo" ? a.android.source.page : undefined,
+              under: a.android.under,
             },
           ]
         : [],

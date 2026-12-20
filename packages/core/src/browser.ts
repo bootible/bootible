@@ -40,6 +40,7 @@ export { buildConfig } from "./bootible-config";
 export type { AppCategory, CatalogApp } from "./catalog";
 export {
   androidCatalog,
+  androidCategory,
   browserApps,
   CATEGORY_META,
   CATEGORY_ORDER,

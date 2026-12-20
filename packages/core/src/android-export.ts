@@ -15,6 +15,7 @@ import { VENDOR_PAGE_HOSTS } from "./android-sources";
 import {
   type AndroidInstall,
   androidCatalog,
+  androidCategory,
   groupByCategory,
   recommendedOnAndroid,
 } from "./catalog";
@@ -64,7 +65,7 @@ export interface AndroidExport {
 export function androidExport(registry: readonly DeviceEntry[]): AndroidExport {
   return {
     schema: ANDROID_EXPORT_SCHEMA,
-    groups: groupByCategory(androidCatalog()).map((g) => ({
+    groups: groupByCategory(androidCatalog(), androidCategory).map((g) => ({
       id: g.meta.id,
       label: g.meta.label,
       notes: g.meta.note ? [g.meta.note] : [],

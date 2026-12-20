@@ -332,3 +332,105 @@ describe("GroupedPicker: async states", () => {
     ).toBe("No plugins.");
   });
 });
+
+describe("GroupedPicker: what sits under an item", () => {
+  // The picker is not in the page here, so a box is changed as the page would.
+  const flip = (box: HTMLInputElement): void => {
+    box.checked = !box.checked;
+    fire(box, "change");
+  };
+  const build = (onToggleItem = vi.fn(), onToggleGroup = vi.fn()) => {
+    const file = document.createElement("button");
+    file.dataset.action = "choose-file";
+    const root = GroupedPicker({
+      groups: [
+        {
+          id: "front",
+          label: "Front ends",
+          open: true,
+          items: [{ id: "cocoon", label: "Cocoon", checked: false }],
+          more: [
+            {
+              label: "You bring the APK",
+              items: [
+                {
+                  id: "esde",
+                  label: "ES-DE",
+                  checked: false,
+                  extra: [file],
+                  children: [{ id: "companion", label: "ES-DE Companion", checked: false }],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+      search: { label: "Search" },
+      selectedCount: true,
+      onToggleItem,
+      onToggleGroup,
+    });
+    const box = (id: string) => get<HTMLInputElement>(root, `[data-item="${id}"]`);
+    const under = get<HTMLElement>(root, ".picker-under");
+    return { root, box, under, file, onToggleItem, onToggleGroup };
+  };
+
+  it("puts a run of items under its own heading, counted with the group", () => {
+    const { root } = build();
+    expect(get(root, ".picker-run").textContent).toBe("You bring the APK");
+    expect(get(root, ".app-group-count").textContent).toBe("0 / 3");
+  });
+
+  it("shows an item's extras and children only while it is ticked", () => {
+    const { box, under, file } = build();
+    expect(under.hidden).toBe(true);
+    expect(under.contains(file)).toBe(true);
+    expect(under.contains(box("companion"))).toBe(true);
+    expect(under.getAttribute("role")).toBe("group");
+    expect(under.getAttribute("aria-label")).toBe("With ES-DE");
+    flip(box("esde"));
+    expect(under.hidden).toBe(false);
+  });
+
+  it("unticking an item unticks what adds to it, and says so", () => {
+    const { root, box, under, onToggleItem } = build();
+    flip(box("esde"));
+    flip(box("companion"));
+    expect(get(root, ".app-group-count").textContent).toBe("2 / 3");
+    flip(box("esde"));
+    expect(box("companion").checked).toBe(false);
+    expect(under.hidden).toBe(true);
+    expect(onToggleItem.mock.calls).toEqual([
+      ["front", "esde", true],
+      ["front", "companion", true],
+      ["front", "esde", false],
+      ["front", "companion", false],
+    ]);
+    expect(get(root, ".app-group-count").textContent).toBe("0 / 3");
+    expect(get(root, ".picker-status").textContent).toBe("0 selected");
+  });
+
+  it("select-all ticks children too and opens what is under each item", () => {
+    const { root, box, under, onToggleGroup } = build();
+    flip(headCheck(root, "front"));
+    expect(onToggleGroup).toHaveBeenCalledWith("front", true);
+    expect(box("companion").checked).toBe(true);
+    expect(under.hidden).toBe(false);
+    flip(headCheck(root, "front"));
+    expect(under.hidden).toBe(true);
+  });
+
+  it("a search for a child finds the row it sits under, and hides an empty run's heading", () => {
+    const { root } = build();
+    const search = get<HTMLInputElement>(root, "[data-field=search]");
+    search.value = "companion";
+    fire(search, "input");
+    expect(get<HTMLElement>(root, ".picker-item").hidden).toBe(false);
+    expect(get<HTMLElement>(root, ".picker-run").hidden).toBe(false);
+    expect(get(root, ".picker-status").textContent).toBe("1 match · 0 selected");
+    search.value = "cocoon";
+    fire(search, "input");
+    expect(get<HTMLElement>(root, ".picker-item").hidden).toBe(true);
+    expect(get<HTMLElement>(root, ".picker-run").hidden).toBe(true);
+  });
+});

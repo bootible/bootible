@@ -1,4 +1,3 @@
-import type { ApkAccountState } from "@bootible/core";
 import {
   AUTO_ROTATE_OPTIONS,
   AYN_CONTROLLER_STYLES,
@@ -15,7 +14,7 @@ import { type DeviceAdapter, registerAdapter, type SummaryRow } from "../../lib/
 import { thisComputer } from "../../lib/host";
 import { session } from "../../lib/session";
 import { androidPickers, pickedAndroid } from "./pickers";
-import { androidApps, androidProfile, androidState, loadAndroidApps, setAndroidApp } from "./state";
+import { androidApps, androidProfile, androidState, loadAndroidApps } from "./state";
 
 // The Android handheld adapter: it binds the shared wizard screens to
 // androidState and declares what an Android handheld can do. Its setup is not
@@ -50,24 +49,6 @@ async function addStoreApp(line: string): Promise<string | null> {
   return null;
 }
 
-/** Where an APK stands with the person's bootible account, in words. */
-function accountWords(state: ApkAccountState | undefined, chosen: boolean): string {
-  if (state === "kept") {
-    return chosen
-      ? "Kept in your bootible account, so any computer you sign in on can install it."
-      : "In your bootible account. bootible fetches it when it sets up your device.";
-  }
-  if (!chosen || !state || state === "not-kept") return "";
-  const why: Record<Exclude<ApkAccountState, "kept" | "not-kept">, string> = {
-    "signed-out": "Sign in to keep it in your bootible account.",
-    locked: "Unlock your bootible account to keep it there.",
-    unavailable: "bootible can't keep files in accounts yet.",
-    "over-limit": "It is too big for your bootible account, or the account is full.",
-    failed: "Couldn't reach your bootible account. bootible tries again next time.",
-  };
-  return `It is only on ${thisComputer()}. ${why[state]}`;
-}
-
 /** The pictures Cocoon shows behind its two home screens. */
 function images(): Capabilities["images"] {
   const picked = androidState.apps.includes("cocoon");
@@ -93,6 +74,15 @@ function images(): Capabilities["images"] {
   };
 }
 
+/** What Obtainium is handed, for the summary. */
+function obtainiumWords(): string {
+  if (!androidState.apps.includes("obtainium")) return "not picked";
+  if (!androidState.obtainium.seed) return "not given your apps";
+  const links = androidState.obtainium.links.length;
+  if (links === 0) return "manages your apps";
+  return `manages your apps, ${links} of your own ${links === 1 ? "link" : "links"}`;
+}
+
 const names = (ids: readonly string[]): string =>
   androidApps()
     .filter((app) => ids.includes(app.id))
@@ -108,7 +98,7 @@ function configure(): Partial<Capabilities> {
         {
           kind: "apps",
           label: "Apps",
-          desc: "App stores, launchers, game streaming, browsers, media and more, grouped by category.",
+          desc: "App stores, front ends, game launchers, streaming, browsers, media and more, grouped by category.",
           count: () => pickedAndroid("apps"),
         },
         {
@@ -118,37 +108,6 @@ function configure(): Partial<Capabilities> {
           count: () => pickedAndroid("emulators"),
         },
       ],
-    },
-    files: {
-      title: "Your own APKs",
-      note: "These apps aren't free downloads. Get the APK yourself, then choose the file here; bootible installs it over USB.",
-      // Every app that needs a file is offered, so choosing one can pick the app.
-      items: androidApps()
-        .filter((app) => app.source === "byo")
-        .map((app) => ({
-          id: app.id,
-          label: app.name,
-          path: androidState.apkFiles[app.id] ?? "",
-          emptyHint: () =>
-            androidState.apps.includes(app.id)
-              ? `No file chosen yet, so bootible skips ${app.name}.`
-              : `Not picked. Choosing its APK adds ${app.name} to your apps.`,
-          source: app.page ? { label: `Get ${app.name}`, url: app.page } : undefined,
-          chooseLabel: "Choose APK…",
-          browse: async () => (await window.bootible?.android?.browseApk(app.name)) ?? null,
-          set: (path: string) => {
-            if (path) {
-              androidState.apkFiles[app.id] = path;
-              // Choosing the file is choosing the app.
-              setAndroidApp(app.id, true);
-            } else {
-              delete androidState.apkFiles[app.id];
-              void window.bootible?.android?.forgetApk(app.id);
-            }
-          },
-          account: async (path: string) =>
-            accountWords(await window.bootible?.android?.keepApk(app.id, path), path !== ""),
-        })),
     },
     options: {
       groups: [
@@ -161,19 +120,6 @@ function configure(): Partial<Capabilities> {
               checked: androidState.dualScreenPresets,
               onChange: (on) => {
                 androidState.dualScreenPresets = on;
-              },
-            },
-          ],
-        },
-        {
-          title: "Updates",
-          rows: [
-            {
-              label: "Keep apps up to date with Obtainium",
-              desc: "Gives Obtainium, an app that updates apps from where their makers release them, the list of what you picked. You tap Continue once on the device.",
-              checked: androidState.obtainium.seed,
-              onChange: (on) => {
-                androidState.obtainium.seed = on;
               },
             },
           ],
@@ -196,7 +142,7 @@ function configure(): Partial<Capabilities> {
     },
     lines: {
       title: "More apps from GitHub or GitLab",
-      note: "Apps bootible doesn't list. Obtainium gets each one, and you tap its download arrow there to install it. Needs Obtainium picked and its switch on.",
+      note: "Apps bootible doesn't list. Obtainium gets each one, and you tap its download arrow there to install it. Needs Obtainium picked in your apps, with the box under it ticked.",
       label: "Project links",
       help: "One link per line, as many as you like.",
       placeholder: "https://github.com/owner/project",
@@ -316,14 +262,12 @@ function summary(step: string): SummaryRow[] {
         detail: true,
       },
       {
-        key: "Obtainium list",
-        value: androidState.obtainium.seed
-          ? `on, ${androidState.obtainium.links.length} extra links`
-          : "off",
+        key: "Obtainium",
+        value: obtainiumWords(),
         detail: true,
       },
       {
-        key: "Play Store apps of your own",
+        key: "own Play Store apps",
         value: String(androidState.storeApps.length),
         detail: true,
       },
@@ -375,7 +319,7 @@ const androidAdapter: DeviceAdapter = {
     access: { label: "Save", title: "Save your choices" },
     media: { label: "Set up", title: "Set up your device" },
   },
-  // The picker counts and the own-APK rows need the app catalog.
+  // The picker counts and the summary need the app catalog.
   prepareConfigure: async () => {
     await loadAndroidApps();
   },

@@ -64,7 +64,7 @@ All need a signed-in session. All but the list answer `503 unavailable` where no
 ## In the app
 
 - An own-file app's APK is kept under the id `apk-<catalog id>`.
-- Choosing a file on the configure screen sends it. The row says where the file stands: kept in the account, or only on this PC and why.
+- Choosing a file under the app's own row in the app list sends it. The row says where the file stands: kept in the account, or only on this PC and why.
 - When a setup names an own-file app whose file is not on this PC, the plan treats the account's copy as chosen, and the copy is fetched into the app's own folder when the setup runs.
 - Clearing the file removes it from the account.
 
