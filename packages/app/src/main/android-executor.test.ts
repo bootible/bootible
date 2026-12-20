@@ -5,6 +5,7 @@ import {
   type AdbResult,
   applyAndroid,
   type ExecutorDeps,
+  openGoogleSignIn,
   openStorePage,
   planFor,
   type ReceiptEntry,
@@ -75,6 +76,7 @@ function fakeDeps(device: FakeDevice, over: Partial<ExecutorDeps> = {}) {
       if (cmd === ANDROID_PROBES.cocoon) return ok(device.cocoon ?? "");
       if (cmd === ANDROID_PROBES.obtainium) return ok(device.obtainium ?? "");
       if (cmd === ANDROID_PROBES.esde) return ok(device.esde ?? "");
+      if (cmd === ANDROID_PROBES.googleAccount) return ok("");
       const get = cmd.match(/^settings get (\w+) (\S+)$/);
       if (get) return ok(device.settings[`${get[1]}/${get[2]}`] ?? "null");
       ran.push(cmd);
@@ -432,6 +434,22 @@ describe("apps only the Play Store has", () => {
     expect(ran).toEqual([
       "am start -a android.intent.action.VIEW -d 'market://details?id=com.android.chrome' -p com.android.vending",
     ]);
+  });
+
+  it("opens the Google sign-in screen on the device, and says when it wouldn't", async () => {
+    const { deps, ran } = fakeDeps(thorDevice());
+    expect(await openGoogleSignIn(deps, "R5CT")).toEqual({ ok: true });
+    expect(ran).toEqual([
+      "am start -a android.settings.ADD_ACCOUNT_SETTINGS --esa account_types com.google",
+    ]);
+    const answer = (over: Partial<AdbResult>) =>
+      openGoogleSignIn({ adb: async () => ({ code: 0, stdout: "", stderr: "", ...over }) }, "R5CT");
+    const none = await answer({
+      stdout: "Error: Activity not started, unable to resolve Intent { act=ADD_ACCOUNT }",
+    });
+    expect(none.error?.message).toContain("Settings, then Accounts");
+    const gone = await answer({ code: 1, stderr: "error: device 'R5CT' not found" });
+    expect(gone.error?.detail).toContain("not found");
   });
 
   it("opens the page of one of the person's own Play Store apps, by its package", async () => {

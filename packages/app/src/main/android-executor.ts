@@ -22,6 +22,7 @@ import {
   androidCatalog,
   buildAndroidPlan,
   type DeviceEntry,
+  GOOGLE_SIGN_IN_COMMAND,
   identifyAndroidDevice,
   normalizeAndroidConfig,
   type OpResult,
@@ -313,6 +314,28 @@ export async function openStorePage(
       ok: false,
       error: {
         message: `Couldn't open ${app.name} on the device. Make sure it is unlocked and still plugged in, then press Install again.`,
+        detail: out || `exit ${r.code}`,
+      },
+    };
+  }
+  return { ok: true };
+}
+
+/** Open Android's "add a Google account" screen on the device, for the person
+ *  to sign in there. */
+export async function openGoogleSignIn(
+  deps: Pick<ExecutorDeps, "adb">,
+  serial: string,
+): Promise<OpResult> {
+  const r = await deps.adb(["-s", serial, "shell", GOOGLE_SIGN_IN_COMMAND]);
+  const out = `${r.stdout}\n${r.stderr}`.trim();
+  // "am start" says so in words and can still exit 0.
+  if (r.code !== 0 || /unable to resolve Intent|^(Error|Exception|java\.|Security)/im.test(out)) {
+    return {
+      ok: false,
+      error: {
+        message:
+          "Couldn't open the sign-in screen on the device. Make sure it is unlocked and still plugged in, or add the account there under Settings, then Accounts.",
         detail: out || `exit ${r.code}`,
       },
     };

@@ -113,6 +113,7 @@ function mount(setup: Setup = {}) {
     ),
     undo: vi.fn(async () => done({ ok: 1, skipped: 0 })),
     cancel: vi.fn(async () => ({ ok: true })),
+    openAccount: vi.fn(async (): Promise<OpResult> => ({ ok: true })),
     openStore: vi.fn(async (): Promise<OpResult> => ({ ok: true })),
     checkStore: vi.fn(async (): Promise<StoreCheckResult> => ({ ok: true, installed: [] })),
     onStep: vi.fn((cb: (event: SetupStepEvent) => void) => {
@@ -854,5 +855,108 @@ describe("UsbSetupFlow: the apps only the Play Store has", () => {
       "You install 2 apps from the Play Store yourself, at the end.",
     );
     expect(list(m).hidden).toBe(true);
+  });
+});
+
+describe("UsbSetupFlow: a device with no Google account is asked to sign in first", () => {
+  const planWith = (over: Partial<AndroidFacts>): AndroidPlanResult => ({
+    ...thorPlan,
+    facts: { ...facts("AYN Thor", "AYN"), packages: ["com.android.vending"], ...over },
+  });
+  const prompt = (m: ReturnType<typeof mount>) =>
+    m.flow.root.querySelector<HTMLElement>('[data-prompt="google-account"]');
+
+  it("says what the account is for, and a setup can still be started", async () => {
+    const m = await entered({ plan: planWith({ googleAccount: false }) });
+    expect(prompt(m)?.textContent).toContain(
+      "Your AYN Thor isn't signed in to Google. Sign in to your Google account to use the Play Store and back up your data.",
+    );
+    expect(m.button("setup").disabled).toBe(false);
+    // Still the one primary button on the screen.
+    expect(m.flow.root.querySelectorAll(".btn-primary")).toHaveLength(1);
+  });
+
+  it("opens the sign-in screen on the device, then reads the device again when asked", async () => {
+    let signedIn = false;
+    const m = await entered({ plan: () => planWith({ googleAccount: signedIn }) });
+    const open = prompt(m)?.querySelector<HTMLButtonElement>(".status-action");
+    expect(open?.textContent).toBe("Open sign-in on your AYN Thor");
+    open?.click();
+    await flush();
+    expect(m.api.openAccount).toHaveBeenCalledWith("THOR1");
+    expect(prompt(m)?.textContent).toContain("Sign-in is open on your AYN Thor");
+
+    signedIn = true;
+    const again = prompt(m)?.querySelector<HTMLButtonElement>(".status-action");
+    expect(again?.textContent).toBe("Check again");
+    again?.click();
+    await flush();
+    expect(prompt(m)).toBeNull();
+    expect(m.connect()).toContain("AYN Thor connected");
+  });
+
+  it("asks again when the device still has no account after Check again", async () => {
+    const m = await entered({ plan: planWith({ googleAccount: false }) });
+    prompt(m)?.querySelector<HTMLButtonElement>(".status-action")?.click();
+    await flush();
+    prompt(m)?.querySelector<HTMLButtonElement>(".status-action")?.click();
+    await flush();
+    expect(prompt(m)?.querySelector(".status-action")?.textContent).toBe(
+      "Open sign-in on your AYN Thor",
+    );
+  });
+
+  it("Skip takes it away for that device, through a Refresh too", async () => {
+    const m = await entered({ plan: planWith({ googleAccount: false }) });
+    const skip = m.button("skip-account");
+    expect(skip.textContent).toBe("Skip signing in to Google");
+    skip.click();
+    expect(prompt(m)).toBeNull();
+    m.button("refresh").click();
+    await flush();
+    expect(prompt(m)).toBeNull();
+    expect(m.api.openAccount).not.toHaveBeenCalled();
+  });
+
+  it("says when the sign-in screen wouldn't open, and keeps the way past", async () => {
+    const m = await entered({ plan: planWith({ googleAccount: false }) });
+    m.api.openAccount.mockResolvedValueOnce({
+      ok: false,
+      error: { message: "Couldn't open the sign-in screen on the device." },
+    });
+    prompt(m)?.querySelector<HTMLButtonElement>(".status-action")?.click();
+    await flush();
+    expect(prompt(m)?.textContent).toContain("Couldn't open the sign-in screen");
+    expect(prompt(m)?.querySelector(".status-action")?.textContent).toBe(
+      "Open sign-in on your AYN Thor",
+    );
+    expect(m.button("skip-account")).not.toBeNull();
+  });
+
+  it("stays quiet for a device that is signed in, didn't say, or has no Play Store", async () => {
+    for (const plan of [
+      planWith({ googleAccount: true }),
+      planWith({}),
+      planWith({ googleAccount: false, packages: [] }),
+    ]) {
+      const m = await entered({ plan });
+      expect(prompt(m)).toBeNull();
+      document.body.replaceChildren();
+    }
+  });
+
+  it("stays quiet for a device bootible will only preview", async () => {
+    const m = await entered({
+      scan: { state: "ok", devices: [phone] },
+      plan: {
+        ...phonePlan,
+        facts: {
+          ...facts("Pixel 8", "Google", "PIX8"),
+          packages: ["com.android.vending"],
+          googleAccount: false,
+        },
+      },
+    });
+    expect(prompt(m)).toBeNull();
   });
 });

@@ -351,6 +351,17 @@ body:is([data-view="configure"], [data-view="apps"], [data-view="access"], [data
   padding: 0;
 }
 
+.usb-account {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.usb-account > .status-msg {
+  padding: 0;
+}
+
 .usb-connect-text {
   margin: 0;
   max-width: 78ch;

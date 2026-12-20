@@ -38,6 +38,7 @@ import {
   type AdbResult,
   applyAndroid,
   type ExecutorDeps,
+  openGoogleSignIn,
   openStorePage,
   planFor,
   type ReceiptEntry,
@@ -297,6 +298,11 @@ export async function androidApply(
   return asJob("Setting up your Android device", async () =>
     applyAndroid(deps(sender), { ...req, config: await accountApks.resolve(req.config, true) }),
   );
+}
+
+/** Open the Google sign-in screen on the device, when the person asks. */
+export function androidAccountOpen(serial: string): Promise<OpResult> {
+  return openGoogleSignIn({ adb }, serial);
 }
 
 /** Open one app's Play Store page on the device, when the person asks. */

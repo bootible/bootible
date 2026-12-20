@@ -84,6 +84,18 @@ export const OBTAINIUM_MARKER_DIR = "/sdcard/.bootible";
 export const OBTAINIUM_MARKER_FILE = `${OBTAINIUM_MARKER_DIR}/obtainium`;
 const OBTAINIUM_PROBE = `cat ${OBTAINIUM_MARKER_FILE} 2>/dev/null; true`;
 
+/** Whether the device is signed in to Google. Only the count of accounts and
+ *  the kind of each leave the device, never an account's name. */
+const GOOGLE_ACCOUNT_PROBE =
+  "dumpsys account 2>/dev/null | grep -E -o 'Accounts: [0-9]+|type=com\\.google'; true";
+
+/** Open Android's own "add a Google account" screen on the device. */
+export const GOOGLE_SIGN_IN_COMMAND =
+  "am start -a android.settings.ADD_ACCOUNT_SETTINGS --esa account_types com.google";
+
+/** The Play Store's package: a device without it has no use for a Google account here. */
+export const PLAY_STORE_PACKAGE = "com.android.vending";
+
 /** The read-only shell commands behind AndroidFacts, keyed by what they answer. */
 export const ANDROID_PROBES: Readonly<Record<string, string>> = {
   getprop: "getprop",
@@ -93,6 +105,7 @@ export const ANDROID_PROBES: Readonly<Record<string, string>> = {
   cocoon: COCOON_PROBE,
   obtainium: OBTAINIUM_PROBE,
   esde: ESDE_PROBE,
+  googleAccount: GOOGLE_ACCOUNT_PROBE,
   ...Object.fromEntries(
     PROBED_SETTINGS.map((s) => {
       const [ns, key] = s.split("/");
@@ -137,6 +150,16 @@ export interface AndroidFacts {
   /** ES-DE's folder, its rules file and EmuDeck's builds. Undefined when the
    *  probe didn't run. */
   esde?: EsdeFacts;
+  /** Whether the device is signed in to Google. Undefined when the device
+   *  didn't say (the probe didn't run, or listed no accounts at all). */
+  googleAccount?: boolean;
+}
+
+/** Whether the account list names a Google account; undefined when the device
+ *  gave no account list to read. */
+export function parseGoogleAccount(out: string): boolean | undefined {
+  if (!/Accounts: \d+/.test(out)) return undefined;
+  return out.includes("type=com.google");
 }
 
 /** `[key]: [value]` lines from getprop. */
@@ -175,6 +198,7 @@ export function parseAndroidFacts(
   const vendor = Object.entries(ANDROID_VENDORS).find(([, v]) =>
     packages.includes(v.settingsPackage),
   )?.[0];
+  const account = parseGoogleAccount(outputs.googleAccount ?? "");
   const settings: AndroidFacts["settings"] = {};
   for (const s of PROBED_SETTINGS) {
     const raw = outputs[s];
@@ -201,6 +225,7 @@ export function parseAndroidFacts(
     ...(outputs.cocoon === undefined ? {} : { cocoon: parseCocoon(outputs.cocoon) }),
     ...(outputs.obtainium === undefined ? {} : { obtainiumMarker: outputs.obtainium.trim() }),
     ...(outputs.esde === undefined ? {} : { esde: parseEsde(outputs.esde) }),
+    ...(account === undefined ? {} : { googleAccount: account }),
   };
 }
 

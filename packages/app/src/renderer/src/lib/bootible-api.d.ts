@@ -126,6 +126,8 @@ export interface BootibleApi {
     undo(serial: string): Promise<AndroidApplyResult>;
     /** Stop the running setup after its current step. */
     cancel(): Promise<OpResult>;
+    /** Open the Google sign-in screen on the device. */
+    openAccount(serial: string): Promise<OpResult>;
     /** Open one app's Play Store page on the device. */
     openStore(serial: string, appId: string): Promise<OpResult>;
     /** Which of the Play Store apps are on the device now, by app id: the

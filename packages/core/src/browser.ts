@@ -25,6 +25,7 @@ export type { AndroidFacts } from "./android-device";
 export {
   ANDROID_VENDORS,
   identifyAndroidDevice,
+  PLAY_STORE_PACKAGE,
   parseAndroidFacts,
   parseGetprop,
   parsePackages,
