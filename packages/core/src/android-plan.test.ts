@@ -729,3 +729,51 @@ describe("buildAndroidPlan: ES-DE and EmuDeck's builds", () => {
     expect(rules(both, null)).toMatchObject({ status: "todo" });
   });
 });
+
+describe("buildAndroidPlan: the person's own Play Store apps", () => {
+  const stardew = { package: "com.chucklefish.stardewvalley", name: "Stardew Valley" };
+  const own = (device: Partial<AndroidFacts> | null, apps: string[] = []) =>
+    buildAndroidPlan(config({ apps, storeApps: [stardew] }), device && facts(device));
+
+  it("leaves one to the person, in the list at the end with the catalog's", () => {
+    const steps = own({});
+    expect(byId(steps, "app:store:com.chucklefish.stardewvalley")).toMatchObject({
+      kind: "store",
+      status: "todo",
+      label: "Stardew Valley, from the Play Store",
+      app: { id: "store:com.chucklefish.stardewvalley", source: { kind: "play" } },
+    });
+    expect(playStoreApps(steps)).toEqual([
+      {
+        id: "store:com.chucklefish.stardewvalley",
+        name: "Stardew Valley",
+        package: "com.chucklefish.stardewvalley",
+        installed: false,
+      },
+    ]);
+  });
+
+  it("is done when the app is already on the device", () => {
+    const steps = own({ packages: ["com.chucklefish.stardewvalley"] });
+    expect(byId(steps, "app:store:com.chucklefish.stardewvalley")).toMatchObject({
+      status: "done",
+      reason: "Already on the device",
+    });
+    expect(playStoreApps(steps)[0]?.installed).toBe(true);
+  });
+
+  it("is listed in a preview with no device", () => {
+    expect(byId(own(null), "app:store:com.chucklefish.stardewvalley")).toMatchObject({
+      status: "todo",
+    });
+  });
+
+  it("is left to the catalog's own step when a chosen app is the same one", () => {
+    const steps = buildAndroidPlan(
+      config({ apps: ["chrome"], storeApps: [{ package: "com.android.chrome", name: "Chrome" }] }),
+      facts(),
+    );
+    expect(steps.filter((s) => s.app?.package === "com.android.chrome")).toHaveLength(1);
+    expect(byId(steps, "app:chrome")).toBeDefined();
+  });
+});

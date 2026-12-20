@@ -32,6 +32,7 @@ import {
 import { type AndroidSource, androidCatalog, androidPackageFor, type CatalogApp } from "./catalog";
 import { ESDE_FORKS, esdeRulesHold, esdeRulesLines, esdeRulesPath } from "./esde-rules";
 import { OBTAINIUM_PACKAGE, obtainiumApps, obtainiumLink, obtainiumStamp } from "./obtainium";
+import { storeAppId } from "./play-store";
 
 export type AndroidStepKind = "install" | "store" | "settings" | "files";
 
@@ -94,6 +95,51 @@ export function playStoreApps(steps: readonly AndroidStep[]): PlayStoreApp[] {
         ]
       : [],
   );
+}
+
+/** The person's own Play Store apps: theirs to install from the list at the end,
+ *  like the Play Store apps bootible lists. One that a chosen app already covers
+ *  is left to that app's step. */
+function ownStoreSteps(
+  config: AndroidConfig,
+  facts: AndroidFacts | null,
+  catalog: CatalogApp[],
+): AndroidStep[] {
+  const installed = new Set(facts?.packages ?? []);
+  const chosen = new Set(
+    config.apps.flatMap((id) => {
+      const android = catalog.find((a) => a.id === id)?.android;
+      if (!android) return [];
+      return [androidPackageFor(android, facts?.abis ?? []), android.playPackage ?? ""];
+    }),
+  );
+  return config.storeApps.flatMap((own): AndroidStep[] => {
+    if (chosen.has(own.package)) return [];
+    const id = storeAppId(own.package);
+    const base = {
+      id: `app:${id}`,
+      app: { id, name: own.name, package: own.package, source: { kind: "play" as const } },
+    };
+    return installed.has(own.package)
+      ? [
+          {
+            ...base,
+            label: `${own.name} is installed`,
+            kind: "install",
+            status: "done",
+            reason: "Already on the device",
+          },
+        ]
+      : [
+          {
+            ...base,
+            label: `${own.name}, from the Play Store`,
+            kind: "store",
+            status: "todo",
+            reason: "You install this one yourself, from a list at the end.",
+          },
+        ];
+  });
 }
 
 function appSteps(config: AndroidConfig, facts: AndroidFacts | null, catalog: CatalogApp[]) {
@@ -656,6 +702,7 @@ export function buildAndroidPlan(
     ...childProcessStep(config, facts),
     ...autoRotateStep(config, facts),
     ...appSteps(config, facts, catalog),
+    ...ownStoreSteps(config, facts, catalog),
     ...vendorSteps(config, facts),
     ...dualScreenSteps(config, facts, catalog),
     ...cocoonStep(config, facts, catalog, stamps),

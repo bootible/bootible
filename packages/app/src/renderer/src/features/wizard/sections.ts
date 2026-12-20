@@ -9,7 +9,7 @@ import { ProfileBar, type ProfileBarElement } from "../../components/ProfileBar"
 import { RemoteAccessSettings } from "../../components/RemoteAccessSettings";
 import { Section } from "../../components/Section";
 import { SshAccessEditor } from "../../components/SshAccessEditor";
-import { StatusMessage } from "../../components/StatusMessage";
+import { StatusMessage, statusLine } from "../../components/StatusMessage";
 import { StreamingSettings } from "../../components/StreamingSettings";
 import { ToggleRow } from "../../components/ToggleRow";
 import {
@@ -20,6 +20,7 @@ import {
   type FilesBinding,
   type ImagesBinding,
   type LinesBinding,
+  type LookupsBinding,
   type NetworkBinding,
   type OptionsBinding,
   type PickersBinding,
@@ -477,6 +478,128 @@ function linesSection(binding: LinesBinding, ctx: ScreenContext): SectionHandle 
   };
 }
 
+/** A list built by looking typed lines up: the box, the button that looks them
+ *  up, how that went, and what is on the list. A line that was found leaves the
+ *  box; one that was not stays there with the reason beside it. */
+function lookupsSection(binding: LookupsBinding, ctx: ScreenContext): SectionHandle | null {
+  if (!binding.available()) return null;
+  const ta = el("textarea", "form-control");
+  ta.dataset.field = "lookup-lines";
+  ta.rows = 3;
+  ta.spellcheck = false;
+  ta.placeholder = binding.placeholder;
+  const field = Field({
+    label: binding.label,
+    control: ta,
+    help: binding.help,
+    className: "span-all",
+  });
+  const find = el("button", "btn-ghost", binding.findLabel);
+  find.type = "button";
+  find.dataset.action = "find-lookups";
+  const statusHost = el("div", "span-all");
+  const line = statusLine(statusHost);
+  const heading = el("p", "option-name span-all");
+  const list = el("ul", "lookup-list span-all");
+
+  const typed = (): string[] =>
+    ta.value
+      .split("\n")
+      .map((text) => text.trim())
+      .filter(Boolean);
+
+  const show = (): void => {
+    const items = binding.items();
+    heading.textContent = binding.listLabel(items.length);
+    heading.hidden = items.length === 0;
+    list.hidden = items.length === 0;
+    list.replaceChildren(
+      ...items.map((item, index) => {
+        const row = el("li", "lookup-item");
+        row.dataset.lookup = item.id;
+        const text = el("div", "lookup-item-text");
+        text.append(el("p", "option-name", item.label), el("p", "file-pick-status", item.sublabel));
+        const remove = el("button", "btn-ghost", "Remove");
+        remove.type = "button";
+        remove.dataset.action = "remove-lookup";
+        remove.setAttribute("aria-label", `Remove ${item.label}`);
+        remove.addEventListener("click", () => {
+          binding.remove(item.id);
+          show();
+          ctx.changed();
+          // Focus stays in the list while it has rows, then goes back to the box.
+          const buttons = list.querySelectorAll<HTMLButtonElement>("[data-action=remove-lookup]");
+          (buttons[Math.min(index, buttons.length - 1)] ?? ta).focus();
+        });
+        row.append(text, remove);
+        return row;
+      }),
+    );
+  };
+
+  let busy = false;
+  find.addEventListener("click", () => {
+    const lines = typed();
+    if (busy || lines.length === 0) return;
+    busy = true;
+    find.disabled = true;
+    ta.readOnly = true;
+    field.setError(null);
+    void (async () => {
+      const left: string[] = [];
+      const problems: string[] = [];
+      let added = 0;
+      for (const [index, text] of lines.entries()) {
+        line.set({ kind: "loading", message: `Looking up ${index + 1} of ${lines.length}…` });
+        const problem = await binding.add(text);
+        if (problem === null) {
+          added += 1;
+        } else {
+          left.push(text);
+          problems.push(problem);
+        }
+        show();
+      }
+      ta.value = left.join("\n");
+      ta.readOnly = false;
+      find.disabled = false;
+      busy = false;
+      if (problems.length) {
+        line.clear();
+        field.setError([...new Set(problems)].join(" "));
+      } else {
+        line.set({ kind: "success", message: added === 1 ? "Added 1." : `Added ${added}.` });
+      }
+      if (added) ctx.changed();
+    })();
+  });
+  ta.addEventListener("input", () => {
+    field.setError(null);
+    line.clear();
+  });
+  show();
+  const actions = el("div", "media-actions span-all");
+  actions.append(find);
+  return {
+    root: Section(binding.title, [
+      el("p", "form-hint span-all", binding.note),
+      field.root,
+      actions,
+      statusHost,
+      heading,
+      list,
+    ]),
+    // Lines still in the box are on no list: say so before the person moves on.
+    invalid: () => {
+      if (typed().length === 0) return null;
+      if (field.error() === null) {
+        field.setError(`Press ${binding.findLabel} to add these, or clear the box.`);
+      }
+      return ta;
+    },
+  };
+}
+
 function deviceNameSection(binding: DeviceNameBinding, ctx: ScreenContext): SectionHandle {
   const input = textInput();
   input.placeholder = binding.placeholder;
@@ -859,6 +982,7 @@ registerCapability("options", optionsSection);
 registerCapability("files", filesSection);
 registerCapability("selects", selectsSection);
 registerCapability("lines", linesSection);
+registerCapability("lookups", lookupsSection);
 registerCapability("removals", removalsSection);
 registerCapability("deviceName", deviceNameSection);
 registerCapability("account", accountSection);

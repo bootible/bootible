@@ -36,6 +36,7 @@ import {
   androidCancel,
   androidPlan,
   androidStoreCheck,
+  androidStoreLookup,
   androidStoreOpen,
   androidUndo,
   installAdb,
@@ -299,7 +300,10 @@ export function registerIpc(): void {
   ipcMain.handle(CHANNELS.androidStoreOpen, (_event, serial: string, appId: string) =>
     androidStoreOpen(serial, appId),
   );
-  ipcMain.handle(CHANNELS.androidStoreCheck, (_event, serial: string) => androidStoreCheck(serial));
+  ipcMain.handle(CHANNELS.androidStoreCheck, (_event, serial: string, own: unknown) =>
+    androidStoreCheck(serial, own),
+  );
+  ipcMain.handle(CHANNELS.androidStoreLookup, (_event, line: string) => androidStoreLookup(line));
   ipcMain.handle(CHANNELS.deckPasswordManagers, () => PASSWORD_MANAGERS);
   ipcMain.handle(CHANNELS.deckPlugins, () => fetchDeckyPlugins());
   ipcMain.handle(CHANNELS.deckResolveImage, () => resolveDeckImageUrl());

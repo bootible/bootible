@@ -130,3 +130,17 @@ describe("Obtainium's list in the config", () => {
     ).toEqual({ seed: true, links: [] });
   });
 });
+
+describe("normalizeAndroidConfig: the person's own Play Store apps", () => {
+  it("has none by default, and keeps only real packages from a saved setup", () => {
+    expect(normalizeAndroidConfig(undefined).storeApps).toEqual([]);
+    expect(
+      normalizeAndroidConfig({
+        storeApps: [
+          { package: "com.chucklefish.stardewvalley", name: "Stardew Valley" },
+          { package: "not a package", name: "x" },
+        ],
+      }).storeApps,
+    ).toEqual([{ package: "com.chucklefish.stardewvalley", name: "Stardew Valley" }]);
+  });
+});

@@ -45,6 +45,7 @@ import type {
   SaveResult,
   SetupStepEvent,
   StoreCheckResult,
+  StoreLookup,
   StripKitUsbRequest,
   UsbBuildRequest,
   UsbDisk,
@@ -127,8 +128,11 @@ export interface BootibleApi {
     cancel(): Promise<OpResult>;
     /** Open one app's Play Store page on the device. */
     openStore(serial: string, appId: string): Promise<OpResult>;
-    /** Which of the Play Store apps are on the device now, by app id. */
-    checkStore(serial: string): Promise<StoreCheckResult>;
+    /** Which of the Play Store apps are on the device now, by app id: the
+     *  catalog's, and the person's own packages named in `own`. */
+    checkStore(serial: string, own?: readonly string[]): Promise<StoreCheckResult>;
+    /** Find the Play Store app a typed link, package or name stands for. */
+    lookUpStoreApp(line: string): Promise<StoreLookup>;
     /** Subscribe to step progress; returns the unsubscribe. */
     onStep(cb: (event: SetupStepEvent) => void): () => void;
   };

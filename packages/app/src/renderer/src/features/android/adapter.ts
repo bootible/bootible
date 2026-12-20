@@ -7,6 +7,7 @@ import {
   CHILD_PROCESS_APPS,
   DUAL_SCREEN_APPS,
   parseRepoLink,
+  STORE_APPS_LIMIT,
 } from "@bootible/core/browser";
 import type { MediaMethod } from "../../components/MediaBuilder";
 import type { Capabilities } from "../../lib/capabilities";
@@ -28,6 +29,26 @@ const ownApkApps = () =>
   androidApps().filter((app) => app.source === "byo" && androidState.apps.includes(app.id));
 
 const fileName = (path: string): string => path.split(/[\\/]/).pop() || path;
+
+/** Look a typed line up on the Play Store and put the app on the person's list.
+ *  Null when it is there; otherwise why not, for the person. */
+async function addStoreApp(line: string): Promise<string | null> {
+  const api = window.bootible?.android;
+  if (!api?.lookUpStoreApp) return "bootible can't look apps up from here.";
+  if (androidState.storeApps.length >= STORE_APPS_LIMIT) {
+    return `The list holds ${STORE_APPS_LIMIT} apps at most. Remove one to add another.`;
+  }
+  const found = await api.lookUpStoreApp(line);
+  if (!found.ok) {
+    return found.reason === "missing"
+      ? `The Play Store has no app for "${line}". Check the spelling, or paste the app's Play Store link.`
+      : `Couldn't reach the Play Store to look up "${line}". Check your internet connection, then press Find apps again.`;
+  }
+  if (!androidState.storeApps.some((app) => app.package === found.app.package)) {
+    androidState.storeApps = [...androidState.storeApps, found.app];
+  }
+  return null;
+}
 
 /** Where an APK stands with the person's bootible account, in words. */
 function accountWords(state: ApkAccountState | undefined, chosen: boolean): string {
@@ -187,6 +208,29 @@ function configure(): Partial<Capabilities> {
       invalidMessage: (lines) =>
         `Not a GitHub or GitLab project link, so left out: ${lines.join(", ")}`,
     },
+    lookups: {
+      title: "More apps from the Play Store",
+      note: `Apps bootible doesn't list. bootible can't install from the Play Store itself, so each one gets an Install button at the end of setup that opens its page on your ${device()}.`,
+      label: "App names or Play Store links",
+      help: "One per line. bootible looks each one up on the Play Store and lists what it found, so you can check it is the right app.",
+      placeholder: "Stardew Valley",
+      findLabel: "Find apps",
+      available: () => !!window.bootible?.android?.lookUpStoreApp,
+      items: () =>
+        androidState.storeApps.map((app) => ({
+          id: app.package,
+          label: app.name,
+          sublabel: app.package,
+        })),
+      listLabel: (count) =>
+        count === 1
+          ? "1 app to install from the Play Store"
+          : `${count} apps to install from the Play Store`,
+      add: addStoreApp,
+      remove: (pkg) => {
+        androidState.storeApps = androidState.storeApps.filter((app) => app.package !== pkg);
+      },
+    },
     selects: {
       title: "Device settings",
       note: `Set from ${thisComputer()} over the USB cable. Only AYN and Retroid handhelds have the controller, performance and fan settings, and bootible sets the performance and fan modes on AYN ones only; anywhere else the step is skipped.`,
@@ -276,6 +320,11 @@ function summary(step: string): SummaryRow[] {
         value: androidState.obtainium.seed
           ? `on, ${androidState.obtainium.links.length} extra links`
           : "off",
+        detail: true,
+      },
+      {
+        key: "Play Store apps of your own",
+        value: String(androidState.storeApps.length),
         detail: true,
       },
       { key: "controller", value: style?.label ?? "Leave as is", detail: true },

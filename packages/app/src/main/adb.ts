@@ -26,9 +26,11 @@ import {
   type AndroidConfig,
   type AndroidPlanResult,
   CHANNELS,
+  lookUpStoreApp,
   type OpResult,
   parseAdbDevices,
   type StoreCheckResult,
+  type StoreLookup,
 } from "@bootible/core";
 import { app, type WebContents } from "electron";
 import { adbFiles, platformToolsUrl, unzipCommands } from "./adb-tools";
@@ -303,8 +305,21 @@ export function androidStoreOpen(serial: string, appId: string): Promise<OpResul
 }
 
 /** Which of the Play Store apps are on the device now. */
-export function androidStoreCheck(serial: string): Promise<StoreCheckResult> {
-  return storeAppsInstalled({ adb }, serial);
+export function androidStoreCheck(serial: string, own: unknown): Promise<StoreCheckResult> {
+  const packages = Array.isArray(own) ? own.filter((pkg) => typeof pkg === "string") : [];
+  return storeAppsInstalled({ adb }, serial, packages);
+}
+
+/** The longest line worth sending the Play Store: a link or an app's name. */
+const STORE_LINE_LIMIT = 300;
+
+/** Find the Play Store app a typed line names (a link, a package or a name), on
+ *  the Play Store's public pages. Nothing but the line is sent. */
+export function androidStoreLookup(line: string): Promise<StoreLookup> {
+  return lookUpStoreApp(String(line).slice(0, STORE_LINE_LIMIT), async (url) => {
+    const res = await fetch(url, { headers: { "User-Agent": "bootible" } });
+    return { status: res.status, text: await res.text() };
+  });
 }
 
 export async function androidUndo(

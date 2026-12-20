@@ -46,6 +46,7 @@ import type {
   SaveResult,
   SetupStepEvent,
   StoreCheckResult,
+  StoreLookup,
   StripKitUsbRequest,
   UsbBuildRequest,
   UsbDisk,
@@ -141,9 +142,13 @@ const api = {
     /** Open one app's Play Store page on the device. */
     openStore: (serial: string, appId: string): Promise<OpResult> =>
       ipcRenderer.invoke(CHANNELS.androidStoreOpen, serial, appId),
-    /** Which of the Play Store apps are on the device now. */
-    checkStore: (serial: string): Promise<StoreCheckResult> =>
-      ipcRenderer.invoke(CHANNELS.androidStoreCheck, serial),
+    /** Which of the Play Store apps are on the device now: the catalog's, and
+     *  the person's own packages named in `own`. */
+    checkStore: (serial: string, own?: readonly string[]): Promise<StoreCheckResult> =>
+      ipcRenderer.invoke(CHANNELS.androidStoreCheck, serial, own ?? []),
+    /** Find the Play Store app a typed link, package or name stands for. */
+    lookUpStoreApp: (line: string): Promise<StoreLookup> =>
+      ipcRenderer.invoke(CHANNELS.androidStoreLookup, line),
     onStep: (cb: (event: SetupStepEvent) => void): (() => void) => {
       const listener = (_e: unknown, event: SetupStepEvent) => cb(event);
       ipcRenderer.on(CHANNELS.androidStep, listener);

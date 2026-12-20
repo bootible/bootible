@@ -9,6 +9,7 @@
  */
 import { androidCatalog, recommendedOnAndroid } from "./catalog";
 import { parseRepoLink } from "./obtainium";
+import { normalizeStoreApps, type StoreApp } from "./play-store";
 
 /** A Thor Settings choice; "unchanged" leaves the device's own setting alone. */
 export type AynPerformanceMode = "unchanged" | "standard" | "medium" | "high";
@@ -61,6 +62,9 @@ export interface AndroidConfig {
    *  screen, one for the bottom, "" for none. Copied over ADB as a Cocoon theme. */
   cocoonBackgrounds: CocoonBackgrounds;
   obtainium: ObtainiumSeed;
+  /** Play Store apps the person named that bootible doesn't list. Each gets an
+   *  Install button at the end, which opens its Play Store page on the device. */
+  storeApps: StoreApp[];
   /** The APK file on this PC for each chosen bring-your-own app (source kind
    *  "byo"), by catalog id. */
   apkFiles: Record<string, string>;
@@ -118,6 +122,7 @@ export const DEFAULT_ANDROID_CONFIG: AndroidConfig = {
   ayn: { performance: "unchanged", fan: "unchanged", controllerStyle: "unchanged" },
   cocoonBackgrounds: { top: "", bottom: "" },
   obtainium: { seed: true, links: [] },
+  storeApps: [],
   apkFiles: {},
 };
 
@@ -169,6 +174,7 @@ export function normalizeAndroidConfig(partial: Partial<AndroidConfig> | undefin
       seed: typeof seed.seed === "boolean" ? seed.seed : d.obtainium.seed,
       links: [...new Set(links)],
     },
+    storeApps: normalizeStoreApps(p.storeApps),
     apkFiles,
   };
 }
