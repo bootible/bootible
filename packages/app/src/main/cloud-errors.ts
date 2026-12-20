@@ -30,6 +30,11 @@ function httpStatusOf(e: unknown): number | null {
   return typeof status === "number" ? status : null;
 }
 
+/** The service refused the sign-in itself: it expired or was ended elsewhere. */
+export function signInRefused(e: unknown): boolean {
+  return httpStatusOf(e) === 401;
+}
+
 /**
  * Copy for a call that threw: a timeout, a dropped connection, or core's
  * CloudError (which carries the HTTP status). Anything unrecognised gets the

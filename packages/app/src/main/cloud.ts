@@ -31,6 +31,7 @@ import {
   OFFLINE,
   REQUEST_TIMEOUT_MS,
   STATUS_TIMEOUT_MS,
+  signInRefused,
 } from "./cloud-errors";
 import { hostOs, thisComputer } from "./errors";
 import { makeLocalStore } from "./profiles-store";
@@ -538,6 +539,9 @@ export function registerCloudIpc(): void {
         error = OFFLINE;
       }
     } catch (e) {
+      // A refused sign-in is not a service that can't be reached: ask whose it
+      // is, which ends a session the service no longer knows.
+      if (signInRefused(e)) await readSession(REQUEST_TIMEOUT_MS);
       checkFailed = true;
       error = cloudFailure(e);
     }
