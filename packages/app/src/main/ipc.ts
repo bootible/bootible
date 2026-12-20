@@ -32,6 +32,7 @@ import {
 import { BrowserWindow, dialog, ipcMain, shell } from "electron";
 import {
   adbStatus,
+  androidAccountOpen,
   androidApply,
   androidCancel,
   androidPlan,
@@ -297,6 +298,9 @@ export function registerIpc(): void {
     androidUndo(event.sender, serial),
   );
   ipcMain.handle(CHANNELS.androidCancel, () => androidCancel());
+  ipcMain.handle(CHANNELS.androidAccountOpen, (_event, serial: string) =>
+    androidAccountOpen(serial),
+  );
   ipcMain.handle(CHANNELS.androidStoreOpen, (_event, serial: string, appId: string) =>
     androidStoreOpen(serial, appId),
   );

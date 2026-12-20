@@ -139,6 +139,9 @@ const api = {
       ipcRenderer.invoke(CHANNELS.androidUndo, serial),
     /** Stop the running setup after its current step. */
     cancel: (): Promise<OpResult> => ipcRenderer.invoke(CHANNELS.androidCancel),
+    /** Open the Google sign-in screen on the device. */
+    openAccount: (serial: string): Promise<OpResult> =>
+      ipcRenderer.invoke(CHANNELS.androidAccountOpen, serial),
     /** Open one app's Play Store page on the device. */
     openStore: (serial: string, appId: string): Promise<OpResult> =>
       ipcRenderer.invoke(CHANNELS.androidStoreOpen, serial, appId),

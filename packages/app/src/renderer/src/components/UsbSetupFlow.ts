@@ -12,7 +12,7 @@ import type {
   StoreCheckResult,
   UserError,
 } from "@bootible/core";
-import { playStoreApps, storeAppPackage } from "@bootible/core/browser";
+import { PLAY_STORE_PACKAGE, playStoreApps, storeAppPackage } from "@bootible/core/browser";
 import { el } from "../lib/dom";
 import { onLinux, onMac, thisComputer } from "../lib/host";
 import { withIcon } from "../lib/icons";
@@ -33,6 +33,7 @@ export interface UsbSetupApi {
   apply(req: AndroidApplyRequest): Promise<AndroidApplyResult>;
   undo(serial: string): Promise<AndroidApplyResult>;
   cancel(): Promise<OpResult>;
+  openAccount(serial: string): Promise<OpResult>;
   openStore(serial: string, appId: string): Promise<OpResult>;
   checkStore(serial: string, own?: readonly string[]): Promise<StoreCheckResult>;
   onStep(cb: (event: SetupStepEvent) => void): () => void;
@@ -170,6 +171,12 @@ export function UsbSetupFlow(o: UsbSetupOptions): UsbSetupHandle {
   /** Bumped on every scan and plan, so a slower earlier answer is dropped. */
   let scans = 0;
   let plans = 0;
+  /** Devices the person chose to set up without a Google account, by their own
+   *  serial number. */
+  const accountSkipped = new Set<string>();
+  /** The sign-in screen was opened on the device and the device not read since. */
+  let accountOpened = false;
+  let accountError: UserError | null = null;
 
   // ── 1. connect ──
   const connectStep = el("section", "media-step usb-connect");
@@ -434,6 +441,81 @@ export function UsbSetupFlow(o: UsbSetupOptions): UsbSetupHandle {
     );
   };
 
+  /** The device has a Play Store and no Google account, and the person hasn't
+   *  chosen to carry on without one. */
+  const needsAccount = (): boolean => {
+    const facts = plan?.facts;
+    return (
+      !!facts &&
+      run === null &&
+      !planning &&
+      recognised() &&
+      facts.googleAccount === false &&
+      facts.packages.includes(PLAY_STORE_PACKAGE) &&
+      !accountSkipped.has(facts.deviceId)
+    );
+  };
+
+  async function openAccount(): Promise<void> {
+    const api = o.api();
+    const target = serial;
+    if (!api || !target || run) return;
+    let result: OpResult;
+    try {
+      result = await api.openAccount(target);
+    } catch {
+      result = { ok: false, error: PLAN_FAILED };
+    }
+    if (serial !== target) return;
+    accountOpened = result.ok;
+    accountError = result.ok ? null : (result.error ?? PLAN_FAILED);
+    renderLink();
+  }
+
+  /** Android's own setup doesn't always ask for a Google account, and the Play
+   *  Store is no use without one: say so before the setup, with a way past. */
+  const accountPrompt = (): HTMLElement[] => {
+    if (!needsAccount()) return [];
+    const name = expected().name;
+    const box = el("div", "usb-account");
+    box.dataset.prompt = "google-account";
+    box.append(
+      StatusMessage(
+        accountOpened
+          ? {
+              kind: "info",
+              message: `Sign-in is open on your ${name}. Finish it there, then press Check again.`,
+              actionLabel: "Check again",
+              onAction: () => {
+                accountOpened = false;
+                void check(true);
+              },
+            }
+          : {
+              kind: "info",
+              message: `Your ${name} isn't signed in to Google. Sign in to your Google account to use the Play Store and back up your data.`,
+              actionLabel: `Open sign-in on your ${name}`,
+              onAction: () => void openAccount(),
+            },
+        { live: true },
+      ),
+    );
+    if (accountError) box.append(ErrorNote(accountError));
+    const skip = el("button", "btn-ghost usb-account-skip", "Skip");
+    skip.type = "button";
+    skip.dataset.action = "skip-account";
+    skip.append(el("span", "visually-hidden", " signing in to Google"));
+    skip.addEventListener("click", () => {
+      const id = plan?.facts?.deviceId;
+      if (id) accountSkipped.add(id);
+      accountOpened = false;
+      accountError = null;
+      renderLink();
+    });
+    box.append(skip);
+    return [box];
+  };
+
   function renderLink(): void {
     const nodes: HTMLElement[] = [];
     if (link.kind === "checking") {
@@ -473,7 +555,7 @@ export function UsbSetupFlow(o: UsbSetupOptions): UsbSetupHandle {
         nodes.push(cards.root);
       }
       const chosen = usable.find((d) => d.serial === serial);
-      if (chosen) nodes.push(selectedState(chosen));
+      if (chosen) nodes.push(selectedState(chosen), ...accountPrompt());
       for (const device of link.devices) {
         if (device.state === "device") continue;
         nodes.push(StatusMessage({ kind: "warning", message: unusable(device) }, { live: true }));

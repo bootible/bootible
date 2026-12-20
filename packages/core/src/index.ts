@@ -24,7 +24,9 @@ export type { AdbDevice, AndroidFacts, ProbedSetting } from "./android-device";
 export {
   ANDROID_PROBES,
   ANDROID_VENDORS,
+  GOOGLE_SIGN_IN_COMMAND,
   identifyAndroidDevice,
+  PLAY_STORE_PACKAGE,
   PROBED_SETTINGS,
   parseAdbDevices,
   parseAndroidFacts,

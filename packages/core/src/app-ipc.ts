@@ -55,6 +55,7 @@ export const CHANNELS = {
   androidApkBrowse: "android:apk-browse",
   androidApkForget: "android:apk-forget",
   androidApkKeep: "android:apk-keep",
+  androidAccountOpen: "android:account-open",
   androidAdbStatus: "android:adb-status",
   androidApply: "android:apply",
   androidApps: "android:apps",

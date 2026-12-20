@@ -88,6 +88,7 @@ function stubApi() {
     apply: vi.fn(async () => ({ ok: 1, failed: 0, skipped: 0, dryRun: false, changed: [] })),
     undo: vi.fn(async () => ({ ok: 0, failed: 0, skipped: 0, dryRun: false, changed: [] })),
     cancel: vi.fn(async () => ({ ok: true })),
+    openAccount: vi.fn(async () => ({ ok: true })),
     openStore: vi.fn(async () => ({ ok: true })),
     checkStore: vi.fn(async () => ({ ok: true, installed: [] })),
     onStep: vi.fn((_cb: (event: SetupStepEvent) => void) => () => {}),

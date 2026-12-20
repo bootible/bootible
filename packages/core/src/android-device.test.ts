@@ -110,9 +110,26 @@ describe("probe output parsing", () => {
 
   it("only probes with read commands", () => {
     for (const cmd of Object.values(ANDROID_PROBES)) {
-      expect(cmd).toMatch(/^(getprop|pm list packages|wm size|settings get |grep -l |ls -d |cat )/);
+      expect(cmd).toMatch(
+        /^(getprop|pm list packages|wm size|settings get |grep -l |ls -d |cat |dumpsys account )/,
+      );
       expect(cmd).not.toMatch(/[^2]>|\b(sed|rm|mv|cp|tee)\b/);
     }
+  });
+
+  it("reads whether the device is signed in to Google, and nothing of whose account it is", () => {
+    const read = (googleAccount?: string) =>
+      parseAndroidFacts("abc", { getprop: GETPROP, googleAccount }).googleAccount;
+    expect(read("Accounts: 2\ntype=com.google\n")).toBe(true);
+    expect(read("Accounts: 1\n")).toBe(false);
+    expect(read("Accounts: 0\n")).toBe(false);
+    // Another person on the device with none, and the owner with one.
+    expect(read("Accounts: 1\ntype=com.google\nAccounts: 0\n")).toBe(true);
+    // The device listed nothing, or the probe didn't run: not known.
+    expect(read("")).toBeUndefined();
+    expect(read()).toBeUndefined();
+    // The probe keeps the count and the kind of each account, and drops the rest.
+    expect(ANDROID_PROBES.googleAccount).toContain("grep -E -o 'Accounts: [0-9]+|type=com");
   });
 
   it("reads the mark of the list Obtainium was given", () => {
