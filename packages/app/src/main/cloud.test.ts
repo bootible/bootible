@@ -193,6 +193,14 @@ describe("the sync key saved on this PC", () => {
     expect(await keyStatus()).toMatchObject({ unlocked: true, checkFailed: false });
   });
 
+  it("says signed out, not unreachable, when the sign-in was ended somewhere else", async () => {
+    await samWithSavedKey();
+    service.sessions.clear();
+    expect(await keyStatus()).toMatchObject({ signedIn: false, checkFailed: false });
+    // The key stays for the next time Sam signs in on this PC.
+    expect(existsSync(keyFile())).toBe(true);
+  });
+
   it("is dropped when the account's key on the server is a different key", async () => {
     await samWithSavedKey();
     const held = service.keys.get("sam");
