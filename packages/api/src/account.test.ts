@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { deviceName, findSignIn, signInId, signInRows } from "./account";
+import { appAgent, deviceName, findSignIn, signInId, signInRows } from "./account";
 
 describe("deviceName", () => {
   it.each([
@@ -37,6 +37,19 @@ describe("deviceName", () => {
     [null, "Unknown device"],
   ])("reads %s as %s", (userAgent, name) => {
     expect(deviceName(userAgent)).toBe(name);
+  });
+});
+
+describe("appAgent", () => {
+  it.each([
+    ["Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:133.0) Gecko/20100101 Firefox/133.0", "Mac"],
+    ["Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36", "Linux"],
+  ])("records the app on the system of the browser %s", (browser, system) => {
+    expect(deviceName(appAgent(browser))).toBe(`The bootible app on ${system}`);
+  });
+
+  it("records the app alone when the browser names no system", () => {
+    expect(deviceName(appAgent(undefined))).toBe("The bootible app");
   });
 });
 

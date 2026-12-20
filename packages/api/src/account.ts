@@ -58,6 +58,17 @@ export function deviceName(userAgent: string | null | undefined): string {
   return browser ?? os ?? "Unknown device";
 }
 
+/**
+ * What a sign-in handed to the desktop app is recorded as: what the app itself
+ * says it is. The hand-over runs in the browser on the same computer, so the
+ * browser names the system.
+ */
+export function appAgent(browserAgent: string | null | undefined): string {
+  const os = OS.find(([pattern]) => pattern.test(browserAgent ?? ""))?.[1];
+  if (!os) return "bootible/app";
+  return `bootible/app (${os === "Mac" ? "Mac OS X" : os})`;
+}
+
 /** The id the page knows a sign-in by: the start of its token's SHA-256. */
 export async function signInId(token: string): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));

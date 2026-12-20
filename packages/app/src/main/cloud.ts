@@ -2,8 +2,8 @@
  * Cloud client (Electron main). Holds the better-auth session token in the OS
  * keychain (safeStorage) and authenticates the API via Authorization: Bearer.
  * Email/password signs in fully in-process (reads the set-auth-token header);
- * social sign-in runs the provider OAuth in an in-app window and reads the
- * resulting session cookie (which is the bearer token).
+ * social sign-in runs the provider OAuth in the system browser, and the service
+ * hands the app a session token of its own.
  */
 
 import { randomBytes } from "node:crypto";
@@ -349,7 +349,7 @@ async function emailAuth(
  * (which already has the user's provider sessions and doesn't crash like an
  * embedded window), and receive the session token on a one-shot loopback server.
  * A random `state` nonce ties the browser round-trip to this listener.
- * Worker side: /desktop/start begins sign-in, /desktop/done posts the token here.
+ * Worker side: /desktop/start begins sign-in, /desktop/done sends the app's token here.
  */
 async function runSocialSignIn(provider: string): Promise<SocialResult> {
   if (!PROVIDERS.has(provider)) {
