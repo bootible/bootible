@@ -6,6 +6,7 @@ import type {
   ApkAccountState,
   Profile,
   SetupStepEvent,
+  StoreLookup,
 } from "@bootible/core";
 import { DEFAULT_ANDROID_CONFIG } from "@bootible/core/browser";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -384,6 +385,125 @@ describe("Android configure: Obtainium's list", () => {
     expect(links.querySelector(".form-field-error-text")?.textContent).toBe(
       "Not a GitHub or GitLab project link, so left out: my favourite app",
     );
+  });
+});
+
+describe("Android configure: Play Store apps of the person's own", () => {
+  const STARDEW = { package: "com.chucklefish.stardewvalley", name: "Stardew Valley" };
+  const AUTHY = { package: "com.authy.authy", name: "Twilio Authy Authenticator" };
+  const withLookup = (answers: Record<string, StoreLookup>) => {
+    const lookUpStoreApp = vi.fn(
+      async (line: string): Promise<StoreLookup> =>
+        answers[line] ?? { ok: false, reason: "missing" },
+    );
+    Object.assign(api.android, { lookUpStoreApp });
+    return lookUpStoreApp;
+  };
+  const parts = () => {
+    const root = section("configure", "lookups") as HTMLElement;
+    return {
+      root,
+      box: root.querySelector<HTMLTextAreaElement>("textarea") as HTMLTextAreaElement,
+      find: root.querySelector<HTMLButtonElement>(
+        "[data-action=find-lookups]",
+      ) as HTMLButtonElement,
+      rows: () => [...root.querySelectorAll<HTMLElement>(".lookup-item")],
+      error: () => root.querySelector(".form-field-error-text")?.textContent ?? null,
+    };
+  };
+
+  it("is left out where apps can't be looked up", async () => {
+    await enterConfigure();
+    expect(section("configure", "lookups")).toBeNull();
+  });
+
+  it("sits after the Obtainium links and says what the buttons at the end do", async () => {
+    withLookup({});
+    await enterConfigure();
+    const order = [...main("configure").children].map(
+      (node) => (node as HTMLElement).dataset.capability,
+    );
+    expect(order.slice(-2)).toEqual(["lines", "lookups"]);
+    const { root, find, rows } = parts();
+    expect(root.querySelector("label")?.textContent).toBe("App names or Play Store links");
+    expect(find.textContent).toBe("Find apps");
+    expect(root.textContent).toContain("opens its page on your AYN Thor");
+    expect(rows()).toHaveLength(0);
+  });
+
+  it("looks each typed line up, lists what it found, and keeps what it couldn't find in the box", async () => {
+    const lookUp = withLookup({
+      "stardew valley": { ok: true, app: STARDEW },
+      "https://play.google.com/store/apps/details?id=com.authy.authy": { ok: true, app: AUTHY },
+    });
+    await enterConfigure();
+    const { box, find, rows, error, root } = parts();
+    box.value =
+      "stardew valley\n\nno such app\n  https://play.google.com/store/apps/details?id=com.authy.authy ";
+    find.click();
+    await tick();
+    await tick();
+
+    expect(lookUp.mock.calls.map((call) => call[0])).toEqual([
+      "stardew valley",
+      "no such app",
+      "https://play.google.com/store/apps/details?id=com.authy.authy",
+    ]);
+    expect(androidState.storeApps).toEqual([STARDEW, AUTHY]);
+    expect(rows().map((row) => row.textContent)).toEqual([
+      "Stardew Valleycom.chucklefish.stardewvalleyRemove",
+      "Twilio Authy Authenticatorcom.authy.authyRemove",
+    ]);
+    expect(root.textContent).toContain("2 apps to install from the Play Store");
+    expect(box.value).toBe("no such app");
+    expect(error()).toBe(
+      'The Play Store has no app for "no such app". Check the spelling, or paste the app\'s Play Store link.',
+    );
+    expect(find.disabled).toBe(false);
+    expect(railText("configure", "Play Store apps of your own")).toBe("2");
+  });
+
+  it("does not list the same app twice, and says when the Play Store couldn't be reached", async () => {
+    withLookup({
+      stardew: { ok: true, app: STARDEW },
+      "Stardew Valley": { ok: true, app: STARDEW },
+      authy: { ok: false, reason: "unreachable" },
+    });
+    await enterConfigure();
+    const { box, find, rows, error } = parts();
+    box.value = "stardew\nStardew Valley\nauthy";
+    find.click();
+    await tick();
+    await tick();
+    expect(rows()).toHaveLength(1);
+    expect(androidState.storeApps).toEqual([STARDEW]);
+    expect(box.value).toBe("authy");
+    expect(error()).toBe(
+      'Couldn\'t reach the Play Store to look up "authy". Check your internet connection, then press Find apps again.',
+    );
+  });
+
+  it("takes an app off the list with its own Remove button", async () => {
+    withLookup({});
+    androidState.storeApps = [STARDEW, AUTHY];
+    await enterConfigure();
+    const { rows, root } = parts();
+    const remove = rows()[0]?.querySelector<HTMLButtonElement>("button") as HTMLButtonElement;
+    expect(remove.getAttribute("aria-label")).toBe("Remove Stardew Valley");
+    remove.click();
+    expect(androidState.storeApps).toEqual([AUTHY]);
+    expect(rows().map((row) => row.dataset.lookup)).toEqual(["com.authy.authy"]);
+    expect(root.textContent).toContain("1 app to install from the Play Store");
+    expect(document.activeElement).toBe(rows()[0]?.querySelector("button"));
+  });
+
+  it("a profile keeps the list", async () => {
+    withLookup({});
+    androidState.storeApps = [STARDEW];
+    const profile = androidProfile.capture("mine");
+    androidState.storeApps = [];
+    androidProfile.apply(profile);
+    expect(androidState.storeApps).toEqual([STARDEW]);
   });
 });
 

@@ -323,6 +323,15 @@ export type {
 export { matrixPlan, parseOsVersions, resolveMinimum } from "./os-versions";
 export type { DevicePlatform, PlatformId, RoadmapDevice } from "./platforms";
 export { PLATFORMS, platformById, platformForOs, ROADMAP_DEVICES } from "./platforms";
+export type { FetchedPage, StoreApp, StoreLookup } from "./play-store";
+export {
+  lookUpStoreApp,
+  normalizeStoreApps,
+  parsePlayLink,
+  STORE_APPS_LIMIT,
+  storeAppId,
+  storeAppPackage,
+} from "./play-store";
 export type { PowerOptions } from "./power";
 export { getPowerConfigCommands } from "./power";
 export type {

@@ -63,6 +63,7 @@ export const CHANNELS = {
   androidPlan: "android:plan",
   androidStep: "android:step",
   androidStoreCheck: "android:store-check",
+  androidStoreLookup: "android:store-lookup",
   androidStoreOpen: "android:store-open",
   androidUndo: "android:undo",
   deckApps: "deck:apps",

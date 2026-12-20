@@ -74,6 +74,7 @@ export { parseRepoLink } from "./obtainium";
 export type { PlanHeading, PlanSection } from "./plan-description";
 export { describeDeckPlan, describeWindowsPlan, planLines } from "./plan-description";
 export { PLATFORMS, platformForOs, ROADMAP_DEVICES } from "./platforms";
+export { STORE_APPS_LIMIT, storeAppPackage } from "./play-store";
 export { devicePickStatus, deviceProfile, usesDeckCarrier } from "./profiles";
 export { buildSettings, resolveModules } from "./provisioning-plan";
 export { REMOVAL_CATALOG } from "./removals";

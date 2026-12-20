@@ -128,6 +128,28 @@ export interface LinesBinding {
   invalidMessage(lines: readonly string[]): string;
 }
 
+/** A list the person builds by typing lines that are each looked up (apps by
+ *  name or link, say). What was found is listed, each with a way to take it off. */
+export interface LookupsBinding {
+  title: string;
+  note: string;
+  label: string;
+  help: string;
+  placeholder: string;
+  /** The button that looks the typed lines up, e.g. "Find apps". */
+  findLabel: string;
+  /** Whether lines can be looked up here. The section is left out when not. */
+  available(): boolean;
+  /** What is on the list now. */
+  items(): readonly { id: string; label: string; sublabel: string }[];
+  /** Said above the list, given how many it holds. */
+  listLabel(count: number): string;
+  /** Look one line up and add what it names. Resolves null when it is on the
+   *  list, or why it is not, in words for the person. */
+  add(line: string): Promise<string | null>;
+  remove(id: string): void;
+}
+
 export interface ProfileState {
   /** The profile currently loaded, "" for none (drives Update vs Save new). */
   loadedName: string;
@@ -251,6 +273,7 @@ export interface Capabilities {
   options: OptionsBinding;
   selects: SelectsBinding;
   lines: LinesBinding;
+  lookups: LookupsBinding;
   removals: RemovalsBinding;
   deviceName: DeviceNameBinding;
   account: AccountBinding;
@@ -268,7 +291,17 @@ export type CapabilityId = keyof Capabilities;
 
 /** The fixed order sections appear in, on every device. */
 const SCREEN_ORDER = {
-  configure: ["profileLoad", "base", "pickers", "files", "options", "selects", "lines", "removals"],
+  configure: [
+    "profileLoad",
+    "base",
+    "pickers",
+    "files",
+    "options",
+    "selects",
+    "lines",
+    "lookups",
+    "removals",
+  ],
   access: [
     "deviceName",
     "account",

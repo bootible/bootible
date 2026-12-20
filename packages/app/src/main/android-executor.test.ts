@@ -434,10 +434,21 @@ describe("apps only the Play Store has", () => {
     ]);
   });
 
+  it("opens the page of one of the person's own Play Store apps, by its package", async () => {
+    const { deps, ran } = fakeDeps(thorDevice());
+    expect(await openStorePage(deps, "R5CT", "store:com.chucklefish.stardewvalley")).toEqual({
+      ok: true,
+    });
+    expect(ran).toEqual([
+      "am start -a android.intent.action.VIEW -d 'market://details?id=com.chucklefish.stardewvalley' -p com.android.vending",
+    ]);
+  });
+
   it("opens nothing for an app that doesn't come from the Play Store", async () => {
     const { deps, ran } = fakeDeps(thorDevice());
     expect((await openStorePage(deps, "R5CT", "obtainium")).ok).toBe(false);
     expect((await openStorePage(deps, "R5CT", "x'; reboot")).ok).toBe(false);
+    expect((await openStorePage(deps, "R5CT", "store:x'; reboot")).ok).toBe(false);
     expect(ran).toEqual([]);
   });
 
@@ -463,6 +474,10 @@ describe("apps only the Play Store has", () => {
       packages: ["com.android.chrome", "dev.imranr.obtainium"],
     });
     expect(await storeAppsInstalled(deps, "R5CT")).toEqual({ ok: true, installed: ["chrome"] });
+    // The person's own apps are asked after by package, and answered by their id.
+    expect(
+      await storeAppsInstalled(deps, "R5CT", ["dev.imranr.obtainium", "com.not.there"]),
+    ).toEqual({ ok: true, installed: ["chrome", "store:dev.imranr.obtainium"] });
     const silent = await storeAppsInstalled(
       { adb: async () => ({ code: 1, stdout: "", stderr: "error: no devices" }) },
       "R5CT",

@@ -92,6 +92,11 @@ Shipped 5 Dec 2026. The capture session comes first; the rest waits on it.
     - ES-DE reads `custom_systems/es_find_rules.xml` in its own folder before its own rules, and an emulator named there replaces the shipped entry whole (read from `FindRules::loadFindRules` in ES-DE's source). bootible writes that file when both apps are chosen, naming EmuDeck's build first and then the packages ES-DE shipped with.
     - Only a build the device says it has is written. The activity names are the ones ES-DE starts in the ordinary builds; bootible asks the device for each (`cmd package resolve-activity`, which answered correctly for RetroArch and Cemu on the Thor) and leaves out any that is not there.
     - To check on the device: that a game starts in each EmuDeck build from ES-DE, and that RetroArch finds its cores and settings. ES-DE's RetroArch commands build those paths from the package name, and EmuDeck keeps its settings elsewhere.
+36. [ ] **Play Store apps of your own.** Not tried on a device or in the PC app's own window.
+    - On the setup screen the person types app names or pastes Play Store links, one per line, and presses **Find apps**. bootible asks the Play Store's public pages (the app's page for a link or a package, the search page for a name) and lists the app it matched with its package, so a wrong match can be seen and removed. The list is saved with the profile.
+    - Each app gets the same **Install** button the listed Play Store apps have at the end of setup, which opens its Play Store page on the device. bootible cannot install from the Play Store itself.
+    - Checked: the box, the lookup and the list in a browser against a stand-in for the Play Store, and the pages' shapes against the live Play Store (20 December 2026). A name is matched to the first app the search gives, which may not be the one meant.
+    - To check on the device: that **Install** opens the right page for one of these apps, and that the tick appears once it is installed.
 
 ## Mac
 

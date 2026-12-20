@@ -30,6 +30,8 @@ import {
   playStoreCommand,
   type SetupStepEvent,
   type StoreCheckResult,
+  storeAppId,
+  storeAppPackage,
 } from "@bootible/core";
 
 export interface AdbResult {
@@ -275,18 +277,26 @@ export async function applyAndroid(
 
 const playOnly = () => androidCatalog().filter((a) => a.android?.source.kind === "play");
 
-/** Open one app's Play Store page on the device. Only an app the catalog gets
- *  from the Play Store: the id comes from the screen, the package from here. */
+/** Open one app's Play Store page on the device. For an app the catalog gets
+ *  from the Play Store the id comes from the screen and the package from here.
+ *  One of the person's own carries its package in the id, and only a well-formed
+ *  package name is taken from it. */
 export async function openStorePage(
   deps: Pick<ExecutorDeps, "adb">,
   serial: string,
   appId: string,
 ): Promise<OpResult> {
-  const app = playOnly().find((a) => a.id === appId);
-  if (!app?.android) {
+  const listed = playOnly().find((a) => a.id === appId);
+  const own = storeAppPackage(appId);
+  const app = listed?.android
+    ? { name: listed.name, package: listed.android.package }
+    : own
+      ? { name: "that app", package: own }
+      : null;
+  if (!app) {
     return { ok: false, error: { message: "bootible doesn't get that app from the Play Store." } };
   }
-  const r = await deps.adb(["-s", serial, "shell", playStoreCommand(app.android.package)]);
+  const r = await deps.adb(["-s", serial, "shell", playStoreCommand(app.package)]);
   const out = `${r.stdout}\n${r.stderr}`.trim();
   // `am start` says so in words and can still exit 0.
   if (/unable to resolve Intent/i.test(out)) {
@@ -310,10 +320,12 @@ export async function openStorePage(
   return { ok: true };
 }
 
-/** Which Play Store apps are on the device now, for the list's ticks. */
+/** Which Play Store apps are on the device now, for the list's ticks: the
+ *  catalog's, and those of the person's own packages named in `own`. */
 export async function storeAppsInstalled(
   deps: Pick<ExecutorDeps, "adb">,
   serial: string,
+  own: readonly string[] = [],
 ): Promise<StoreCheckResult> {
   const r = await deps.adb(["-s", serial, "shell", "pm list packages"]);
   const packages = new Set(parsePackages(r.stdout));
@@ -328,9 +340,10 @@ export async function storeAppsInstalled(
   }
   return {
     ok: true,
-    installed: playOnly().flatMap((a) =>
-      a.android && packages.has(a.android.package) ? [a.id] : [],
-    ),
+    installed: [
+      ...playOnly().flatMap((a) => (a.android && packages.has(a.android.package) ? [a.id] : [])),
+      ...own.filter((pkg) => packages.has(pkg)).map(storeAppId),
+    ],
   };
 }
 

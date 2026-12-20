@@ -12,7 +12,7 @@ import type {
   StoreCheckResult,
   UserError,
 } from "@bootible/core";
-import { playStoreApps } from "@bootible/core/browser";
+import { playStoreApps, storeAppPackage } from "@bootible/core/browser";
 import { el } from "../lib/dom";
 import { onLinux, onMac, thisComputer } from "../lib/host";
 import { withIcon } from "../lib/icons";
@@ -34,7 +34,7 @@ export interface UsbSetupApi {
   undo(serial: string): Promise<AndroidApplyResult>;
   cancel(): Promise<OpResult>;
   openStore(serial: string, appId: string): Promise<OpResult>;
-  checkStore(serial: string): Promise<StoreCheckResult>;
+  checkStore(serial: string, own?: readonly string[]): Promise<StoreCheckResult>;
   onStep(cb: (event: SetupStepEvent) => void): () => void;
 }
 
@@ -246,7 +246,12 @@ export function UsbSetupFlow(o: UsbSetupOptions): UsbSetupHandle {
       const api = o.api();
       const target = serial;
       if (!api || !target) return { ok: false, error: api ? PLAN_FAILED : NO_BRIDGE };
-      const found = await api.checkStore(target);
+      // The person's own Play Store apps are asked after by package.
+      const own = (plan?.steps ?? []).flatMap((s) => {
+        const pkg = s.app ? storeAppPackage(s.app.id) : null;
+        return pkg ? [pkg] : [];
+      });
+      const found = await api.checkStore(target, own);
       // The plan follows the device, so what is left to do stays true.
       if (found.ok && plan && serial === target) {
         const there = new Set(found.installed);
