@@ -1,5 +1,5 @@
 import { type Context, Hono } from "hono";
-import { findSignIn, type StoredSignIn, signInRows } from "./account";
+import { appAgent, findSignIn, type StoredSignIn, signInRows } from "./account";
 import { ACCOUNT_CSP, ANALYTICS_REPORT } from "./account-csp";
 import { createAuth, socialProviders } from "./auth";
 import {
@@ -406,7 +406,7 @@ app.all("/api/auth/*", (c) => c.get("auth").handler(c.req.raw));
 // ── Desktop OAuth hand-off ───────────────────────────────────────────────────
 // The Electron app opens /desktop/start in the SYSTEM browser (which has the
 // user's provider sessions and doesn't crash like an embedded window). We begin
-// social sign-in there, then /desktop/done hands the session token to the app's
+// social sign-in there, then /desktop/done hands a session token of the app's own to its
 // loopback server (127.0.0.1:<port>).
 const DESKTOP_PROVIDERS = new Set(["google", "github", "discord", "twitch"]);
 
@@ -540,16 +540,21 @@ app.get("/verified", (c) =>
   ),
 );
 
-app.get("/desktop/done", (c) => {
+// The app gets a sign-in of its own, not the browser's: replacing or ending the
+// browser's (turning on two-step sign-in does) then leaves the app signed in.
+app.get("/desktop/done", async (c) => {
   const port = c.req.query("port") ?? "";
   const state = c.req.query("state") ?? "";
   if (!validHandoff(port, state)) return c.text("bad request", 400);
   const loop = `http://127.0.0.1:${port}/?state=${state}`;
-  const cookie = c.req.header("cookie") ?? "";
-  const m = cookie.match(/(?:^|;\s*)[^=;]*session_token[^=;]*=([^;]+)/);
-  return c.redirect(
-    m?.[1] ? `${loop}&token=${encodeURIComponent(m[1])}` : `${loop}&error=no_session`,
-  );
+  const user = await signedInUser(c);
+  if (!user) return c.redirect(`${loop}&error=no_session`);
+  const { internalAdapter } = await c.get("auth").$context;
+  const own = await internalAdapter.createSession(user.id, false, {
+    userAgent: appAgent(c.req.header("user-agent")),
+    ipAddress: c.req.header("cf-connecting-ip") ?? "",
+  });
+  return c.redirect(`${loop}&token=${encodeURIComponent(own.token)}`);
 });
 
 /** The signed-in account's user, or null. */

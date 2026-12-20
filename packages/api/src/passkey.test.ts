@@ -1512,3 +1512,75 @@ describe("the sync key from the account space", () => {
     expect(await stored(made)).toEqual({ ...KEY, updated_at: 77 });
   });
 });
+
+describe("handing a sign-in to the desktop app", () => {
+  const STATE = "0123456789abcdef0123456789abcdef";
+  const CHROME_ON_WINDOWS =
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+
+  /** The browser coming back from the provider, signed in or not. */
+  async function handOver(s: Awaited<ReturnType<typeof setup>>, asAccount = true) {
+    const res = await app.request(
+      `http://${s.host}/desktop/done?port=5123&state=${STATE}`,
+      { headers: { "User-Agent": CHROME_ON_WINDOWS, ...(asAccount ? s.signedIn : {}) } },
+      s.env,
+    );
+    return new URL(res.headers.get("Location") ?? "http://none.test");
+  }
+
+  it("gives the app a sign-in of its own, on the port and with the state it asked with", async () => {
+    const s = await setup();
+    const to = await handOver(s);
+    expect(to.origin).toBe("http://127.0.0.1:5123");
+    expect(to.searchParams.get("state")).toBe(STATE);
+    const token = to.searchParams.get("token") ?? "";
+    expect(token).not.toBe("");
+    expect(token).not.toBe("tok-1");
+    const asApp = await app.request(
+      `http://${s.host}/api/account/overview`,
+      { headers: { Authorization: `Bearer ${token}` } },
+      s.env,
+    );
+    expect(asApp.status).toBe(200);
+    expect(((await asApp.json()) as OverviewBody).email).toBe("u@example.com");
+  });
+
+  it("lists it as the bootible app on the computer the browser ran on", async () => {
+    const s = await setup();
+    await handOver(s);
+    expect((await s.overview()).signIns.map((x) => [x.device, x.current])).toEqual([
+      ["Unknown device", true],
+      ["The bootible app on Windows", false],
+    ]);
+  });
+
+  it("leaves the app signed in when the browser's sign-in ends", async () => {
+    const s = await setup();
+    const token = (await handOver(s)).searchParams.get("token") ?? "";
+    await s.db.prepare(`DELETE FROM "session" WHERE "token" = 'tok-1'`).run();
+    expect((await s.get("/api/account/overview")).status).toBe(401);
+    const asApp = await app.request(
+      `http://${s.host}/api/account/overview`,
+      { headers: { Authorization: `Bearer ${token}` } },
+      s.env,
+    );
+    expect(asApp.status).toBe(200);
+  });
+
+  it("hands nothing to the app, and makes no sign-in, for a browser that is not signed in", async () => {
+    const s = await setup();
+    const to = await handOver(s, false);
+    expect(to.searchParams.get("error")).toBe("no_session");
+    expect(to.searchParams.get("token")).toBeNull();
+    const sessions = await s.db.prepare(`SELECT "token" FROM "session"`).all();
+    expect(sessions.results).toHaveLength(1);
+  });
+
+  it("refuses a port or a state that is not the app's kind", async () => {
+    const s = await setup();
+    for (const query of ["port=abc&state=0123456789abcdef", "port=5123&state=nope"]) {
+      const res = await s.get(`/desktop/done?${query}`);
+      expect(res.status).toBe(400);
+    }
+  });
+});
