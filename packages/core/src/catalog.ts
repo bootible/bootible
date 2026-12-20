@@ -18,6 +18,7 @@ export type AppCategory =
   | "Communication"
   | "Media"
   | "AI"
+  | "Frontend"
   | "Launcher"
   | "Streaming"
   | "Emulator"
@@ -89,6 +90,12 @@ export interface AndroidInstall {
    *  source it can work out for itself: a GitLab project's address, or a project
    *  on a site Obtainium has to be told the kind of. */
   obtainium?: string | ObtainiumFollow;
+  /** The group it is listed in on Android, when that is not the app's own
+   *  category (ES-DE: with the emulators on a desktop, a front end here). */
+  category?: AppCategory;
+  /** The app this one adds to (its catalog id). It is offered as a tick box
+   *  under that app and is only ever picked with it. */
+  under?: string;
 }
 
 /** A project Obtainium can only follow when told what kind of site it is on. */
@@ -590,7 +597,7 @@ export const CATALOG: readonly CatalogApp[] = [
   {
     id: "cocoon",
     name: "Cocoon",
-    category: "Launcher",
+    category: "Frontend",
     desc: "Frontend built for dual-screen handhelds (beta)",
     android: gh(
       "rip.moth.cocoonshell",
@@ -603,21 +610,21 @@ export const CATALOG: readonly CatalogApp[] = [
   {
     id: "argosy",
     name: "Argosy (RomM)",
-    category: "Launcher",
+    category: "Utility",
     desc: "RomM's Android app: syncs, installs and launches your RomM library",
     android: gh("com.nendo.argosy", "rommapp/argosy-launcher", "^argosy-v[\\d.]+\\.apk$"),
   },
   {
     id: "daijisho",
     name: "Daijishō",
-    category: "Launcher",
+    category: "Frontend",
     desc: "Emulation frontend",
     android: gh("com.magneticchen.daijishou", "TapiocaFox/Daijishou", "^\\d+\\.apk$"),
   },
   {
     id: "neostation",
     name: "NeoStation",
-    category: "Launcher",
+    category: "Frontend",
     desc: "Open-source emulation frontend with a setup wizard",
     android: gh(
       "com.neogamelab.neostation",
@@ -628,7 +635,7 @@ export const CATALOG: readonly CatalogApp[] = [
   {
     id: "jump",
     name: "Jump",
-    category: "Launcher",
+    category: "Frontend",
     desc: "Box-art frontend by Ryan Retro, with dual-screen support",
     // $3 on Patreon only (no public download), so the user brings the APK.
     android: {
@@ -639,7 +646,7 @@ export const CATALOG: readonly CatalogApp[] = [
   {
     id: "consolelauncher",
     name: "Console Launcher",
-    category: "Launcher",
+    category: "Frontend",
     desc: "Frontend with dual-screen support (beta)",
     android: gh(
       "com.k2.consolelauncher",
@@ -888,19 +895,23 @@ export const CATALOG: readonly CatalogApp[] = [
     android: {
       package: "org.es_de.frontend",
       source: { kind: "byo", page: "https://www.patreon.com/es_de" },
+      category: "Frontend",
     },
     desc: "EmulationStation frontend (left Flathub in 2024)",
   },
   {
     id: "esde-companion",
     name: "ES-DE Companion",
-    category: "Launcher",
+    category: "Frontend",
     desc: "Shows artwork, videos and manuals on the second screen while you browse ES-DE",
-    android: gh(
-      "com.esde.companion",
-      "RobZombie9043/es-de-companion",
-      "^ES-DE-Companion-v[\\d.]+\\.apk$",
-    ),
+    android: {
+      ...gh(
+        "com.esde.companion",
+        "RobZombie9043/es-de-companion",
+        "^ES-DE-Companion-v[\\d.]+\\.apk$",
+      ),
+      under: "esde",
+    },
   },
   {
     id: "dolphin",
@@ -1313,6 +1324,11 @@ export function recommendedOnAndroid(app: CatalogApp): boolean {
   return Boolean(app.recommended) && Boolean(app.android) && app.android?.source.kind !== "byo";
 }
 
+/** The group an app is listed in on Android. */
+export function androidCategory(app: CatalogApp): AppCategory {
+  return app.android?.category ?? app.category;
+}
+
 /** The Android-installable apps. */
 export function androidCatalog(): CatalogApp[] {
   return CATALOG.filter((a) => onAndroid(a) && !a.setupOnly);
@@ -1354,6 +1370,7 @@ export const CATEGORY_META: Record<AppCategory, CategoryMeta> = {
   Communication: { id: "comms", label: "Communication" },
   Media: { id: "media", label: "Media" },
   AI: { id: "ai", label: "AI tools" },
+  Frontend: { id: "frontends", label: "Front ends" },
   Launcher: { id: "launchers", label: "Game launchers" },
   Streaming: { id: "streaming", label: "Game streaming" },
   Emulator: {
@@ -1375,6 +1392,7 @@ export const CATEGORY_ORDER: AppCategory[] = [
   "Communication",
   "Media",
   "AI",
+  "Frontend",
   "Launcher",
   "Streaming",
   "Emulator",
@@ -1392,11 +1410,15 @@ export interface CategoryGroup {
   apps: CatalogApp[];
 }
 
-/** Group catalog apps by category, in CATEGORY_ORDER, dropping empty categories. */
-export function groupByCategory(apps: CatalogApp[]): CategoryGroup[] {
+/** Group catalog apps by category, in CATEGORY_ORDER, dropping empty categories.
+ *  `categoryOf`: the group an app goes in, where a platform has its own. */
+export function groupByCategory(
+  apps: CatalogApp[],
+  categoryOf: (app: CatalogApp) => AppCategory = (app) => app.category,
+): CategoryGroup[] {
   return CATEGORY_ORDER.map((category) => ({
     category,
     meta: CATEGORY_META[category],
-    apps: apps.filter((a) => a.category === category),
+    apps: apps.filter((a) => categoryOf(a) === category),
   })).filter((g) => g.apps.length > 0);
 }

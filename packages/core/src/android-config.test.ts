@@ -144,3 +144,13 @@ describe("normalizeAndroidConfig: the person's own Play Store apps", () => {
     ).toEqual([{ package: "com.chucklefish.stardewvalley", name: "Stardew Valley" }]);
   });
 });
+
+describe("normalizeAndroidConfig: an app that adds to another", () => {
+  it("keeps ES-DE Companion with ES-DE, and drops it without", () => {
+    expect(normalizeAndroidConfig({ apps: ["esde-companion", "esde"] }).apps).toEqual([
+      "esde-companion",
+      "esde",
+    ]);
+    expect(normalizeAndroidConfig({ apps: ["esde-companion", "cocoon"] }).apps).toEqual(["cocoon"]);
+  });
+});

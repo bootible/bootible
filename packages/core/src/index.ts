@@ -153,6 +153,7 @@ export type {
 } from "./catalog";
 export {
   androidCatalog,
+  androidCategory,
   CATALOG,
   CATEGORY_META,
   CATEGORY_ORDER,

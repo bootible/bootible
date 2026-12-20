@@ -300,6 +300,8 @@ export interface AndroidAppOption {
   source: AndroidSource["kind"];
   /** byo: where the user gets the APK. */
   page?: string;
+  /** The app this one adds to: it is a tick box under that app. */
+  under?: string;
 }
 
 /** Whether this PC has ADB (Android's debugging tool) and which copy. */

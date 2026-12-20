@@ -1,15 +1,19 @@
-import type { AndroidAppOption, AppCategory } from "@bootible/core";
+import type { AndroidAppOption, ApkAccountState, AppCategory } from "@bootible/core";
 import { CATEGORY_META, CATEGORY_ORDER, CHILD_PROCESS_APPS } from "@bootible/core/browser";
+import { FilePick } from "../../components/FilePick";
 import { GroupedPicker, type PickerItem } from "../../components/GroupedPicker";
 import { ToggleRow } from "../../components/ToggleRow";
 import { countSelectedInView } from "../../lib/app-selection";
 import type { PickerKind } from "../../lib/capabilities";
 import type { PickerBinding } from "../../lib/device-adapter";
+import { thisComputer } from "../../lib/host";
 import { APP_LOGOS, LOGO_SCALE, logoEl, logoTone } from "../../lib/logos";
 import { androidApps, androidState, loadAndroidApps, setAndroidApp } from "./state";
 
 // The Android lists for the shared picker screen: apps and emulators. Both come
-// from one catalog; each count describes only what its own list shows.
+// from one catalog; each count describes only what its own list shows. An app
+// is listed once, and what it needs from the person (its APK, a setting of its
+// own) sits under its row while it is ticked.
 
 const EMULATOR: AppCategory = "Emulator";
 
@@ -17,13 +21,18 @@ const EMULATOR: AppCategory = "Emulator";
  *  the list (as on the Steam Deck), and can be on with or without the list. */
 const EMUDECK = "emudeck";
 
+const OBTAINIUM = "obtainium";
+
+/** The heading over a group's apps that install from the person's own file. */
+const OWN_APK_RUN = "You bring the APK";
+
 const SOURCE_LABEL: Record<AndroidAppOption["source"], string> = {
   github: "GitHub release",
   fdroid: "F-Droid",
   vendor: "Developer's site",
   url: "Developer's site",
   play: "Play Store: you install it from a list at the end",
-  byo: "Your own APK: choose the file on the configure screen",
+  byo: "You bring the APK",
 };
 
 const inList = (kind: PickerKind) => (app: AndroidAppOption) =>
@@ -41,15 +50,81 @@ function toggle(id: string, on: boolean): void {
   if (on && CHILD_PROCESS_APPS.includes(id)) androidState.liftChildProcessLimit = true;
 }
 
-function item(app: AndroidAppOption): PickerItem {
+/** Where an APK stands with the person's bootible account, in words. */
+function accountWords(state: ApkAccountState | undefined, chosen: boolean): string {
+  if (state === "kept") {
+    return chosen
+      ? "Kept in your bootible account, so any computer you sign in on can install it."
+      : "In your bootible account. bootible fetches it when it sets up your device.";
+  }
+  if (!chosen || !state || state === "not-kept") return "";
+  const why: Record<Exclude<ApkAccountState, "kept" | "not-kept">, string> = {
+    "signed-out": "Sign in to keep it in your bootible account.",
+    locked: "Unlock your bootible account to keep it there.",
+    unavailable: "bootible can't keep files in accounts yet.",
+    "over-limit": "It is too big for your bootible account, or the account is full.",
+    failed: "Couldn't reach your bootible account. bootible tries again next time.",
+  };
+  return `It is only on ${thisComputer()}. ${why[state]}`;
+}
+
+/** The APK of an app the person brings the file for: where to get it, the file
+ *  chosen, and what happens without one. */
+function apkPick(app: AndroidAppOption, changed: () => void): HTMLElement {
+  return FilePick({
+    id: app.id,
+    path: androidState.apkFiles[app.id] ?? "",
+    emptyHint: () => `No file chosen yet, so bootible skips ${app.name}.`,
+    source: app.page ? { label: `Get ${app.name}`, url: app.page } : undefined,
+    chooseLabel: "Choose APK…",
+    browse: async () => (await window.bootible?.android?.browseApk(app.name)) ?? null,
+    set: (path) => {
+      if (path) {
+        androidState.apkFiles[app.id] = path;
+      } else {
+        delete androidState.apkFiles[app.id];
+        void window.bootible?.android?.forgetApk(app.id);
+      }
+    },
+    account: async (path) =>
+      accountWords(await window.bootible?.android?.keepApk(app.id, path), path !== ""),
+    onChange: changed,
+  });
+}
+
+/** Obtainium's one setting: whether it is handed the apps picked here. */
+function obtainiumList(changed: () => void): HTMLElement {
+  return ToggleRow({
+    label: "Manage all GitHub and GitLab apps with Obtainium",
+    desc: "Gives Obtainium the list of every app you pick that comes from GitHub or GitLab, so it keeps them up to date. You tap Continue once on the device.",
+    checked: androidState.obtainium.seed,
+    data: { setting: "obtainium-list" },
+    onChange: (on) => {
+      androidState.obtainium.seed = on;
+      changed();
+    },
+  });
+}
+
+/** What sits under an app's row while it is ticked. */
+function under(app: AndroidAppOption, changed: () => void): HTMLElement[] | undefined {
+  if (app.source === "byo") return [apkPick(app, changed)];
+  if (app.id === OBTAINIUM) return [obtainiumList(changed)];
+  return undefined;
+}
+
+function item(app: AndroidAppOption, changed: () => void): PickerItem {
   let logoCls = `app-logo${logoTone(app.id)}`;
   if (LOGO_SCALE.has(app.id)) logoCls += " scaled";
+  const adds = androidApps().filter((other) => other.under === app.id);
   return {
     id: app.id,
     label: app.name,
     sublabel: [app.desc, SOURCE_LABEL[app.source]].filter(Boolean).join(" · "),
     checked: androidState.apps.includes(app.id),
     icon: logoEl(APP_LOGOS[app.id], logoCls, app.name),
+    extra: under(app, changed),
+    children: adds.length ? adds.map((other) => item(other, changed)) : undefined,
   };
 }
 
@@ -68,44 +143,62 @@ function binding(
     async load(changed) {
       const listed = (await loadAndroidApps()).filter(inList(kind));
       const emudeck = kind === "emulators" ? listed.find((app) => app.id === EMUDECK) : undefined;
-      const visible = listed.filter((app) => app !== emudeck);
+      const grouped = listed.filter((app) => app !== emudeck);
+      // An app that adds to another is a tick box under that one, not a row.
+      const rows = grouped.filter((app) => !app.under);
       const groups = CATEGORY_ORDER.map((category) => ({
         category,
-        list: visible.filter((app) => app.category === category),
+        list: rows.filter((app) => app.category === category),
       })).filter((group) => group.list.length > 0);
-      const manager = emudeck
-        ? [
-            ToggleRow({
-              label: emudeck.name,
-              checked: androidState.apps.includes(EMUDECK),
-              desc: "Installs and sets up emulators for you. Its wizard runs on the device. Pick emulators below as well for systems EmuDeck doesn't cover, or instead of it.",
-              changes: "installs EmuDeck from your own APK, chosen on the configure screen",
-              className: "span-all",
-              onChange: (on) => {
-                toggle(EMUDECK, on);
-                changed();
-              },
-            }),
-          ]
-        : [];
+      const manager: HTMLElement[] = [];
+      if (emudeck) {
+        const apk = apkPick(emudeck, changed);
+        apk.hidden = !androidState.apps.includes(EMUDECK);
+        manager.push(
+          ToggleRow({
+            label: emudeck.name,
+            checked: androidState.apps.includes(EMUDECK),
+            desc: "Installs and sets up emulators for you. Its wizard runs on the device. Pick emulators below as well for systems EmuDeck doesn't cover, or instead of it.",
+            changes: "installs EmuDeck from your own APK",
+            className: "span-all",
+            extra: [apk],
+            onChange: (on) => {
+              toggle(EMUDECK, on);
+              apk.hidden = !on;
+              changed();
+            },
+          }),
+        );
+      }
       return [
         ...manager,
         GroupedPicker({
-          groups: groups.map((group) => ({
-            id: group.category,
-            label: categoryLabel(group.category),
-            note: CATEGORY_META[group.category].note || undefined,
-            // Open the only group, and any group with something picked in it.
-            open:
-              groups.length === 1 || group.list.some((app) => androidState.apps.includes(app.id)),
-            items: group.list.map(item),
-          })),
+          groups: groups.map((group) => {
+            const own = group.list.filter((app) => app.source === "byo");
+            return {
+              id: group.category,
+              label: categoryLabel(group.category),
+              note: CATEGORY_META[group.category].note || undefined,
+              // Open the only group, and any group with something picked in it.
+              open:
+                groups.length === 1 ||
+                grouped.some(
+                  (app) => app.category === group.category && androidState.apps.includes(app.id),
+                ),
+              items: group.list
+                .filter((app) => app.source !== "byo")
+                .map((app) => item(app, changed)),
+              more: own.length
+                ? [{ label: OWN_APK_RUN, items: own.map((app) => item(app, changed)) }]
+                : undefined,
+            };
+          }),
           onToggleItem: (_group, id, on) => {
             toggle(id, on);
             changed();
           },
           onToggleGroup: (groupId, on) => {
-            for (const app of visible.filter((a) => a.category === groupId)) toggle(app.id, on);
+            for (const app of grouped.filter((a) => a.category === groupId)) toggle(app.id, on);
             changed();
           },
         }),

@@ -1,6 +1,7 @@
 import { ChoiceCards } from "../../components/ChoiceCards";
 import { defaultBrowserField } from "../../components/DefaultBrowser";
 import { Field, textInput } from "../../components/Field";
+import { FilePick } from "../../components/FilePick";
 import { GroupedPicker } from "../../components/GroupedPicker";
 import { NetworkSettings } from "../../components/NetworkSettings";
 import { PasswordField } from "../../components/PasswordField";
@@ -359,64 +360,8 @@ function filesSection(binding: FilesBinding, ctx: ScreenContext): SectionHandle 
   if (binding.items.length === 0) return null;
   const rows: HTMLElement[] = [el("p", "form-hint span-all", binding.note)];
   for (const item of binding.items) {
-    const row = el("div", "file-pick span-all");
-    row.dataset.file = item.id;
-    const status = el("p", "file-pick-status");
-    status.setAttribute("role", "status");
-    const actions = el("div", "media-actions");
-    const source = item.source;
-    if (source) {
-      const get = withIcon(el("button", "btn-ghost", source.label), "external-link", "after");
-      get.type = "button";
-      get.dataset.action = "get-file";
-      get.addEventListener("click", () => void window.bootible?.openPath?.(source.url));
-      actions.append(get);
-    }
-    const choose = el("button", "btn-ghost");
-    choose.type = "button";
-    choose.dataset.action = "choose-file";
-    const clear = el("button", "btn-ghost", "Clear");
-    clear.type = "button";
-    clear.dataset.action = "clear-file";
-    actions.append(choose, clear);
-
-    const account = el("p", "form-hint file-pick-account");
-    account.setAttribute("role", "status");
-    let path = item.path;
-    let asked = 0;
-    const showAccount = (): void => {
-      if (!item.account) return;
-      const mine = ++asked;
-      account.textContent = path ? "Saving to your bootible account…" : "";
-      void item.account(path).then((words) => {
-        // Only the answer to the latest question is shown.
-        if (mine === asked) account.textContent = words;
-      });
-    };
-    const show = (): void => {
-      status.textContent = path || item.emptyHint();
-      choose.textContent = path ? "Choose another…" : item.chooseLabel;
-      clear.hidden = path === "";
-      showAccount();
-    };
-    const set = (next: string): void => {
-      path = next;
-      item.set(next);
-      show();
-      ctx.changed();
-    };
-    choose.addEventListener("click", () => {
-      void (async () => {
-        const picked = await item.browse();
-        if (picked) set(picked);
-      })();
-    });
-    clear.addEventListener("click", () => {
-      set("");
-      choose.focus();
-    });
-    show();
-    row.append(el("p", "option-name", item.label), status, account, actions);
+    const row = FilePick({ ...item, onChange: ctx.changed });
+    row.classList.add("span-all");
     rows.push(row);
   }
   return { root: Section(binding.title, rows) };

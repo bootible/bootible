@@ -135,8 +135,16 @@ function pick<T extends string>(value: unknown, options: readonly { id: T }[], f
 export function normalizeAndroidConfig(partial: Partial<AndroidConfig> | undefined): AndroidConfig {
   const d = DEFAULT_ANDROID_CONFIG;
   const p = partial ?? {};
-  const known = new Set(androidCatalog().map((a) => a.id));
-  const apps = Array.isArray(p.apps) ? [...new Set(p.apps.filter((id) => known.has(id)))] : d.apps;
+  const catalog = androidCatalog();
+  const known = new Set(catalog.map((a) => a.id));
+  const listed = Array.isArray(p.apps)
+    ? [...new Set(p.apps.filter((id) => known.has(id)))]
+    : d.apps;
+  // An app that adds to another (ES-DE Companion) goes when that one is not picked.
+  const apps = listed.filter((id) => {
+    const parent = catalog.find((a) => a.id === id)?.android?.under;
+    return !parent || listed.includes(parent);
+  });
   const ayn: Partial<AynSettings> = p.ayn ?? {};
   const backgrounds: Partial<CocoonBackgrounds> = p.cocoonBackgrounds ?? {};
   const seed: Partial<ObtainiumSeed> = p.obtainium ?? {};
