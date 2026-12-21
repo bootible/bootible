@@ -32,9 +32,6 @@ fun interface ObtainiumOpener {
 
 private const val ABI_SLOT = "{abi}"
 
-/** The processor type named in a follow when the device's is not known. */
-private const val DEFAULT_ABI = "arm64-v8a"
-
 /** The list for Obtainium: each of these apps it can follow, in this order.
  *  `abis`: the device's processor types, preferred first. */
 fun obtainiumApps(apps: List<CatalogApp>, abis: List<String>): List<ObtainiumApp> =
