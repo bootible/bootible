@@ -31,6 +31,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -53,6 +54,9 @@ import dev.bootible.android.core.Page
 import dev.bootible.android.core.Phase
 import dev.bootible.android.core.SelfUpdate
 import dev.bootible.android.core.Source
+
+/** How many frames the app list keeps asking for the starting focus: about two seconds. */
+private const val STARTING_FOCUS_FRAMES = 120
 
 val RowShape = RoundedCornerShape(8.dp)
 val PanelShape = RoundedCornerShape(12.dp)
@@ -198,9 +202,18 @@ private fun ColumnScope.ChooseScreen(model: SetupModel, onAllowInstalls: () -> U
     }
     // Touch mode gives nothing focus. The first press on the controller leaves
     // touch mode: then the first app takes focus, unless a row already has it.
+    // The rows are laid out a frame after the screen, and Android gives the focus
+    // to the first button on it (the account's) when the window takes focus, so
+    // this asks again each frame until a row has it.
     val inputMode = LocalInputModeManager.current.inputMode
     LaunchedEffect(inputMode) {
-        if (inputMode == InputMode.Keyboard && !listHasFocus) runCatching { first.requestFocus() }
+        if (inputMode != InputMode.Keyboard) return@LaunchedEffect
+        var frames = 0
+        while (!listHasFocus && frames < STARTING_FOCUS_FRAMES) {
+            runCatching { first.requestFocus() }
+            withFrameNanos { }
+            frames++
+        }
     }
     val n = model.chosenApps.size
     if (model.needsInstallPermission) {
