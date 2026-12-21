@@ -7,7 +7,7 @@ purpose: { design: 90, plan: 10 }
 
 # The Android app: sign in and load a saved profile
 
-*Status: PROPOSED, 21 Dec 2026. Nothing here is built. The choices marked "my call" and the list under [Decisions needed](#decisions-needed) are Gavin's to settle before any code.*
+*Status: APPROVED by Gavin, 21 Dec 2026, with one change to what was proposed: a profile can be changed and saved from the handheld, because a signed-in device can be signed out from the website and the apps. Nothing here is built. See [Decisions](#decisions).*
 
 ## Intent
 
@@ -21,11 +21,14 @@ Today the app on the handheld has no account and no profiles (`android/app/src/m
 - The app lists the account's saved profiles for Android handhelds. One press loads a profile's choices into the app list.
 - The app runs every part of the profile a device can do for itself, and names each part it cannot, with the reason.
 - The app list has the same groups, the same words and the same choices as the PC app's Android list.
+- A profile changed on the handheld can be saved back to the account, or saved as a new one.
+- A person can see every device signed in to their account, and sign any of them out, from the website and from the apps.
 - The app still works with no account, exactly as it does now.
 
 ## Non-goals
 
-- Making, changing or saving a profile on the handheld. The PC app stays the place profiles are made. Ticks changed on the handheld apply to that run only.
+- Changing a profile for another kind of device (a ROG Ally, a Steam Deck) from the handheld.
+- Changing saved passwords from the handheld. They stay locked with the sync key, which the handheld never holds.
 - Doing what Android only allows over a cable (see [What a device can do for itself](#what-a-device-can-do-for-itself)).
 - Passkeys inside the app. They belong to the phone page, which this design reuses.
 - A full account session on the handheld.
@@ -44,6 +47,7 @@ Today the app on the handheld has no account and no profiles (`android/app/src/m
 4. The app changes by itself to the list of profiles, under "Signed in as <email>".
 5. One press on a profile loads it. The app list shows the profile's apps ticked, and a line says how much of the profile this device can do, for example "12 apps and Obtainium. 4 settings need the bootible app on a PC."
 6. **Install** runs it. The result lists each part: done, skipped with its reason, or failed with its reason.
+7. If they changed any choices, **Save changes** puts them back in the account, and **Save as new** keeps the original as it was.
 
 Next time the app is opened it is still signed in, and the profile list is one press away.
 
@@ -70,23 +74,40 @@ A **device token**: a random value whose hash is held in D1 against the account,
 | | Setup page's token | App's device token |
 |---|---|---|
 | Reads | profiles | profiles; in the second slice, the account's files |
-| Writes | nothing | nothing |
+| Writes | nothing | Android profiles: save changes, save as new. Nothing else |
 | Lasts | one hour | 30 days from its last use *(my call)* |
 | Kept | in the page's memory | in the app's own storage, encrypted with a key in the Android Keystore |
-| Ended by | closing the tab | **Sign out** in the app, **Remove** in the account space, or a factory reset |
+| Ended by | closing the tab | **Sign out** on the device, on the website or in another app, or a factory reset |
 
-The setup page's token is short because a browser may be on a borrowed device. The app is installed on the person's own handheld, and scanning a code each time they open it would be the kind of friction the project exists to remove. In exchange the token can still change nothing: no profile, no password, no key material, no account setting.
+The setup page's token is short because a browser may be on a borrowed device. The app is installed on the person's own handheld, and scanning a code each time they open it would be the kind of friction the project exists to remove. What limits it is its reach and the sign-out below: it reads profiles and writes Android profiles, and cannot touch a password, the key material, an account setting, or a profile for another kind of device.
 
-The account space (`/account`, `design-account-space.md`) lists device tokens as "bootible on AYN Thor, last used <day>" with **Remove**.
+### Signed-in devices
+
+Saving from a handheld is allowed because the person can take a device's access away from anywhere (Gavin, 21 Dec 2026).
+
+- The account space (`/account`, `design-account-space.md`) lists every device signed in: "bootible on AYN Thor, last used <day>", with **Sign out**. It lists the PC apps' sign-ins in the same list.
+- The PC app and the handheld app show the same list, each marking its own entry "This device", with **Sign out** on the others. The handheld app can end only its own token from its own screen *(my call)*: a list that lets a read-and-write token sign other devices out would let a lost handheld lock the owner out.
+- **Sign out** deletes the token's row. The device's next call is refused and it shows the QR code again.
 
 ### From a profile to a run
 
 A saved profile holds the device, and the choices as `ui_json`. For an Android handheld the choices are an `AndroidConfig` (`packages/core/src/android-config.ts`).
 
 - The app reads the Android part of `ui_json` in one place, a new `core/Profile.kt`. It reads what it understands and ignores the rest, as the catalogue reader already does.
+- It keeps the profile as it arrived. A save changes only the fields the app drew and sends everything else back untouched, so a choice the handheld app does not know (a new setting, a part only the PC shows) is never lost by saving from the handheld.
 - A profile is only as good as that reader. To stop the two drifting, `packages/core` writes one example profile as a fixture; a test in `packages/core` and a test in `android/` both read it and must agree on what it means. This is the pattern the catalogue export already uses (`android-export.test.ts`).
 - Profiles for another family (ROG Ally, Steam Deck) are listed, disabled, with "This one is for a ROG Ally." A profile for another Android handheld is offered, with a line saying which device it was made for.
 - An app the profile names that this build of the catalogue does not have is listed as skipped: "Not in this version of bootible. Update the app."
+
+### Saving from the handheld
+
+The server keeps profiles as versioned rows and does not merge (`docs/v2/cloud/design.md`); `PUT /api/profiles/<id>` already exists for the PC app.
+
+- `PUT /api/profiles/<id>` learns the device token, for a profile whose device is an Android handheld only. A profile for a ROG Ally or a Steam Deck can hold SSH keys and a Windows account name, and a handheld's token cannot change it.
+- A token never receives `secrets_enc`, so it cannot send it back. For a save from a device token the server keeps the stored `secrets_enc` as it is.
+- Before saving, the app reads the profile's version again. If it is the version the app loaded, it saves with the next version. If it has moved, the app says "This profile was changed on another device" and offers **Load the newer one** or **Save as new**. Two saves in the same second can still cross; the PC app's own keep-both rule then applies when it next syncs.
+- **Save as new** makes a profile with a new id, named by the person from a short list of suggestions ("<name> (AYN Thor)") so nothing is typed.
+- Deleting a profile stays on the PC app *(my call)*.
 
 ### What a device can do for itself
 
@@ -143,29 +164,37 @@ The two weaknesses of scan-to-sign-in are the ones in `design-web-signin.md`, an
 
 What is new here:
 
-- **A token that lasts.** A lost or sold handheld that was not reset can read the account's profiles until the token is removed. Profile choices hold no passwords; they can hold a device name, SSH public keys and a Wi-Fi name. **Remove** in the account space ends it from anywhere.
+- **A token that lasts and can save.** A lost or sold handheld that was not reset can read the account's profiles, and change or add Android profiles, until it is signed out. Profile choices hold no passwords; they can hold a device name, SSH public keys and a Wi-Fi name. A changed Android profile could add an app or one of the person's own Obtainium links, which would be installed the next time the person ran that profile. **Sign out** on the website or in an app ends it from anywhere, and the profile's "last changed on <device>" line shows where a change came from.
 - **File keys on the handheld (second slice).** Whoever can read the app's storage on an unlocked, rooted handheld can read the keys of files the person already owns and has on that handheld.
 - **An app can forge any header.** Accepting no `Origin` gives a program nothing it did not already have. What guards the link routes is the secret the asker keeps and the person's approval on the phone.
 
 ## Trade-offs
 
-- **Read-only on the handheld.** A person who changes their mind on the device cannot save it. It keeps the token harmless and the first slice small.
+- **The handheld can save, so its token is worth more.** It is limited to Android profiles and ended by **Sign out** from anywhere.
+- **No saved passwords from the handheld.** A profile saved there keeps the passwords it had.
 - **A second reader of profiles, in Kotlin.** The shared fixture limits the drift; it does not remove it.
 - **Some of a profile always needs a PC.** The app says so plainly instead of pretending.
 
 ## Alternatives considered
 
-- **The app signs in with a full session, like the PC app.** It could then save profiles and open the sync key. It would also mean typing a sync passphrase on the handheld, and a lost device holding a session that can change the account. Not chosen.
+- **The app signs in with a full session, like the PC app.** It could then open the sync key and change saved passwords too. It would also mean typing a sync passphrase on the handheld, and a lost device holding a session that can change the password, the key material and every profile. Not chosen.
 - **Run the "needs a PC" settings on the device through Wireless debugging or Shizuku.** The app would pair with the device's own debugging service and get the cable's powers. It works on some devices, needs Developer options turned on by hand, and is fragile across Android versions. Worth its own research; not part of this.
 - **Open bootible.dev in the handheld's browser.** The setup page makes no script for Android and a web page cannot install an app.
 - **The short code** ("Send to my handheld", `design-web-builder.md`). Needs no account, and is still not built. It would carry choices but not files.
 
-## Decisions needed
+## Decisions
 
-1. **How long the handheld stays signed in.** I suggest 30 days from last use, ended early by **Sign out** or **Remove**. The other choice is one hour, like the setup page, which means scanning a code nearly every time.
-2. **Read-only on the handheld.** I suggest yes for now: profiles are loaded and run, never saved from the device.
-3. **Order.** I suggest: (a) the same app list, which needs no account; (b) sign in, profile list, load and run, with **Choose APK…** for brought apps; (c) files from the account; (d) auto-rotate and the ES-DE rules, each behind its permission.
-4. **Another Android handheld's profile.** I suggest offering it with a line naming the device it was made for, since most of a profile is the app list.
+Gavin, 21 Dec 2026:
+
+1. **How long the handheld stays signed in. Decided: 30 days from last use**, ended early by **Sign out** on the device, on the website or in another app.
+2. **Saving from the handheld. Decided: allowed.** The proposal was read-only. Gavin: allow edits, "because we can add log out device to the website and apps". The signed-in devices list is therefore part of this design and ships no later than saving does.
+3. **Order. Decided as proposed, with saving added:**
+   1. The same app list as the PC app. Needs no account.
+   2. Sign in, the profile list, load and run, with **Choose APK…** for brought apps; and the signed-in devices list with **Sign out**, on the website and in the apps.
+   3. Save changes and Save as new from the handheld.
+   4. Files from the account.
+   5. Auto-rotate and the ES-DE rules, each behind its permission.
+4. **Another Android handheld's profile. Decided: offered**, with a line naming the device it was made for.
 
 ## Verified and not
 
@@ -178,3 +207,5 @@ Not verified:
 - That Obtainium accepts its link from another app the same way it does from the cable.
 - That "All files access" reaches the ES-DE folder on an SD card as well as on built-in storage.
 - Which part of `ui_json` holds the Android choices in a profile saved by today's PC app; the fixture settles it.
+- How the account space lists the PC apps' sign-ins today, and what it would take to add **Sign out** beside each.
+- How a profile records which device last changed it; the "last changed on" line needs that.
