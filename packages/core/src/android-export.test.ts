@@ -2,7 +2,14 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_ANDROID_CONFIG, DUAL_SCREEN_APPS } from "./android-config";
-import { ANDROID_EXPORT_PATH, androidExport, androidExportText } from "./android-export";
+import {
+  ANDROID_EXPORT_PATH,
+  androidExport,
+  androidExportText,
+  OBTAINIUM_FIXTURE_PATH,
+  obtainiumFixture,
+  obtainiumFixtureText,
+} from "./android-export";
 import { androidCatalog } from "./catalog";
 import { loadRegistry } from "./registry";
 
@@ -43,5 +50,47 @@ describe("androidExport", () => {
   it("is what the Android app has committed (run `npm run export:android`)", () => {
     const committed = readFileSync(`${root}${ANDROID_EXPORT_PATH}`, "utf8").replace(/\r\n/g, "\n");
     expect(committed).toBe(androidExportText(registry));
+  });
+
+  it("gives each app Obtainium follows its address, and Obtainium's own words", () => {
+    const followed = (id: string) => apps.find((a) => a.id === id)?.obtainium;
+    expect(followed("obtainium")).toEqual({
+      url: "https://github.com/ImranR98/Obtainium",
+      author: "ImranR98",
+      additionalSettings: JSON.stringify({ apkFilterRegEx: "^app-{abi}-release\\.apk$" }),
+    });
+    // The Play Store, F-Droid and a maker's own page are not Obtainium's to follow.
+    expect(followed("chrome")).toBeUndefined();
+    expect(followed("fdroid")).toBeUndefined();
+    expect(out.obtainium.app).toBe("obtainium");
+    expect(apps.find((a) => a.id === out.obtainium.app)?.android.package).toBe(
+      out.obtainium.package,
+    );
+    expect(out.obtainium.label).toBe("Manage all GitHub and GitLab apps with Obtainium");
+  });
+});
+
+describe("obtainiumFixture", () => {
+  it("is what the Android app's tests have committed (run `npm run export:android`)", () => {
+    const committed = readFileSync(`${root}${OBTAINIUM_FIXTURE_PATH}`, "utf8").replace(
+      /\r\n/g,
+      "\n",
+    );
+    expect(committed).toBe(obtainiumFixtureText());
+  });
+
+  it("covers a device on each processor type, and one that is not known", () => {
+    const cases = obtainiumFixture();
+    expect(cases.map((c) => c.abis[0])).toEqual([
+      "arm64-v8a",
+      "arm64-v8a",
+      "armeabi-v7a",
+      undefined,
+    ]);
+    for (const c of cases) {
+      expect(c.link.startsWith("obtainium://apps/")).toBe(true);
+      // No processor type left unfilled.
+      expect(decodeURIComponent(c.link)).not.toContain("{abi}");
+    }
   });
 });

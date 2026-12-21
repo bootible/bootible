@@ -1,5 +1,11 @@
 import type { AndroidAppOption, ApkAccountState, AppCategory } from "@bootible/core";
-import { CATEGORY_META, CATEGORY_ORDER, CHILD_PROCESS_APPS } from "@bootible/core/browser";
+import {
+  CATEGORY_META,
+  CATEGORY_ORDER,
+  CHILD_PROCESS_APPS,
+  OBTAINIUM_SEED_DESC,
+  OBTAINIUM_SEED_LABEL,
+} from "@bootible/core/browser";
 import { FilePick } from "../../components/FilePick";
 import { GroupedPicker, type PickerItem } from "../../components/GroupedPicker";
 import { ToggleRow } from "../../components/ToggleRow";
@@ -95,8 +101,8 @@ function apkPick(app: AndroidAppOption, changed: () => void): HTMLElement {
 /** Obtainium's one setting: whether it is handed the apps picked here. */
 function obtainiumList(changed: () => void): HTMLElement {
   return ToggleRow({
-    label: "Manage all GitHub and GitLab apps with Obtainium",
-    desc: "Gives Obtainium the list of every app you pick that comes from GitHub or GitLab, so it keeps them up to date. You tap Continue once on the device.",
+    label: OBTAINIUM_SEED_LABEL,
+    desc: OBTAINIUM_SEED_DESC,
     checked: androidState.obtainium.seed,
     data: { setting: "obtainium-list" },
     onChange: (on) => {

@@ -18,6 +18,7 @@ import dev.bootible.android.core.DeviceFacts
 import dev.bootible.android.core.InstallResult
 import dev.bootible.android.core.InstalledApps
 import dev.bootible.android.core.InstalledVersion
+import dev.bootible.android.core.ObtainiumOpener
 import dev.bootible.android.core.PendingStoreApps
 import dev.bootible.android.core.SigningCheck
 import dev.bootible.android.core.Signers
@@ -87,6 +88,21 @@ class PlayStoreOpener(private val context: Context) : StoreOpener {
         context.startActivity(
             Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$pkg"))
                 .setPackage(PLAY_STORE)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+        true
+    } catch (ignored: ActivityNotFoundException) {
+        false
+    }
+}
+
+/** Opens a hand-over link in Obtainium itself, which shows the list and adds
+ *  nothing until the person taps Continue. */
+class ObtainiumLinkOpener(private val context: Context) : ObtainiumOpener {
+    override fun open(pkg: String, link: String): Boolean = try {
+        context.startActivity(
+            Intent(Intent.ACTION_VIEW, Uri.parse(link))
+                .setPackage(pkg)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
         )
         true

@@ -19,6 +19,11 @@
               "repo": "ImranR98/Obtainium",
               "assetPattern": "^app-{abi}-release\\.apk$"
             }
+          },
+          "obtainium": {
+            "url": "https://github.com/ImranR98/Obtainium",
+            "author": "ImranR98",
+            "additionalSettings": "{\"apkFilterRegEx\":\"^app-{abi}-release\\\\.apk$\"}"
           }
         },
         {
@@ -60,6 +65,11 @@
               "repo": "RikkaApps/Shizuku",
               "assetPattern": "^shizuku-v[\\d.]+.*-release\\.apk$"
             }
+          },
+          "obtainium": {
+            "url": "https://github.com/RikkaApps/Shizuku",
+            "author": "RikkaApps",
+            "additionalSettings": "{\"apkFilterRegEx\":\"^shizuku-v[\\\\d.]+.*-release\\\\.apk$\"}"
           }
         },
         {
@@ -75,6 +85,11 @@
               "repo": "blacksheepmvp/mjolnir",
               "assetPattern": "^Mjolnir-v.*\\.apk$"
             }
+          },
+          "obtainium": {
+            "url": "https://github.com/blacksheepmvp/mjolnir",
+            "author": "blacksheepmvp",
+            "additionalSettings": "{\"apkFilterRegEx\":\"^Mjolnir-v.*\\\\.apk$\"}"
           }
         },
         {
@@ -90,6 +105,11 @@
               "repo": "AurelioB/ClusterTune",
               "assetPattern": "^ClusterTune-v[\\d.]+\\.apk$"
             }
+          },
+          "obtainium": {
+            "url": "https://github.com/AurelioB/ClusterTune",
+            "author": "AurelioB",
+            "additionalSettings": "{\"apkFilterRegEx\":\"^ClusterTune-v[\\\\d.]+\\\\.apk$\"}"
           }
         },
         {
@@ -105,6 +125,11 @@
               "repo": "keiretrogaming/pulse",
               "assetPattern": "^PULSE-v[\\d.]+\\.apk$"
             }
+          },
+          "obtainium": {
+            "url": "https://github.com/keiretrogaming/pulse",
+            "author": "keiretrogaming",
+            "additionalSettings": "{\"apkFilterRegEx\":\"^PULSE-v[\\\\d.]+\\\\.apk$\"}"
           }
         },
         {
@@ -120,6 +145,11 @@
               "repo": "Thor-Wayfinder/thor-wayfinder",
               "assetPattern": "^wayfinder-[\\d.]+\\.apk$"
             }
+          },
+          "obtainium": {
+            "url": "https://github.com/Thor-Wayfinder/thor-wayfinder",
+            "author": "Thor-Wayfinder",
+            "additionalSettings": "{\"apkFilterRegEx\":\"^wayfinder-[\\\\d.]+\\\\.apk$\"}"
           }
         },
         {
@@ -135,6 +165,11 @@
               "repo": "pth2000/ThorVolumeLink",
               "assetPattern": "^ThorVolumeLink-v[\\d.]+-standard\\.apk$"
             }
+          },
+          "obtainium": {
+            "url": "https://github.com/pth2000/ThorVolumeLink",
+            "author": "pth2000",
+            "additionalSettings": "{\"apkFilterRegEx\":\"^ThorVolumeLink-v[\\\\d.]+-standard\\\\.apk$\"}"
           }
         },
         {
@@ -150,6 +185,11 @@
               "repo": "androosio/thortune",
               "assetPattern": "^ThorTune_[\\d.]+_release\\.apk$"
             }
+          },
+          "obtainium": {
+            "url": "https://github.com/androosio/thortune",
+            "author": "androosio",
+            "additionalSettings": "{\"apkFilterRegEx\":\"^ThorTune_[\\\\d.]+_release\\\\.apk$\"}"
           }
         },
         {
@@ -165,6 +205,11 @@
               "repo": "langerhans/OdinTools",
               "assetPattern": "^OdinTools-[\\d.]+\\.apk$"
             }
+          },
+          "obtainium": {
+            "url": "https://github.com/langerhans/OdinTools",
+            "author": "langerhans",
+            "additionalSettings": "{\"apkFilterRegEx\":\"^OdinTools-[\\\\d.]+\\\\.apk$\"}"
           }
         },
         {
@@ -180,6 +225,11 @@
               "repo": "ItsRetroPup/Mimir",
               "assetPattern": "^Mimir\\.v[\\d.]+\\.apk$"
             }
+          },
+          "obtainium": {
+            "url": "https://github.com/ItsRetroPup/Mimir",
+            "author": "ItsRetroPup",
+            "additionalSettings": "{\"apkFilterRegEx\":\"^Mimir\\\\.v[\\\\d.]+\\\\.apk$\"}"
           }
         },
         {
@@ -195,6 +245,11 @@
               "repo": "Ottavio97/CHDroid",
               "assetPattern": "^app-{abi}-release\\.apk$"
             }
+          },
+          "obtainium": {
+            "url": "https://github.com/Ottavio97/CHDroid",
+            "author": "Ottavio97",
+            "additionalSettings": "{\"apkFilterRegEx\":\"^app-{abi}-release\\\\.apk$\"}"
           }
         },
         {
@@ -210,6 +265,11 @@
               "repo": "rommapp/argosy-launcher",
               "assetPattern": "^argosy-v[\\d.]+\\.apk$"
             }
+          },
+          "obtainium": {
+            "url": "https://github.com/rommapp/argosy-launcher",
+            "author": "rommapp",
+            "additionalSettings": "{\"apkFilterRegEx\":\"^argosy-v[\\\\d.]+\\\\.apk$\"}"
           }
         }
       ]
@@ -358,6 +418,11 @@
               "repo": "jellyfin/jellyfin-android",
               "assetPattern": "^jellyfin-android-v[\\d.]+-proprietary-release\\.apk$"
             }
+          },
+          "obtainium": {
+            "url": "https://github.com/jellyfin/jellyfin-android",
+            "author": "jellyfin",
+            "additionalSettings": "{\"apkFilterRegEx\":\"^jellyfin-android-v[\\\\d.]+-proprietary-release\\\\.apk$\"}"
           }
         }
       ]
@@ -424,6 +489,11 @@
               "assetPattern": "^coco?o?n-(?:beta-)?[\\d-]+\\.apk$",
               "prerelease": true
             }
+          },
+          "obtainium": {
+            "url": "https://github.com/KansoMirai/CocoonFE",
+            "author": "KansoMirai",
+            "additionalSettings": "{\"includePrereleases\":true,\"apkFilterRegEx\":\"^coco?o?n-(?:beta-)?[\\\\d-]+\\\\.apk$\"}"
           }
         },
         {
@@ -439,6 +509,11 @@
               "repo": "TapiocaFox/Daijishou",
               "assetPattern": "^\\d+\\.apk$"
             }
+          },
+          "obtainium": {
+            "url": "https://github.com/TapiocaFox/Daijishou",
+            "author": "TapiocaFox",
+            "additionalSettings": "{\"apkFilterRegEx\":\"^\\\\d+\\\\.apk$\"}"
           }
         },
         {
@@ -454,6 +529,11 @@
               "repo": "misobadev/neostation-frontend",
               "assetPattern": "^neostation-android-{abi}-[\\w.+-]+\\.apk$"
             }
+          },
+          "obtainium": {
+            "url": "https://github.com/misobadev/neostation-frontend",
+            "author": "misobadev",
+            "additionalSettings": "{\"apkFilterRegEx\":\"^neostation-android-{abi}-[\\\\w.+-]+\\\\.apk$\"}"
           }
         },
         {
@@ -484,6 +564,11 @@
               "assetPattern": "^ConsoleLauncher-v[\\w.\\-]+\\.apk$",
               "prerelease": true
             }
+          },
+          "obtainium": {
+            "url": "https://github.com/likeich/console-launcher",
+            "author": "likeich",
+            "additionalSettings": "{\"includePrereleases\":true,\"apkFilterRegEx\":\"^ConsoleLauncher-v[\\\\w.\\\\-]+\\\\.apk$\"}"
           }
         },
         {
@@ -515,6 +600,11 @@
               "assetPattern": "^ES-DE-Companion-v[\\d.]+\\.apk$"
             },
             "under": "esde"
+          },
+          "obtainium": {
+            "url": "https://github.com/RobZombie9043/es-de-companion",
+            "author": "RobZombie9043",
+            "additionalSettings": "{\"apkFilterRegEx\":\"^ES-DE-Companion-v[\\\\d.]+\\\\.apk$\"}"
           }
         }
       ]
@@ -537,6 +627,11 @@
               "repo": "Droid-Deck/DroidDeck",
               "assetPattern": "^DroidDeck-[\\d.]+\\.apk$"
             }
+          },
+          "obtainium": {
+            "url": "https://github.com/Droid-Deck/DroidDeck",
+            "author": "Droid-Deck",
+            "additionalSettings": "{\"apkFilterRegEx\":\"^DroidDeck-[\\\\d.]+\\\\.apk$\"}"
           }
         },
         {
@@ -552,6 +647,11 @@
               "repo": "utkarshdalal/GameNative",
               "assetPattern": "^gamenative-v[\\d.]+\\.apk$"
             }
+          },
+          "obtainium": {
+            "url": "https://github.com/utkarshdalal/GameNative",
+            "author": "utkarshdalal",
+            "additionalSettings": "{\"apkFilterRegEx\":\"^gamenative-v[\\\\d.]+\\\\.apk$\"}"
           }
         },
         {
@@ -567,6 +667,11 @@
               "repo": "Producdevity/gamehub-lite",
               "assetPattern": "^GameHub-Lite-v[\\d.]+\\.apk$"
             }
+          },
+          "obtainium": {
+            "url": "https://github.com/Producdevity/gamehub-lite",
+            "author": "Producdevity",
+            "additionalSettings": "{\"apkFilterRegEx\":\"^GameHub-Lite-v[\\\\d.]+\\\\.apk$\"}"
           }
         },
         {
@@ -582,6 +687,11 @@
               "repo": "QuiverLauncher/quiver-launcher",
               "assetPattern": "^QuiverLauncher_[\\d.]+_arm64\\.apk$"
             }
+          },
+          "obtainium": {
+            "url": "https://github.com/QuiverLauncher/quiver-launcher",
+            "author": "QuiverLauncher",
+            "additionalSettings": "{\"apkFilterRegEx\":\"^QuiverLauncher_[\\\\d.]+_arm64\\\\.apk$\"}"
           }
         },
         {
@@ -612,6 +722,11 @@
               "assetPattern": "^RecompLauncher_[\\w.-]+_arm64\\.apk$",
               "prerelease": true
             }
+          },
+          "obtainium": {
+            "url": "https://github.com/elripalda/RecompLauncher",
+            "author": "elripalda",
+            "additionalSettings": "{\"includePrereleases\":true,\"apkFilterRegEx\":\"^RecompLauncher_[\\\\w.-]+_arm64\\\\.apk$\"}"
           }
         }
       ]
@@ -633,6 +748,11 @@
               "repo": "moonlight-stream/moonlight-android",
               "assetPattern": "^app-nonRoot-release\\.apk$"
             }
+          },
+          "obtainium": {
+            "url": "https://github.com/moonlight-stream/moonlight-android",
+            "author": "moonlight-stream",
+            "additionalSettings": "{\"apkFilterRegEx\":\"^app-nonRoot-release\\\\.apk$\"}"
           }
         },
         {
@@ -649,6 +769,11 @@
               "assetPattern": "^artemis-nonRoot_game-release\\.apk$",
               "prerelease": true
             }
+          },
+          "obtainium": {
+            "url": "https://github.com/ClassicOldSong/moonlight-android",
+            "author": "ClassicOldSong",
+            "additionalSettings": "{\"includePrereleases\":true,\"apkFilterRegEx\":\"^artemis-nonRoot_game-release\\\\.apk$\"}"
           }
         },
         {
@@ -754,6 +879,11 @@
               "repo": "ARMSX2/ARMSX2",
               "assetPattern": "^ARMSX2-[\\d.]+-a13-armv8\\.2-sdk33\\.apk$"
             }
+          },
+          "obtainium": {
+            "url": "https://github.com/ARMSX2/ARMSX2",
+            "author": "ARMSX2",
+            "additionalSettings": "{\"apkFilterRegEx\":\"^ARMSX2-[\\\\d.]+-a13-armv8\\\\.2-sdk33\\\\.apk$\"}"
           }
         },
         {
@@ -793,6 +923,11 @@
               "repo": "sapphirerhodonite/cemu",
               "assetPattern": "^Cemu\\.DualScreen\\.[\\d.]+\\.apk$"
             }
+          },
+          "obtainium": {
+            "url": "https://github.com/sapphirerhodonite/cemu",
+            "author": "sapphirerhodonite",
+            "additionalSettings": "{\"apkFilterRegEx\":\"^Cemu\\\\.DualScreen\\\\.[\\\\d.]+\\\\.apk$\"}"
           }
         },
         {
@@ -808,6 +943,11 @@
               "repo": "azahar-emu/azahar",
               "assetPattern": "^azahar-android-vanilla-[\\d.]+\\.apk$"
             }
+          },
+          "obtainium": {
+            "url": "https://github.com/azahar-emu/azahar",
+            "author": "azahar-emu",
+            "additionalSettings": "{\"apkFilterRegEx\":\"^azahar-android-vanilla-[\\\\d.]+\\\\.apk$\"}"
           }
         },
         {
@@ -823,6 +963,11 @@
               "repo": "rfandango/azahar-rf",
               "assetPattern": "^azahar-rf-[0-9a-f]+\\.apk$"
             }
+          },
+          "obtainium": {
+            "url": "https://github.com/rfandango/azahar-rf",
+            "author": "rfandango",
+            "additionalSettings": "{\"apkFilterRegEx\":\"^azahar-rf-[0-9a-f]+\\\\.apk$\"}"
           }
         },
         {
@@ -838,6 +983,11 @@
               "repo": "zFitness/nx2arm",
               "assetPattern": "^nx2arm-v[\\w.-]+\\.apk$"
             }
+          },
+          "obtainium": {
+            "url": "https://github.com/zFitness/nx2arm",
+            "author": "zFitness",
+            "additionalSettings": "{\"apkFilterRegEx\":\"^nx2arm-v[\\\\w.-]+\\\\.apk$\"}"
           }
         },
         {
@@ -853,6 +1003,11 @@
               "repo": "aidencantcode/SwitchUNative",
               "assetPattern": "^SwitchUNative-[\\d.]+\\.apk$"
             }
+          },
+          "obtainium": {
+            "url": "https://github.com/aidencantcode/SwitchUNative",
+            "author": "aidencantcode",
+            "additionalSettings": "{\"apkFilterRegEx\":\"^SwitchUNative-[\\\\d.]+\\\\.apk$\"}"
           }
         },
         {
@@ -868,6 +1023,11 @@
               "repo": "MisterAlex95/Xrecomp",
               "assetPattern": "^xrecomp-v[\\d.]+\\.apk$"
             }
+          },
+          "obtainium": {
+            "url": "https://github.com/MisterAlex95/Xrecomp",
+            "author": "MisterAlex95",
+            "additionalSettings": "{\"apkFilterRegEx\":\"^xrecomp-v[\\\\d.]+\\\\.apk$\"}"
           }
         },
         {
@@ -886,6 +1046,12 @@
               "source": "Codeberg",
               "apk": "standard\\.apk$"
             }
+          },
+          "obtainium": {
+            "url": "https://git.eden-emu.dev/eden-emu/eden",
+            "author": "eden-emu",
+            "additionalSettings": "{\"apkFilterRegEx\":\"standard\\\\.apk$\"}",
+            "overrideSource": "Codeberg"
           }
         },
         {
@@ -900,6 +1066,11 @@
               "repo": "Vita3K/Vita3K-builds",
               "assetPattern": "^vita3k-\\d+-[0-9a-f]+-android\\.apk$"
             }
+          },
+          "obtainium": {
+            "url": "https://github.com/Vita3K/Vita3K-builds",
+            "author": "Vita3K",
+            "additionalSettings": "{\"apkFilterRegEx\":\"^vita3k-\\\\d+-[0-9a-f]+-android\\\\.apk$\"}"
           }
         },
         {
@@ -915,6 +1086,11 @@
               "repo": "RPCSX/rpcsx-ui-android",
               "assetPattern": "^rpcsx-release\\.apk$"
             }
+          },
+          "obtainium": {
+            "url": "https://github.com/RPCSX/rpcsx-ui-android",
+            "author": "RPCSX",
+            "additionalSettings": "{\"apkFilterRegEx\":\"^rpcsx-release\\\\.apk$\"}"
           }
         },
         {
@@ -930,6 +1106,11 @@
               "repo": "brunodev85/winlator",
               "assetPattern": "^Winlator_[\\d.]+\\.apk$"
             }
+          },
+          "obtainium": {
+            "url": "https://github.com/brunodev85/winlator",
+            "author": "brunodev85",
+            "additionalSettings": "{\"apkFilterRegEx\":\"^Winlator_[\\\\d.]+\\\\.apk$\"}"
           }
         },
         {
@@ -944,6 +1125,11 @@
               "repo": "rafaelvcaetano/melonDS-android",
               "assetPattern": "^app-gitHub-prod-release\\.apk$"
             }
+          },
+          "obtainium": {
+            "url": "https://github.com/rafaelvcaetano/melonDS-android",
+            "author": "rafaelvcaetano",
+            "additionalSettings": "{\"apkFilterRegEx\":\"^app-gitHub-prod-release\\\\.apk$\"}"
           }
         },
         {
@@ -959,6 +1145,11 @@
               "repo": "SapphireRhodonite/WatermelonDS",
               "assetPattern": "^WatermelonDS-[\\d.]+\\.apk$"
             }
+          },
+          "obtainium": {
+            "url": "https://github.com/SapphireRhodonite/WatermelonDS",
+            "author": "SapphireRhodonite",
+            "additionalSettings": "{\"apkFilterRegEx\":\"^WatermelonDS-[\\\\d.]+\\\\.apk$\"}"
           }
         },
         {
@@ -974,6 +1165,11 @@
               "repo": "igawa6/peanuts-native",
               "assetPattern": "^PeanutsNative-[\\d.]+\\.apk$"
             }
+          },
+          "obtainium": {
+            "url": "https://github.com/igawa6/peanuts-native",
+            "author": "igawa6",
+            "additionalSettings": "{\"apkFilterRegEx\":\"^PeanutsNative-[\\\\d.]+\\\\.apk$\"}"
           }
         },
         {
@@ -989,6 +1185,10 @@
               "page": "https://pokedaisy.com/"
             },
             "obtainium": "https://gitlab.com/pokedaisy/pokedaisy"
+          },
+          "obtainium": {
+            "url": "https://gitlab.com/pokedaisy/pokedaisy",
+            "author": "pokedaisy"
           }
         }
       ]
@@ -1010,6 +1210,11 @@
               "repo": "tailscale/tailscale-android",
               "assetPattern": "^tailscale-android-universal-[\\d.]+\\.apk$"
             }
+          },
+          "obtainium": {
+            "url": "https://github.com/tailscale/tailscale-android",
+            "author": "tailscale",
+            "additionalSettings": "{\"apkFilterRegEx\":\"^tailscale-android-universal-[\\\\d.]+\\\\.apk$\"}"
           }
         },
         {
@@ -1092,6 +1297,11 @@
               "assetPattern": "^com\\.x8bit\\.bitwarden\\.apk$",
               "tagPattern": "-bwpm$"
             }
+          },
+          "obtainium": {
+            "url": "https://github.com/bitwarden/android",
+            "author": "bitwarden",
+            "additionalSettings": "{\"apkFilterRegEx\":\"^com\\\\.x8bit\\\\.bitwarden\\\\.apk$\"}"
           }
         },
         {
@@ -1148,5 +1358,10 @@
     "updates.signal.org",
     "get.videolan.org",
     "pokedaisy.com"
-  ]
+  ],
+  "obtainium": {
+    "app": "obtainium",
+    "package": "dev.imranr.obtainium",
+    "label": "Manage all GitHub and GitLab apps with Obtainium"
+  }
 }

@@ -15,7 +15,10 @@ import dev.bootible.android.core.Phase
 import dev.bootible.android.core.SELF_CHECK_EVERY_MS
 import dev.bootible.android.core.SelfUpdate
 import dev.bootible.android.core.Source
+import dev.bootible.android.core.ObtainiumApp
 import dev.bootible.android.core.identifyDevice
+import dev.bootible.android.core.obtainiumApps
+import dev.bootible.android.core.obtainiumLink
 import dev.bootible.android.core.planJobs
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -68,6 +71,19 @@ class SetupModel(private val graph: Graph) : ViewModel() {
     var storeLastOpened by mutableStateOf<String?>(null)
         private set
     var storeProblem by mutableStateOf<String?>(null)
+        private set
+
+    /** Obtainium's one setting: it is handed the chosen apps it can follow. */
+    var seedObtainium by mutableStateOf(true)
+        private set
+
+    /** The apps chosen for the last run: what Obtainium is handed. */
+    private var handed by mutableStateOf(emptyList<CatalogApp>())
+
+    /** The hand-over link has been opened in Obtainium, where Continue adds the apps. */
+    var obtainiumOpened by mutableStateOf(false)
+        private set
+    var obtainiumProblem by mutableStateOf<String?>(null)
         private set
 
     private var storeWatch: Job? = null
@@ -133,6 +149,37 @@ class SetupModel(private val graph: Graph) : ViewModel() {
         keepPending(storePending intersect settled)
     }
 
+    fun toggleObtainiumSeed() {
+        seedObtainium = !seedObtainium
+    }
+
+    /** What Obtainium is handed once a run is over: the apps chosen for it that
+     *  Obtainium can follow. Nothing while the setting is off, when Obtainium was
+     *  not chosen or is not on the device, or when it would be handed only itself. */
+    private fun handover(): List<ObtainiumApp> {
+        val obtainium = catalog.obtainium ?: return emptyList()
+        if (phase != Phase.Done || !seedObtainium || handed.none { it.id == obtainium.app }) return emptyList()
+        if (graph.installed.versionOf(obtainium.packageName) == null) return emptyList()
+        val list = obtainiumApps(handed, facts.abis)
+        return if (list.any { it.id != obtainium.packageName }) list else emptyList()
+    }
+
+    /** How many apps Obtainium is offered; 0 when there is nothing to hand over. */
+    val obtainiumCount: Int get() = handover().size
+
+    /** Open the list in Obtainium: only ever from its own button. */
+    fun giveToObtainium() {
+        val obtainium = catalog.obtainium ?: return
+        val list = handover()
+        if (list.isEmpty()) return
+        if (graph.obtainium.open(obtainium.packageName, obtainiumLink(list))) {
+            obtainiumOpened = true
+            obtainiumProblem = null
+        } else {
+            obtainiumProblem = "Obtainium couldn't be opened. Open it once yourself, then try again."
+        }
+    }
+
     private fun isStoreApp(app: CatalogApp): Boolean = app.android.source is Source.Play
 
     private fun has(app: CatalogApp): Boolean =
@@ -189,6 +236,7 @@ class SetupModel(private val graph: Graph) : ViewModel() {
         if (phase != Phase.Choosing || storePending.isEmpty()) return
         runOrder = emptyList()
         statuses.clear()
+        handed = emptyList()
         listStoreApps(catalog.apps.filter { it.id in storePending })
         phase = Phase.Done
     }
@@ -205,6 +253,9 @@ class SetupModel(private val graph: Graph) : ViewModel() {
         runOrder = jobs.map { it.app }
         statuses.clear()
         jobs.forEach { statuses[it.app.id] = AppStatus.Waiting }
+        handed = chosenApps
+        obtainiumOpened = false
+        obtainiumProblem = null
         listStoreApps(chosenApps.filter(::isStoreApp))
         keepPending(storeApps.filterNot(::has).map { it.id }.toSet())
         if (jobs.isEmpty()) {

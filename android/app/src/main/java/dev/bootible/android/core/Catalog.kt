@@ -17,6 +17,8 @@ data class Catalog(
     val devices: List<DeviceSpec> = emptyList(),
     val vendors: Map<String, VendorInfo> = emptyMap(),
     val vendorPageHosts: List<String> = emptyList(),
+    /** Obtainium in this catalog; null in one that does not name it. */
+    val obtainium: ObtainiumInfo? = null,
 ) {
     val apps: List<CatalogApp> get() = groups.flatMap { it.apps }
 
@@ -61,6 +63,8 @@ data class CatalogApp(
     /** Uses the second screen (DS, 3DS and Wii U emulators). */
     val dualScreen: Boolean = false,
     val android: AndroidInstall,
+    /** How Obtainium follows it, when Obtainium is given it. */
+    val obtainium: ObtainiumFollowed? = null,
 )
 
 @Serializable
@@ -132,6 +136,26 @@ data class AdbDetect(
 
 @Serializable
 data class VendorInfo(val name: String, val settingsPackage: String)
+
+/** Obtainium in the catalog, and the name of its one setting. */
+@Serializable
+data class ObtainiumInfo(
+    /** Its catalog id. */
+    val app: String,
+    @SerialName("package") val packageName: String,
+    val label: String,
+)
+
+/** Where Obtainium follows an app, as obtainiumFollowed in core's obtainium.ts. */
+@Serializable
+data class ObtainiumFollowed(
+    val url: String,
+    val author: String,
+    /** Obtainium's per-app settings, as JSON text. `{abi}` in it stands for the
+     *  device's processor type. */
+    val additionalSettings: String? = null,
+    val overrideSource: String? = null,
+)
 
 /** The export schema this app reads. */
 const val CATALOG_SCHEMA = 2

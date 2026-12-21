@@ -23,6 +23,7 @@ import dev.bootible.android.core.InstalledVersion
 import dev.bootible.android.ui.MainActivity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.RuleChain
@@ -127,6 +128,39 @@ class MainScreenTest {
     }
 
     @Test
+    fun obtainiumIsHandedTheChosenAppsFromItsOwnButton() {
+        compose.onNodeWithTag("obtainium-seed").assertIsOn()
+        choose("shizuku")
+        compose.onNodeWithTag("install").performClick()
+        waitForText("summary", "0 to go")
+        compose.onNodeWithTag("obtainium-note").assertTextContains("2 of your apps", substring = true)
+        // Nothing opens by itself.
+        assertEquals(emptyList<String>(), world.handedToObtainium)
+
+        compose.onNodeWithTag("obtainium-give").performClick()
+        compose.waitForIdle()
+        val link = world.handedToObtainium.single()
+        assertTrue(link, link.startsWith("obtainium://apps/"))
+        assertTrue(link, link.contains("dev.imranr.obtainium") && link.contains("moe.shizuku.privileged.api"))
+        compose.onNodeWithTag("obtainium-note").assertTextContains("Tap Continue in Obtainium", substring = true)
+    }
+
+    @Test
+    fun obtainiumIsHandedNothingWithItsSettingOffOrOnlyItself() {
+        // Only Obtainium chosen: there is nothing to hand it.
+        compose.onNodeWithTag("install").performClick()
+        waitForText("summary", "0 to go")
+        compose.onNodeWithTag("obtainium-handover").assertDoesNotExist()
+
+        compose.onNodeWithTag("back-to-apps").performClick()
+        compose.onNodeWithTag("obtainium-seed").performClick().assertIsOff()
+        choose("shizuku")
+        compose.onNodeWithTag("install").performClick()
+        waitForText("summary", "0 to go")
+        compose.onNodeWithTag("obtainium-handover").assertDoesNotExist()
+    }
+
+    @Test
     fun playStoreAppsComeInOneListAfterTheRest() {
         choose("chrome")
         choose("discord")
@@ -220,13 +254,18 @@ class MainScreenTest {
         // The first app takes focus by itself.
         leaveTouchMode()
         waitForFocus("app:obtainium")
+        // Obtainium is ticked, so its own setting is the next row down.
         compose.onNodeWithTag("app:obtainium").performKeyInput { pressKey(Key.DirectionDown) }
+        compose.onNodeWithTag("obtainium-seed").assertIsFocused()
+        compose.onNodeWithTag("obtainium-seed").performKeyInput { pressKey(Key.DirectionDown) }
         compose.onNodeWithTag("app:fdroid").assertIsFocused()
         compose.onNodeWithTag("app:fdroid").performKeyInput { pressKey(Key.ButtonA) }
         compose.onNodeWithTag("app:fdroid").assertIsOn()
         compose.onNodeWithTag("app:fdroid").performKeyInput { pressKey(Key.DirectionCenter) }
         compose.onNodeWithTag("app:fdroid").assertIsOff()
         compose.onNodeWithTag("app:fdroid").performKeyInput { pressKey(Key.DirectionUp) }
+        compose.onNodeWithTag("obtainium-seed").assertIsFocused()
+        compose.onNodeWithTag("obtainium-seed").performKeyInput { pressKey(Key.DirectionUp) }
         compose.onNodeWithTag("app:obtainium").assertIsFocused()
     }
 
