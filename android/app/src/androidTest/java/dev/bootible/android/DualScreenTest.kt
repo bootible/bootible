@@ -16,6 +16,7 @@ import dev.bootible.android.core.InstalledVersion
 import dev.bootible.android.core.LinkAnswer
 import dev.bootible.android.core.ProfileSummary
 import dev.bootible.android.core.SavedProfile
+import dev.bootible.android.core.SignInRow
 import dev.bootible.android.ui.MainActivity
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -104,6 +105,7 @@ class DualScreenTest {
                 ),
             ),
         )
+        world.signIns = Fetched.Ok(listOf(SignInRow("device:d-1", "bootible on AYN Thor", "", current = true)))
         world.linkAnswer = LinkAnswer.Approved("tok-1", "u@example.com")
         // Signed in: the saved profiles come up here, and the second screen describes one.
         compose.waitUntil(15_000) { companionHas("companion-profile", "Thor main") }
@@ -114,6 +116,10 @@ class DualScreenTest {
         compose.onNode(hasText("Set the fan mode") and hasAnyAncestor(hasTestTag("companion"))).assertExists()
         // The detail is over there, so the row here keeps to its one line.
         assertEquals(0, compose.onAllNodes(hasText("Needs a PC: Set the fan mode", substring = true)).fetchSemanticsNodes().size)
+
+        // Where the account is signed in is over there too, once.
+        compose.waitUntil(10_000) { companionHas("sign-in:device:d-1", "This device") }
+        assertEquals(1, compose.onAllNodes(hasTestTag("signed-in-on")).fetchSemanticsNodes().size)
 
         compose.onNodeWithTag("profile:p-thor").performClick()
         compose.waitUntil(10_000) { companionHas("companion-summary", "2 apps chosen") }

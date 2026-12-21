@@ -1,5 +1,9 @@
 package dev.bootible.android.core
 
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import kotlinx.coroutines.delay
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -68,6 +72,9 @@ interface AccountApi {
     /** One saved profile with its choices. */
     suspend fun profile(token: String, id: String): Fetched<SavedProfile>
 
+    /** Everywhere the account is signed in: browsers, PC apps and handhelds. */
+    suspend fun signIns(token: String): Fetched<List<SignInRow>>
+
     /** The address the phone opens to answer. */
     fun phoneAddress(link: LinkStart): String
 }
@@ -101,6 +108,35 @@ sealed interface SignInState {
 }
 
 private val accountJson = Json { ignoreUnknownKeys = true }
+
+/** One place the account is signed in. `current` is the sign-in that asked: this device. */
+@Serializable
+data class SignInRow(
+    val id: String,
+    val device: String = "Unknown device",
+    val lastUsedAt: String = "",
+    val current: Boolean = false,
+)
+
+@Serializable
+private data class SignInsBody(val signIns: List<SignInRow>)
+
+/** The account's sign-ins in the server's order. Null when the text is not a list of them. */
+fun parseSignIns(text: String): List<SignInRow>? =
+    runCatching { accountJson.decodeFromString(SignInsBody.serializer(), text) }.getOrNull()?.signIns
+
+private val LAST_USED_DAY = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH)
+
+/** "Last used today", "Last used yesterday" or "Last used 3 Dec 2026"; empty when the time can't be read. */
+fun lastUsedLine(lastUsedAt: String, now: Instant, zone: ZoneId): String {
+    val day = runCatching { Instant.parse(lastUsedAt).atZone(zone).toLocalDate() }.getOrNull() ?: return ""
+    val today = now.atZone(zone).toLocalDate()
+    return when {
+        !day.isBefore(today) -> "Last used today"
+        day == today.minusDays(1) -> "Last used yesterday"
+        else -> "Last used " + day.format(LAST_USED_DAY)
+    }
+}
 
 @Serializable
 private data class StartBody(val client: String, val device: String)

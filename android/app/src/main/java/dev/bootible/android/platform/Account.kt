@@ -11,6 +11,7 @@ import dev.bootible.android.core.LinkAnswer
 import dev.bootible.android.core.LinkStart
 import dev.bootible.android.core.ProfileSummary
 import dev.bootible.android.core.SavedProfile
+import dev.bootible.android.core.SignInRow
 import dev.bootible.android.core.StartAnswer
 import dev.bootible.android.core.TokenStore
 import dev.bootible.android.core.parseAccountToken
@@ -18,6 +19,7 @@ import dev.bootible.android.core.parseLinkAnswer
 import dev.bootible.android.core.parseLinkStart
 import dev.bootible.android.core.parseProfileList
 import dev.bootible.android.core.parseSavedProfile
+import dev.bootible.android.core.parseSignIns
 import dev.bootible.android.core.startBody
 import dev.bootible.android.core.toJson
 import java.io.IOException
@@ -118,6 +120,9 @@ class HttpAccountApi(private val base: String) : AccountApi {
 
     override suspend fun profile(token: String, id: String): Fetched<SavedProfile> =
         read(token, "/api/profiles/${URLEncoder.encode(id, "UTF-8")}", ::parseSavedProfile)
+
+    override suspend fun signIns(token: String): Fetched<List<SignInRow>> =
+        read(token, "/api/device/sign-ins", ::parseSignIns)
 
     override fun phoneAddress(link: LinkStart): String = "$base/link/${link.id}"
 }
