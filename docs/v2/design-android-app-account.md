@@ -1,0 +1,180 @@
+---
+description: Design for signing in to a bootible account inside the on-device Android app by scanning a QR code with a phone, then loading a saved profile and running the parts of it a device can do for itself
+tags: [bootible, v2, design, android, on-device, accounts, sign-in, qr, profiles, api]
+audience: { human: 50, agent: 50 }
+purpose: { design: 90, plan: 10 }
+---
+
+# The Android app: sign in and load a saved profile
+
+*Status: PROPOSED, 21 Dec 2026. Nothing here is built. The choices marked "my call" and the list under [Decisions needed](#decisions-needed) are Gavin's to settle before any code.*
+
+## Intent
+
+A person builds a profile for their Android handheld in the bootible app on their PC and saves it to their account. Later, holding the handheld with no PC near, they open the bootible app on it, sign in without typing, pick that profile and run it.
+
+Today the app on the handheld has no account and no profiles (`android/app/src/main/java/dev/bootible/android/ui/`: a list of apps to tick, an install progress screen, a Play Store list). It also lays its app list out differently from the PC app, so the two read as different products.
+
+## Goals
+
+- Signing in needs no typing on the handheld: the app shows a QR code, a phone scans it, the person signs in and approves on the phone.
+- The app lists the account's saved profiles for Android handhelds. One press loads a profile's choices into the app list.
+- The app runs every part of the profile a device can do for itself, and names each part it cannot, with the reason.
+- The app list has the same groups, the same words and the same choices as the PC app's Android list.
+- The app still works with no account, exactly as it does now.
+
+## Non-goals
+
+- Making, changing or saving a profile on the handheld. The PC app stays the place profiles are made. Ticks changed on the handheld apply to that run only.
+- Doing what Android only allows over a cable (see [What a device can do for itself](#what-a-device-can-do-for-itself)).
+- Passkeys inside the app. They belong to the phone page, which this design reuses.
+- A full account session on the handheld.
+
+## Anti-goals
+
+- **Typing on the handheld.** No email, password, code, passphrase or address.
+- **A password or key the server can read.** Saved passwords and file keys stay locked with the sync key.
+- **A failure that only means "this needs a PC".** A part the device cannot do is a skip with its reason, never a failure.
+
+## How it works for the person
+
+1. On the handheld, in the bootible app: **Use a saved profile**.
+2. The app shows a QR code and four characters, for example `7KQ2`, with "Scan this with your phone".
+3. The phone opens the link, signs in if it is not signed in, and asks: "The bootible app on an AYN Thor wants to read your saved profiles. Does it show 7KQ2?" with **Yes, allow** and **No**.
+4. The app changes by itself to the list of profiles, under "Signed in as <email>".
+5. One press on a profile loads it. The app list shows the profile's apps ticked, and a line says how much of the profile this device can do, for example "12 apps and Obtainium. 4 settings need the bootible app on a PC."
+6. **Install** runs it. The result lists each part: done, skipped with its reason, or failed with its reason.
+
+Next time the app is opened it is still signed in, and the profile list is one press away.
+
+## Design
+
+### Signing in: the link request, reused
+
+The setup page already signs a handheld in this way (`design-web-signin.md`): `POST /api/link`, the phone pages at `/link/<id>`, and `GET /api/link/<id>` to collect. The app uses the same three calls and the same phone pages. Nothing new is added to the account system.
+
+Three changes to the API:
+
+| Change | Why |
+|---|---|
+| The link routes accept a request with no `Origin` header | They refuse it today (`originAllowed` returns false for none). A browser always sends one, and the allowed-origin rule still applies to it. An app sends none. The rule protects a browser's user from another website; it never stopped a program, which can send any header |
+| Start says what is asking: `{"client":"android","device":"AYN Thor"}` | So the phone's approve page names the device, and the account space can list it |
+| A second kind of token: a **device token** | See below |
+
+The app draws the QR code itself. It has no QR encoder today, so one small library is added (ZXing's core is the usual choice; the version is checked when it is built).
+
+### What the handheld holds
+
+A **device token**: a random value whose hash is held in D1 against the account, like the profile-reading token, with these differences.
+
+| | Setup page's token | App's device token |
+|---|---|---|
+| Reads | profiles | profiles; in the second slice, the account's files |
+| Writes | nothing | nothing |
+| Lasts | one hour | 30 days from its last use *(my call)* |
+| Kept | in the page's memory | in the app's own storage, encrypted with a key in the Android Keystore |
+| Ended by | closing the tab | **Sign out** in the app, **Remove** in the account space, or a factory reset |
+
+The setup page's token is short because a browser may be on a borrowed device. The app is installed on the person's own handheld, and scanning a code each time they open it would be the kind of friction the project exists to remove. In exchange the token can still change nothing: no profile, no password, no key material, no account setting.
+
+The account space (`/account`, `design-account-space.md`) lists device tokens as "bootible on AYN Thor, last used <day>" with **Remove**.
+
+### From a profile to a run
+
+A saved profile holds the device, and the choices as `ui_json`. For an Android handheld the choices are an `AndroidConfig` (`packages/core/src/android-config.ts`).
+
+- The app reads the Android part of `ui_json` in one place, a new `core/Profile.kt`. It reads what it understands and ignores the rest, as the catalogue reader already does.
+- A profile is only as good as that reader. To stop the two drifting, `packages/core` writes one example profile as a fixture; a test in `packages/core` and a test in `android/` both read it and must agree on what it means. This is the pattern the catalogue export already uses (`android-export.test.ts`).
+- Profiles for another family (ROG Ally, Steam Deck) are listed, disabled, with "This one is for a ROG Ally." A profile for another Android handheld is offered, with a line saying which device it was made for.
+- An app the profile names that this build of the catalogue does not have is listed as skipped: "Not in this version of bootible. Update the app."
+
+### What a device can do for itself
+
+Read from `packages/core/src/android-plan.ts`, which is what the PC app runs over the cable.
+
+| Part of a profile | On the device | How, or why not |
+|---|---|---|
+| Apps from GitHub, F-Droid, a maker's site | Yes | The app does this today |
+| Play Store apps from the catalogue | Yes | The Play Store list, today |
+| Play Store apps of the person's own (`storeApps`) | Yes | Added to the same list |
+| Obtainium: the chosen apps and the person's own links | Yes | The PC step opens an Obtainium link on the device; an app can open the same link. The "already given" stamp is kept in the app's own storage, not in `/sdcard/.bootible` |
+| An app the person brings the APK for (EmuDeck, ES-DE) | Yes | First slice: **Choose APK…** opens Android's file picker. Second slice: fetched from the account (see below) |
+| Auto-rotate | Yes, with a permission | A standard Android setting. Needs "Modify system settings", which the person allows once on a system screen |
+| ES-DE rules for EmuDeck's builds | Yes, with a permission | A file in the ES-DE folder. Needs "All files access", allowed once on a system screen |
+| Child-process limit | No | A global setting. Android lets no installed app change it; only the cable can |
+| AYN performance mode, fan mode, controller layout | No | AYN's own keys in system settings. Android lets an app write only its standard keys |
+| Dual-screen layout in Azahar | No *(not checked)* | The PC step changes Azahar's own files. Android keeps one app out of another's files. Marked no until read on a device |
+| Cocoon backgrounds | No | The pictures are files on the PC; a profile holds their paths, not the pictures |
+
+The "No" rows are shown together under **Needs a PC**, each with its reason and the same wording the PC app uses for the step. The first slice does the plain "Yes" rows; the two "with a permission" rows are the third slice, because each adds a system permission screen and should be tried on a real device first.
+
+### Files kept in the account (second slice)
+
+EmuDeck's and ES-DE's APKs can already be kept in the account, encrypted (`docs/v2/cloud/design-account-files.md`). Two things stand between the handheld and them:
+
+- Each file's key is locked with the sync key, which only the sync passphrase opens.
+- The device token cannot read files.
+
+Both are solved the way saved passwords already are for the setup page. The app makes a one-time key pair and puts the public half in the QR address. After **Yes, allow**, the phone asks **Send your saved files' keys too?**, takes the sync passphrase, opens each file's key and locks them again for the handheld. The server passes the bundle on and cannot open it. The device token gains two reads: `GET /api/files` and `GET /api/files/<id>/chunks/<index>`. The app then fetches the chunks, decrypts them and installs the APK.
+
+The handheld keeps the file keys in its Keystore-encrypted storage so it does not need the phone again for the same files.
+
+### The same app list
+
+The PC app's Android list was regrouped in alpha.11. The handheld app reads the same catalogue export but draws it its own way. To close the gap:
+
+- The export already carries which app sits under which (`android.under`) and which apps the person brings (`android.source.kind` is `byo`). The app draws ES-DE Companion as a tick box under ES-DE, and a "You bring the APK" run inside a group.
+- Obtainium's row carries "Manage all GitHub and GitLab apps with Obtainium".
+- The words for groups, notes and reasons come from the export, not from strings written a second time in Kotlin.
+
+This part needs no account and can ship on its own.
+
+### Cross-cutting
+
+- **Signed out.** Everything works as today. **Use a saved profile** is the only thing that needs an account.
+- **Offline or the API down.** The app says it could not reach bootible and offers the unsigned list. A profile loaded earlier is kept on the device and can be run again.
+- **Token ended.** The app shows the QR code again, with "You were signed out of this device."
+- **Controller and two screens.** The QR view, the profile list and the Needs a PC list follow `DESIGN.md` and `docs/v2/standards/ui-ux-standards.md`, and the controller rules the app already has. On a two-screen device the QR code is on the top screen.
+- **Staging.** A staging build of the app talks to the staging API and is signed in separately.
+
+## Trust
+
+The two weaknesses of scan-to-sign-in are the ones in `design-web-signin.md`, and the same limits apply: the four characters on both screens, and "Signed in as <email>" on both.
+
+What is new here:
+
+- **A token that lasts.** A lost or sold handheld that was not reset can read the account's profiles until the token is removed. Profile choices hold no passwords; they can hold a device name, SSH public keys and a Wi-Fi name. **Remove** in the account space ends it from anywhere.
+- **File keys on the handheld (second slice).** Whoever can read the app's storage on an unlocked, rooted handheld can read the keys of files the person already owns and has on that handheld.
+- **An app can forge any header.** Accepting no `Origin` gives a program nothing it did not already have. What guards the link routes is the secret the asker keeps and the person's approval on the phone.
+
+## Trade-offs
+
+- **Read-only on the handheld.** A person who changes their mind on the device cannot save it. It keeps the token harmless and the first slice small.
+- **A second reader of profiles, in Kotlin.** The shared fixture limits the drift; it does not remove it.
+- **Some of a profile always needs a PC.** The app says so plainly instead of pretending.
+
+## Alternatives considered
+
+- **The app signs in with a full session, like the PC app.** It could then save profiles and open the sync key. It would also mean typing a sync passphrase on the handheld, and a lost device holding a session that can change the account. Not chosen.
+- **Run the "needs a PC" settings on the device through Wireless debugging or Shizuku.** The app would pair with the device's own debugging service and get the cable's powers. It works on some devices, needs Developer options turned on by hand, and is fragile across Android versions. Worth its own research; not part of this.
+- **Open bootible.dev in the handheld's browser.** The setup page makes no script for Android and a web page cannot install an app.
+- **The short code** ("Send to my handheld", `design-web-builder.md`). Needs no account, and is still not built. It would carry choices but not files.
+
+## Decisions needed
+
+1. **How long the handheld stays signed in.** I suggest 30 days from last use, ended early by **Sign out** or **Remove**. The other choice is one hour, like the setup page, which means scanning a code nearly every time.
+2. **Read-only on the handheld.** I suggest yes for now: profiles are loaded and run, never saved from the device.
+3. **Order.** I suggest: (a) the same app list, which needs no account; (b) sign in, profile list, load and run, with **Choose APK…** for brought apps; (c) files from the account; (d) auto-rotate and the ES-DE rules, each behind its permission.
+4. **Another Android handheld's profile.** I suggest offering it with a line naming the device it was made for, since most of a profile is the app list.
+
+## Verified and not
+
+Read in the code on 21 Dec 2026: the link routes and their origin rule (`packages/api/src/link/routes.ts`, `packages/api/src/sightings/worker.ts`), what a saved profile and an `AndroidConfig` hold (`packages/core/src/cloud-sync-run.ts`, `android-config.ts`), each step the PC runs and the command it sends (`android-plan.ts`), the handheld app's screens, installer and permissions (`android/app/src/main/`), and that the handheld app has no account code.
+
+Not verified:
+
+- That Android refuses an installed app writing AYN's own settings keys on the Thor's firmware. This is Android's documented rule, not something tried on the device.
+- How the PC step changes Azahar's screens, and whether an installed app could do the same.
+- That Obtainium accepts its link from another app the same way it does from the cable.
+- That "All files access" reaches the ES-DE folder on an SD card as well as on built-in storage.
+- Which part of `ui_json` holds the Android choices in a profile saved by today's PC app; the fixture settles it.
