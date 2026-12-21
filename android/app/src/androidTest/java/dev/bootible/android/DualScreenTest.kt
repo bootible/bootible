@@ -12,7 +12,9 @@ import androidx.compose.ui.test.performScrollToKey
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.bootible.android.core.InstalledVersion
+import dev.bootible.android.core.LinkAnswer
 import dev.bootible.android.ui.MainActivity
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -70,6 +72,25 @@ class DualScreenTest {
             .assertTextContains("Installed")
         compose.onNodeWithTag("stop").assertDoesNotExist()
         compose.onNodeWithTag("back-to-apps").assertExists()
+    }
+
+    @Test
+    fun theQrCodeIsOnTheSecondScreenWhileSigningIn() {
+        compose.waitUntil(10_000) { compose.activity.screenRoles?.companion != null }
+        compose.onNodeWithTag("use-saved-profile").performClick()
+        compose.waitUntil(10_000) { companionHas("companion-signin", "Scan this") }
+        // This screen keeps the characters and Cancel, and says where the code is.
+        compose.onNodeWithTag("signin-code").assertTextContains("7KQ2")
+        compose.onNodeWithTag("qr-on-companion").assertExists()
+        compose.onNodeWithTag("signin-cancel").assertExists()
+        // One QR code, and it is on the second screen.
+        assertEquals(1, compose.onAllNodes(hasTestTag("signin-qr")).fetchSemanticsNodes().size)
+        compose.onNode(hasTestTag("signin-qr") and hasAnyAncestor(hasTestTag("companion"))).assertExists()
+
+        world.linkAnswer = LinkAnswer.Approved("tok-1", "u@example.com")
+        compose.waitUntil(15_000) { companionHas("companion-summary", "1 app chosen") }
+        compose.onNodeWithTag("signed-in-as").assertTextContains("u@example.com")
+        assertEquals(0, compose.onAllNodes(hasTestTag("signin-qr")).fetchSemanticsNodes().size)
     }
 
     @Test

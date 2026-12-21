@@ -38,10 +38,14 @@ fun decideScreenRoles(displays: List<DisplayFact>, activityDisplay: Int): Screen
 }
 
 /** What the companion screen shows for the current phase. */
-enum class CompanionView { ChoiceSummary, Progress }
+enum class CompanionView { ChoiceSummary, SignIn, Progress }
 
-fun companionViewFor(phase: Phase): CompanionView =
-    if (phase == Phase.Choosing) CompanionView.ChoiceSummary else CompanionView.Progress
+/** `signingIn`: the sign-in page is up, which only happens while choosing. */
+fun companionViewFor(phase: Phase, signingIn: Boolean = false): CompanionView = when {
+    phase != Phase.Choosing -> CompanionView.Progress
+    signingIn -> CompanionView.SignIn
+    else -> CompanionView.ChoiceSummary
+}
 
 /** Where the app is: choosing apps, installing them, or finished. */
 enum class Phase { Choosing, Running, Done }

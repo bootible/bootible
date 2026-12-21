@@ -64,6 +64,7 @@ fun MainScreen(model: SetupModel, companion: Boolean, onAllowInstalls: () -> Uni
     BackHandler(enabled = model.phase == Phase.Done) { model.backToChoosing() }
     // While installing, B does nothing: Stop is a button, so it can't happen by accident.
     BackHandler(enabled = model.phase == Phase.Running) {}
+    val signingIn = model.signingIn && model.phase == Phase.Choosing
     Column(
         Modifier
             .fillMaxSize()
@@ -72,7 +73,7 @@ fun MainScreen(model: SetupModel, companion: Boolean, onAllowInstalls: () -> Uni
             .padding(horizontal = 24.dp, vertical = 16.dp),
     ) {
         when (model.phase) {
-            Phase.Choosing -> ChooseScreen(model, onAllowInstalls)
+            Phase.Choosing -> if (signingIn) SignInScreen(model, companion) else ChooseScreen(model, onAllowInstalls)
             Phase.Running -> ProgressScreen(model, compact = companion)
             Phase.Done ->
                 if (model.storeApps.isEmpty()) ProgressScreen(model, compact = companion)
@@ -153,6 +154,7 @@ private fun ColumnScope.ChooseScreen(model: SetupModel, onAllowInstalls: () -> U
     val first = remember { FocusRequester() }
     val firstId = model.catalog.apps.firstOrNull()?.id
     Header(model)
+    AccountBar(model)
     SelfUpdateBar(model)
     StoreReminder(model)
     Spacer(Modifier.padding(top = 8.dp))

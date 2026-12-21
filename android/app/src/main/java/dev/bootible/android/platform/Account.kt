@@ -1,0 +1,149 @@
+package dev.bootible.android.platform
+
+import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import dev.bootible.android.core.AccountApi
+import dev.bootible.android.core.AccountToken
+import dev.bootible.android.core.LinkAnswer
+import dev.bootible.android.core.LinkStart
+import dev.bootible.android.core.StartAnswer
+import dev.bootible.android.core.TokenStore
+import dev.bootible.android.core.parseAccountToken
+import dev.bootible.android.core.parseLinkAnswer
+import dev.bootible.android.core.parseLinkStart
+import dev.bootible.android.core.startBody
+import dev.bootible.android.core.toJson
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/** A status and the body that came with it; the body only when the status is a success. */
+private class Reply(val status: Int, val text: String?)
+
+/**
+ * The account server over HTTPS. The app sends no Origin header and no cookie:
+ * what it holds is the request's secret, then its own token.
+ */
+class HttpAccountApi(private val base: String) : AccountApi {
+    private fun call(
+        path: String,
+        method: String = "GET",
+        headers: Map<String, String> = emptyMap(),
+        body: String? = null,
+    ): Reply {
+        val c = (URL("$base$path").openConnection() as HttpURLConnection).apply {
+            requestMethod = method
+            connectTimeout = 15_000
+            readTimeout = 30_000
+            setRequestProperty("User-Agent", "bootible")
+            for ((name, value) in headers) setRequestProperty(name, value)
+        }
+        try {
+            if (body != null) {
+                c.doOutput = true
+                c.setRequestProperty("Content-Type", "application/json")
+                c.outputStream.use { it.write(body.toByteArray()) }
+            }
+            val status = c.responseCode
+            if (status !in 200..299) return Reply(status, null)
+            return Reply(status, c.inputStream.bufferedReader().use { it.readText() })
+        } finally {
+            c.disconnect()
+        }
+    }
+
+    override suspend fun startLink(device: String): StartAnswer = withContext(Dispatchers.IO) {
+        try {
+            val reply = call("/api/link", method = "POST", body = startBody(device))
+            val link = reply.text?.let(::parseLinkStart)
+            if (link != null) StartAnswer.Started(link) else StartAnswer.Refused(reply.status)
+        } catch (e: IOException) {
+            StartAnswer.Unreachable
+        }
+    }
+
+    override suspend fun collect(link: LinkStart): LinkAnswer? = withContext(Dispatchers.IO) {
+        try {
+            call("/api/link/${link.id}", headers = mapOf("X-Link-Secret" to link.secret)).text?.let(::parseLinkAnswer)
+        } catch (e: IOException) {
+            null
+        }
+    }
+
+    override suspend fun signOut(token: String): Boolean = withContext(Dispatchers.IO) {
+        try {
+            val status = call(
+                "/api/device/sign-out",
+                method = "POST",
+                headers = mapOf("Authorization" to "Device $token"),
+            ).status
+            // 401: the server already stopped taking it, which is what signing out asks for.
+            status in 200..299 || status == 401
+        } catch (e: IOException) {
+            false
+        }
+    }
+
+    override fun phoneAddress(link: LinkStart): String = "$base/link/${link.id}"
+}
+
+/**
+ * The token, kept in the app's own storage and locked with a key that never
+ * leaves the Android Keystore. A copy of the app's files without the device is
+ * no use; a token that can't be unlocked reads as signed out.
+ */
+class KeystoreTokenStore(context: Context) : TokenStore {
+    private val prefs = context.getSharedPreferences("account", Context.MODE_PRIVATE)
+
+    private fun key(): SecretKey {
+        val store = KeyStore.getInstance(KEYSTORE).apply { load(null) }
+        (store.getKey(ALIAS, null) as? SecretKey)?.let { return it }
+        val spec = KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .build()
+        return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE).apply { init(spec) }.generateKey()
+    }
+
+    override fun load(): AccountToken? {
+        val iv = prefs.getString(IV, null) ?: return null
+        val sealed = prefs.getString(SEALED, null) ?: return null
+        return runCatching {
+            val cipher = Cipher.getInstance(TRANSFORM)
+            cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(TAG_BITS, Base64.decode(iv, Base64.NO_WRAP)))
+            parseAccountToken(String(cipher.doFinal(Base64.decode(sealed, Base64.NO_WRAP))))
+        }.getOrNull()
+    }
+
+    override fun save(token: AccountToken) {
+        val cipher = Cipher.getInstance(TRANSFORM)
+        cipher.init(Cipher.ENCRYPT_MODE, key())
+        val sealed = cipher.doFinal(token.toJson().toByteArray())
+        prefs.edit()
+            .putString(IV, Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
+            .putString(SEALED, Base64.encodeToString(sealed, Base64.NO_WRAP))
+            .apply()
+    }
+
+    override fun clear() {
+        prefs.edit().clear().apply()
+    }
+
+    private companion object {
+        const val KEYSTORE = "AndroidKeyStore"
+        const val ALIAS = "bootible-account"
+        const val TRANSFORM = "AES/GCM/NoPadding"
+        const val TAG_BITS = 128
+        const val IV = "iv"
+        const val SEALED = "sealed"
+    }
+}

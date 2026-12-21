@@ -2,13 +2,19 @@ package dev.bootible.android
 
 import android.content.Intent
 import androidx.test.platform.app.InstrumentationRegistry
+import dev.bootible.android.core.AccountApi
+import dev.bootible.android.core.AccountToken
 import dev.bootible.android.core.ArchiveInfo
 import dev.bootible.android.core.DeviceFacts
 import dev.bootible.android.core.Download
 import dev.bootible.android.core.InstallResult
 import dev.bootible.android.core.InstalledVersion
+import dev.bootible.android.core.LinkAnswer
+import dev.bootible.android.core.LinkStart
 import dev.bootible.android.core.PendingStoreApps
 import dev.bootible.android.core.Resolution
+import dev.bootible.android.core.StartAnswer
+import dev.bootible.android.core.TokenStore
 import dev.bootible.android.platform.InstallPermission
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
@@ -29,6 +35,21 @@ class FakeWorld(
     var hasPlayStore = true
     /** The Play Store list kept from before bootible started. */
     var pending = emptySet<String>()
+
+    /** The account server: what it says to a start, and to each ask after it. */
+    @Volatile
+    var startAnswer: StartAnswer = StartAnswer.Started(LINK)
+    @Volatile
+    var linkAnswer: LinkAnswer? = LinkAnswer.Waiting
+    /** The device names the app gave when it started a sign-in. */
+    val startedAs = mutableListOf<String>()
+    /** Whether the server can be reached to end a sign-in, and the tokens it ended. */
+    @Volatile
+    var signOutReaches = true
+    val signedOut = mutableListOf<String>()
+    /** What the device has kept: null is signed out. */
+    @Volatile
+    var kept: AccountToken? = null
 
     fun graph(): Graph {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
@@ -66,10 +87,38 @@ class FakeWorld(
                 }
             },
             deviceFacts = { facts },
+            account = object : AccountApi {
+                override suspend fun startLink(device: String): StartAnswer {
+                    startedAs += device
+                    return startAnswer
+                }
+
+                override suspend fun collect(link: LinkStart): LinkAnswer? = linkAnswer
+
+                override suspend fun signOut(token: String): Boolean {
+                    if (signOutReaches) signedOut += token
+                    return signOutReaches
+                }
+
+                override fun phoneAddress(link: LinkStart) = "https://api.example.invalid/link/${link.id}"
+            },
+            tokens = object : TokenStore {
+                override fun load() = kept
+
+                override fun save(token: AccountToken) {
+                    kept = token
+                }
+
+                override fun clear() {
+                    kept = null
+                }
+            },
         )
     }
 
     companion object {
+        /** A sign-in request that never runs out during a test. */
+        val LINK = LinkStart("0123456789abcdef0123456789abcdef", "7KQ2", "secret", Long.MAX_VALUE)
         val THOR = DeviceFacts("AYN Thor", "AYN", "1080x1920", listOf("arm64-v8a"), vendor = "ayn")
         val UNKNOWN = DeviceFacts("Pixel 7", "Google", "1080x2400", listOf("arm64-v8a"), vendor = null)
     }

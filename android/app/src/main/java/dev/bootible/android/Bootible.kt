@@ -2,6 +2,7 @@ package dev.bootible.android
 
 import android.content.Context
 import android.util.Log
+import dev.bootible.android.core.AccountApi
 import dev.bootible.android.core.ApkResolver
 import dev.bootible.android.core.AppInstaller
 import dev.bootible.android.core.Catalog
@@ -13,10 +14,13 @@ import dev.bootible.android.core.ObtainiumOpener
 import dev.bootible.android.core.PendingStoreApps
 import dev.bootible.android.core.SelfUpdater
 import dev.bootible.android.core.StoreOpener
+import dev.bootible.android.core.TokenStore
 import dev.bootible.android.core.parseCatalog
+import dev.bootible.android.platform.HttpAccountApi
 import dev.bootible.android.platform.HttpApkResolver
 import dev.bootible.android.platform.HttpDownloader
 import dev.bootible.android.platform.InstallPermission
+import dev.bootible.android.platform.KeystoreTokenStore
 import dev.bootible.android.platform.ObtainiumLinkOpener
 import dev.bootible.android.platform.PackageManagerApps
 import dev.bootible.android.platform.PackageSigning
@@ -39,6 +43,9 @@ class Graph(
     val permission: InstallPermission,
     val pendingStoreApps: PendingStoreApps,
     val deviceFacts: () -> DeviceFacts,
+    /** The bootible account server, and where this device keeps its sign-in. */
+    val account: AccountApi,
+    val tokens: TokenStore,
     /** bootible's own updates; null where it doesn't update itself (a build made
      *  on a PC, and the tests). */
     val selfUpdater: SelfUpdater? = null,
@@ -94,6 +101,8 @@ object Bootible {
             permission = SystemInstallPermission(context),
             pendingStoreApps = SavedStoreApps(context),
             deviceFacts = { readDeviceFacts(context, catalog, installed) },
+            account = HttpAccountApi(BuildConfig.API_BASE),
+            tokens = KeystoreTokenStore(context),
             selfUpdater = selfUpdater,
         )
     }

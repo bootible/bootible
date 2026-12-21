@@ -14,15 +14,21 @@ import dev.bootible.android.core.InstallResult
 import dev.bootible.android.core.Phase
 import dev.bootible.android.core.SELF_CHECK_EVERY_MS
 import dev.bootible.android.core.SelfUpdate
+import dev.bootible.android.core.SignInState
 import dev.bootible.android.core.Source
 import dev.bootible.android.core.ObtainiumApp
 import dev.bootible.android.core.identifyDevice
 import dev.bootible.android.core.obtainiumApps
 import dev.bootible.android.core.obtainiumLink
 import dev.bootible.android.core.planJobs
+import dev.bootible.android.core.signIn
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+
+/** Said after a sign-out the server never heard, so the person can end it from their account. */
+private const val SIGNED_OUT_HERE_ONLY =
+    "Signed out here. bootible couldn't be reached, so this device still shows in your account's sign-ins. Sign it out there too."
 
 /** How often to look for a Play Store app that has finished installing. */
 private const val STORE_CHECK_EVERY_MS = 2_000L
@@ -99,6 +105,61 @@ class SetupModel(private val graph: Graph) : ViewModel() {
 
     private var selfCheck: Job? = null
     private var lastSelfCheck = 0L
+
+    /** The name the phone's page shows for this device. */
+    val deviceName: String get() = device?.name ?: "${facts.manufacturer} ${facts.model}".trim()
+
+    /** The bootible account on this device: signed out, signing in, or signed in. */
+    var accountState by mutableStateOf<SignInState>(
+        graph.tokens.load()?.let { SignInState.SignedIn(it.email) } ?: SignInState.SignedOut,
+    )
+        private set
+
+    /** The sign-in page is up in place of the app list. */
+    var signingIn by mutableStateOf(false)
+        private set
+
+    /** What the person should know about the last sign-out, when it wasn't clean. */
+    var accountNote by mutableStateOf<String?>(null)
+        private set
+
+    private var signInJob: Job? = null
+
+    /** Show a code and wait for the phone. Also "Try again" after one that ended. */
+    fun startSignIn() {
+        if (phase != Phase.Choosing || accountState is SignInState.SignedIn) return
+        signInJob?.cancel()
+        accountNote = null
+        signingIn = true
+        signInJob = viewModelScope.launch {
+            val token = signIn(graph.account, deviceName, System::currentTimeMillis, { accountState = it })
+            if (token != null) {
+                graph.tokens.save(token)
+                accountState = SignInState.SignedIn(token.email)
+                signingIn = false
+            }
+        }
+    }
+
+    /** Leave the sign-in page. A code still waiting is dropped: it runs out by itself. */
+    fun cancelSignIn() {
+        signInJob?.cancel()
+        signInJob = null
+        signingIn = false
+        if (accountState !is SignInState.SignedIn) accountState = SignInState.SignedOut
+    }
+
+    /** Sign this device out. It is signed out here whatever the server says. */
+    fun signOut() {
+        val token = graph.tokens.load()
+        graph.tokens.clear()
+        accountState = SignInState.SignedOut
+        accountNote = null
+        if (token == null) return
+        viewModelScope.launch {
+            if (!graph.account.signOut(token.token)) accountNote = SIGNED_OUT_HERE_ONLY
+        }
+    }
 
     init {
         checkSelfUpdate()

@@ -52,4 +52,11 @@ class ScreenRolesTest {
         assertEquals(CompanionView.Progress, companionViewFor(Phase.Running))
         assertEquals(CompanionView.Progress, companionViewFor(Phase.Done))
     }
+
+    @Test
+    fun theCompanionShowsTheSignInOnlyWhileChoosing() {
+        assertEquals(CompanionView.SignIn, companionViewFor(Phase.Choosing, signingIn = true))
+        assertEquals(CompanionView.Progress, companionViewFor(Phase.Running, signingIn = true))
+        assertEquals(CompanionView.Progress, companionViewFor(Phase.Done, signingIn = true))
+    }
 }
