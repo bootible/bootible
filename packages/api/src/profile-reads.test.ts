@@ -13,6 +13,7 @@ async function setup() {
     "0001_app.sql",
     "0005_link.sql",
     "0006_link_secrets.sql",
+    "0009_device.sql",
   );
   const profile = {
     name: "Deck",

@@ -202,6 +202,7 @@ export async function deleteAccountRecords(db: D1Like, accountId: string): Promi
     ["twoFactor", "userId"],
     ["link_secret", "account_id"],
     ["link_token", "account_id"],
+    ["device_token", "account_id"],
     ["link_request", "account_id"],
     ["verification", "value"],
   ];

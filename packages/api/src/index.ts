@@ -1,5 +1,5 @@
 import { type Context, Hono } from "hono";
-import { appAgent, findSignIn, type StoredSignIn, signInRows } from "./account";
+import { appAgent, findSignIn, inListOrder, type StoredSignIn, signInRows } from "./account";
 import { ACCOUNT_CSP, ANALYTICS_REPORT } from "./account-csp";
 import { createAuth, socialProviders } from "./auth";
 import {
@@ -19,7 +19,15 @@ import {
 import { emailChangeNotice, sendEmail } from "./email";
 import type { Env } from "./env";
 import { type BucketLike, deleteAccountFiles, fileRoutes } from "./files/routes";
-import { peekLink } from "./link/db";
+import { linkAsker, peekLink } from "./link/db";
+import {
+  deviceReader,
+  deviceRowId,
+  deviceSignInRows,
+  endDevice,
+  endDevices,
+  listDevices,
+} from "./link/device";
 import {
   ACCOUNT_PASSKEYS,
   ACCOUNT_PATH,
@@ -116,7 +124,13 @@ app.get("/link/:id", async (c) => {
     return send(signInPage(id, Object.keys(socialProviders(c.env)) as Provider[], nonce), 200);
   }
   const offer = recentSignIn(session.session.createdAt) ? "here" : "page";
-  return send(approvePage(id, link.code, nonce, session.user.email ?? "", offer), 200, true);
+  // The app takes no saved passwords, so its page has no passphrase step.
+  const asker = await linkAsker(c.env.DATABASE, id);
+  return send(
+    approvePage(id, link.code, nonce, session.user.email ?? "", offer, asker),
+    200,
+    !asker,
+  );
 });
 
 // ── The account space ───────────────────────────────────────────────────────
@@ -211,9 +225,11 @@ async function proof(
 app.get("/api/account/overview", async (c) => {
   const session = await c.get("auth").api.getSession({ headers: c.req.raw.headers });
   if (!session?.user) return c.json({ error: "unauthorized" }, 401);
-  const [passkeys, stored, ways, keys] = await Promise.all([
+  const now = Date.now();
+  const [passkeys, stored, devices, ways, keys] = await Promise.all([
     listPasskeys(c.env.DATABASE, session.user.id),
     storedSignIns(c, session.user.id),
+    listDevices(c.env.DATABASE, session.user.id, now),
     waysIn(c, session.user.id),
     getKeys(c.env.DATABASE, session.user.id),
   ]);
@@ -228,7 +244,10 @@ app.get("/api/account/overview", async (c) => {
     providers: PROVIDERS.filter(
       (id) => id in socialProviders(c.env) || ways.providers.includes(id),
     ).map((id) => ({ id, linked: ways.providers.includes(id) })),
-    signIns: await signInRows(stored, session.session.token, Date.now()),
+    signIns: inListOrder([
+      ...(await signInRows(stored, session.session.token, now)),
+      ...deviceSignInRows(devices),
+    ]),
   });
 });
 
@@ -365,6 +384,11 @@ app.post("/api/account/sign-ins/end", async (c) => {
   const session = await c.get("auth").api.getSession({ headers: c.req.raw.headers });
   if (!session?.user) return c.json({ error: "unauthorized" }, 401);
   const body = (await c.req.json().catch(() => ({}))) as { id?: unknown };
+  const device = deviceRowId(str(body.id));
+  if (device !== null) {
+    const ended = await endDevice(c.env.DATABASE, session.user.id, device);
+    return ended ? c.json({ ok: true }) : c.json({ error: "not_found" }, 404);
+  }
   const found = await findSignIn(await storedSignIns(c, session.user.id), str(body.id));
   if (!found) return c.json({ error: "not_found" }, 404);
   if (found.token === session.session.token) return c.json({ error: "current" }, 409);
@@ -373,7 +397,7 @@ app.post("/api/account/sign-ins/end", async (c) => {
   return c.json({ ok: true });
 });
 
-// End every sign-in but the asking one.
+// End every sign-in but the asking one, the handhelds' included.
 app.post("/api/account/sign-ins/end-others", async (c) => {
   if (!fromOwnPage(c)) return c.json({ error: "forbidden" }, 403);
   const session = await c.get("auth").api.getSession({ headers: c.req.raw.headers });
@@ -383,7 +407,8 @@ app.post("/api/account/sign-ins/end-others", async (c) => {
   );
   const { internalAdapter } = await c.get("auth").$context;
   await Promise.all(others.map((s) => internalAdapter.deleteSession(s.token)));
-  return c.json({ ok: true, ended: others.length });
+  const devices = await endDevices(c.env.DATABASE, session.user.id);
+  return c.json({ ok: true, ended: others.length + devices });
 });
 
 // A link token read comes from the setup page on an allowed origin, so it gets that
@@ -401,6 +426,18 @@ app.all("/api/auth/link-social", (c) => c.json({ error: "not_found" }, 404));
 app.all("/api/auth/unlink-account", (c) => c.json({ error: "not_found" }, 404));
 
 // All better-auth endpoints (sign-in, callbacks, session).
+// A password change that signs every other sign-in out signs the handhelds out
+// too. The account system only knows its own sign-ins, so theirs end here.
+app.post("/api/auth/change-password", async (c) => {
+  const body = (await c.req.raw
+    .clone()
+    .json()
+    .catch(() => ({}))) as { revokeOtherSessions?: unknown };
+  const user = body.revokeOtherSessions === true ? await signedInUser(c) : null;
+  const res = await c.get("auth").handler(c.req.raw);
+  if (user && res.ok) await endDevices(c.env.DATABASE, user.id);
+  return res;
+});
 app.all("/api/auth/*", (c) => c.get("auth").handler(c.req.raw));
 
 // ── Desktop OAuth hand-off ───────────────────────────────────────────────────
@@ -573,14 +610,17 @@ const str = (v: unknown): string => (typeof v === "string" ? v : "");
 const strOrNull = (v: unknown): string | null => (typeof v === "string" ? v : null);
 
 /**
- * The account for a profile read: the session first, then a link token. The token is
- * accepted here and on no other route, and only from an allowed page.
+ * The account for a profile read: the session first, then a device token, then a
+ * link token. A link token is accepted here and on no other route, and only from
+ * an allowed page. A device token comes from the app, which sends no Origin.
  */
 async function profileReader(
   c: Ctx,
 ): Promise<{ acct: string; viaLink: boolean } | { error: "unauthorized" | "bad-origin" }> {
   const session = await accountId(c);
   if (session) return { acct: session, viaLink: false };
+  const device = await deviceReader(c.env.DATABASE, c.req.header("Authorization"), Date.now());
+  if (device) return { acct: device.accountId, viaLink: true };
   const linked = await linkReader(c.env.DATABASE, c.req.header("Authorization"), Date.now());
   if (!linked) return { error: "unauthorized" };
   if (!originAllowed(c.req.header("Origin"), c.env.ALLOWED_ORIGINS ?? "")) {
@@ -588,6 +628,34 @@ async function profileReader(
   }
   return { acct: linked, viaLink: true };
 }
+
+// ── The app on a handheld ────────────────────────────────────────────────────
+// What a device token may do besides read profiles: see where the account is
+// signed in, and sign itself out. It cannot sign anything else out, so a lost
+// handheld cannot lock its owner out of the others.
+app.get("/api/device/sign-ins", async (c) => {
+  const now = Date.now();
+  const device = await deviceReader(c.env.DATABASE, c.req.header("Authorization"), now);
+  if (!device) return c.json({ error: "unauthorized" }, 401);
+  const [stored, devices] = await Promise.all([
+    storedSignIns(c, device.accountId),
+    listDevices(c.env.DATABASE, device.accountId, now),
+  ]);
+  c.header("Cache-Control", "no-store");
+  return c.json({
+    signIns: inListOrder([
+      ...(await signInRows(stored, "", now)),
+      ...deviceSignInRows(devices, device.id),
+    ]),
+  });
+});
+
+app.post("/api/device/sign-out", async (c) => {
+  const device = await deviceReader(c.env.DATABASE, c.req.header("Authorization"), Date.now());
+  if (!device) return c.json({ error: "unauthorized" }, 401);
+  await endDevice(c.env.DATABASE, device.accountId, device.id);
+  return c.json({ ok: true });
+});
 
 // ── Profiles ─────────────────────────────────────────────────────────────────
 app.get("/api/profiles", async (c) => {

@@ -20,7 +20,12 @@ function setup(over: Partial<Bindings> = {}) {
     "/",
     linkRoutes(async () => signedIn),
   );
-  const db = freshDb("0000_better_auth.sql", "0005_link.sql", "0006_link_secrets.sql");
+  const db = freshDb(
+    "0000_better_auth.sql",
+    "0005_link.sql",
+    "0006_link_secrets.sql",
+    "0009_device.sql",
+  );
   const env = {
     DATABASE: db as unknown as D1Database,
     ALLOWED_ORIGINS: HANDHELD,
@@ -217,7 +222,12 @@ describe("the place a bundle waits", () => {
   }
 
   it("runs out ten minutes after the phone allowed the request", async () => {
-    const db = freshDb("0000_better_auth.sql", "0005_link.sql", "0006_link_secrets.sql");
+    const db = freshDb(
+      "0000_better_auth.sql",
+      "0005_link.sql",
+      "0006_link_secrets.sql",
+      "0009_device.sql",
+    );
     const st = await allowed(db);
     expect(await putLinkSecret(db, st.id, "acct-1", "{}", T + SECRET_TTL_MS)).toBe("gone");
     expect(await putLinkSecret(db, st.id, "acct-1", "{}", T + SECRET_TTL_MS - 1)).toBe("ok");
@@ -226,7 +236,12 @@ describe("the place a bundle waits", () => {
   });
 
   it("is swept away with the next request once it has run out", async () => {
-    const db = freshDb("0000_better_auth.sql", "0005_link.sql", "0006_link_secrets.sql");
+    const db = freshDb(
+      "0000_better_auth.sql",
+      "0005_link.sql",
+      "0006_link_secrets.sql",
+      "0009_device.sql",
+    );
     await allowed(db);
     await startLink(db, T + SECRET_TTL_MS + 1);
     const { results } = await db.prepare("SELECT * FROM link_secret").all();

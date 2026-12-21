@@ -17,7 +17,12 @@ const T = 1_800_000_000_000;
 describe("link store", () => {
   let db: D1Like;
   beforeEach(() => {
-    db = freshDb("0000_better_auth.sql", "0005_link.sql", "0006_link_secrets.sql");
+    db = freshDb(
+      "0000_better_auth.sql",
+      "0005_link.sql",
+      "0006_link_secrets.sql",
+      "0009_device.sql",
+    );
   });
 
   it("starts a request with a 4-character code from the alphabet", async () => {

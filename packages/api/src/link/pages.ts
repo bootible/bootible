@@ -16,6 +16,8 @@
  * the app's features/account).
  */
 
+import { type Asker, askerName } from "./device";
+
 export type Provider = "google" | "github" | "discord" | "twitch";
 
 /** Where the approve page's second script is served. */
@@ -340,8 +342,12 @@ export function approvePage(
   nonce = "",
   email = "",
   passkeyOffer: PasskeyOffer = "none",
+  asker: Asker | null = null,
 ): string {
   const account = email ? `\n    <p>Signed in as ${esc(email)}</p>` : "";
+  const asks = asker
+    ? `${esc(askerName(asker))} wants to read your saved profiles. It stays signed in until you sign it out in your account, or for 30 days after it was last used. It can't change them, and it can't see your saved passwords.`
+    : "A device wants to read your saved profiles for one hour. It can't change them, and it can't see your saved passwords.";
   const action =
     passkeyOffer === "here"
       ? `<button type="button" class="primary" id="passkey-add">Add a passkey</button>
@@ -360,7 +366,7 @@ export function approvePage(
   const body = `<main id="app" data-id="${esc(id)}" data-allowed="${esc(ALLOWED_DONE)}" data-refused="${esc(REFUSED_DONE)}" data-gone="${esc(GONE)}" data-offline="${esc(OFFLINE)}" data-busy="${esc(BUSY)}">
   <div id="question">
     <h1>Allow this device?</h1>${account}
-    <p>A device wants to read your saved profiles for one hour. It can't change them, and it can't see your saved passwords.</p>
+    <p>${asks}</p>
     <p>Does the device show this code?</p>
     <div class="code">${esc(code)}</div>
     <button type="button" class="primary" data-allow="true">Yes, allow</button>
@@ -379,7 +385,8 @@ export function approvePage(
   </form>
   <p id="result" hidden></p>${offer}
 </main>`;
-  return shell("Allow this device?", body, APPROVE_SCRIPT, nonce, UNLOCK_PATH);
+  // The app takes no saved passwords, so its page never loads the passphrase step.
+  return shell("Allow this device?", body, APPROVE_SCRIPT, nonce, asker ? undefined : UNLOCK_PATH);
 }
 
 export function donePage(allowed: boolean): string {
