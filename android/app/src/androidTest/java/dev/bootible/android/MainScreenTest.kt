@@ -108,6 +108,25 @@ class MainScreenTest {
     }
 
     @Test
+    fun anAppUnderAnotherShowsOnlyWhileItsParentIsTicked() {
+        compose.onNodeWithTag("app-list").performScrollToKey("brought:frontends")
+        compose.onNodeWithTag("brought:frontends").assertExists()
+        compose.onNodeWithTag("app-list").performScrollToKey("app:esde")
+        compose.onNodeWithTag("brought-note:esde", useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag("app:esde-companion").assertDoesNotExist()
+
+        compose.onNodeWithTag("app:esde").performClick().assertIsOn()
+        choose("esde-companion")
+        compose.onNodeWithTag("chosen-count").assertTextContains("3 chosen")
+
+        // Unticking ES-DE takes ES-DE Companion with it.
+        compose.onNodeWithTag("app-list").performScrollToKey("app:esde")
+        compose.onNodeWithTag("app:esde").performClick().assertIsOff()
+        compose.onNodeWithTag("app:esde-companion").assertDoesNotExist()
+        compose.onNodeWithTag("chosen-count").assertTextContains("1 chosen")
+    }
+
+    @Test
     fun playStoreAppsComeInOneListAfterTheRest() {
         choose("chrome")
         choose("discord")

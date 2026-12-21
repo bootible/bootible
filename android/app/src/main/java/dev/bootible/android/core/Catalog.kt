@@ -21,6 +21,13 @@ data class Catalog(
     val apps: List<CatalogApp> get() = groups.flatMap { it.apps }
 
     fun app(id: String): CatalogApp? = apps.firstOrNull { it.id == id }
+
+    /** The apps shown under this one, in catalog order. */
+    fun under(id: String): List<CatalogApp> = apps.filter { it.android.under == id }
+
+    /** A choice without the apps whose parent is not chosen with them. */
+    fun settle(ids: Set<String>): Set<String> =
+        ids.filterTo(mutableSetOf()) { id -> app(id)?.android?.under?.let { it in ids } ?: true }
 }
 
 @Serializable
@@ -29,7 +36,20 @@ data class CatalogGroup(
     val label: String,
     val notes: List<String> = emptyList(),
     val apps: List<CatalogApp>,
-)
+) {
+    /** The group as the list shows it. An app that sits under another is in
+     *  neither part: it is drawn under its parent (see [Catalog.under]). */
+    fun rows(): GroupRows {
+        val top = apps.filter { it.android.under == null }
+        return GroupRows(
+            rows = top.filter { it.android.source !is Source.Byo },
+            brought = top.filter { it.android.source is Source.Byo },
+        )
+    }
+}
+
+/** A group's own rows, then the apps the person brings the APK for. */
+data class GroupRows(val rows: List<CatalogApp>, val brought: List<CatalogApp>)
 
 @Serializable
 data class CatalogApp(
@@ -52,6 +72,8 @@ data class AndroidInstall(
     /** The Play Store's copy, when the maker gives it another package from its own
      *  download: a device that has it already has the app. */
     val playPackage: String? = null,
+    /** The app this one adds to: shown under it, and only chosen with it. */
+    val under: String? = null,
 ) {
     /** The package installed on a device with these processor types (preferred
      *  first), as androidPackageFor in core's catalog.ts. */

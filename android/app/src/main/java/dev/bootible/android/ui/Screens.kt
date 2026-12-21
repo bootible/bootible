@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -165,19 +166,27 @@ private fun ColumnScope.ChooseScreen(model: SetupModel, onAllowInstalls: () -> U
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         for (group in model.catalog.groups) {
+            val layout = group.rows()
             item(key = "group:${group.id}") {
                 Column(Modifier.padding(top = 16.dp, bottom = 4.dp)) {
                     Text(group.label.uppercase(), color = t.muted, fontFamily = Mono, fontSize = 12.sp)
                     for (note in group.notes) Text(note, color = t.dim, fontSize = 12.sp)
                 }
             }
-            items(group.apps, key = { "app:${it.id}" }) { app ->
-                AppRow(
-                    app = app,
-                    checked = app.id in model.selected,
-                    onToggle = { model.toggle(app.id) },
-                    modifier = if (app.id == firstId) Modifier.focusRequester(first) else Modifier,
-                )
+            appRows(model, layout.rows, firstId, first)
+            if (layout.brought.isNotEmpty()) {
+                item(key = "brought:${group.id}") {
+                    Text(
+                        "YOU BRING THE APK",
+                        color = t.muted,
+                        fontFamily = Mono,
+                        fontSize = 11.sp,
+                        modifier = Modifier
+                            .padding(start = 8.dp, top = 8.dp, bottom = 2.dp)
+                            .testTag("brought:${group.id}"),
+                    )
+                }
+                appRows(model, layout.brought, firstId, first)
             }
         }
     }
@@ -217,6 +226,37 @@ private fun ColumnScope.ChooseScreen(model: SetupModel, onAllowInstalls: () -> U
     }
 }
 
+/** A row for each app, and under a ticked one, set in, a row for each app that
+ *  adds to it. */
+private fun LazyListScope.appRows(
+    model: SetupModel,
+    apps: List<CatalogApp>,
+    firstId: String?,
+    first: FocusRequester,
+) {
+    for (app in apps) {
+        item(key = "app:${app.id}") {
+            AppRow(
+                app = app,
+                checked = app.id in model.selected,
+                onToggle = { model.toggle(app.id) },
+                modifier = if (app.id == firstId) Modifier.focusRequester(first) else Modifier,
+            )
+        }
+        if (app.id !in model.selected) continue
+        for (child in model.catalog.under(app.id)) {
+            item(key = "app:${child.id}") {
+                AppRow(
+                    app = child,
+                    checked = child.id in model.selected,
+                    onToggle = { model.toggle(child.id) },
+                    modifier = Modifier.padding(start = 40.dp),
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun AppRow(app: CatalogApp, checked: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier) {
     val t = LocalTokens.current
@@ -250,6 +290,14 @@ private fun AppRow(app: CatalogApp, checked: Boolean, onToggle: () -> Unit, modi
                 if (app.android.source is Source.Play) Tag("Play Store")
             }
             app.desc?.let { Text(it, color = t.dim, fontSize = 13.sp) }
+            if (app.android.source is Source.Byo) {
+                Text(
+                    "Sold by its maker, so bootible can't download it. Install it from the bootible app on a PC.",
+                    color = t.dim,
+                    fontSize = 13.sp,
+                    modifier = Modifier.testTag("brought-note:${app.id}"),
+                )
+            }
         }
     }
 }
