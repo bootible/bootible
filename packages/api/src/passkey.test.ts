@@ -151,6 +151,7 @@ async function setup(sessionAgeMs = 0) {
     "0002_two_factor.sql",
     "0005_link.sql",
     "0006_link_secrets.sql",
+    "0009_device.sql",
     "0007_passkey.sql",
     "0008_account_files.sql",
   );

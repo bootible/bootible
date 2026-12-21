@@ -86,7 +86,7 @@ export async function signInRows(
   now: number,
 ): Promise<SignInRow[]> {
   const live = stored.filter((s) => new Date(s.expiresAt).getTime() > now);
-  const rows = await Promise.all(
+  return Promise.all(
     live.map(async (s) => ({
       id: await signInId(s.token),
       device: deviceName(s.userAgent),
@@ -94,8 +94,12 @@ export async function signInRows(
       lastUsedAt: iso(s.updatedAt),
       current: s.token === currentToken,
     })),
-  );
-  return rows.sort(
+  ).then(inListOrder);
+}
+
+/** The order the account space lists sign-ins in: the asking one, then the latest used. */
+export function inListOrder(rows: readonly SignInRow[]): SignInRow[] {
+  return [...rows].sort(
     (a, b) => Number(b.current) - Number(a.current) || b.lastUsedAt.localeCompare(a.lastUsedAt),
   );
 }

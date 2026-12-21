@@ -1,11 +1,14 @@
 /**
  * D1 data-access for linking a handheld to an account. The handheld starts a
  * request and shows a short code; a phone that is signed in approves it; the
- * handheld then collects a token that reads profiles for an hour. The request's
- * secret and the token are stored only as hashes, so a copy of the tables
- * cannot be used to collect or read anything.
+ * handheld then collects a token that reads profiles for an hour, or, when the
+ * bootible app on the handheld is what asked, a device token (./device). The
+ * request's secret and the token are stored only as hashes, so a copy of the
+ * tables cannot be used to collect or read anything.
  */
 import type { D1Like } from "../db";
+import { type Asker, issueDeviceToken } from "./device";
+import { randomHex, sha256Hex } from "./hash";
 
 export const REQUEST_TTL_MS = 600_000;
 export const TOKEN_TTL_MS = 3_600_000;
@@ -28,21 +31,20 @@ export type Collected =
   | { state: "waiting" }
   | { state: "refused" }
   | { state: "expired" }
-  | { state: "approved"; token: string; expiresAt: number; email?: string };
+  | { state: "approved"; token: string; expiresAt: number; email?: string; kind?: "device" };
 
 interface RequestRow {
   secret_hash: string;
   status: LinkStatus;
   account_id: string | null;
   expires_at: number;
+  client: string | null;
+  device: string | null;
 }
 
-function hex(bytes: Uint8Array): string {
-  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
-}
-
-function randomHex(byteCount: number): string {
-  return hex(crypto.getRandomValues(new Uint8Array(byteCount)));
+/** The app that started a request; null when the setup page did. */
+function askerOf(row: { client: string | null; device: string | null } | null): Asker | null {
+  return row?.client === "android" && row.device ? { client: "android", device: row.device } : null;
 }
 
 /** Characters drawn without modulo bias: bytes at or above 248 are thrown away. */
@@ -58,26 +60,36 @@ function randomCode(): string {
   return code;
 }
 
-export async function sha256Hex(text: string): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
-  return hex(new Uint8Array(digest));
-}
-
-/** Start a request. Also deletes requests and tokens past expiry, so nothing needs a sweeper. */
-export async function startLink(db: D1Like, now: number): Promise<LinkStart> {
+/**
+ * Start a request, for the setup page or for `asker`. Also deletes requests and
+ * tokens past expiry, so nothing needs a sweeper.
+ */
+export async function startLink(
+  db: D1Like,
+  now: number,
+  asker: Asker | null = null,
+): Promise<LinkStart> {
   await db.prepare("DELETE FROM link_request WHERE expires_at <= ?").bind(now).run();
   await db.prepare("DELETE FROM link_token WHERE expires_at <= ?").bind(now).run();
   await db.prepare("DELETE FROM link_secret WHERE expires_at <= ?").bind(now).run();
+  await db.prepare("DELETE FROM device_token WHERE expires_at <= ?").bind(now).run();
   const id = randomHex(16);
   const code = randomCode();
   const secret = randomHex(32);
   const expiresAt = now + REQUEST_TTL_MS;
   await db
     .prepare(
-      `INSERT INTO link_request (id, code, secret_hash, status, account_id, expires_at)
-       VALUES (?, ?, ?, 'waiting', NULL, ?)`,
+      `INSERT INTO link_request (id, code, secret_hash, status, account_id, expires_at, client, device)
+       VALUES (?, ?, ?, 'waiting', NULL, ?, ?, ?)`,
     )
-    .bind(id, code, await sha256Hex(secret), expiresAt)
+    .bind(
+      id,
+      code,
+      await sha256Hex(secret),
+      expiresAt,
+      asker?.client ?? null,
+      asker?.device ?? null,
+    )
     .run();
   return { id, code, secret, expiresAt };
 }
@@ -92,6 +104,16 @@ export async function peekLink(
     .prepare("SELECT code, status FROM link_request WHERE id = ? AND expires_at > ?")
     .bind(id, now)
     .first<{ code: string; status: LinkStatus }>();
+}
+
+/** The app that started a request, for the phone's page to name; null when the setup page did. */
+export async function linkAsker(db: D1Like, id: string): Promise<Asker | null> {
+  return askerOf(
+    await db
+      .prepare("SELECT client, device FROM link_request WHERE id = ?")
+      .bind(id)
+      .first<{ client: string | null; device: string | null }>(),
+  );
 }
 
 /**
@@ -128,7 +150,9 @@ export async function collectLink(
   now: number,
 ): Promise<Collected> {
   const row = await db
-    .prepare("SELECT secret_hash, status, account_id, expires_at FROM link_request WHERE id = ?")
+    .prepare(
+      "SELECT secret_hash, status, account_id, expires_at, client, device FROM link_request WHERE id = ?",
+    )
     .bind(id)
     .first<RequestRow>();
   if (!row || row.expires_at <= now || row.secret_hash !== (await sha256Hex(secret))) {
@@ -151,15 +175,19 @@ export async function collectLink(
     .run();
   if (meta.changes !== 1) return { state: "expired" };
 
+  const email = user?.email ? { email: user.email } : {};
+  const asker = askerOf(row);
+  if (asker) {
+    const issued = await issueDeviceToken(db, row.account_id, asker, now);
+    return { state: "approved", ...issued, ...email, kind: "device" };
+  }
   const token = randomHex(32);
   const expiresAt = now + TOKEN_TTL_MS;
   await db
     .prepare("INSERT INTO link_token (token_hash, account_id, expires_at) VALUES (?, ?, ?)")
     .bind(await sha256Hex(token), row.account_id, expiresAt)
     .run();
-  return user?.email
-    ? { state: "approved", token, expiresAt, email: user.email }
-    : { state: "approved", token, expiresAt };
+  return { state: "approved", token, expiresAt, ...email };
 }
 
 /**

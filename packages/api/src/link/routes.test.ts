@@ -21,6 +21,7 @@ function setup(signedIn: string | null = "acct-1", over: Partial<Bindings> = {})
       "0000_better_auth.sql",
       "0005_link.sql",
       "0006_link_secrets.sql",
+      "0009_device.sql",
     ) as unknown as D1Database,
     ALLOWED_ORIGINS: HANDHELD,
     LINK_LIMIT: { limit: async () => ({ success: true }) },
@@ -31,6 +32,8 @@ function setup(signedIn: string | null = "acct-1", over: Partial<Bindings> = {})
     request: (path: string, init?: RequestInit) => app.request(path, init, env),
     requests: async () =>
       (await (env.DATABASE as unknown as Db).prepare("SELECT * FROM link_request").all()).results,
+    rows: async (table: "link_secret" | "link_token" | "device_token") =>
+      (await (env.DATABASE as unknown as Db).prepare(`SELECT * FROM ${table}`).all()).results,
   };
 }
 
@@ -79,11 +82,52 @@ describe("link routes", () => {
     expect(await s.requests()).toEqual([]);
   });
 
-  it("refuses to start with no Origin header", async () => {
+  it("starts for an app, which sends no Origin header, and gives it no CORS headers", async () => {
     const s = setup();
     const res = await s.request("/api/link", { method: "POST" });
-    expect(res.status).toBe(403);
-    expect(await s.requests()).toEqual([]);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Access-Control-Allow-Origin")).toBeNull();
+    expect(await s.requests()).toHaveLength(1);
+  });
+
+  it("gives the bootible app on a handheld a device token, and holds no passwords open for it", async () => {
+    const s = setup();
+    const st = (await (
+      await s.request("/api/link", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ client: "android", device: "AYN Thor" }),
+      })
+    ).json()) as Started;
+    expect(await s.requests()).toMatchObject([{ client: "android", device: "AYN Thor" }]);
+    expect((await decide(s, st.id, true)).status).toBe(200);
+    expect(await s.rows("link_secret")).toEqual([]);
+    const got = (await (
+      await s.request(`/api/link/${st.id}`, { headers: { "X-Link-Secret": st.secret } })
+    ).json()) as { state: string; kind?: string; token?: string };
+    expect(got).toMatchObject({ state: "approved", kind: "device" });
+    expect(await s.rows("link_token")).toEqual([]);
+    expect(await s.rows("device_token")).toMatchObject([
+      { account_id: "acct-1", client: "android", device: "AYN Thor" },
+    ]);
+  });
+
+  it("gives a page the one-hour token whatever it says it is", async () => {
+    const s = setup();
+    const st = (await (
+      await s.request("/api/link", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Origin: HANDHELD },
+        body: JSON.stringify({ client: "android", device: "AYN Thor" }),
+      })
+    ).json()) as Started;
+    expect(await s.requests()).toMatchObject([{ client: null, device: null }]);
+    expect((await decide(s, st.id, true)).status).toBe(200);
+    const got = (await (await collect(s, st)).json()) as { state: string; kind?: string };
+    expect(got.state).toBe("approved");
+    expect(got.kind).toBeUndefined();
+    expect(await s.rows("device_token")).toEqual([]);
+    expect(await s.rows("link_token")).toHaveLength(1);
   });
 
   it("answers a preflight for the secret header", async () => {

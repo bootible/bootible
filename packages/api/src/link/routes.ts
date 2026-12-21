@@ -3,6 +3,7 @@
  * a signed-in phone approves or refuses it. The handheld's calls come from the
  * web page on an allowed origin and carry no cookies, so each sets its own CORS
  * headers (the request's origin, never "*"); the API's other routes send none.
+ * The bootible app on a handheld makes the same calls with no Origin header.
  *
  * The phone may also leave saved passwords, locked for the handheld, which the
  * handheld takes once. Nothing here can open them.
@@ -14,11 +15,13 @@ import { originAllowed } from "../sightings/worker";
 import {
   collectLink,
   decideLink,
+  linkAsker,
   openLinkSecret,
   putLinkSecret,
   startLink,
   takeLinkSecret,
 } from "./db";
+import { parseAsker } from "./device";
 import { PREFLIGHT_MAX_AGE } from "./reader";
 
 type Ctx = Context<Env>;
@@ -27,13 +30,20 @@ type Ctx = Context<Env>;
 export function linkRoutes(account: (c: Ctx) => Promise<string | null>): Hono<Env> {
   const app = new Hono<Env>();
 
-  /** The allowed handheld origin for this request, or null (and nothing is set). */
-  function handheldOrigin(c: Ctx): string | null {
+  /**
+   * Whether a handheld may make this call: a page on an allowed origin, which is
+   * given its CORS headers, or an app, which sends no Origin. The origin rule
+   * keeps another website from using a person's browser; it never stopped a
+   * program, which can send any header. What guards these routes is the secret
+   * the asker keeps and the person's yes on the phone.
+   */
+  function handheldOrigin(c: Ctx): boolean {
     const origin = c.req.header("Origin");
-    if (!originAllowed(origin, c.env.ALLOWED_ORIGINS ?? "")) return null;
+    if (origin === undefined) return true;
+    if (!originAllowed(origin, c.env.ALLOWED_ORIGINS ?? "")) return false;
     c.header("Access-Control-Allow-Origin", origin);
     c.header("Vary", "Origin");
-    return origin;
+    return true;
   }
 
   // Starts count per address, polls per request: only one handheld polls a
@@ -77,7 +87,13 @@ export function linkRoutes(account: (c: Ctx) => Promise<string | null>): Hono<En
     if (await overLimit(c.env.LINK_LIMIT, `start:${address(c)}`)) {
       return c.json({ error: "rate" }, 429);
     }
-    return c.json(await startLink(c.env.DATABASE, Date.now()));
+    // Only an app is given a device token: a page, which always sends an Origin,
+    // gets the one-hour token whatever it says it is.
+    const asker =
+      c.req.header("Origin") === undefined
+        ? parseAsker(await c.req.json().catch(() => null))
+        : null;
+    return c.json(await startLink(c.env.DATABASE, Date.now(), asker));
   });
 
   app.get("/api/link/:id", async (c) => {
@@ -117,7 +133,10 @@ export function linkRoutes(account: (c: Ctx) => Promise<string | null>): Hono<En
       Date.now(),
     );
     if (!decided) return c.json({ error: "gone" }, 410);
-    if (allow) await openLinkSecret(c.env.DATABASE, c.req.param("id"), Date.now());
+    // The app takes no saved passwords, so nothing is held open for it.
+    if (allow && !(await linkAsker(c.env.DATABASE, c.req.param("id")))) {
+      await openLinkSecret(c.env.DATABASE, c.req.param("id"), Date.now());
+    }
     return c.json({ ok: true });
   });
 
