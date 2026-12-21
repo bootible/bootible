@@ -15,6 +15,10 @@ data class Catalog(
     val groups: List<CatalogGroup>,
     val defaultApps: List<String> = emptyList(),
     val devices: List<DeviceSpec> = emptyList(),
+    /** The devices that are not Android handhelds, to name a profile made for one. */
+    val otherDevices: List<NamedDevice> = emptyList(),
+    /** Apps that need Android's child-process limit turned off, which only the PC can do. */
+    val childProcessApps: List<String> = emptyList(),
     val vendors: Map<String, VendorInfo> = emptyMap(),
     val vendorPageHosts: List<String> = emptyList(),
     /** Obtainium in this catalog; null in one that does not name it. */
@@ -126,6 +130,9 @@ data class DeviceSpec(
     val name: String,
     val adbDetect: AdbDetect,
 )
+
+@Serializable
+data class NamedDevice(val id: String, val name: String)
 
 @Serializable
 data class AdbDetect(

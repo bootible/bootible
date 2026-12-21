@@ -41,6 +41,17 @@ sealed interface LinkAnswer {
     data class Approved(val token: String, val email: String?) : LinkAnswer
 }
 
+/** An answer to a read made with the device's token. */
+sealed interface Fetched<out T> {
+    data class Ok<T>(val value: T) : Fetched<T>
+
+    /** The server no longer takes the token: the device was signed out from the account. */
+    data object SignedOut : Fetched<Nothing>
+
+    /** The server could not be reached, or answered with something else. */
+    data object Failed : Fetched<Nothing>
+}
+
 /** The account server, as much of it as the app uses. */
 interface AccountApi {
     suspend fun startLink(device: String): StartAnswer
@@ -50,6 +61,12 @@ interface AccountApi {
 
     /** True when the server no longer takes the token. False when it could not be asked. */
     suspend fun signOut(token: String): Boolean
+
+    /** The account's saved profiles, newest first. */
+    suspend fun profiles(token: String): Fetched<List<ProfileSummary>>
+
+    /** One saved profile with its choices. */
+    suspend fun profile(token: String, id: String): Fetched<SavedProfile>
 
     /** The address the phone opens to answer. */
     fun phoneAddress(link: LinkStart): String

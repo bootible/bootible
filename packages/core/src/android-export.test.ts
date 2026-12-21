@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { DEFAULT_ANDROID_CONFIG, DUAL_SCREEN_APPS } from "./android-config";
+import { CHILD_PROCESS_APPS, DEFAULT_ANDROID_CONFIG, DUAL_SCREEN_APPS } from "./android-config";
 import {
   ANDROID_EXPORT_PATH,
   androidExport,
@@ -9,6 +9,9 @@ import {
   OBTAINIUM_FIXTURE_PATH,
   obtainiumFixture,
   obtainiumFixtureText,
+  PROFILES_FIXTURE_PATH,
+  profilesFixture,
+  profilesFixtureText,
 } from "./android-export";
 import { androidCatalog } from "./catalog";
 import { loadRegistry } from "./registry";
@@ -67,6 +70,56 @@ describe("androidExport", () => {
       out.obtainium.package,
     );
     expect(out.obtainium.label).toBe("Manage all GitHub and GitLab apps with Obtainium");
+  });
+});
+
+describe("profilesFixture", () => {
+  it("is what the Android app's tests have committed (run `npm run export:android`)", () => {
+    const committed = readFileSync(`${root}${PROFILES_FIXTURE_PATH}`, "utf8").replace(
+      /\r\n/g,
+      "\n",
+    );
+    expect(committed).toBe(profilesFixtureText());
+  });
+
+  it("has a profile that uses every step only the PC does", () => {
+    const [everything] = profilesFixture();
+    expect(everything?.needsPc).toEqual([
+      "Turn off the child-process limit",
+      "Turn on auto-rotate",
+      "Set the Nintendo button layout",
+      "Set the performance mode",
+      "Set the fan mode",
+      "Use both screens in Azahar",
+      "Add your backgrounds to Cocoon",
+      "Point ES-DE at the emulators EmuDeck installed",
+    ]);
+    expect(everything?.missing).toEqual(["an-app-from-a-newer-bootible"]);
+    expect(everything?.storeApps.map((a) => a.package)).toEqual([
+      "com.example.game",
+      "org.example.tool",
+    ]);
+  });
+
+  it("has a profile with nothing for a PC to do, and one whose values are the wrong kind", () => {
+    const cases = profilesFixture();
+    expect(cases.some((c) => c.needsPc.length === 0)).toBe(true);
+    const broken = cases.find((c) => c.what === "values of the wrong kind");
+    expect(broken?.apps).toEqual(DEFAULT_ANDROID_CONFIG.apps);
+  });
+});
+
+describe("androidExport, for saved profiles", () => {
+  const out = androidExport(registry);
+
+  it("names the devices that are not Android handhelds", () => {
+    expect(out.otherDevices.map((d) => d.id)).toEqual(["rog-ally", "steamdeck"]);
+    expect(out.otherDevices.every((d) => d.name.length > 0)).toBe(true);
+    expect(out.devices.some((d) => out.otherDevices.some((o) => o.id === d.id))).toBe(false);
+  });
+
+  it("lists the apps that need the child-process limit off", () => {
+    expect(out.childProcessApps).toEqual([...CHILD_PROCESS_APPS]);
   });
 });
 

@@ -6,13 +6,16 @@ import dev.bootible.android.core.AccountApi
 import dev.bootible.android.core.AccountToken
 import dev.bootible.android.core.ArchiveInfo
 import dev.bootible.android.core.DeviceFacts
+import dev.bootible.android.core.Fetched
 import dev.bootible.android.core.Download
 import dev.bootible.android.core.InstallResult
 import dev.bootible.android.core.InstalledVersion
 import dev.bootible.android.core.LinkAnswer
 import dev.bootible.android.core.LinkStart
 import dev.bootible.android.core.PendingStoreApps
+import dev.bootible.android.core.ProfileSummary
 import dev.bootible.android.core.Resolution
+import dev.bootible.android.core.SavedProfile
 import dev.bootible.android.core.StartAnswer
 import dev.bootible.android.core.TokenStore
 import dev.bootible.android.platform.InstallPermission
@@ -50,6 +53,13 @@ class FakeWorld(
     /** What the device has kept: null is signed out. */
     @Volatile
     var kept: AccountToken? = null
+    /** The account's saved profiles: the list, and each one by id. */
+    @Volatile
+    var profileList: Fetched<List<ProfileSummary>> = Fetched.Ok(emptyList())
+    @Volatile
+    var savedProfiles: Map<String, Fetched<SavedProfile>> = emptyMap()
+    /** The tokens the profiles were asked for with. */
+    val profilesAskedWith = mutableListOf<String>()
 
     fun graph(): Graph {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
@@ -99,6 +109,14 @@ class FakeWorld(
                     if (signOutReaches) signedOut += token
                     return signOutReaches
                 }
+
+                override suspend fun profiles(token: String): Fetched<List<ProfileSummary>> {
+                    profilesAskedWith += token
+                    return profileList
+                }
+
+                override suspend fun profile(token: String, id: String): Fetched<SavedProfile> =
+                    savedProfiles[id] ?: Fetched.Failed
 
                 override fun phoneAddress(link: LinkStart) = "https://api.example.invalid/link/${link.id}"
             },

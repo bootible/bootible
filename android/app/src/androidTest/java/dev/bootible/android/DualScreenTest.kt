@@ -11,9 +11,14 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToKey
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import dev.bootible.android.core.Fetched
 import dev.bootible.android.core.InstalledVersion
 import dev.bootible.android.core.LinkAnswer
+import dev.bootible.android.core.ProfileSummary
+import dev.bootible.android.core.SavedProfile
 import dev.bootible.android.ui.MainActivity
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -87,10 +92,32 @@ class DualScreenTest {
         assertEquals(1, compose.onAllNodes(hasTestTag("signin-qr")).fetchSemanticsNodes().size)
         compose.onNode(hasTestTag("signin-qr") and hasAnyAncestor(hasTestTag("companion"))).assertExists()
 
+        world.profileList = Fetched.Ok(listOf(ProfileSummary("p-thor", "Thor main", 2, 100)))
+        world.savedProfiles = mapOf(
+            "p-thor" to Fetched.Ok(
+                SavedProfile(
+                    "p-thor",
+                    "Thor main",
+                    "ayn-thor",
+                    2,
+                    Json.parseToJsonElement("""{"apps":["obtainium","fdroid"],"ayn":{"fan":"smart"}}""") as JsonObject,
+                ),
+            ),
+        )
         world.linkAnswer = LinkAnswer.Approved("tok-1", "u@example.com")
-        compose.waitUntil(15_000) { companionHas("companion-summary", "1 app chosen") }
+        // Signed in: the saved profiles come up here, and the second screen describes one.
+        compose.waitUntil(15_000) { companionHas("companion-profile", "Thor main") }
         compose.onNodeWithTag("signed-in-as").assertTextContains("u@example.com")
         assertEquals(0, compose.onAllNodes(hasTestTag("signin-qr")).fetchSemanticsNodes().size)
+        assertTrue(companionHas("companion-profile-line", "2 apps. 2 settings need the bootible app on a PC."))
+        compose.onNode(hasTestTag("companion-needs-pc") and hasAnyAncestor(hasTestTag("companion"))).assertExists()
+        compose.onNode(hasText("Set the fan mode") and hasAnyAncestor(hasTestTag("companion"))).assertExists()
+        // The detail is over there, so the row here keeps to its one line.
+        assertEquals(0, compose.onAllNodes(hasText("Needs a PC: Set the fan mode", substring = true)).fetchSemanticsNodes().size)
+
+        compose.onNodeWithTag("profile:p-thor").performClick()
+        compose.waitUntil(10_000) { companionHas("companion-summary", "2 apps chosen") }
+        compose.onNodeWithTag("loaded-profile").assertTextContains("Using Thor main", substring = true)
     }
 
     @Test

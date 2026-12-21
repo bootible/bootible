@@ -7,20 +7,31 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.bootible.android.Graph
+import dev.bootible.android.core.AndroidChoices
 import dev.bootible.android.core.AppStatus
 import dev.bootible.android.core.CatalogApp
 import dev.bootible.android.core.DeviceSpec
+import dev.bootible.android.core.Fetched
 import dev.bootible.android.core.InstallResult
+import dev.bootible.android.core.Page
 import dev.bootible.android.core.Phase
+import dev.bootible.android.core.ProfileFit
+import dev.bootible.android.core.RepoLink
+import dev.bootible.android.core.SavedProfile
 import dev.bootible.android.core.SELF_CHECK_EVERY_MS
 import dev.bootible.android.core.SelfUpdate
 import dev.bootible.android.core.SignInState
 import dev.bootible.android.core.Source
 import dev.bootible.android.core.ObtainiumApp
+import dev.bootible.android.core.asCatalogApp
 import dev.bootible.android.core.identifyDevice
-import dev.bootible.android.core.obtainiumApps
+import dev.bootible.android.core.needsPc
+import dev.bootible.android.core.obtainiumHandover
 import dev.bootible.android.core.obtainiumLink
 import dev.bootible.android.core.planJobs
+import dev.bootible.android.core.profileFit
+import dev.bootible.android.core.profileLine
+import dev.bootible.android.core.readChoices
 import dev.bootible.android.core.signIn
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -29,6 +40,49 @@ import kotlinx.coroutines.launch
 /** Said after a sign-out the server never heard, so the person can end it from their account. */
 private const val SIGNED_OUT_HERE_ONLY =
     "Signed out here. bootible couldn't be reached, so this device still shows in your account's sign-ins. Sign it out there too."
+
+private const val SIGNED_OUT_ELSEWHERE =
+    "This device was signed out from your account. Sign in again to use a saved profile."
+
+const val NEEDS_PC = "Needs the bootible app on a PC"
+const val NOT_IN_THIS_VERSION = "Not in this version of bootible. Update the app."
+
+/** A saved profile as the list shows it. */
+data class ProfileRow(
+    val id: String,
+    val name: String,
+    /** Null when the profile itself could not be read. */
+    val fit: ProfileFit?,
+    val choices: AndroidChoices?,
+    /** The steps only the PC app does, by its names for them. */
+    val pcOnly: List<String>,
+) {
+    val usable: Boolean get() = fit?.usable == true && choices != null
+
+    private val summary: String get() = choices?.let { profileLine(it, pcOnly) }.orEmpty()
+
+    /** Under the name: how much of it this device does, or why it can't be used here. */
+    val line: String
+        get() = when (fit) {
+            null -> "Couldn't read this one."
+            ProfileFit.Here -> summary
+            is ProfileFit.OtherAndroid -> "Made for ${fit.name}. $summary"
+            is ProfileFit.OtherFamily -> "This one is for ${fit.name}. Set it up from the bootible app on a PC."
+            ProfileFit.Unknown -> "This version of bootible doesn't know the device this is for. Update the app."
+        }
+}
+
+/** Where the list of saved profiles stands. */
+sealed interface ProfilesState {
+    data object Loading : ProfilesState
+
+    data class Listed(val rows: List<ProfileRow>) : ProfilesState
+
+    data object Failed : ProfilesState
+}
+
+/** A part of a loaded profile that a run on this device leaves out, with why. */
+data class Leftover(val key: String, val name: String, val reason: String)
 
 /** How often to look for a Play Store app that has finished installing. */
 private const val STORE_CHECK_EVERY_MS = 2_000L
@@ -83,8 +137,10 @@ class SetupModel(private val graph: Graph) : ViewModel() {
     var seedObtainium by mutableStateOf(true)
         private set
 
-    /** The apps chosen for the last run: what Obtainium is handed. */
+    /** The apps chosen for the last run, and the person's own projects: what
+     *  Obtainium is handed. */
     private var handed by mutableStateOf(emptyList<CatalogApp>())
+    private var handedLinks by mutableStateOf(emptyList<RepoLink>())
 
     /** The hand-over link has been opened in Obtainium, where Continue adds the apps. */
     var obtainiumOpened by mutableStateOf(false)
@@ -115,9 +171,27 @@ class SetupModel(private val graph: Graph) : ViewModel() {
     )
         private set
 
-    /** The sign-in page is up in place of the app list. */
-    var signingIn by mutableStateOf(false)
+    /** What is up while choosing: the app list, the sign-in, or the saved profiles. */
+    var page by mutableStateOf(Page.Apps)
         private set
+
+    var profiles by mutableStateOf<ProfilesState>(ProfilesState.Loading)
+        private set
+
+    /** The profile the controller is on: what the second screen describes. */
+    var focusedProfile by mutableStateOf<String?>(null)
+        private set
+
+    /** The profile the choices came from, until it is dropped or the device signs out. */
+    var loaded by mutableStateOf<ProfileRow?>(null)
+        private set
+
+    /** The loaded profile's Play Store apps and Obtainium projects of the person's own. */
+    var ownStore by mutableStateOf(emptyList<CatalogApp>())
+        private set
+    private var ownLinks = emptyList<RepoLink>()
+
+    private var profilesJob: Job? = null
 
     /** What the person should know about the last sign-out, when it wasn't clean. */
     var accountNote by mutableStateOf<String?>(null)
@@ -130,22 +204,106 @@ class SetupModel(private val graph: Graph) : ViewModel() {
         if (phase != Phase.Choosing || accountState is SignInState.SignedIn) return
         signInJob?.cancel()
         accountNote = null
-        signingIn = true
+        page = Page.SignIn
         signInJob = viewModelScope.launch {
             val token = signIn(graph.account, deviceName, System::currentTimeMillis, { accountState = it })
             if (token != null) {
                 graph.tokens.save(token)
                 accountState = SignInState.SignedIn(token.email)
-                signingIn = false
+                showProfiles()
             }
         }
     }
+
+    /** The list of saved profiles, read again each time it is opened. */
+    fun showProfiles() {
+        val token = graph.tokens.load()
+        if (phase != Phase.Choosing || token == null) return
+        page = Page.Profiles
+        profiles = ProfilesState.Loading
+        focusedProfile = null
+        profilesJob?.cancel()
+        profilesJob = viewModelScope.launch {
+            when (val list = graph.account.profiles(token.token)) {
+                Fetched.SignedOut -> signedOutElsewhere()
+                Fetched.Failed -> profiles = ProfilesState.Failed
+                is Fetched.Ok -> {
+                    // The list names no device, so each profile is read for its own.
+                    val rows = mutableListOf<ProfileRow>()
+                    for (summary in list.value) {
+                        when (val one = graph.account.profile(token.token, summary.id)) {
+                            Fetched.SignedOut -> return@launch signedOutElsewhere()
+                            Fetched.Failed -> rows += ProfileRow(summary.id, summary.name, null, null, emptyList())
+                            is Fetched.Ok -> rows += row(one.value)
+                        }
+                    }
+                    profiles = ProfilesState.Listed(rows)
+                    focusedProfile = (rows.firstOrNull { it.usable } ?: rows.firstOrNull())?.id
+                }
+            }
+        }
+    }
+
+    private fun row(profile: SavedProfile): ProfileRow {
+        val fit = profileFit(profile.deviceId, catalog, device)
+        val choices = if (fit.usable) readChoices(profile.ui, catalog) else null
+        return ProfileRow(profile.id, profile.name, fit, choices, choices?.let { needsPc(it, catalog) }.orEmpty())
+    }
+
+    /** The account ended this device's sign-in: say so, and offer the QR code again. */
+    private fun signedOutElsewhere() {
+        graph.tokens.clear()
+        accountState = SignInState.SignedOut
+        dropProfile()
+        page = Page.Apps
+        accountNote = SIGNED_OUT_ELSEWHERE
+    }
+
+    fun focusProfile(id: String) {
+        focusedProfile = id
+    }
+
+    /** Back from the saved profiles to the app list, with the choices as they were. */
+    fun closeProfiles() {
+        profilesJob?.cancel()
+        profilesJob = null
+        if (page == Page.Profiles) page = Page.Apps
+    }
+
+    /** Tick what the profile chose. Nothing installs until Install is pressed. */
+    fun loadProfile(id: String) {
+        val row = (profiles as? ProfilesState.Listed)?.rows?.firstOrNull { it.id == id } ?: return
+        val choices = row.choices?.takeIf { row.usable } ?: return
+        loaded = row
+        ownStore = choices.storeApps.map { it.asCatalogApp() }
+        ownLinks = choices.obtainiumLinks
+        seedObtainium = choices.obtainiumSeed
+        choose(choices.apps.toSet())
+        page = Page.Apps
+    }
+
+    /** Stop using the loaded profile. The ticks stay; what was only in the profile goes. */
+    fun dropProfile() {
+        loaded = null
+        ownStore = emptyList()
+        ownLinks = emptyList()
+        keepPending(storePending intersect selected)
+    }
+
+    /** What a run leaves out of the loaded profile: the PC's steps, and apps this
+     *  version of bootible does not have. */
+    val leftovers: List<Leftover>
+        get() {
+            val row = loaded ?: return emptyList()
+            return row.pcOnly.map { Leftover("pc:$it", it, NEEDS_PC) } +
+                row.choices?.missing.orEmpty().map { Leftover("missing:$it", it, NOT_IN_THIS_VERSION) }
+        }
 
     /** Leave the sign-in page. A code still waiting is dropped: it runs out by itself. */
     fun cancelSignIn() {
         signInJob?.cancel()
         signInJob = null
-        signingIn = false
+        if (page == Page.SignIn) page = Page.Apps
         if (accountState !is SignInState.SignedIn) accountState = SignInState.SignedOut
     }
 
@@ -155,6 +313,8 @@ class SetupModel(private val graph: Graph) : ViewModel() {
         graph.tokens.clear()
         accountState = SignInState.SignedOut
         accountNote = null
+        closeProfiles()
+        dropProfile()
         if (token == null) return
         viewModelScope.launch {
             if (!graph.account.signOut(token.token)) accountNote = SIGNED_OUT_HERE_ONLY
@@ -191,7 +351,11 @@ class SetupModel(private val graph: Graph) : ViewModel() {
         }
     }
 
-    val chosenApps: List<CatalogApp> get() = catalog.apps.filter { it.id in selected }
+    /** The ticked apps, then the loaded profile's own Play Store apps. */
+    val chosenApps: List<CatalogApp> get() = catalog.apps.filter { it.id in selected } + ownStore
+
+    /** A catalog app, or one of the loaded profile's own, by id. */
+    private fun known(id: String): CatalogApp? = catalog.app(id) ?: ownStore.firstOrNull { it.id == id }
 
     /** Something chosen downloads an APK, which needs Android's OK first. */
     val needsInstallPermission: Boolean
@@ -207,7 +371,7 @@ class SetupModel(private val graph: Graph) : ViewModel() {
     private fun choose(ids: Set<String>) {
         val settled = catalog.settle(ids)
         selected = settled
-        keepPending(storePending intersect settled)
+        keepPending(storePending intersect (settled + ownStore.map { it.id }))
     }
 
     fun toggleObtainiumSeed() {
@@ -221,7 +385,7 @@ class SetupModel(private val graph: Graph) : ViewModel() {
         val obtainium = catalog.obtainium ?: return emptyList()
         if (phase != Phase.Done || !seedObtainium || handed.none { it.id == obtainium.app }) return emptyList()
         if (graph.installed.versionOf(obtainium.packageName) == null) return emptyList()
-        val list = obtainiumApps(handed, facts.abis)
+        val list = obtainiumHandover(handed, handedLinks, facts.abis)
         return if (list.any { it.id != obtainium.packageName }) list else emptyList()
     }
 
@@ -254,7 +418,7 @@ class SetupModel(private val graph: Graph) : ViewModel() {
 
     /** Take what is installed now off what is left. */
     private fun refreshStore() {
-        keepPending(storePending.filter { id -> catalog.app(id)?.let { !has(it) } == true }.toSet())
+        keepPending(storePending.filter { id -> known(id)?.let { !has(it) } == true }.toSet())
     }
 
     /** bootible is in front: look for finished installs now, and again while it
@@ -298,7 +462,8 @@ class SetupModel(private val graph: Graph) : ViewModel() {
         runOrder = emptyList()
         statuses.clear()
         handed = emptyList()
-        listStoreApps(catalog.apps.filter { it.id in storePending })
+        handedLinks = emptyList()
+        listStoreApps((catalog.apps + ownStore).filter { it.id in storePending })
         phase = Phase.Done
     }
 
@@ -309,12 +474,13 @@ class SetupModel(private val graph: Graph) : ViewModel() {
     fun permissionIntent() = graph.permission.settingsIntent()
 
     fun start() {
-        if (phase == Phase.Running || selected.isEmpty()) return
+        if (phase == Phase.Running || chosenApps.isEmpty()) return
         val jobs = planJobs(chosenApps, facts.abis)
         runOrder = jobs.map { it.app }
         statuses.clear()
         jobs.forEach { statuses[it.app.id] = AppStatus.Waiting }
         handed = chosenApps
+        handedLinks = ownLinks
         obtainiumOpened = false
         obtainiumProblem = null
         listStoreApps(chosenApps.filter(::isStoreApp))
@@ -354,7 +520,7 @@ class SetupModel(private val graph: Graph) : ViewModel() {
         val all = runOrder.mapNotNull { statuses[it.id] }
         return Counts(
             installed = all.count { it is AppStatus.Installed },
-            skipped = all.count { it is AppStatus.Skipped },
+            skipped = all.count { it is AppStatus.Skipped } + leftovers.size,
             failed = all.count { it is AppStatus.Failed },
             left = all.count { !it.finished },
         )

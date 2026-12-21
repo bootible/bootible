@@ -24,7 +24,7 @@ class SignedInTest {
     @Test
     fun isStillSignedInWithNoCodeAndNoCallToTheServer() {
         compose.onNodeWithTag("signed-in-as").assertTextContains("Signed in as u@example.com")
-        compose.onNodeWithTag("sign-out").assertExists()
+        compose.onNodeWithTag("saved-profiles").assertExists()
         compose.onNodeWithTag("use-saved-profile").assertDoesNotExist()
         compose.onNodeWithTag("app-list").assertExists()
         assertTrue(world.startedAs.isEmpty())

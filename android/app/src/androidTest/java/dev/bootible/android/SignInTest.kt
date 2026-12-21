@@ -53,9 +53,15 @@ class SignInTest {
 
         world.linkAnswer = LinkAnswer.Approved("tok-1", "u@example.com")
         waitFor("signed-in-as", "Signed in as u@example.com")
-        compose.onNodeWithTag("app-list").assertExists()
-        compose.onNodeWithTag("use-saved-profile").assertDoesNotExist()
+        // It goes to the saved profiles by itself, read with the token it was just given.
+        compose.onNodeWithTag("profiles-title").assertExists()
+        waitFor("profiles-empty")
         assertEquals(AccountToken("tok-1", "u@example.com"), world.kept)
+        assertEquals(listOf("tok-1"), world.profilesAskedWith.toList())
+        compose.onNodeWithTag("profiles-back").performClick()
+        compose.onNodeWithTag("app-list").assertExists()
+        compose.onNodeWithTag("saved-profiles").assertExists()
+        compose.onNodeWithTag("use-saved-profile").assertDoesNotExist()
     }
 
     @Test

@@ -9,8 +9,14 @@
  *
  * Pure, no Node imports: the caller loads the registry.
  */
-import { DEFAULT_ANDROID_CONFIG, DUAL_SCREEN_APPS } from "./android-config";
+import {
+  CHILD_PROCESS_APPS,
+  DEFAULT_ANDROID_CONFIG,
+  DUAL_SCREEN_APPS,
+  normalizeAndroidConfig,
+} from "./android-config";
 import { ANDROID_VENDORS } from "./android-device";
+import { buildAndroidPlan } from "./android-plan";
 import { VENDOR_PAGE_HOSTS } from "./android-sources";
 import {
   type AndroidInstall,
@@ -28,6 +34,7 @@ import {
   obtainiumFollowed,
   obtainiumLink,
 } from "./obtainium";
+import type { StoreApp } from "./play-store";
 import type { DeviceAdbDetect, DeviceEntry } from "./registry";
 
 /** Bumped when the shape changes in a way an older app can't read. */
@@ -76,6 +83,11 @@ export interface AndroidExport {
   /** Ticked when the app first opens. */
   defaultApps: string[];
   devices: AndroidExportDevice[];
+  /** The devices that are not Android handhelds, so a saved profile made for one
+   *  can be named ("This one is for a ROG Ally"). */
+  otherDevices: { id: string; name: string }[];
+  /** Apps that need Android's child-process limit turned off. */
+  childProcessApps: string[];
   vendors: Record<string, { name: string; settingsPackage: string }>;
   vendorPageHosts: string[];
   obtainium: AndroidExportObtainium;
@@ -111,6 +123,11 @@ export function androidExport(registry: readonly DeviceEntry[]): AndroidExport {
       .filter((e) => e.adb_detect)
       .map((e) => ({ id: e.id, name: e.name, adbDetect: e.adb_detect as DeviceAdbDetect }))
       .sort((a, b) => a.id.localeCompare(b.id)),
+    otherDevices: registry
+      .filter((e) => !e.adb_detect)
+      .map((e) => ({ id: e.id, name: e.name }))
+      .sort((a, b) => a.id.localeCompare(b.id)),
+    childProcessApps: [...CHILD_PROCESS_APPS],
     vendors: { ...ANDROID_VENDORS },
     vendorPageHosts: [...VENDOR_PAGE_HOSTS],
     obtainium: {
@@ -168,4 +185,145 @@ export function obtainiumFixture(): ObtainiumFixtureCase[] {
 
 export function obtainiumFixtureText(): string {
   return `${JSON.stringify(obtainiumFixture(), null, 2)}\n`;
+}
+
+/** Where the native app's tests read the saved-profile fixture from. */
+export const PROFILES_FIXTURE_PATH = "android/app/src/test/fixtures/profiles.json";
+
+/** One saved profile the native app must read the way the PC app does. */
+export interface ProfileFixtureCase {
+  what: string;
+  /** The profile's choices as the account holds them (`ui_json`, parsed). */
+  ui: unknown;
+  /** The apps it installs, in the profile's order. */
+  apps: string[];
+  /** Apps it names that this catalog does not have. */
+  missing: string[];
+  storeApps: StoreApp[];
+  obtainiumSeed: boolean;
+  /** What Obtainium is handed on a 64-bit device: the apps and the person's own links. */
+  obtainiumLink: string;
+  /** The steps only the PC app does, by the names it gives them, in its order. */
+  needsPc: string[];
+}
+
+const EVERYTHING = {
+  apps: [
+    "obtainium",
+    "azahar",
+    "melonds",
+    "watermelonds",
+    "cemu",
+    "droiddeck",
+    "emudeck",
+    "esde",
+    "esde-companion",
+    "cocoon",
+    "chrome",
+    "obtainium",
+    "an-app-from-a-newer-bootible",
+  ],
+  dualScreenPresets: true,
+  liftChildProcessLimit: true,
+  autoRotate: "on",
+  ayn: { performance: "high", fan: "sports", controllerStyle: "nintendo" },
+  cocoonBackgrounds: { top: "C:\\Pictures\\top.png", bottom: "" },
+  obtainium: {
+    seed: true,
+    links: [
+      "https://github.com/someone/their-app/releases",
+      "gitlab.com/another/project.git",
+      "https://example.com/not/a-project-site",
+      "https://github.com/someone/their-app",
+    ],
+  },
+  storeApps: [
+    { package: "com.example.game", name: "  A  Game  " },
+    { package: "com.example.game", name: "The same one again" },
+    { package: "not a package", name: "Left out" },
+    { package: "org.example.tool" },
+  ],
+  apkFiles: { emudeck: "C:\\Downloads\\EmuDeck.apk" },
+  somethingANewerBootibleAdded: { kept: true },
+};
+
+const PROFILE_CASES: readonly [string, unknown][] = [
+  ["every setting, with an app this catalog lacks and a field it does not know", EVERYTHING],
+  ["nothing saved: the defaults", {}],
+  [
+    "apps only, nothing for a PC to do",
+    {
+      apps: ["obtainium", "retroarch"],
+      dualScreenPresets: false,
+      liftChildProcessLimit: false,
+      autoRotate: "unchanged",
+      ayn: { performance: "unchanged", fan: "unchanged", controllerStyle: "unchanged" },
+      cocoonBackgrounds: { top: "", bottom: "" },
+      obtainium: { seed: false, links: [] },
+      storeApps: [],
+      apkFiles: {},
+    },
+  ],
+  [
+    "an app that adds to one that is not chosen, and an Xbox layout",
+    {
+      apps: ["esde-companion", "azahar", "droiddeck"],
+      dualScreenPresets: true,
+      autoRotate: "off",
+      ayn: { controllerStyle: "xbox" },
+    },
+  ],
+  [
+    "a fan mode AYN does not allow with the performance mode",
+    {
+      apps: ["obtainium"],
+      autoRotate: "unchanged",
+      ayn: { performance: "high", fan: "quiet" },
+      cocoonBackgrounds: { top: "", bottom: "D:/pictures/notes.txt" },
+    },
+  ],
+  [
+    "values of the wrong kind",
+    {
+      apps: "obtainium",
+      dualScreenPresets: "yes",
+      liftChildProcessLimit: 1,
+      autoRotate: 7,
+      ayn: null,
+      cocoonBackgrounds: { top: 3 },
+      obtainium: { seed: "no", links: "https://github.com/a/b" },
+      storeApps: { package: "com.example.game" },
+    },
+  ],
+];
+
+/** The fixture: what each example profile means, worked out by the code the PC
+ *  app runs. */
+export function profilesFixture(): ProfileFixtureCase[] {
+  const catalog = androidCatalog();
+  const known = new Set(catalog.map((a) => a.id));
+  return PROFILE_CASES.map(([what, ui]) => {
+    const config = normalizeAndroidConfig(ui as Parameters<typeof normalizeAndroidConfig>[0]);
+    const listed = (ui as { apps?: unknown }).apps;
+    const missing = Array.isArray(listed)
+      ? [...new Set(listed.filter((id): id is string => typeof id === "string" && !known.has(id)))]
+      : [];
+    return {
+      what,
+      ui,
+      apps: config.apps,
+      missing,
+      storeApps: config.storeApps,
+      obtainiumSeed: config.obtainium.seed,
+      obtainiumLink: obtainiumLink(obtainiumApps(config, catalog, ["arm64-v8a"])),
+      needsPc: buildAndroidPlan(config, null, catalog)
+        .filter((s) => s.kind !== "install" && s.kind !== "store" && s.status === "todo")
+        .filter((s) => s.id !== "obtainium-apps")
+        .map((s) => s.label),
+    };
+  });
+}
+
+export function profilesFixtureText(): string {
+  return `${JSON.stringify(profilesFixture(), null, 2)}\n`;
 }

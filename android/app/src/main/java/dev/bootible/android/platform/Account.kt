@@ -6,18 +6,24 @@ import android.security.keystore.KeyProperties
 import android.util.Base64
 import dev.bootible.android.core.AccountApi
 import dev.bootible.android.core.AccountToken
+import dev.bootible.android.core.Fetched
 import dev.bootible.android.core.LinkAnswer
 import dev.bootible.android.core.LinkStart
+import dev.bootible.android.core.ProfileSummary
+import dev.bootible.android.core.SavedProfile
 import dev.bootible.android.core.StartAnswer
 import dev.bootible.android.core.TokenStore
 import dev.bootible.android.core.parseAccountToken
 import dev.bootible.android.core.parseLinkAnswer
 import dev.bootible.android.core.parseLinkStart
+import dev.bootible.android.core.parseProfileList
+import dev.bootible.android.core.parseSavedProfile
 import dev.bootible.android.core.startBody
 import dev.bootible.android.core.toJson
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URLEncoder
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -92,6 +98,26 @@ class HttpAccountApi(private val base: String) : AccountApi {
             false
         }
     }
+
+    /** A read with the device's token: parsed, refused as signed out, or failed. */
+    private suspend fun <T : Any> read(token: String, path: String, parse: (String) -> T?): Fetched<T> =
+        withContext(Dispatchers.IO) {
+            try {
+                val reply = call(path, headers = mapOf("Authorization" to "Device $token"))
+                when {
+                    reply.status == 401 -> Fetched.SignedOut
+                    else -> reply.text?.let(parse)?.let { Fetched.Ok(it) } ?: Fetched.Failed
+                }
+            } catch (e: IOException) {
+                Fetched.Failed
+            }
+        }
+
+    override suspend fun profiles(token: String): Fetched<List<ProfileSummary>> =
+        read(token, "/api/profiles", ::parseProfileList)
+
+    override suspend fun profile(token: String, id: String): Fetched<SavedProfile> =
+        read(token, "/api/profiles/${URLEncoder.encode(id, "UTF-8")}", ::parseSavedProfile)
 
     override fun phoneAddress(link: LinkStart): String = "$base/link/${link.id}"
 }

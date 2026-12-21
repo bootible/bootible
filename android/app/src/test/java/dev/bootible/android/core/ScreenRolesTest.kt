@@ -54,9 +54,13 @@ class ScreenRolesTest {
     }
 
     @Test
-    fun theCompanionShowsTheSignInOnlyWhileChoosing() {
-        assertEquals(CompanionView.SignIn, companionViewFor(Phase.Choosing, signingIn = true))
-        assertEquals(CompanionView.Progress, companionViewFor(Phase.Running, signingIn = true))
-        assertEquals(CompanionView.Progress, companionViewFor(Phase.Done, signingIn = true))
+    fun theCompanionFollowsThePageOnlyWhileChoosing() {
+        assertEquals(CompanionView.ChoiceSummary, companionViewFor(Phase.Choosing, Page.Apps))
+        assertEquals(CompanionView.SignIn, companionViewFor(Phase.Choosing, Page.SignIn))
+        assertEquals(CompanionView.Profile, companionViewFor(Phase.Choosing, Page.Profiles))
+        for (page in Page.entries) {
+            assertEquals(CompanionView.Progress, companionViewFor(Phase.Running, page))
+            assertEquals(CompanionView.Progress, companionViewFor(Phase.Done, page))
+        }
     }
 }

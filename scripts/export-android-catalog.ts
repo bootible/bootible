@@ -1,7 +1,8 @@
 /**
  * Write the Android catalog and device facts for the native Android app
  * (android/app/src/main/assets/catalog.json) from @bootible/core, and the
- * Obtainium hand-overs its tests must match (android/app/src/test/fixtures).
+ * Obtainium hand-overs and saved profiles its tests must read the same way
+ * (android/app/src/test/fixtures).
  *
  *   npm run export:android
  *
@@ -15,6 +16,8 @@ import {
   androidExportText,
   OBTAINIUM_FIXTURE_PATH,
   obtainiumFixtureText,
+  PROFILES_FIXTURE_PATH,
+  profilesFixtureText,
 } from "../packages/core/src/android-export";
 import { loadRegistry } from "../packages/core/src/registry";
 
@@ -25,3 +28,5 @@ writeFileSync(out, androidExportText(loadRegistry(`${root}registry/devices`, sch
 console.log(`Wrote ${ANDROID_EXPORT_PATH}`);
 writeFileSync(`${root}${OBTAINIUM_FIXTURE_PATH}`, obtainiumFixtureText());
 console.log(`Wrote ${OBTAINIUM_FIXTURE_PATH}`);
+writeFileSync(`${root}${PROFILES_FIXTURE_PATH}`, profilesFixtureText());
+console.log(`Wrote ${PROFILES_FIXTURE_PATH}`);

@@ -40,44 +40,67 @@ import dev.bootible.android.core.qrCode
 /** The widest a QR code is drawn: past this a phone has to be held further away. */
 private val QrMax = 420.dp
 
-/** Under the header of the app list: sign in to use a saved profile, or who is signed in. */
+/**
+ * Under the header of the app list: sign in to use a saved profile, or who is
+ * signed in, the profile in use and the way to the saved profiles. Beside its
+ * buttons on a wide screen, above them on a narrow one.
+ */
 @Composable
 fun AccountBar(model: SetupModel) {
     val t = LocalTokens.current
     val state = model.accountState
-    Row(
-        Modifier.fillMaxWidth().padding(top = 8.dp).testTag("account-bar"),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Column(Modifier.weight(1f)) {
-            if (state is SignInState.SignedIn) {
-                Text(
-                    state.email?.let { "Signed in as $it" } ?: "Signed in",
-                    color = t.dim,
-                    fontSize = 13.sp,
-                    modifier = Modifier.testTag("signed-in-as"),
-                )
-            } else {
-                Text(
-                    "Made a profile in the bootible app on a PC? Sign in with your phone to use it here.",
-                    color = t.dim,
-                    fontSize = 13.sp,
-                )
-            }
-            model.accountNote?.let {
-                Text(
-                    it,
-                    color = t.warning,
-                    fontSize = 13.sp,
-                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }.testTag("account-note"),
-                )
-            }
-        }
+    val signedIn = state is SignInState.SignedIn
+    val words: @Composable () -> Unit = {
         if (state is SignInState.SignedIn) {
-            SecondaryButton("Sign out", "sign-out") { model.signOut() }
+            Text(
+                state.email?.let { "Signed in as $it" } ?: "Signed in",
+                color = t.dim,
+                fontSize = 13.sp,
+                modifier = Modifier.testTag("signed-in-as"),
+            )
+        } else {
+            Text(
+                "Made a profile in the bootible app on a PC? Sign in with your phone to use it here.",
+                color = t.dim,
+                fontSize = 13.sp,
+            )
+        }
+        model.loaded?.let {
+            Text(
+                "Using ${it.name}: ${it.line}",
+                color = t.ink,
+                fontSize = 13.sp,
+                modifier = Modifier.testTag("loaded-profile"),
+            )
+        }
+        model.accountNote?.let {
+            Text(
+                it,
+                color = t.warning,
+                fontSize = 13.sp,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }.testTag("account-note"),
+            )
+        }
+    }
+    val buttons: @Composable () -> Unit = {
+        if (model.loaded != null) SecondaryButton("Stop using it", "profile-drop") { model.dropProfile() }
+        if (signedIn) {
+            SecondaryButton("Saved profiles", "saved-profiles") { model.showProfiles() }
         } else {
             SecondaryButton("Use a saved profile", "use-saved-profile") { model.startSignIn() }
+        }
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 8.dp).testTag("account-bar")) {
+        if (maxWidth >= 600.dp) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.weight(1f)) { words() }
+                buttons()
+            }
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                words()
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { buttons() }
+            }
         }
     }
 }
@@ -104,17 +127,20 @@ fun ColumnScope.SignInScreen(model: SetupModel, companion: Boolean) {
     BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(top = 16.dp)) {
         when (state) {
             is SignInState.Showing -> {
-                val wide = maxWidth >= 600.dp
+                // Read here: the Row and Column below have scopes of their own.
+                val width = maxWidth
+                val height = maxHeight
+                val wide = width >= 600.dp
                 if (companion) {
                     SignInSteps(state, qrHere = false)
                 } else if (wide) {
                     Row(horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {
-                        QrImage(state.address, min(min(maxHeight, maxWidth / 2), QrMax))
+                        QrImage(state.address, min(min(height, width / 2), QrMax))
                         SignInSteps(state, qrHere = true)
                     }
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        QrImage(state.address, min(min(maxWidth, maxHeight * 0.55f), QrMax))
+                        QrImage(state.address, min(min(width, height * 0.55f), QrMax))
                         SignInSteps(state, qrHere = true)
                     }
                 }
