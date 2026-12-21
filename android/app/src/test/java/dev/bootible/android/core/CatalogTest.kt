@@ -42,6 +42,33 @@ class CatalogTest {
     }
 
     @Test
+    fun aGroupListsItsOwnRowsThenTheAppsThePersonBrings() {
+        val frontEnds = catalog.groups.first { it.id == "frontends" }.rows()
+        assertEquals(listOf("cocoon", "daijisho", "neostation", "consolelauncher"), frontEnds.rows.map { it.id })
+        assertEquals(listOf("jump", "esde"), frontEnds.brought.map { it.id })
+        // Every app is in exactly one place: a row, a brought row, or under another.
+        for (group in catalog.groups) {
+            val layout = group.rows()
+            val under = group.apps.filter { it.android.under != null }
+            assertEquals(group.apps.size, layout.rows.size + layout.brought.size + under.size)
+        }
+    }
+
+    @Test
+    fun anAppUnderAnotherIsOnlyChosenWithIt() {
+        assertEquals(listOf("esde-companion"), catalog.under("esde").map { it.id })
+        assertEquals(emptyList<String>(), catalog.under("cocoon").map { it.id })
+        for (app in catalog.apps) {
+            val parent = app.android.under ?: continue
+            assertNotNull("${app.id} sits under $parent, which is not in the catalog", catalog.app(parent))
+        }
+        assertEquals(setOf("esde", "esde-companion"), catalog.settle(setOf("esde", "esde-companion")))
+        assertEquals(setOf("obtainium"), catalog.settle(setOf("obtainium", "esde-companion")))
+        // An id the catalog doesn't know is left for whoever asked for it.
+        assertEquals(setOf("not-an-app"), catalog.settle(setOf("not-an-app")))
+    }
+
+    @Test
     fun picksThePackageForTheProcessor() {
         val retroarch = catalog.app("retroarch")!!.android
         assertEquals("com.retroarch.ra32", retroarch.packageFor(listOf("armeabi-v7a", "armeabi")))

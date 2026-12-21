@@ -42,7 +42,7 @@ class SetupModel(private val graph: Graph) : ViewModel() {
     )
         private set
 
-    var selected by mutableStateOf(defaults + storePending)
+    var selected by mutableStateOf(catalog.settle(defaults + storePending))
         private set
 
     var phase by mutableStateOf(Phase.Choosing)
@@ -126,9 +126,11 @@ class SetupModel(private val graph: Graph) : ViewModel() {
 
     fun chooseNone() = choose(emptySet())
 
+    /** Unticking an app takes the apps under it off too. */
     private fun choose(ids: Set<String>) {
-        selected = ids
-        keepPending(storePending intersect ids)
+        val settled = catalog.settle(ids)
+        selected = settled
+        keepPending(storePending intersect settled)
     }
 
     private fun isStoreApp(app: CatalogApp): Boolean = app.android.source is Source.Play
