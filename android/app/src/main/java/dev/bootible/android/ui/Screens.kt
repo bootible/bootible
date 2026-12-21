@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
@@ -227,8 +226,11 @@ private fun ColumnScope.ChooseScreen(model: SetupModel, onAllowInstalls: () -> U
     }
 }
 
-/** A row for each app, and under a ticked one, set in, a row for each app that
- *  adds to it. */
+/** Set in under the app's row it belongs to. */
+private val UnderRow = Modifier.padding(start = 40.dp)
+
+/** A row for each app, and under a ticked one, set in, its own setting and a row
+ *  for each app that adds to it. */
 private fun LazyListScope.appRows(
     model: SetupModel,
     apps: List<CatalogApp>,
@@ -237,27 +239,30 @@ private fun LazyListScope.appRows(
 ) {
     for (app in apps) {
         item(key = "app:${app.id}") {
-            val checked = app.id in model.selected
-            val focus = if (app.id == firstId) Modifier.focusRequester(first) else Modifier
-            val obtainium = model.catalog.obtainium
-            if (checked && obtainium != null && app.id == obtainium.app) {
-                // Obtainium's one setting sits on its own line, as in the PC app.
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AppRow(app, checked, { model.toggle(app.id) }, focus.weight(1f))
-                    SettingBox(obtainium.label, model.seedObtainium, "obtainium-seed") { model.toggleObtainiumSeed() }
-                }
-            } else {
-                AppRow(app, checked, { model.toggle(app.id) }, focus)
-            }
+            AppRow(
+                app = app,
+                checked = app.id in model.selected,
+                onToggle = { model.toggle(app.id) },
+                modifier = if (app.id == firstId) Modifier.focusRequester(first) else Modifier,
+            )
         }
         if (app.id !in model.selected) continue
+        // Obtainium's one setting sits under its row, as in the PC app.
+        val obtainium = model.catalog.obtainium
+        if (obtainium != null && app.id == obtainium.app) {
+            item(key = "obtainium-seed") {
+                SettingBox(obtainium.label, model.seedObtainium, "obtainium-seed", UnderRow) {
+                    model.toggleObtainiumSeed()
+                }
+            }
+        }
         for (child in model.catalog.under(app.id)) {
             item(key = "app:${child.id}") {
                 AppRow(
                     app = child,
                     checked = child.id in model.selected,
                     onToggle = { model.toggle(child.id) },
-                    modifier = Modifier.padding(start = 40.dp),
+                    modifier = UnderRow,
                 )
             }
         }
@@ -316,13 +321,13 @@ private fun TickBox(checked: Boolean) {
     )
 }
 
-/** A setting that belongs to one app, beside that app's row. */
+/** A setting that belongs to one app, under that app's row. */
 @Composable
-private fun SettingBox(label: String, checked: Boolean, tag: String, onToggle: () -> Unit) {
+private fun SettingBox(label: String, checked: Boolean, tag: String, modifier: Modifier, onToggle: () -> Unit) {
     val t = LocalTokens.current
     Row(
-        Modifier
-            .widthIn(max = 320.dp)
+        modifier
+            .fillMaxWidth()
             .heightIn(min = 56.dp)
             .focusRing(RowShape)
             .onButtonA(onToggle)
@@ -332,8 +337,8 @@ private fun SettingBox(label: String, checked: Boolean, tag: String, onToggle: (
         verticalAlignment = Alignment.CenterVertically,
     ) {
         TickBox(checked)
-        Spacer(Modifier.width(8.dp))
-        Text(label, color = t.ink, fontSize = 13.sp)
+        Spacer(Modifier.width(12.dp))
+        Text(label, color = t.ink, fontSize = 15.sp)
     }
 }
 

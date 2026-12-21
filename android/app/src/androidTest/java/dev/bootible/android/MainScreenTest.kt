@@ -254,13 +254,18 @@ class MainScreenTest {
         // The first app takes focus by itself.
         leaveTouchMode()
         waitForFocus("app:obtainium")
+        // Obtainium is ticked, so its own setting is the next row down.
         compose.onNodeWithTag("app:obtainium").performKeyInput { pressKey(Key.DirectionDown) }
+        compose.onNodeWithTag("obtainium-seed").assertIsFocused()
+        compose.onNodeWithTag("obtainium-seed").performKeyInput { pressKey(Key.DirectionDown) }
         compose.onNodeWithTag("app:fdroid").assertIsFocused()
         compose.onNodeWithTag("app:fdroid").performKeyInput { pressKey(Key.ButtonA) }
         compose.onNodeWithTag("app:fdroid").assertIsOn()
         compose.onNodeWithTag("app:fdroid").performKeyInput { pressKey(Key.DirectionCenter) }
         compose.onNodeWithTag("app:fdroid").assertIsOff()
         compose.onNodeWithTag("app:fdroid").performKeyInput { pressKey(Key.DirectionUp) }
+        compose.onNodeWithTag("obtainium-seed").assertIsFocused()
+        compose.onNodeWithTag("obtainium-seed").performKeyInput { pressKey(Key.DirectionUp) }
         compose.onNodeWithTag("app:obtainium").assertIsFocused()
     }
 
