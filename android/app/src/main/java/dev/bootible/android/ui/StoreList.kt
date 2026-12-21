@@ -81,6 +81,7 @@ fun ColumnScope.StoreScreen(model: SetupModel, compact: Boolean) {
         modifier = Modifier.testTag("progress-title"),
     )
     StoreCount(model, "store-count")
+    ObtainiumHandover(model)
     if (left.isNotEmpty()) {
         Text(
             "Sign in to the Play Store on this device first. Install opens the app's page: tap Install there, " +

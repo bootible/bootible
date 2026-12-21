@@ -9,6 +9,7 @@ import dev.bootible.android.core.DeviceFacts
 import dev.bootible.android.core.Downloader
 import dev.bootible.android.core.InstallRunner
 import dev.bootible.android.core.InstalledApps
+import dev.bootible.android.core.ObtainiumOpener
 import dev.bootible.android.core.PendingStoreApps
 import dev.bootible.android.core.SelfUpdater
 import dev.bootible.android.core.StoreOpener
@@ -16,6 +17,7 @@ import dev.bootible.android.core.parseCatalog
 import dev.bootible.android.platform.HttpApkResolver
 import dev.bootible.android.platform.HttpDownloader
 import dev.bootible.android.platform.InstallPermission
+import dev.bootible.android.platform.ObtainiumLinkOpener
 import dev.bootible.android.platform.PackageManagerApps
 import dev.bootible.android.platform.PackageSigning
 import dev.bootible.android.platform.PlayStoreOpener
@@ -33,6 +35,7 @@ class Graph(
     val downloader: Downloader,
     val installer: AppInstaller,
     val store: StoreOpener,
+    val obtainium: ObtainiumOpener,
     val permission: InstallPermission,
     val pendingStoreApps: PendingStoreApps,
     val deviceFacts: () -> DeviceFacts,
@@ -87,6 +90,7 @@ object Bootible {
             downloader = downloader,
             installer = SessionInstaller(context),
             store = PlayStoreOpener(context),
+            obtainium = ObtainiumLinkOpener(context, catalog.obtainium.packageName),
             permission = SystemInstallPermission(context),
             pendingStoreApps = SavedStoreApps(context),
             deviceFacts = { readDeviceFacts(context, catalog, installed) },

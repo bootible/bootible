@@ -15,6 +15,28 @@ import { type AndroidInstall, androidPackageFor, type CatalogApp } from "./catal
 
 export const OBTAINIUM_PACKAGE = "dev.imranr.obtainium";
 
+/** Obtainium's own entry in the catalog. */
+export const OBTAINIUM_APP_ID = "obtainium";
+
+/** The one setting on Obtainium's row, in every bootible app. */
+export const OBTAINIUM_SEED_LABEL = "Manage all GitHub and GitLab apps with Obtainium";
+export const OBTAINIUM_SEED_DESC =
+  "Gives Obtainium the list of every app you pick that comes from GitHub or GitLab, so it keeps them up to date. You tap Continue once on the device.";
+
+/** What stands for the device's processor type in a follow, until it is known. */
+const ABI_SLOT = "{abi}";
+
+/** How Obtainium follows one catalog app, before the device is known. The app on
+ *  the device reads these from the export, so it works nothing out for itself. */
+export interface ObtainiumFollowed {
+  url: string;
+  author: string;
+  /** Obtainium's per-app settings, as JSON text. `{abi}` in it stands for the
+   *  device's processor type. */
+  additionalSettings?: string;
+  overrideSource?: string;
+}
+
 /** One app in the list Obtainium is given, in its own import shape. */
 export interface ObtainiumApp {
   /** The Android package. For a link the person added it is not known yet:
@@ -72,7 +94,6 @@ function projectAt(text: string, hosts: readonly string[] | null): RepoLink | nu
  *  Store): bootible has not tried those in Obtainium. */
 function tracked(
   android: AndroidInstall,
-  abis: readonly string[],
 ): { url: string; settings: Record<string, unknown>; overrideSource?: string } | null {
   const follow = android.obtainium;
   if (typeof follow === "string") return { url: follow, settings: {} };
@@ -90,9 +111,32 @@ function tracked(
     settings: {
       ...(source.prerelease ? { includePrereleases: true } : {}),
       // A project that ships several APKs in a release: the one bootible installs.
-      apkFilterRegEx: source.assetPattern.replace("{abi}", abis[0] ?? "arm64-v8a"),
+      apkFilterRegEx: source.assetPattern,
     },
   };
+}
+
+/** How Obtainium follows this app, or null when it is not given the app. */
+export function obtainiumFollowed(android: AndroidInstall): ObtainiumFollowed | null {
+  const source = tracked(android);
+  // An address the catalog names with its kind of site can be on any host.
+  const link = source ? projectAt(source.url, source.overrideSource ? null : LINK_HOSTS) : null;
+  if (!source || !link) return null;
+  return {
+    url: link.url,
+    author: link.author,
+    ...(Object.keys(source.settings).length
+      ? { additionalSettings: JSON.stringify(source.settings) }
+      : {}),
+    ...(source.overrideSource ? { overrideSource: source.overrideSource } : {}),
+  };
+}
+
+/** A follow for a device with these processor types (preferred first). */
+function forDevice(followed: ObtainiumFollowed, abis: readonly string[]): ObtainiumFollowed {
+  const settings = followed.additionalSettings;
+  if (settings === undefined) return followed;
+  return { ...followed, additionalSettings: settings.replace(ABI_SLOT, abis[0] ?? "arm64-v8a") };
 }
 
 /** The list for Obtainium: every chosen app it can follow, then the person's own
@@ -107,20 +151,10 @@ export function obtainiumApps(
   for (const id of config.apps) {
     const app = catalog.find((a) => a.id === id);
     if (!app?.android) continue;
-    const source = tracked(app.android, abis);
-    // An address the catalog names with its kind of site can be on any host.
-    const link = source ? projectAt(source.url, source.overrideSource ? null : LINK_HOSTS) : null;
-    if (!source || !link) continue;
-    apps.push({
-      id: androidPackageFor(app.android, abis),
-      url: link.url,
-      author: link.author,
-      name: app.name,
-      ...(Object.keys(source.settings).length
-        ? { additionalSettings: JSON.stringify(source.settings) }
-        : {}),
-      ...(source.overrideSource ? { overrideSource: source.overrideSource } : {}),
-    });
+    const followed = obtainiumFollowed(app.android);
+    if (!followed) continue;
+    const { url, author, ...rest } = forDevice(followed, abis);
+    apps.push({ id: androidPackageFor(app.android, abis), url, author, name: app.name, ...rest });
   }
   for (const text of config.obtainium.links) {
     const link = parseRepoLink(text);

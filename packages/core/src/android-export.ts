@@ -19,6 +19,15 @@ import {
   groupByCategory,
   recommendedOnAndroid,
 } from "./catalog";
+import {
+  OBTAINIUM_APP_ID,
+  OBTAINIUM_PACKAGE,
+  OBTAINIUM_SEED_LABEL,
+  type ObtainiumFollowed,
+  obtainiumApps,
+  obtainiumFollowed,
+  obtainiumLink,
+} from "./obtainium";
 import type { DeviceAdbDetect, DeviceEntry } from "./registry";
 
 /** Bumped when the shape changes in a way an older app can't read. */
@@ -36,6 +45,16 @@ export interface AndroidExportApp {
   /** The bottom screen is used by this app (DS, 3DS, Wii U emulators). */
   dualScreen: boolean;
   android: AndroidInstall;
+  /** How Obtainium follows it, when Obtainium is given it. */
+  obtainium?: ObtainiumFollowed;
+}
+
+/** Obtainium, and the name of its one setting. */
+export interface AndroidExportObtainium {
+  /** Its catalog id. */
+  app: string;
+  package: string;
+  label: string;
 }
 
 export interface AndroidExportGroup {
@@ -59,6 +78,7 @@ export interface AndroidExport {
   devices: AndroidExportDevice[];
   vendors: Record<string, { name: string; settingsPackage: string }>;
   vendorPageHosts: string[];
+  obtainium: AndroidExportObtainium;
 }
 
 /** The export for this registry (every entry with an `adb_detect` block). */
@@ -80,6 +100,7 @@ export function androidExport(registry: readonly DeviceEntry[]): AndroidExport {
                 recommended: recommendedOnAndroid(a),
                 dualScreen: DUAL_SCREEN_APPS.includes(a.id),
                 android: a.android,
+                ...followedBy(a.android),
               },
             ]
           : [],
@@ -92,10 +113,59 @@ export function androidExport(registry: readonly DeviceEntry[]): AndroidExport {
       .sort((a, b) => a.id.localeCompare(b.id)),
     vendors: { ...ANDROID_VENDORS },
     vendorPageHosts: [...VENDOR_PAGE_HOSTS],
+    obtainium: {
+      app: OBTAINIUM_APP_ID,
+      package: OBTAINIUM_PACKAGE,
+      label: OBTAINIUM_SEED_LABEL,
+    },
   };
+}
+
+function followedBy(android: AndroidInstall): { obtainium?: ObtainiumFollowed } {
+  const followed = obtainiumFollowed(android);
+  return followed ? { obtainium: followed } : {};
 }
 
 /** The file's text: two-space JSON with a final newline. */
 export function androidExportText(registry: readonly DeviceEntry[]): string {
   return `${JSON.stringify(androidExport(registry), null, 2)}\n`;
+}
+
+/** Where the native app's tests read the hand-over fixture from. */
+export const OBTAINIUM_FIXTURE_PATH = "android/app/src/test/fixtures/obtainium.json";
+
+/** One hand-over the native app must build the same way: these apps, picked on
+ *  a device with these processor types, give this link. */
+export interface ObtainiumFixtureCase {
+  apps: string[];
+  abis: string[];
+  link: string;
+}
+
+/** The fixture: a few apps on the Thor's processor, then every Android app on a
+ *  64-bit device, a 32-bit one and one whose processor is not known. */
+export function obtainiumFixture(): ObtainiumFixtureCase[] {
+  const catalog = androidCatalog();
+  const all = catalog.map((a) => a.id);
+  const cases: Array<[string[], string[]]> = [
+    [[OBTAINIUM_APP_ID, "watermelonds", "eden", "retroarch", "chrome"], ["arm64-v8a"]],
+    [all, ["arm64-v8a", "armeabi-v7a", "armeabi"]],
+    [all, ["armeabi-v7a", "armeabi"]],
+    [all, []],
+  ];
+  return cases.map(([apps, abis]) => ({
+    apps,
+    abis,
+    link: obtainiumLink(
+      obtainiumApps(
+        { ...DEFAULT_ANDROID_CONFIG, apps, obtainium: { seed: true, links: [] } },
+        catalog,
+        abis,
+      ),
+    ),
+  }));
+}
+
+export function obtainiumFixtureText(): string {
+  return `${JSON.stringify(obtainiumFixture(), null, 2)}\n`;
 }

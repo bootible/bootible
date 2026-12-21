@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
@@ -236,12 +237,18 @@ private fun LazyListScope.appRows(
 ) {
     for (app in apps) {
         item(key = "app:${app.id}") {
-            AppRow(
-                app = app,
-                checked = app.id in model.selected,
-                onToggle = { model.toggle(app.id) },
-                modifier = if (app.id == firstId) Modifier.focusRequester(first) else Modifier,
-            )
+            val checked = app.id in model.selected
+            val focus = if (app.id == firstId) Modifier.focusRequester(first) else Modifier
+            val obtainium = model.catalog.obtainium
+            if (checked && app.id == obtainium.app) {
+                // Obtainium's one setting sits on its own line, as in the PC app.
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AppRow(app, checked, { model.toggle(app.id) }, focus.weight(1f))
+                    SettingBox(obtainium.label, model.seedObtainium, "obtainium-seed") { model.toggleObtainiumSeed() }
+                }
+            } else {
+                AppRow(app, checked, { model.toggle(app.id) }, focus)
+            }
         }
         if (app.id !in model.selected) continue
         for (child in model.catalog.under(app.id)) {
@@ -272,15 +279,7 @@ private fun AppRow(app: CatalogApp, checked: Boolean, onToggle: () -> Unit, modi
             .testTag("app:${app.id}"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Checkbox(
-            checked = checked,
-            onCheckedChange = null,
-            colors = CheckboxDefaults.colors(
-                checkedColor = t.brand,
-                checkmarkColor = t.onBrand,
-                uncheckedColor = t.lineStrong,
-            ),
-        )
+        TickBox(checked)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -299,6 +298,74 @@ private fun AppRow(app: CatalogApp, checked: Boolean, onToggle: () -> Unit, modi
                 )
             }
         }
+    }
+}
+
+/** The tick itself: the row around it is what takes the press. */
+@Composable
+private fun TickBox(checked: Boolean) {
+    val t = LocalTokens.current
+    Checkbox(
+        checked = checked,
+        onCheckedChange = null,
+        colors = CheckboxDefaults.colors(
+            checkedColor = t.brand,
+            checkmarkColor = t.onBrand,
+            uncheckedColor = t.lineStrong,
+        ),
+    )
+}
+
+/** A setting that belongs to one app, beside that app's row. */
+@Composable
+private fun SettingBox(label: String, checked: Boolean, tag: String, onToggle: () -> Unit) {
+    val t = LocalTokens.current
+    Row(
+        Modifier
+            .widthIn(max = 320.dp)
+            .heightIn(min = 56.dp)
+            .focusRing(RowShape)
+            .onButtonA(onToggle)
+            .toggleable(value = checked, role = Role.Checkbox, onValueChange = { onToggle() })
+            .padding(horizontal = 8.dp, vertical = 6.dp)
+            .testTag(tag),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        TickBox(checked)
+        Spacer(Modifier.width(8.dp))
+        Text(label, color = t.ink, fontSize = 13.sp)
+    }
+}
+
+/** After a run: the chosen apps Obtainium can keep up to date, and the button
+ *  that hands it the list. Nothing opens by itself. */
+@Composable
+fun ObtainiumHandover(model: SetupModel) {
+    val t = LocalTokens.current
+    val n = model.obtainiumCount
+    if (n == 0) return
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp)
+            .semantics { liveRegion = LiveRegionMode.Polite }
+            .testTag("obtainium-handover"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                if (model.obtainiumOpened) "Tap Continue in Obtainium to add them."
+                else "Obtainium can keep $n of your apps up to date. Give it the list, then tap Continue there.",
+                color = t.dim,
+                fontSize = 13.sp,
+                modifier = Modifier.testTag("obtainium-note"),
+            )
+            model.obtainiumProblem?.let {
+                Text(it, color = t.warning, fontSize = 13.sp, modifier = Modifier.testTag("obtainium-problem"))
+            }
+        }
+        SecondaryButton("Give Obtainium the list", "obtainium-give") { model.giveToObtainium() }
     }
 }
 
@@ -365,6 +432,7 @@ private fun ColumnScope.ProgressScreen(model: SetupModel, compact: Boolean) {
         modifier = Modifier.testTag("progress-title"),
     )
     Summary(model)
+    ObtainiumHandover(model)
     if (compact) {
         val current = model.runOrder.firstOrNull { model.statuses[it.id]?.finished == false && model.statuses[it.id] != AppStatus.Waiting }
         Column(Modifier.weight(1f).padding(top = 16.dp)) {

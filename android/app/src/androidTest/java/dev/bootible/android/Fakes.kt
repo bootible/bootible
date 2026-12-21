@@ -24,6 +24,8 @@ class FakeWorld(
     /** Packages whose download can't be found. */
     val unavailable = mutableSetOf<String>()
     val opened = mutableListOf<String>()
+    /** The links handed to Obtainium. */
+    val handedToObtainium = mutableListOf<String>()
     var hasPlayStore = true
     /** The Play Store list kept from before bootible started. */
     var pending = emptySet<String>()
@@ -52,6 +54,7 @@ class FakeWorld(
                 if (hasPlayStore) opened += pkg
                 hasPlayStore
             },
+            obtainium = { link -> handedToObtainium.add(link) },
             permission = object : InstallPermission {
                 override fun granted() = permissionGranted
                 override fun settingsIntent() = Intent()

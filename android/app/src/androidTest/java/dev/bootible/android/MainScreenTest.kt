@@ -23,6 +23,7 @@ import dev.bootible.android.core.InstalledVersion
 import dev.bootible.android.ui.MainActivity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.RuleChain
@@ -124,6 +125,39 @@ class MainScreenTest {
         compose.onNodeWithTag("app:esde").performClick().assertIsOff()
         compose.onNodeWithTag("app:esde-companion").assertDoesNotExist()
         compose.onNodeWithTag("chosen-count").assertTextContains("1 chosen")
+    }
+
+    @Test
+    fun obtainiumIsHandedTheChosenAppsFromItsOwnButton() {
+        compose.onNodeWithTag("obtainium-seed").assertIsOn()
+        choose("shizuku")
+        compose.onNodeWithTag("install").performClick()
+        waitForText("summary", "0 to go")
+        compose.onNodeWithTag("obtainium-note").assertTextContains("2 of your apps", substring = true)
+        // Nothing opens by itself.
+        assertEquals(emptyList<String>(), world.handedToObtainium)
+
+        compose.onNodeWithTag("obtainium-give").performClick()
+        compose.waitForIdle()
+        val link = world.handedToObtainium.single()
+        assertTrue(link, link.startsWith("obtainium://apps/"))
+        assertTrue(link, link.contains("dev.imranr.obtainium") && link.contains("moe.shizuku.privileged.api"))
+        compose.onNodeWithTag("obtainium-note").assertTextContains("Tap Continue in Obtainium", substring = true)
+    }
+
+    @Test
+    fun obtainiumIsHandedNothingWithItsSettingOffOrOnlyItself() {
+        // Only Obtainium chosen: there is nothing to hand it.
+        compose.onNodeWithTag("install").performClick()
+        waitForText("summary", "0 to go")
+        compose.onNodeWithTag("obtainium-handover").assertDoesNotExist()
+
+        compose.onNodeWithTag("back-to-apps").performClick()
+        compose.onNodeWithTag("obtainium-seed").performClick().assertIsOff()
+        choose("shizuku")
+        compose.onNodeWithTag("install").performClick()
+        waitForText("summary", "0 to go")
+        compose.onNodeWithTag("obtainium-handover").assertDoesNotExist()
     }
 
     @Test
