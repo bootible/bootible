@@ -55,6 +55,7 @@ import dev.bootible.android.core.Page
 import dev.bootible.android.core.Phase
 import dev.bootible.android.core.SelfUpdate
 import dev.bootible.android.core.Source
+import dev.bootible.android.core.runLine
 
 /** How many frames the app list keeps asking for the starting focus: about two seconds. */
 private const val STARTING_FOCUS_FRAMES = 120
@@ -533,7 +534,7 @@ fun Summary(model: SetupModel) {
     val t = LocalTokens.current
     val c = model.counts()
     Text(
-        "${c.installed} installed · ${c.skipped} skipped · ${c.failed} failed · ${c.left} to go",
+        runLine(c.installed, c.skipped, c.failed, c.left, c.store),
         color = t.dim,
         fontFamily = Mono,
         fontSize = 13.sp,

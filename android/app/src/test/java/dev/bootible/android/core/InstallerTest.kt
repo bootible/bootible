@@ -294,6 +294,12 @@ class InstallerTest {
     }
 
     @Test
+    fun theRunLineCountsThePlayStoreAppsItLeavesToThePerson() {
+        assertEquals("6 installed · 4 skipped · 0 failed · 20 to go · 11 from the Play Store", runLine(6, 4, 0, 20, 11))
+        assertEquals("1 installed · 1 skipped · 0 failed · 0 to go", runLine(1, 1, 0, 0, 0))
+    }
+
+    @Test
     fun versionRules() {
         assertEquals(listOf(1L, 7L, 5L), versionNumbers("v1.7.5-beta"))
         assertEquals(null, versionNumbers("nightly"))

@@ -161,6 +161,13 @@ data class InstallJob(val app: CatalogApp, val pkg: String)
 
 /** The jobs a run does for these apps: not the Play Store's, which are the
  *  person's to install. */
+/** A run in one line. `store`: the chosen apps the Play Store installs, which a
+ *  run lists and does not install, so the line adds up to what was chosen. */
+fun runLine(installed: Int, skipped: Int, failed: Int, left: Int, store: Int): String {
+    val run = "$installed installed · $skipped skipped · $failed failed · $left to go"
+    return if (store == 0) run else "$run · $store from the Play Store"
+}
+
 fun planJobs(apps: List<CatalogApp>, abis: List<String>): List<InstallJob> =
     apps.filter { it.android.source !is Source.Play }.map { InstallJob(it, it.android.packageFor(abis)) }
 

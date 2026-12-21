@@ -580,8 +580,10 @@ class SetupModel(private val graph: Graph) : ViewModel() {
             skipped = all.count { it is AppStatus.Skipped } + leftovers.size,
             failed = all.count { it is AppStatus.Failed },
             left = all.count { !it.finished },
+            store = storeApps.size,
         )
     }
 
-    data class Counts(val installed: Int, val skipped: Int, val failed: Int, val left: Int)
+    /** `store`: the chosen apps the Play Store installs, which a run only lists. */
+    data class Counts(val installed: Int, val skipped: Int, val failed: Int, val left: Int, val store: Int)
 }
