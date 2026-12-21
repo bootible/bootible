@@ -72,6 +72,15 @@ class ProfilesTest {
     }
 
     @Test
+    fun saysWhenEachProfileLastChanged() {
+        compose.onNodeWithTag("saved-profiles").performClick()
+        waitFor("profile:p-thor", "Thor main")
+        for (id in listOf("p-thor", "p-ally", "p-gone")) {
+            compose.onNodeWithTag("profile-updated:$id", useUnmergedTree = true).assertTextContains("Updated ", substring = true)
+        }
+    }
+
+    @Test
     fun listsEachProfileWithWhatThisDeviceDoesOfIt() {
         compose.onNodeWithTag("saved-profiles").performClick()
         waitFor("profile:p-thor", "Thor main")

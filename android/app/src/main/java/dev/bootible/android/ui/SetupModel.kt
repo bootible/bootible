@@ -60,6 +60,8 @@ data class ProfileRow(
     val choices: AndroidChoices?,
     /** The steps only the PC app does, by its names for them. */
     val pcOnly: List<String>,
+    /** When it last changed, in the server's milliseconds; 0 when the list does not say. */
+    val updatedAt: Long = 0,
 ) {
     val usable: Boolean get() = fit?.usable == true && choices != null
 
@@ -242,8 +244,8 @@ class SetupModel(private val graph: Graph) : ViewModel() {
                     for (summary in list.value) {
                         when (val one = graph.account.profile(token.token, summary.id)) {
                             Fetched.SignedOut -> return@launch signedOutElsewhere()
-                            Fetched.Failed -> rows += ProfileRow(summary.id, summary.name, null, null, emptyList())
-                            is Fetched.Ok -> rows += row(one.value)
+                            Fetched.Failed -> rows += ProfileRow(summary.id, summary.name, null, null, emptyList(), summary.updatedAt)
+                            is Fetched.Ok -> rows += row(one.value, summary.updatedAt)
                         }
                     }
                     profiles = ProfilesState.Listed(rows)
@@ -258,10 +260,10 @@ class SetupModel(private val graph: Graph) : ViewModel() {
         }
     }
 
-    private fun row(profile: SavedProfile): ProfileRow {
+    private fun row(profile: SavedProfile, updatedAt: Long): ProfileRow {
         val fit = profileFit(profile.deviceId, catalog, device)
         val choices = if (fit.usable) readChoices(profile.ui, catalog) else null
-        return ProfileRow(profile.id, profile.name, fit, choices, choices?.let { needsPc(it, catalog) }.orEmpty())
+        return ProfileRow(profile.id, profile.name, fit, choices, choices?.let { needsPc(it, catalog) }.orEmpty(), updatedAt)
     }
 
     /** The account ended this device's sign-in: say so, and offer the QR code again. */
