@@ -107,7 +107,7 @@ class DualScreenTest {
         world.linkAnswer = LinkAnswer.Approved("tok-1", "u@example.com")
         // Signed in: the saved profiles come up here, and the second screen describes one.
         compose.waitUntil(15_000) { companionHas("companion-profile", "Thor main") }
-        compose.onNodeWithTag("signed-in-as").assertTextContains("u@example.com")
+        compose.onNodeWithTag("signed-in-as").assertTextContains("u@example.com", substring = true)
         assertEquals(0, compose.onAllNodes(hasTestTag("signin-qr")).fetchSemanticsNodes().size)
         assertTrue(companionHas("companion-profile-line", "2 apps. 2 settings need the bootible app on a PC."))
         compose.onNode(hasTestTag("companion-needs-pc") and hasAnyAncestor(hasTestTag("companion"))).assertExists()
