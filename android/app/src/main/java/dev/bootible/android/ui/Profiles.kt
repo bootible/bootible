@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
@@ -33,15 +34,21 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.bootible.android.core.AndroidChoices
 import dev.bootible.android.core.AppStatus
+import dev.bootible.android.core.SignInRow
 import dev.bootible.android.core.SignInState
+import dev.bootible.android.core.lastUsedLine
+import java.time.Instant
+import java.time.ZoneId
 import kotlinx.coroutines.flow.first
 
 /**
  * The account's saved profiles, on the screen with the controls. Each row says
  * how much of the profile this device does, or why it can't be used here, so the
  * list is whole on one screen. With a second screen (`companion`), that screen
- * describes the profile the controller is on.
+ * describes the profile the controller is on. Under the profiles is everywhere
+ * the account is signed in; Sign out ends this device's sign-in and no other.
  */
 @Composable
 fun ColumnScope.ProfilesScreen(model: SetupModel, companion: Boolean) {
@@ -80,32 +87,36 @@ fun ColumnScope.ProfilesScreen(model: SetupModel, companion: Boolean) {
                 fontSize = 15.sp,
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }.testTag("profiles-failed"),
             )
-            is ProfilesState.Listed ->
-                if (state.rows.isEmpty()) {
-                    Text(
-                        "No saved profiles yet. Save one from the bootible app on a PC and it shows here.",
-                        color = t.dim,
-                        fontSize = 15.sp,
-                        modifier = Modifier.testTag("profiles-empty"),
-                    )
-                } else {
-                    val firstUsable = state.rows.firstOrNull { it.usable }?.id
-                    LazyColumn(
-                        state = list,
-                        modifier = Modifier.fillMaxWidth().testTag("profile-list"),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        items(state.rows, key = { it.id }) { row ->
-                            ProfileRowView(
-                                row = row,
-                                detailHere = !companion,
-                                modifier = if (row.id == firstUsable) Modifier.focusRequester(first) else Modifier,
-                                onFocus = { model.focusProfile(row.id) },
-                                onLoad = { model.loadProfile(row.id) },
+            is ProfilesState.Listed -> {
+                val firstUsable = state.rows.firstOrNull { it.usable }?.id
+                LazyColumn(
+                    state = list,
+                    modifier = Modifier.fillMaxWidth().testTag("profile-list"),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    items(state.rows, key = { it.id }) { row ->
+                        ProfileRowView(
+                            row = row,
+                            detailHere = !companion,
+                            modifier = if (row.id == firstUsable) Modifier.focusRequester(first) else Modifier,
+                            onFocus = { model.focusProfile(row.id) },
+                            onLoad = { model.loadProfile(row.id) },
+                        )
+                    }
+                    if (state.rows.isEmpty()) {
+                        item(key = "profiles-empty") {
+                            Text(
+                                "No saved profiles yet. Save one from the bootible app on a PC and it shows here.",
+                                color = t.dim,
+                                fontSize = 15.sp,
+                                modifier = Modifier.testTag("profiles-empty"),
                             )
                         }
                     }
+                    // With a second screen the sign-ins are over there, once.
+                    if (!companion) signedInOn(model.signIns)
                 }
+            }
         }
     }
     Row(
@@ -194,39 +205,58 @@ fun CompanionProfile(model: SetupModel) {
             fontSize = 15.sp,
             modifier = Modifier.testTag("companion-profile"),
         )
-        return
+    } else {
+        Text(row.name, color = t.ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("companion-profile"))
+        Text(row.line, color = t.dim, fontSize = 15.sp, modifier = Modifier.testTag("companion-profile-line"))
     }
-    Text(row.name, color = t.ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("companion-profile"))
-    Text(row.line, color = t.dim, fontSize = 15.sp, modifier = Modifier.testTag("companion-profile-line"))
-    val choices = row.choices ?: return
-    val names = choices.apps.mapNotNull { model.catalog.app(it)?.name } + choices.storeApps.map { it.name }
+    val choices = row?.choices
     LazyColumn(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        item(key = "apps-title") { Text("APPS", color = t.muted, fontFamily = Mono, fontSize = 12.sp) }
-        items(names) { Text(it, color = t.ink, fontSize = 15.sp) }
-        if (row.pcOnly.isNotEmpty()) {
-            item(key = "pc-title") {
-                Text(
-                    "NEEDS A PC",
-                    color = t.muted,
-                    fontFamily = Mono,
-                    fontSize = 12.sp,
-                    modifier = Modifier.padding(top = 12.dp).testTag("companion-needs-pc"),
-                )
-            }
-            items(row.pcOnly) { Text(it, color = t.ink, fontSize = 15.sp) }
-        }
-        if (choices.missing.isNotEmpty()) {
-            item(key = "missing-title") {
-                Text(
-                    "NOT IN THIS VERSION OF BOOTIBLE",
-                    color = t.muted,
-                    fontFamily = Mono,
-                    fontSize = 12.sp,
-                    modifier = Modifier.padding(top = 12.dp),
-                )
-            }
-            items(choices.missing) { Text(it, color = t.ink, fontSize = 15.sp) }
-        }
+        if (row != null && choices != null) profileDetail(model, row, choices)
+        signedInOn(model.signIns)
+    }
+}
+
+/** What a usable profile holds: its apps, what only a PC does, and what this version lacks. */
+private fun LazyListScope.profileDetail(model: SetupModel, row: ProfileRow, choices: AndroidChoices) {
+    val names = choices.apps.mapNotNull { model.catalog.app(it)?.name } + choices.storeApps.map { it.name }
+    item(key = "apps-title") { Text("APPS", color = LocalTokens.current.muted, fontFamily = Mono, fontSize = 12.sp) }
+    items(names) { Text(it, color = LocalTokens.current.ink, fontSize = 15.sp) }
+    if (row.pcOnly.isNotEmpty()) {
+        item(key = "pc-title") { SectionTitle("NEEDS A PC", "companion-needs-pc") }
+        items(row.pcOnly) { Text(it, color = LocalTokens.current.ink, fontSize = 15.sp) }
+    }
+    if (choices.missing.isNotEmpty()) {
+        item(key = "missing-title") { SectionTitle("NOT IN THIS VERSION OF BOOTIBLE", "companion-missing") }
+        items(choices.missing) { Text(it, color = LocalTokens.current.ink, fontSize = 15.sp) }
+    }
+}
+
+/** Everywhere the account is signed in. Nothing here is pressed: Sign out is this device's own. */
+private fun LazyListScope.signedInOn(rows: List<SignInRow>) {
+    if (rows.isEmpty()) return
+    item(key = "signed-in-on") { SectionTitle("SIGNED IN ON", "signed-in-on") }
+    items(rows, key = { "sign-in:${it.id}" }) { SignInLine(it) }
+}
+
+@Composable
+private fun SectionTitle(text: String, tag: String) {
+    Text(
+        text,
+        color = LocalTokens.current.muted,
+        fontFamily = Mono,
+        fontSize = 12.sp,
+        modifier = Modifier.padding(top = 12.dp).testTag(tag),
+    )
+}
+
+@Composable
+private fun SignInLine(row: SignInRow) {
+    val t = LocalTokens.current
+    val now = remember { Instant.now() }
+    val line = if (row.current) "This device" else lastUsedLine(row.lastUsedAt, now, ZoneId.systemDefault())
+    Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.testTag("sign-in:${row.id}")) {
+        Text(row.device, color = t.ink, fontSize = 15.sp)
+        if (line.isNotEmpty()) Text(line, color = t.dim, fontSize = 13.sp)
     }
 }
 

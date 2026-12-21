@@ -15,6 +15,7 @@ import dev.bootible.android.core.AccountToken
 import dev.bootible.android.core.Fetched
 import dev.bootible.android.core.ProfileSummary
 import dev.bootible.android.core.SavedProfile
+import dev.bootible.android.core.SignInRow
 import dev.bootible.android.ui.MainActivity
 import dev.bootible.android.ui.NEEDS_PC
 import dev.bootible.android.ui.NOT_IN_THIS_VERSION
@@ -43,6 +44,12 @@ class ProfilesTest {
         savedProfiles = mapOf(
             "p-thor" to Fetched.Ok(SavedProfile("p-thor", "Thor main", "ayn-thor", 3, THOR_UI)),
             "p-ally" to Fetched.Ok(SavedProfile("p-ally", "Ally desk", "rog-ally", 1, JsonObject(emptyMap()))),
+        )
+        signIns = Fetched.Ok(
+            listOf(
+                SignInRow("device:d-1", "bootible on AYN Thor", "2026-12-21T08:00:00.000Z", current = true),
+                SignInRow("s-2", "Chrome on Windows", "2020-03-04T12:00:00.000Z", current = false),
+            ),
         )
     }
     private val compose = createAndroidComposeRule<MainActivity>()
@@ -84,6 +91,29 @@ class ProfilesTest {
         compose.onNodeWithTag("profile:p-ally").performClick()
         compose.onNodeWithTag("profiles-title").assertExists()
         compose.onNodeWithTag("loaded-profile").assertDoesNotExist()
+    }
+
+    @Test
+    fun saysWhereTheAccountIsSignedInAndSignsOutOnlyThisDevice() {
+        compose.onNodeWithTag("saved-profiles").performClick()
+        waitFor("profile:p-thor")
+        compose.onNodeWithTag("profile-list").performScrollToKey("sign-in:s-2")
+        waitFor("sign-in:s-2", "Chrome on Windows")
+        compose.onNodeWithTag("sign-in:s-2").assertTextContains("Last used", substring = true)
+        compose.onNodeWithTag("sign-in:s-2").assertTextContains("2020", substring = true)
+        compose.onNodeWithTag("sign-in:device:d-1").assertTextContains("bootible on AYN Thor")
+        compose.onNodeWithTag("sign-in:device:d-1").assertTextContains("This device")
+        // The one Sign out is this device's own.
+        assertEquals(1, compose.onAllNodes(hasText("Sign out")).fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun theProfilesStillListWhenTheSignInsCannotBeRead() {
+        world.signIns = Fetched.Failed
+        compose.onNodeWithTag("saved-profiles").performClick()
+        waitFor("profile:p-thor")
+        compose.onNodeWithTag("signed-in-on").assertDoesNotExist()
+        compose.onNodeWithTag("profiles-failed").assertDoesNotExist()
     }
 
     @Test

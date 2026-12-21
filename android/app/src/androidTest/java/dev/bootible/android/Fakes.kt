@@ -16,6 +16,7 @@ import dev.bootible.android.core.PendingStoreApps
 import dev.bootible.android.core.ProfileSummary
 import dev.bootible.android.core.Resolution
 import dev.bootible.android.core.SavedProfile
+import dev.bootible.android.core.SignInRow
 import dev.bootible.android.core.StartAnswer
 import dev.bootible.android.core.TokenStore
 import dev.bootible.android.platform.InstallPermission
@@ -58,6 +59,9 @@ class FakeWorld(
     var profileList: Fetched<List<ProfileSummary>> = Fetched.Ok(emptyList())
     @Volatile
     var savedProfiles: Map<String, Fetched<SavedProfile>> = emptyMap()
+    /** Everywhere the account is signed in. */
+    @Volatile
+    var signIns: Fetched<List<SignInRow>> = Fetched.Ok(emptyList())
     /** The tokens the profiles were asked for with. */
     val profilesAskedWith = mutableListOf<String>()
 
@@ -117,6 +121,8 @@ class FakeWorld(
 
                 override suspend fun profile(token: String, id: String): Fetched<SavedProfile> =
                     savedProfiles[id] ?: Fetched.Failed
+
+                override suspend fun signIns(token: String): Fetched<List<SignInRow>> = signIns
 
                 override fun phoneAddress(link: LinkStart) = "https://api.example.invalid/link/${link.id}"
             },

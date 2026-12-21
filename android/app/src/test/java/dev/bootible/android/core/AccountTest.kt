@@ -1,5 +1,7 @@
 package dev.bootible.android.core
 
+import java.time.Instant
+import java.time.ZoneId
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -35,6 +37,8 @@ class AccountTest {
             override suspend fun profiles(token: String): Fetched<List<ProfileSummary>> = Fetched.Failed
 
             override suspend fun profile(token: String, id: String): Fetched<SavedProfile> = Fetched.Failed
+
+            override suspend fun signIns(token: String): Fetched<List<SignInRow>> = Fetched.Failed
 
             override fun phoneAddress(link: LinkStart) = "https://api.bootible.dev/link/${link.id}"
         }
@@ -151,5 +155,41 @@ class AccountTest {
             listOf(SignInState.Starting, showing, showing.copy(unreachable = true), showing),
             w.states,
         )
+    }
+
+    @Test
+    fun readsWhereTheAccountIsSignedIn() {
+        val text = """{"signIns":[
+            {"id":"device:d-1","device":"bootible on AYN Thor","startedAt":"2026-12-20T01:00:00.000Z","lastUsedAt":"2026-12-21T08:00:00.000Z","current":true},
+            {"id":"s-2","device":"Chrome on Windows","startedAt":"2026-12-01T01:00:00.000Z","lastUsedAt":"2026-12-19T23:30:00.000Z","current":false},
+            {"id":"s-3"}
+        ]}"""
+        assertEquals(
+            listOf(
+                SignInRow("device:d-1", "bootible on AYN Thor", "2026-12-21T08:00:00.000Z", current = true),
+                SignInRow("s-2", "Chrome on Windows", "2026-12-19T23:30:00.000Z", current = false),
+                SignInRow("s-3", "Unknown device", "", current = false),
+            ),
+            parseSignIns(text),
+        )
+        assertEquals(emptyList<SignInRow>(), parseSignIns("""{"signIns":[]}"""))
+        assertNull(parseSignIns("""{"error":"unauthorized"}"""))
+        assertNull(parseSignIns("<html>"))
+    }
+
+    @Test
+    fun saysWhenASignInWasLastUsedByTheDayWhereThePersonIs() {
+        val auckland = ZoneId.of("Pacific/Auckland")
+        // 21 Dec 2026, 10:00 in Auckland.
+        val now = Instant.parse("2026-12-20T21:00:00Z")
+        assertEquals("Last used today", lastUsedLine("2026-12-20T11:30:00.000Z", now, auckland))
+        // 23:30 on the 19th in UTC is 12:30 on the 20th in Auckland.
+        assertEquals("Last used yesterday", lastUsedLine("2026-12-19T23:30:00.000Z", now, auckland))
+        assertEquals("Last used 3 Dec 2026", lastUsedLine("2026-12-03T02:00:00.000Z", now, auckland))
+        assertEquals("Last used yesterday", lastUsedLine("2026-12-19T23:30:00.000Z", now, ZoneId.of("UTC")))
+        // A clock that is behind the server's still reads as today.
+        assertEquals("Last used today", lastUsedLine("2026-12-21T09:00:00.000Z", now, auckland))
+        assertEquals("", lastUsedLine("", now, auckland))
+        assertEquals("", lastUsedLine("last week", now, auckland))
     }
 }

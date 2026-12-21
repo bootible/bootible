@@ -20,6 +20,7 @@ import dev.bootible.android.core.RepoLink
 import dev.bootible.android.core.SavedProfile
 import dev.bootible.android.core.SELF_CHECK_EVERY_MS
 import dev.bootible.android.core.SelfUpdate
+import dev.bootible.android.core.SignInRow
 import dev.bootible.android.core.SignInState
 import dev.bootible.android.core.Source
 import dev.bootible.android.core.ObtainiumApp
@@ -191,6 +192,10 @@ class SetupModel(private val graph: Graph) : ViewModel() {
         private set
     private var ownLinks = emptyList<RepoLink>()
 
+    /** Everywhere the account is signed in, read with the profiles. Empty when it couldn't be read. */
+    var signIns by mutableStateOf(emptyList<SignInRow>())
+        private set
+
     private var profilesJob: Job? = null
 
     /** What the person should know about the last sign-out, when it wasn't clean. */
@@ -222,6 +227,7 @@ class SetupModel(private val graph: Graph) : ViewModel() {
         page = Page.Profiles
         profiles = ProfilesState.Loading
         focusedProfile = null
+        signIns = emptyList()
         profilesJob?.cancel()
         profilesJob = viewModelScope.launch {
             when (val list = graph.account.profiles(token.token)) {
@@ -239,6 +245,11 @@ class SetupModel(private val graph: Graph) : ViewModel() {
                     }
                     profiles = ProfilesState.Listed(rows)
                     focusedProfile = (rows.firstOrNull { it.usable } ?: rows.firstOrNull())?.id
+                    when (val answer = graph.account.signIns(token.token)) {
+                        Fetched.SignedOut -> signedOutElsewhere()
+                        Fetched.Failed -> Unit
+                        is Fetched.Ok -> signIns = answer.value
+                    }
                 }
             }
         }
@@ -254,6 +265,7 @@ class SetupModel(private val graph: Graph) : ViewModel() {
     private fun signedOutElsewhere() {
         graph.tokens.clear()
         accountState = SignInState.SignedOut
+        signIns = emptyList()
         dropProfile()
         page = Page.Apps
         accountNote = SIGNED_OUT_ELSEWHERE
@@ -313,6 +325,7 @@ class SetupModel(private val graph: Graph) : ViewModel() {
         graph.tokens.clear()
         accountState = SignInState.SignedOut
         accountNote = null
+        signIns = emptyList()
         closeProfiles()
         dropProfile()
         if (token == null) return
