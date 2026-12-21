@@ -48,6 +48,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.bootible.android.core.ApkChoice
 import dev.bootible.android.core.AppStatus
 import dev.bootible.android.core.CatalogApp
 import dev.bootible.android.core.Page
@@ -64,7 +65,7 @@ val PanelShape = RoundedCornerShape(12.dp)
 /** The controls screen: choosing apps, then their progress. `companion`: a
  *  second screen shows the full list, so this one keeps to the controls. */
 @Composable
-fun MainScreen(model: SetupModel, companion: Boolean, onAllowInstalls: () -> Unit) {
+fun MainScreen(model: SetupModel, companion: Boolean, onAllowInstalls: () -> Unit, onChooseApk: (appId: String) -> Unit) {
     val t = LocalTokens.current
     BackHandler(enabled = model.phase == Phase.Done) { model.backToChoosing() }
     // While installing, B does nothing: Stop is a button, so it can't happen by accident.
@@ -80,7 +81,7 @@ fun MainScreen(model: SetupModel, companion: Boolean, onAllowInstalls: () -> Uni
             Phase.Choosing -> when (model.page) {
                 Page.SignIn -> SignInScreen(model, companion)
                 Page.Profiles -> ProfilesScreen(model, companion)
-                Page.Apps -> ChooseScreen(model, onAllowInstalls)
+                Page.Apps -> ChooseScreen(model, onAllowInstalls, onChooseApk)
             }
             Phase.Running -> ProgressScreen(model, compact = companion)
             Phase.Done ->
@@ -157,7 +158,7 @@ private fun SelfUpdateBar(model: SetupModel) {
 }
 
 @Composable
-private fun ColumnScope.ChooseScreen(model: SetupModel, onAllowInstalls: () -> Unit) {
+private fun ColumnScope.ChooseScreen(model: SetupModel, onAllowInstalls: () -> Unit, onChooseApk: (appId: String) -> Unit) {
     val t = LocalTokens.current
     val first = remember { FocusRequester() }
     val firstId = model.catalog.apps.firstOrNull()?.id
@@ -183,7 +184,7 @@ private fun ColumnScope.ChooseScreen(model: SetupModel, onAllowInstalls: () -> U
                     for (note in group.notes) Text(note, color = t.dim, fontSize = 12.sp)
                 }
             }
-            appRows(model, layout.rows, firstId, first)
+            appRows(model, layout.rows, firstId, first, onChooseApk)
             if (layout.brought.isNotEmpty()) {
                 item(key = "brought:${group.id}") {
                     Text(
@@ -196,7 +197,7 @@ private fun ColumnScope.ChooseScreen(model: SetupModel, onAllowInstalls: () -> U
                             .testTag("brought:${group.id}"),
                     )
                 }
-                appRows(model, layout.brought, firstId, first)
+                appRows(model, layout.brought, firstId, first, onChooseApk)
             }
         }
     }
@@ -255,6 +256,7 @@ private fun LazyListScope.appRows(
     apps: List<CatalogApp>,
     firstId: String?,
     first: FocusRequester,
+    onChooseApk: (appId: String) -> Unit,
 ) {
     for (app in apps) {
         item(key = "app:${app.id}") {
@@ -266,6 +268,12 @@ private fun LazyListScope.appRows(
             )
         }
         if (app.id !in model.selected) continue
+        // An app sold by its maker: the person can hand bootible the APK they have.
+        if (app.android.source is Source.Byo) {
+            item(key = "choose-apk:${app.id}") {
+                ChooseApkRow(app, model.apkChoices[app.id], UnderRow) { onChooseApk(app.id) }
+            }
+        }
         // Obtainium's one setting sits under its row, as in the PC app.
         val obtainium = model.catalog.obtainium
         if (obtainium != null && app.id == obtainium.app) {
@@ -315,13 +323,42 @@ private fun AppRow(app: CatalogApp, checked: Boolean, onToggle: () -> Unit, modi
             app.desc?.let { Text(it, color = t.dim, fontSize = 13.sp) }
             if (app.android.source is Source.Byo) {
                 Text(
-                    "Sold by its maker, so bootible can't download it. Install it from the bootible app on a PC.",
+                    "Sold by its maker, so bootible can't download it. Tick it and choose its APK here, or install it from the bootible app on a PC.",
                     color = t.dim,
                     fontSize = 13.sp,
                     modifier = Modifier.testTag("brought-note:${app.id}"),
                 )
             }
         }
+    }
+}
+
+/** Under a ticked app that is sold by its maker: the way to hand over its APK,
+ *  and what bootible made of the file chosen. */
+@Composable
+private fun ChooseApkRow(app: CatalogApp, choice: ApkChoice?, modifier: Modifier, onChoose: () -> Unit) {
+    val t = LocalTokens.current
+    val (text, color) = when (choice) {
+        null -> "Have ${app.name}'s APK on this device? Choose it and bootible installs it." to t.dim
+        ApkChoice.Checking -> "Checking the file" to t.dim
+        is ApkChoice.Ready -> "Chosen: ${choice.label}" to t.ink
+        is ApkChoice.Wrong -> choice.reason to t.warning
+    }
+    Row(
+        modifier.fillMaxWidth().padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        SecondaryButton("Choose APK…", "choose-apk:${app.id}", onClick = onChoose)
+        Text(
+            text,
+            color = color,
+            fontSize = 13.sp,
+            modifier = Modifier
+                .weight(1f)
+                .semantics { liveRegion = LiveRegionMode.Polite }
+                .testTag("apk-choice:${app.id}"),
+        )
     }
 }
 

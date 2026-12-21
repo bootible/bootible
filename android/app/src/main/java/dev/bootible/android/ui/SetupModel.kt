@@ -8,9 +8,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.bootible.android.Graph
 import dev.bootible.android.core.AndroidChoices
+import dev.bootible.android.core.ApkChoice
 import dev.bootible.android.core.AppStatus
 import dev.bootible.android.core.CatalogApp
 import dev.bootible.android.core.DeviceSpec
+import dev.bootible.android.core.Download
 import dev.bootible.android.core.Fetched
 import dev.bootible.android.core.InstallResult
 import dev.bootible.android.core.Page
@@ -26,6 +28,7 @@ import dev.bootible.android.core.Source
 import dev.bootible.android.core.ObtainiumApp
 import dev.bootible.android.core.asCatalogApp
 import dev.bootible.android.core.identifyDevice
+import dev.bootible.android.core.judgeChosenApk
 import dev.bootible.android.core.needsPc
 import dev.bootible.android.core.obtainiumHandover
 import dev.bootible.android.core.obtainiumLink
@@ -370,9 +373,49 @@ class SetupModel(private val graph: Graph) : ViewModel() {
     /** A catalog app, or one of the loaded profile's own, by id. */
     private fun known(id: String): CatalogApp? = catalog.app(id) ?: ownStore.firstOrNull { it.id == id }
 
-    /** Something chosen downloads an APK, which needs Android's OK first. */
+    /** Something chosen installs from an APK (a download, or a file chosen for an
+     *  app bootible can't download), which needs Android's OK first. */
     val needsInstallPermission: Boolean
-        get() = !canInstall && chosenApps.any { it.android.source !is Source.Play && it.android.source !is Source.Byo }
+        get() = !canInstall && chosenApps.any {
+            when (it.android.source) {
+                is Source.Play -> false
+                is Source.Byo -> apkChoices[it.id] is ApkChoice.Ready
+                else -> true
+            }
+        }
+
+    /** The file chosen for each app bootible can't download, by app id. */
+    val apkChoices = mutableStateMapOf<String, ApkChoice>()
+
+    /** The app Choose APK… was pressed for, while Android's file picker is up. */
+    private var apkWanted: String? = null
+
+    fun wantApk(id: String) {
+        apkWanted = id
+    }
+
+    /** What the file picker answered: an address, or null when it was closed with
+     *  nothing chosen, which leaves the choice as it was. */
+    fun apkChosen(address: String?) {
+        val app = apkWanted?.let(::known)
+        apkWanted = null
+        if (app == null || address == null) return
+        val pkg = app.android.packageFor(facts.abis)
+        apkChoices[app.id] = ApkChoice.Checking
+        viewModelScope.launch {
+            // Read once now so a wrong file is said here, not after the run.
+            val read = graph.downloader.download(address, pkg) { }
+            if (read is Download.Done) read.file.delete()
+            apkChoices[app.id] = judgeChosenApk(app.name, pkg, address, graph.fileNames.nameOf(address), read)
+        }
+    }
+
+    /** The device has nothing that can show its files. */
+    fun noFilePicker() {
+        val id = apkWanted ?: return
+        apkWanted = null
+        apkChoices[id] = ApkChoice.Wrong("This device has no file picker. Install it from the bootible app on a PC.")
+    }
 
     fun toggle(id: String) = choose(if (id in selected) selected - id else selected + id)
 
@@ -504,7 +547,8 @@ class SetupModel(private val graph: Graph) : ViewModel() {
         }
         phase = Phase.Running
         job = viewModelScope.launch {
-            graph.runner().run(jobs, facts.abis) { id, status ->
+            val brought = apkChoices.mapNotNull { (id, choice) -> (choice as? ApkChoice.Ready)?.let { id to it.address } }.toMap()
+            graph.runner().run(jobs, facts.abis, brought = brought) { id, status ->
                 // A late progress report after Stop must not undo the skip.
                 if (phase == Phase.Running) statuses[id] = status
             }
