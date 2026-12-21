@@ -90,7 +90,7 @@ object Bootible {
             downloader = downloader,
             installer = SessionInstaller(context),
             store = PlayStoreOpener(context),
-            obtainium = ObtainiumLinkOpener(context, catalog.obtainium.packageName),
+            obtainium = ObtainiumLinkOpener(context),
             permission = SystemInstallPermission(context),
             pendingStoreApps = SavedStoreApps(context),
             deviceFacts = { readDeviceFacts(context, catalog, installed) },

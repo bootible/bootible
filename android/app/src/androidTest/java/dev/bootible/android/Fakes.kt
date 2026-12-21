@@ -54,7 +54,7 @@ class FakeWorld(
                 if (hasPlayStore) opened += pkg
                 hasPlayStore
             },
-            obtainium = { link -> handedToObtainium.add(link) },
+            obtainium = { _, link -> handedToObtainium.add(link) },
             permission = object : InstallPermission {
                 override fun granted() = permissionGranted
                 override fun settingsIntent() = Intent()

@@ -240,7 +240,7 @@ private fun LazyListScope.appRows(
             val checked = app.id in model.selected
             val focus = if (app.id == firstId) Modifier.focusRequester(first) else Modifier
             val obtainium = model.catalog.obtainium
-            if (checked && app.id == obtainium.app) {
+            if (checked && obtainium != null && app.id == obtainium.app) {
                 // Obtainium's one setting sits on its own line, as in the PC app.
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     AppRow(app, checked, { model.toggle(app.id) }, focus.weight(1f))

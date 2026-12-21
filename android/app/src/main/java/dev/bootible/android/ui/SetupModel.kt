@@ -157,7 +157,7 @@ class SetupModel(private val graph: Graph) : ViewModel() {
      *  Obtainium can follow. Nothing while the setting is off, when Obtainium was
      *  not chosen or is not on the device, or when it would be handed only itself. */
     private fun handover(): List<ObtainiumApp> {
-        val obtainium = catalog.obtainium
+        val obtainium = catalog.obtainium ?: return emptyList()
         if (phase != Phase.Done || !seedObtainium || handed.none { it.id == obtainium.app }) return emptyList()
         if (graph.installed.versionOf(obtainium.packageName) == null) return emptyList()
         val list = obtainiumApps(handed, facts.abis)
@@ -169,9 +169,10 @@ class SetupModel(private val graph: Graph) : ViewModel() {
 
     /** Open the list in Obtainium: only ever from its own button. */
     fun giveToObtainium() {
+        val obtainium = catalog.obtainium ?: return
         val list = handover()
         if (list.isEmpty()) return
-        if (graph.obtainium.open(obtainiumLink(list))) {
+        if (graph.obtainium.open(obtainium.packageName, obtainiumLink(list))) {
             obtainiumOpened = true
             obtainiumProblem = null
         } else {

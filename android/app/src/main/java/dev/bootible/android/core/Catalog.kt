@@ -17,7 +17,8 @@ data class Catalog(
     val devices: List<DeviceSpec> = emptyList(),
     val vendors: Map<String, VendorInfo> = emptyMap(),
     val vendorPageHosts: List<String> = emptyList(),
-    val obtainium: ObtainiumInfo,
+    /** Obtainium in this catalog; null in one that does not name it. */
+    val obtainium: ObtainiumInfo? = null,
 ) {
     val apps: List<CatalogApp> get() = groups.flatMap { it.apps }
 

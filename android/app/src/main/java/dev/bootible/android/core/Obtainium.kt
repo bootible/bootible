@@ -26,8 +26,8 @@ data class ObtainiumApp(
 )
 
 fun interface ObtainiumOpener {
-    /** Open the hand-over link in Obtainium. False when it can't be opened. */
-    fun open(link: String): Boolean
+    /** Open the hand-over link in Obtainium (`pkg`). False when it can't be opened. */
+    fun open(pkg: String, link: String): Boolean
 }
 
 private const val ABI_SLOT = "{abi}"

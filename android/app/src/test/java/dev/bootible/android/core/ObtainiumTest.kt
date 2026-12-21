@@ -49,8 +49,8 @@ class ObtainiumTest {
 
     @Test
     fun obtainiumIsInTheCatalogUnderItsOwnPackage() {
-        val app = catalog.app(catalog.obtainium.app)
-        assertEquals(catalog.obtainium.packageName, app!!.android.packageName)
-        assertTrue(catalog.obtainium.label.isNotBlank())
+        val obtainium = catalog.obtainium!!
+        assertEquals(obtainium.packageName, catalog.app(obtainium.app)!!.android.packageName)
+        assertTrue(obtainium.label.isNotBlank())
     }
 }

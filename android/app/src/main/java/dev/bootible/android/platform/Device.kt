@@ -96,10 +96,10 @@ class PlayStoreOpener(private val context: Context) : StoreOpener {
     }
 }
 
-/** Opens a hand-over link in Obtainium itself (`pkg`), which shows the list and
- *  adds nothing until the person taps Continue. */
-class ObtainiumLinkOpener(private val context: Context, private val pkg: String) : ObtainiumOpener {
-    override fun open(link: String): Boolean = try {
+/** Opens a hand-over link in Obtainium itself, which shows the list and adds
+ *  nothing until the person taps Continue. */
+class ObtainiumLinkOpener(private val context: Context) : ObtainiumOpener {
+    override fun open(pkg: String, link: String): Boolean = try {
         context.startActivity(
             Intent(Intent.ACTION_VIEW, Uri.parse(link))
                 .setPackage(pkg)
