@@ -32,6 +32,10 @@ class AccountTest {
 
             override suspend fun signOut(token: String) = true
 
+            override suspend fun profiles(token: String): Fetched<List<ProfileSummary>> = Fetched.Failed
+
+            override suspend fun profile(token: String, id: String): Fetched<SavedProfile> = Fetched.Failed
+
             override fun phoneAddress(link: LinkStart) = "https://api.bootible.dev/link/${link.id}"
         }
 
