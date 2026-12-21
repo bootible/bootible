@@ -26,7 +26,7 @@ The Linux app has passed its automated tests, but nobody has used it on a real L
 
 ## If you already tested 2.0.0-alpha.5
 
-Wait until bootible has updated itself to 2.0.0-alpha.12 (the version is at the bottom of the window). Then do only test 7. This is what changed:
+Wait until bootible has updated itself to 2.0.0-alpha.13 (the version is at the bottom of the window). Then do only test 7. This is what changed:
 
 - Under **Also install on this computer**, the computer was offered the same streaming app as the handheld. It is now offered the other end: Moonlight for a handheld that streams, Sunshine for one that plays streams.
 - No part-filled bar while a write waits for **Continue**.
@@ -53,7 +53,7 @@ Start with the older version, so you can see it update to the new one.
 4. Choose **Continue without an account**. You should see **What are you setting up?**
 5. Leave it open while it downloads the new version, until a bar offers **Restart to update**. Press it.
    - **Pass:** bootible closes and opens again by itself, and the bar is gone.
-   - **If no bar appears:** say so in your report, then download the AppImage from [release 2.0.0-alpha.12](https://github.com/bootible/bootible/releases/tag/v2.0.0-alpha.12) and carry on with that. **Use that version or newer for the tests below.**
+   - **If no bar appears:** say so in your report, then download the AppImage from [release 2.0.0-alpha.13](https://github.com/bootible/bootible/releases/tag/v2.0.0-alpha.13) and carry on with that. **Use that version or newer for the tests below.**
 6. Close bootible and open it again.
    - **Pass:** it goes straight to **What are you setting up?** without asking you to sign in.
 
