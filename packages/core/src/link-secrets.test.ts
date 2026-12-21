@@ -5,8 +5,10 @@ import {
   type LinkPasswords,
   MAX_BUNDLE_CHARS,
   newLinkKeyPair,
+  openFilesFromLink,
   openFromLink,
   parseLinkBundle,
+  sealFilesForLink,
   sealForLink,
 } from "./link-secrets";
 
@@ -95,6 +97,54 @@ describe("passwords locked for a handheld's one-time key", () => {
     const handheld = await newLinkKeyPair();
     await expect(sealForLink("nope", REQUEST, some)).rejects.toThrow();
     await expect(sealForLink(handheld.publicKey, "nope", some)).rejects.toThrow();
+  });
+});
+
+describe("kept files' keys on their way to a handheld", () => {
+  const KEY = "ab".repeat(32);
+  const files = { "cocoon-0123": { name: "top.png", key: KEY } };
+
+  it("open on the handheld they were locked for", async () => {
+    const handheld = await newLinkKeyPair();
+    const bundle = await sealFilesForLink(handheld.publicKey, REQUEST, files);
+    expect(parseLinkBundle(bundle)).toEqual(bundle);
+    expect(await openFilesFromLink(handheld.privateKey, REQUEST, bundle)).toEqual(files);
+  });
+
+  it("do not open on another handheld or for another request", async () => {
+    const handheld = await newLinkKeyPair();
+    const other = await newLinkKeyPair();
+    const bundle = await sealFilesForLink(handheld.publicKey, REQUEST, files);
+    expect(await openFilesFromLink(other.privateKey, REQUEST, bundle)).toBeNull();
+    expect(await openFilesFromLink(handheld.privateKey, OTHER_REQUEST, bundle)).toBeNull();
+  });
+
+  it("hold nothing readable", async () => {
+    const handheld = await newLinkKeyPair();
+    const text = JSON.stringify(await sealFilesForLink(handheld.publicKey, REQUEST, files));
+    expect(text).not.toContain(KEY);
+    expect(text).not.toContain("top.png");
+  });
+
+  it("drop an entry that is not a name and a key", async () => {
+    const handheld = await newLinkKeyPair();
+    const loose = {
+      good: { name: "a.png", key: KEY, sha256: "drop" },
+      short: { name: "b.png", key: "abcd" },
+      nameless: { key: KEY },
+    } as unknown as Parameters<typeof sealFilesForLink>[2];
+    const bundle = await sealFilesForLink(handheld.publicKey, REQUEST, loose);
+    expect(await openFilesFromLink(handheld.privateKey, REQUEST, bundle)).toEqual({
+      good: { name: "a.png", key: KEY },
+    });
+  });
+
+  it("are not taken for passwords, nor passwords for them", async () => {
+    const handheld = await newLinkKeyPair();
+    const keys = await sealFilesForLink(handheld.publicKey, REQUEST, files);
+    const passwords = await sealForLink(handheld.publicKey, REQUEST, some);
+    expect(await openFromLink(handheld.privateKey, REQUEST, keys)).toBeNull();
+    expect(await openFilesFromLink(handheld.privateKey, REQUEST, passwords)).toBeNull();
   });
 });
 

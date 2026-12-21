@@ -6,8 +6,9 @@
  * this script, by nonce, so there are no inline handlers and no outside files.
  *
  * The approve page also loads /link/unlock.js, built from ./unlock: the step
- * that sends saved passwords to the handheld, locked so the server cannot read
- * them. The handheld's one-time key arrives after the # of the address.
+ * that sends saved passwords to the setup page on a handheld, or the keys of
+ * kept files to the bootible app on one, locked so the server cannot read them.
+ * The handheld's one-time key arrives after the # of the address.
  *
  * Passkeys: the sign-in page takes one, and the approve page offers to add one
  * to the phone once the device is allowed. Both use the browser's own JSON
@@ -42,6 +43,12 @@ const CANNOT_DONE = `Allowed. This phone couldn't open your passwords, so your h
 const LATE_DONE = `Allowed, but your handheld had stopped waiting for your passwords. Its script will ask for them. ${DOWN}`;
 const WRONG_PASSPHRASE = "That passphrase didn't open your passwords. Try again.";
 const WORKING = "Opening your passwords…";
+const FILES_SENT_DONE = `Allowed, with your saved files. ${DOWN}`;
+const FILES_NONE_DONE = `Allowed. Your account keeps no files, so nothing more was sent. ${DOWN}`;
+const FILES_CANNOT_DONE = `Allowed. This phone couldn't open your saved files, so your handheld can't fetch them. ${DOWN}`;
+const FILES_LATE_DONE = `Allowed, but your handheld had stopped waiting for your files. Scan again from it to send them. ${DOWN}`;
+const FILES_WRONG_PASSPHRASE = "That passphrase didn't open your files. Try again.";
+const FILES_WORKING = "Opening your files…";
 const PASSKEY_UNKNOWN = "bootible doesn't know that passkey. Sign in another way.";
 const PASSKEY_STOPPED = "No passkey was used. Try again, or sign in another way.";
 const PASSKEY_ADDED = "Passkey added. Next time, choose Use a passkey.";
@@ -291,6 +298,15 @@ const APPROVE_SCRIPT = `
 })();
 `;
 
+// The passphrase step's opening: what it sends says which copy it shows and which
+// of the unlock script's two jobs runs (data-send).
+const PASSWORDS_FORM = `<form id="unlock" hidden data-send="passwords" data-sent="${esc(SENT_DONE)}" data-none="${esc(NONE_DONE)}" data-cannot="${esc(CANNOT_DONE)}" data-gone="${esc(LATE_DONE)}" data-wrong="${esc(WRONG_PASSPHRASE)}" data-working="${esc(WORKING)}">
+    <h1>Send your saved passwords too?</h1>
+    <p>Your handheld can then set them without asking you to type. They are locked on this phone for that one handheld. bootible can't read them.</p>`;
+const FILES_FORM = `<form id="unlock" hidden data-send="files" data-sent="${esc(FILES_SENT_DONE)}" data-none="${esc(FILES_NONE_DONE)}" data-cannot="${esc(FILES_CANNOT_DONE)}" data-gone="${esc(FILES_LATE_DONE)}" data-wrong="${esc(FILES_WRONG_PASSPHRASE)}" data-working="${esc(FILES_WORKING)}">
+    <h1>Send your saved files too?</h1>
+    <p>Your handheld can then fetch the pictures and apps you keep in your bootible account. Their keys are locked on this phone for that one handheld. bootible can't read them.</p>`;
+
 /** `next` is where a signed-in person lands: the approve page for `id` unless given. */
 export function signInPage(
   id: string,
@@ -373,20 +389,17 @@ export function approvePage(
     <button type="button" data-allow="false">No</button>
     <p class="msg" id="msg" role="alert"></p>
   </div>
-  <form id="unlock" hidden data-sent="${esc(SENT_DONE)}" data-none="${esc(NONE_DONE)}" data-cannot="${esc(CANNOT_DONE)}" data-gone="${esc(LATE_DONE)}" data-wrong="${esc(WRONG_PASSPHRASE)}" data-working="${esc(WORKING)}">
-    <h1>Send your saved passwords too?</h1>
-    <p>Your handheld can then set them without asking you to type. They are locked on this phone for that one handheld. bootible can't read them.</p>
+  ${asker ? FILES_FORM : PASSWORDS_FORM}
     <label for="passphrase">Sync passphrase</label>
     <input id="passphrase" name="sync-passphrase" type="password" autocomplete="off" autocapitalize="none" required>
-    <button type="submit" class="primary">Send passwords</button>
+    <button type="submit" class="primary">${asker ? "Send files" : "Send passwords"}</button>
     <button type="button" id="unlock-skip">Not now</button>
     <p class="msg" id="unlock-msg" role="alert"></p>
     <p class="foot">Forgot it? Use your recovery code in the bootible app on your PC.</p>
   </form>
   <p id="result" hidden></p>${offer}
 </main>`;
-  // The app takes no saved passwords, so its page never loads the passphrase step.
-  return shell("Allow this device?", body, APPROVE_SCRIPT, nonce, asker ? undefined : UNLOCK_PATH);
+  return shell("Allow this device?", body, APPROVE_SCRIPT, nonce, UNLOCK_PATH);
 }
 
 export function donePage(allowed: boolean): string {

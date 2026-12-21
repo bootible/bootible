@@ -73,7 +73,10 @@ function setup(withBucket = true) {
   const files = fakeBucket();
   const app = new Hono<Env>().route(
     "/",
-    fileRoutes(async (c) => c.req.header("X-Account") ?? null),
+    fileRoutes(
+      async (c) => c.req.header("X-Account") ?? null,
+      async (c) => c.req.header("X-Account") ?? c.req.header("X-Device-Of") ?? null,
+    ),
   );
   const env = {
     DATABASE: db,
@@ -127,7 +130,11 @@ function setup(withBucket = true) {
     return { file, missing, challenge, commit };
   }
 
-  return { db, env, held: store.held, objects: files.objects, call, json, send };
+  /** A call from the bootible app on a handheld signed in to `account`. */
+  const asDevice = (account: string, method: string, path: string): Promise<Response> =>
+    Promise.resolve(app.request(path, { method, headers: { "X-Device-Of": account } }, env));
+
+  return { db, env, held: store.held, objects: files.objects, call, asDevice, json, send };
 }
 
 const bytes = (n: number, fill: number) => new Uint8Array(n).fill(fill);
@@ -336,5 +343,30 @@ describe("file routes: limits and removal", () => {
     expect(await listFiles(t.db, "a")).toEqual([]);
     expect(await listFiles(t.db, "b")).toHaveLength(1);
     expect(t.objects.size).toBe(1);
+  });
+});
+
+describe("the bootible app on a handheld", () => {
+  it("reads the account's list and a file's chunks, and nothing of another account's", async () => {
+    const t = setup();
+    const plain = twoChunks();
+    const { file } = await t.send("a", "cocoon-top", plain);
+    const list = await t.json(await t.asDevice("a", "GET", "/api/files"));
+    expect(list.files).toMatchObject([{ id: "cocoon-top", size: plain.length, ref: file.ref }]);
+    const chunk = await t.asDevice("a", "GET", "/api/files/cocoon-top/chunks/1");
+    expect(chunk.status).toBe(200);
+    expect(new Uint8Array(await chunk.arrayBuffer())).toEqual(file.sealed[1]);
+    expect((await t.json(await t.asDevice("b", "GET", "/api/files"))).files).toEqual([]);
+    expect((await t.asDevice("b", "GET", "/api/files/cocoon-top/chunks/0")).status).toBe(404);
+  });
+
+  it("can't send, replace or remove a file", async () => {
+    const t = setup();
+    await t.send("a", "cocoon-top", bytes(10, 1));
+    expect((await t.asDevice("a", "POST", "/api/files/cocoon-top/begin")).status).toBe(401);
+    expect((await t.asDevice("a", "PUT", "/api/files/cocoon-top/chunks/0")).status).toBe(401);
+    expect((await t.asDevice("a", "POST", "/api/files/cocoon-top/commit")).status).toBe(401);
+    expect((await t.asDevice("a", "DELETE", "/api/files/cocoon-top")).status).toBe(401);
+    expect(await listFiles(t.db, "a")).toHaveLength(1);
   });
 });

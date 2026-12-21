@@ -100,7 +100,7 @@ app.route("/", linkRoutes(accountId));
 // The short code a setup page saves choices under, and reads them back with.
 app.route("/", setupRoutes());
 // The files an account keeps, encrypted before they are sent.
-app.route("/", fileRoutes(accountId));
+app.route("/", fileRoutes(accountId, fileReader));
 
 // The approve page's second script. Registered before /link/:id, which would take it for an id.
 app.get(UNLOCK_PATH, (c) => {
@@ -124,13 +124,10 @@ app.get("/link/:id", async (c) => {
     return send(signInPage(id, Object.keys(socialProviders(c.env)) as Provider[], nonce), 200);
   }
   const offer = recentSignIn(session.session.createdAt) ? "here" : "page";
-  // The app takes no saved passwords, so its page has no passphrase step.
+  // The page's passphrase step sends saved passwords to the setup page, and the
+  // keys of kept files to the app.
   const asker = await linkAsker(c.env.DATABASE, id);
-  return send(
-    approvePage(id, link.code, nonce, session.user.email ?? "", offer, asker),
-    200,
-    !asker,
-  );
+  return send(approvePage(id, link.code, nonce, session.user.email ?? "", offer, asker), 200, true);
 });
 
 // ── The account space ───────────────────────────────────────────────────────
@@ -629,7 +626,16 @@ async function profileReader(
   return { acct: linked, viaLink: true };
 }
 
+/** Who may read the account's kept files: the session, or the app on a handheld. */
+async function fileReader(c: Ctx): Promise<string | null> {
+  const session = await accountId(c);
+  if (session) return session;
+  const device = await deviceReader(c.env.DATABASE, c.req.header("Authorization"), Date.now());
+  return device?.accountId ?? null;
+}
+
 // ── The app on a handheld ────────────────────────────────────────────────────
+// (It also reads the account's kept files: see fileReader.)
 // What a device token may do besides read profiles: see where the account is
 // signed in, and sign itself out. It cannot sign anything else out, so a lost
 // handheld cannot lock its owner out of the others.
