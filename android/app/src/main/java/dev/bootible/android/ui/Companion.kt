@@ -70,7 +70,7 @@ fun CompanionScreen(model: SetupModel) {
                     fontSize = 15.sp,
                     modifier = Modifier.testTag("companion-summary"),
                 )
-                LazyColumn(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                LazyColumn(Modifier.fillMaxSize().padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     items(apps, key = { it.id }) { app ->
                         Text(app.name, color = t.ink, fontSize = 15.sp, modifier = Modifier.testTag("companion-app:${app.id}"))
                     }
@@ -87,7 +87,7 @@ fun CompanionScreen(model: SetupModel) {
                 if (store) StoreCount(model, "companion-store-count")
                 if (model.runOrder.isNotEmpty()) {
                     Summary(model)
-                    StatusList(model, Modifier.padding(top = 12.dp).testTag("companion-status-list"))
+                    StatusList(model, Modifier.fillMaxSize().padding(top = 12.dp).testTag("companion-status-list"))
                 }
             }
         }
