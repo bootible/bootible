@@ -1339,6 +1339,19 @@
       }
     }
   ],
+  "otherDevices": [
+    {
+      "id": "rog-ally",
+      "name": "ROG / Xbox Ally / Ally X"
+    },
+    {
+      "id": "steamdeck",
+      "name": "Steam Deck / Deck OLED"
+    }
+  ],
+  "childProcessApps": [
+    "droiddeck"
+  ],
   "vendors": {
     "ayn": {
       "name": "AYN",

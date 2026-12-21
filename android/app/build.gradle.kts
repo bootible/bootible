@@ -37,6 +37,18 @@ if (selfUpdateFeed != null) {
     }
 }
 
+// The account server the app signs in to. A release always talks to production;
+// a test build can be pointed at staging with BOOTIBLE_API_BASE.
+val apiBase = providers.environmentVariable("BOOTIBLE_API_BASE").orNull?.takeIf { it.isNotBlank() }
+if (apiBase != null) {
+    if (releaseTag != null) {
+        error("Release $releaseTag can't use another account server: unset BOOTIBLE_API_BASE")
+    }
+    require(Regex("""^https://[a-z0-9.-]+\.bootible\.dev$""").matches(apiBase)) {
+        "BOOTIBLE_API_BASE must be https://<name>.bootible.dev, not $apiBase"
+    }
+}
+
 /**
  * A version code that rises with each release and stays above every CI build's
  * run number: major, minor and patch, then alpha (1), beta (2), rc (3) or the
@@ -73,6 +85,7 @@ android {
         versionCode = releaseTag?.let(::releaseVersionCode) ?: buildNumber
         versionName = releaseTag?.removePrefix("v") ?: "0.1.$buildNumber"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        buildConfigField("String", "API_BASE", "\"${apiBase ?: "https://api.bootible.dev"}\"")
     }
 
     signingConfigs {
@@ -134,6 +147,8 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.1")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
+    // Draws the sign-in QR code. The encoder only: no camera, no Android parts.
+    implementation("com.google.zxing:core:3.5.4")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")

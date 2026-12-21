@@ -27,9 +27,9 @@ import dev.bootible.android.core.Phase
 import dev.bootible.android.core.companionViewFor
 
 /**
- * The second screen: what is chosen, or the install list and its progress. It has
- * no controls and never takes the controller's focus, which stays with the main
- * screen.
+ * The second screen: what is chosen, the QR code while signing in, the saved
+ * profile the controller is on, or the install list and its progress. It has no controls and never takes the controller's
+ * focus, which stays with the main screen.
  */
 class CompanionPresentation(
     private val activity: ComponentActivity,
@@ -58,7 +58,9 @@ fun CompanionScreen(model: SetupModel) {
             .padding(24.dp)
             .testTag("companion"),
     ) {
-        when (companionViewFor(model.phase)) {
+        when (companionViewFor(model.phase, model.page)) {
+            CompanionView.SignIn -> CompanionSignIn(model.accountState)
+            CompanionView.Profile -> CompanionProfile(model)
             CompanionView.ChoiceSummary -> {
                 val apps = model.chosenApps
                 Text("bootible", color = t.ink, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)

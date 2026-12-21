@@ -31,6 +31,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -49,12 +50,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.bootible.android.core.AppStatus
 import dev.bootible.android.core.CatalogApp
+import dev.bootible.android.core.Page
 import dev.bootible.android.core.Phase
 import dev.bootible.android.core.SelfUpdate
 import dev.bootible.android.core.Source
 
-private val RowShape = RoundedCornerShape(8.dp)
-private val PanelShape = RoundedCornerShape(12.dp)
+/** How many frames the app list keeps asking for the starting focus: about two seconds. */
+private const val STARTING_FOCUS_FRAMES = 120
+
+val RowShape = RoundedCornerShape(8.dp)
+val PanelShape = RoundedCornerShape(12.dp)
 
 /** The controls screen: choosing apps, then their progress. `companion`: a
  *  second screen shows the full list, so this one keeps to the controls. */
@@ -72,7 +77,11 @@ fun MainScreen(model: SetupModel, companion: Boolean, onAllowInstalls: () -> Uni
             .padding(horizontal = 24.dp, vertical = 16.dp),
     ) {
         when (model.phase) {
-            Phase.Choosing -> ChooseScreen(model, onAllowInstalls)
+            Phase.Choosing -> when (model.page) {
+                Page.SignIn -> SignInScreen(model, companion)
+                Page.Profiles -> ProfilesScreen(model, companion)
+                Page.Apps -> ChooseScreen(model, onAllowInstalls)
+            }
             Phase.Running -> ProgressScreen(model, compact = companion)
             Phase.Done ->
                 if (model.storeApps.isEmpty()) ProgressScreen(model, compact = companion)
@@ -153,6 +162,7 @@ private fun ColumnScope.ChooseScreen(model: SetupModel, onAllowInstalls: () -> U
     val first = remember { FocusRequester() }
     val firstId = model.catalog.apps.firstOrNull()?.id
     Header(model)
+    AccountBar(model)
     SelfUpdateBar(model)
     StoreReminder(model)
     Spacer(Modifier.padding(top = 8.dp))
@@ -192,11 +202,20 @@ private fun ColumnScope.ChooseScreen(model: SetupModel, onAllowInstalls: () -> U
     }
     // Touch mode gives nothing focus. The first press on the controller leaves
     // touch mode: then the first app takes focus, unless a row already has it.
+    // The rows are laid out a frame after the screen, and Android gives the focus
+    // to the first button on it (the account's) when the window takes focus, so
+    // this asks again each frame until a row has it.
     val inputMode = LocalInputModeManager.current.inputMode
     LaunchedEffect(inputMode) {
-        if (inputMode == InputMode.Keyboard && !listHasFocus) runCatching { first.requestFocus() }
+        if (inputMode != InputMode.Keyboard) return@LaunchedEffect
+        var frames = 0
+        while (!listHasFocus && frames < STARTING_FOCUS_FRAMES) {
+            runCatching { first.requestFocus() }
+            withFrameNanos { }
+            frames++
+        }
     }
-    val n = model.selected.size
+    val n = model.chosenApps.size
     if (model.needsInstallPermission) {
         Text(
             "Android needs your OK before bootible can install apps. Allow installs opens the setting: turn it on, then come back.",
@@ -491,12 +510,19 @@ fun StatusList(model: SetupModel, modifier: Modifier = Modifier) {
         items(model.runOrder, key = { it.id }) { app ->
             StatusRow(app, model.statuses[app.id] ?: AppStatus.Waiting)
         }
+        if (model.phase == Phase.Done) {
+            items(model.leftovers, key = { it.key }) { LeftoverRow(it) }
+        }
     }
 }
 
 /** One app's state as a word (never colour alone) and the reason under it. */
 @Composable
-fun StatusRow(app: CatalogApp, status: AppStatus) {
+fun StatusRow(app: CatalogApp, status: AppStatus) = StatusLine(app.name, app.id, status)
+
+/** A row of a run's results: a name, how it went, and why. */
+@Composable
+fun StatusLine(name: String, key: String, status: AppStatus) {
     val t = LocalTokens.current
     val (word, colour, detail) = describe(status, t)
     Row(
@@ -505,15 +531,15 @@ fun StatusRow(app: CatalogApp, status: AppStatus) {
             .heightIn(min = 48.dp)
             .border(1.dp, t.line, PanelShape)
             .padding(horizontal = 12.dp, vertical = 8.dp)
-            .testTag("status:${app.id}"),
+            .testTag("status:$key"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(app.name, color = t.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text(name, color = t.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             detail?.let { Text(it, color = t.dim, fontSize = 13.sp) }
         }
         Spacer(Modifier.width(12.dp))
-        Text(word, color = colour, fontFamily = Mono, fontSize = 13.sp, modifier = Modifier.testTag("status-word:${app.id}"))
+        Text(word, color = colour, fontFamily = Mono, fontSize = 13.sp, modifier = Modifier.testTag("status-word:$key"))
     }
 }
 

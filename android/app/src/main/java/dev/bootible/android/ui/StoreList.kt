@@ -136,6 +136,7 @@ fun ColumnScope.StoreScreen(model: SetupModel, compact: Boolean) {
                 items(others, key = { "run:${it.id}" }) { app ->
                     StatusRow(app, model.statuses[app.id] ?: AppStatus.Waiting)
                 }
+                items(model.leftovers, key = { it.key }) { LeftoverRow(it) }
             }
         }
         Row(Modifier.fillMaxWidth().padding(top = 12.dp)) {

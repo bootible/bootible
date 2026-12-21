@@ -1,0 +1,164 @@
+package dev.bootible.android.core
+
+import java.io.File
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** A saved profile means here what it means to the PC app: the examples in
+ *  src/test/fixtures/profiles.json are worked out by @bootible/core. */
+class ProfileTest {
+    @Serializable
+    private data class Store(@SerialName("package") val packageName: String, val name: String)
+
+    @Serializable
+    private data class Case(
+        val what: String,
+        val ui: JsonElement,
+        val apps: List<String>,
+        val missing: List<String>,
+        val storeApps: List<Store>,
+        val obtainiumSeed: Boolean,
+        val obtainiumLink: String,
+        val needsPc: List<String>,
+    )
+
+    private val catalog = parseCatalog(File("src/main/assets/catalog.json").readText())
+    private val cases = Json.decodeFromString(
+        ListSerializer(Case.serializer()),
+        File("src/test/fixtures/profiles.json").readText(),
+    )
+    private val thor = catalog.devices.first { it.id == "ayn-thor" }
+
+    @Test
+    fun readsEachExampleProfileAsThePcAppDoes() {
+        assertTrue("the fixture has cases", cases.size >= 5)
+        for (case in cases) {
+            val choices = readChoices(case.ui as JsonObject, catalog)
+            assertEquals("${case.what}: apps", case.apps, choices.apps)
+            assertEquals("${case.what}: missing", case.missing, choices.missing)
+            assertEquals(
+                "${case.what}: Play Store apps",
+                case.storeApps.map { StoreApp(it.packageName, it.name) },
+                choices.storeApps,
+            )
+            assertEquals("${case.what}: Obtainium's setting", case.obtainiumSeed, choices.obtainiumSeed)
+            assertEquals("${case.what}: needs a PC", case.needsPc, needsPc(choices, catalog))
+            val apps = choices.apps.map { id ->
+                assertNotNull("$id is in the fixture and not in the catalog", catalog.app(id))
+                catalog.app(id)!!
+            }
+            assertEquals(
+                "${case.what}: Obtainium's list",
+                case.obtainiumLink,
+                obtainiumLink(obtainiumHandover(apps, choices.obtainiumLinks, listOf("arm64-v8a"))),
+            )
+        }
+    }
+
+    @Test
+    fun readsAProjectLinkHoweverItWasPasted() {
+        val project = RepoLink("https://github.com/someone/their-app", "someone", "their-app")
+        assertEquals(project, parseRepoLink("https://github.com/someone/their-app"))
+        assertEquals(project, parseRepoLink("  github.com/someone/their-app/releases/latest "))
+        assertEquals(project, parseRepoLink("HTTPS://www.GitHub.com/someone/their-app.git"))
+        assertEquals("https://gitlab.com/a/b", parseRepoLink("gitlab.com/a/b")?.url)
+        assertNull(parseRepoLink(""))
+        assertNull(parseRepoLink("https://github.com/someone"))
+        assertNull(parseRepoLink("https://example.com/someone/their-app"))
+        assertNull(parseRepoLink("https://github.com:8443/someone/their-app"))
+        assertNull(parseRepoLink("https://github.com/some one/their app"))
+    }
+
+    @Test
+    fun onlyRealPackagesArePlayStoreApps() {
+        assertTrue(isPlayPackage("com.example.game"))
+        assertTrue(isPlayPackage("org.example_two.tool9"))
+        assertFalse(isPlayPackage("game"))
+        assertFalse(isPlayPackage("com.example.game; rm"))
+        assertFalse(isPlayPackage("com.9lives.game"))
+        assertFalse(isPlayPackage("a." + "b".repeat(300)))
+    }
+
+    @Test
+    fun aPlayStoreAppOfThePersonsOwnIsARowTheListCanShow() {
+        val row = StoreApp("com.example.game", "A Game").asCatalogApp()
+        assertEquals("store:com.example.game", row.id)
+        assertEquals("A Game", row.name)
+        assertEquals("com.example.game", row.android.packageFor(listOf("arm64-v8a")))
+        assertEquals(Source.Play, row.android.source)
+        assertNull("it is not a catalog app", catalog.app(row.id))
+    }
+
+    @Test
+    fun readsTheAccountsListNewestFirst() {
+        val text = """{"profiles":[
+            {"id":"a","name":"Older","version":2,"updated_at":100,"deleted":0},
+            {"id":"b","name":"Newer","version":1,"updated_at":300,"deleted":0,"later":"ignored"}
+        ]}"""
+        assertEquals(
+            listOf(ProfileSummary("b", "Newer", 1, 300), ProfileSummary("a", "Older", 2, 100)),
+            parseProfileList(text),
+        )
+        assertEquals(emptyList<ProfileSummary>(), parseProfileList("""{"profiles":[]}"""))
+        assertNull(parseProfileList("""{"error":"unauthorized"}"""))
+        assertNull(parseProfileList("<html>"))
+    }
+
+    @Test
+    fun readsOneProfileAndKeepsItsChoicesAsTheyArrived() {
+        val text = """{"id":"p1","name":"Thor","device_id":"ayn-thor","base_id":null,"version":4,"updated_at":9,"deleted":0,
+            "ui_json":"{\"apps\":[\"obtainium\"],\"somethingNew\":{\"kept\":true}}"}"""
+        val profile = parseSavedProfile(text)!!
+        assertEquals("p1", profile.id)
+        assertEquals("Thor", profile.name)
+        assertEquals("ayn-thor", profile.deviceId)
+        assertEquals(4, profile.version)
+        assertEquals(setOf("apps", "somethingNew"), profile.ui.keys)
+        assertEquals(listOf("obtainium"), readChoices(profile.ui, catalog).apps)
+    }
+
+    @Test
+    fun choicesThatAreNotAnObjectAreNoChoices() {
+        for (ui in listOf("[1,2]", "null", "not json", "\\\"text\\\"")) {
+            val profile = parseSavedProfile("""{"id":"p","name":"N","device_id":null,"version":1,"ui_json":"$ui"}""")
+            assertNotNull(ui, profile)
+            assertTrue(ui, profile!!.ui.isEmpty())
+            assertNull(profile.deviceId)
+        }
+        assertNull(parseSavedProfile("""{"error":"not-found"}"""))
+    }
+
+    @Test
+    fun saysWhichDeviceAProfileIsFor() {
+        assertEquals(ProfileFit.Here, profileFit("ayn-thor", catalog, thor))
+        // On an Android handheld bootible doesn't know, a Thor's profile is another device's.
+        assertEquals(ProfileFit.OtherAndroid(thor.name), profileFit("ayn-thor", catalog, null))
+        val ally = profileFit("rog-ally", catalog, thor)
+        assertTrue(ally is ProfileFit.OtherFamily && ally.name.contains("Ally"))
+        assertFalse(ally.usable)
+        assertTrue(profileFit("steamdeck", catalog, thor) is ProfileFit.OtherFamily)
+        assertEquals(ProfileFit.Unknown, profileFit("a-device-from-a-newer-bootible", catalog, thor))
+        assertEquals(ProfileFit.Unknown, profileFit(null, catalog, thor))
+        assertTrue(ProfileFit.Here.usable && ProfileFit.OtherAndroid("x").usable && !ProfileFit.Unknown.usable)
+    }
+
+    @Test
+    fun saysHowMuchOfAProfileThisDeviceDoes() {
+        val everything = readChoices(cases.first().ui as JsonObject, catalog)
+        val pc = needsPc(everything, catalog)
+        assertEquals("13 apps. 8 settings need the bootible app on a PC.", profileLine(everything, pc))
+        val one = everything.copy(apps = listOf("obtainium"), storeApps = emptyList())
+        assertEquals("1 app. 1 setting needs the bootible app on a PC.", profileLine(one, listOf("Set the fan mode")))
+        assertEquals("1 app.", profileLine(one, emptyList()))
+    }
+}

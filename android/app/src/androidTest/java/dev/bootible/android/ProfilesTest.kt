@@ -1,0 +1,190 @@
+package dev.bootible.android
+
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToKey
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import dev.bootible.android.core.AccountToken
+import dev.bootible.android.core.Fetched
+import dev.bootible.android.core.ProfileSummary
+import dev.bootible.android.core.SavedProfile
+import dev.bootible.android.ui.MainActivity
+import dev.bootible.android.ui.NEEDS_PC
+import dev.bootible.android.ui.NOT_IN_THIS_VERSION
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.RuleChain
+import org.junit.runner.RunWith
+
+/** The account's saved profiles on a signed-in device with one display. */
+@RunWith(AndroidJUnit4::class)
+class ProfilesTest {
+    private val world = FakeWorld().apply {
+        kept = AccountToken("tok-kept", "u@example.com")
+        profileList = Fetched.Ok(
+            listOf(
+                ProfileSummary("p-thor", "Thor main", 3, 300),
+                ProfileSummary("p-ally", "Ally desk", 1, 200),
+                ProfileSummary("p-gone", "Half saved", 1, 100),
+            ),
+        )
+        savedProfiles = mapOf(
+            "p-thor" to Fetched.Ok(SavedProfile("p-thor", "Thor main", "ayn-thor", 3, THOR_UI)),
+            "p-ally" to Fetched.Ok(SavedProfile("p-ally", "Ally desk", "rog-ally", 1, JsonObject(emptyMap()))),
+        )
+    }
+    private val compose = createAndroidComposeRule<MainActivity>()
+
+    @get:Rule
+    val rules: RuleChain = RuleChain.outerRule(FakeWorldRule(world)).around(compose)
+
+    private fun waitFor(tag: String, text: String? = null) {
+        compose.waitUntil(15_000) {
+            val matcher = if (text == null) hasTestTag(tag) else hasTestTag(tag) and hasText(text, substring = true)
+            compose.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    private fun loadThor() {
+        compose.onNodeWithTag("saved-profiles").performClick()
+        waitFor("profile:p-thor")
+        compose.onNodeWithTag("profile:p-thor").performClick()
+        waitFor("loaded-profile")
+    }
+
+    @Test
+    fun listsEachProfileWithWhatThisDeviceDoesOfIt() {
+        compose.onNodeWithTag("saved-profiles").performClick()
+        waitFor("profile:p-thor", "Thor main")
+        assertEquals(listOf("tok-kept"), world.profilesAskedWith.toList())
+        compose.onNodeWithTag("profile:p-thor")
+            .assertTextContains("3 apps. 2 settings need the bootible app on a PC.", substring = true)
+        // One screen: what only a PC does is on the row itself.
+        compose.onNodeWithTag("profile:p-thor").assertTextContains("Needs a PC: Turn off auto-rotate", substring = true)
+        compose.onNodeWithTag("profile:p-thor").assertTextContains("Needs a PC: Set the performance mode", substring = true)
+        compose.onNodeWithTag("profile:p-thor")
+            .assertTextContains("an-app-from-a-newer-bootible: $NOT_IN_THIS_VERSION", substring = true)
+        compose.onNodeWithTag("profile-line:p-ally").assertTextContains("This one is for", substring = true)
+        compose.onNodeWithTag("profile-line:p-ally")
+            .assertTextContains("Set it up from the bootible app on a PC.", substring = true)
+        compose.onNodeWithTag("profile-line:p-gone").assertTextContains("Couldn't read this one.")
+        // A profile for another kind of device is not something to press.
+        compose.onNodeWithTag("profile:p-ally").performClick()
+        compose.onNodeWithTag("profiles-title").assertExists()
+        compose.onNodeWithTag("loaded-profile").assertDoesNotExist()
+    }
+
+    @Test
+    fun loadingOneTicksItsAppsAndInstallsNothingByItself() {
+        loadThor()
+        compose.onNodeWithTag("app-list").assertExists()
+        compose.onNodeWithTag("loaded-profile")
+            .assertTextContains("Using Thor main: 3 apps. 2 settings need the bootible app on a PC.", substring = true)
+        compose.onNodeWithTag("app:obtainium").assertIsOn()
+        compose.onNodeWithTag("app:fdroid").assertIsOn()
+        compose.onNodeWithTag("chosen-count").assertTextContains("3 chosen")
+        compose.onNodeWithTag("install").assertTextContains("Install 3 apps")
+        assertTrue("nothing installs until Install is pressed", world.installed.isEmpty())
+    }
+
+    @Test
+    fun aRunSaysWhatItLeftForThePcAndOffersTheProfilesOwnApps() {
+        loadThor()
+        compose.onNodeWithTag("install").performClick()
+        // The profile's own Play Store app is in the list at the end.
+        waitFor("store-install:store:com.example.game")
+        compose.onNodeWithTag("store-install:store:com.example.game").performClick()
+        assertEquals(listOf("com.example.game"), world.opened.toList())
+        // Its own project goes to Obtainium with the chosen apps.
+        waitFor("obtainium-give")
+        compose.onNodeWithTag("obtainium-give").performClick()
+        val link = world.handedToObtainium.single()
+        assertTrue(link, link.contains("dev.imranr.obtainium") && link.contains("someone.their-app"))
+        // What a PC has to do, and the app this version lacks, are said as skipped.
+        compose.onNodeWithTag("store-list").performScrollToKey("pc:Set the performance mode")
+        compose.onNodeWithTag("status-word:pc:Set the performance mode").assertTextContains("Skipped")
+        assertTrue(compose.onAllNodes(hasText(NEEDS_PC), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
+        compose.onNodeWithTag("store-list").performScrollToKey("missing:an-app-from-a-newer-bootible")
+        compose.onNodeWithText(NOT_IN_THIS_VERSION, useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun stopUsingItKeepsTheTicksAndDropsWhatWasOnlyInTheProfile() {
+        loadThor()
+        compose.onNodeWithTag("profile-drop").performClick()
+        compose.onNodeWithTag("loaded-profile").assertDoesNotExist()
+        compose.onNodeWithTag("profile-drop").assertDoesNotExist()
+        compose.onNodeWithTag("app:fdroid").assertIsOn()
+        compose.onNodeWithTag("chosen-count").assertTextContains("2 chosen")
+    }
+
+    @Test
+    fun signingOutDropsTheProfile() {
+        loadThor()
+        compose.onNodeWithTag("saved-profiles").performClick()
+        waitFor("sign-out")
+        compose.onNodeWithTag("sign-out").performClick()
+        waitFor("use-saved-profile")
+        compose.onNodeWithTag("loaded-profile").assertDoesNotExist()
+        compose.onNodeWithTag("chosen-count").assertTextContains("2 chosen")
+        assertNull(world.kept)
+        compose.waitUntil(5_000) { world.signedOut.toList() == listOf("tok-kept") }
+    }
+
+    @Test
+    fun aDeviceSignedOutFromTheAccountIsToldAndCanSignInAgain() {
+        world.profileList = Fetched.SignedOut
+        compose.onNodeWithTag("saved-profiles").performClick()
+        waitFor("account-note", "This device was signed out from your account.")
+        compose.onNodeWithTag("app-list").assertExists()
+        compose.onNodeWithTag("use-saved-profile").assertExists()
+        assertNull(world.kept)
+    }
+
+    @Test
+    fun noConnectionIsSaidAndCanBeTriedAgain() {
+        val list = world.profileList
+        world.profileList = Fetched.Failed
+        compose.onNodeWithTag("saved-profiles").performClick()
+        waitFor("profiles-failed", "Couldn't get your profiles.")
+        compose.onNodeWithTag("profile-list").assertDoesNotExist()
+        world.profileList = list
+        compose.onNodeWithTag("profiles-retry").performClick()
+        waitFor("profile:p-thor")
+        compose.onNodeWithTag("profiles-failed").assertDoesNotExist()
+    }
+
+    @Test
+    fun backLeavesTheChoicesAsTheyWere() {
+        compose.onNodeWithTag("app:obtainium").performClick().assertIsOff()
+        compose.onNodeWithTag("saved-profiles").performClick()
+        waitFor("profile:p-thor")
+        compose.onNodeWithTag("profiles-back").performClick()
+        compose.onNodeWithTag("app:obtainium").assertIsOff()
+        compose.onNodeWithTag("loaded-profile").assertDoesNotExist()
+    }
+
+    private companion object {
+        val THOR_UI = Json.parseToJsonElement(
+            """{
+                "apps": ["obtainium", "fdroid", "an-app-from-a-newer-bootible"],
+                "autoRotate": "off",
+                "ayn": {"performance": "high"},
+                "obtainium": {"seed": true, "links": ["github.com/someone/their-app"]},
+                "storeApps": [{"package": "com.example.game", "name": "A Game"}]
+            }""",
+        ) as JsonObject
+    }
+}

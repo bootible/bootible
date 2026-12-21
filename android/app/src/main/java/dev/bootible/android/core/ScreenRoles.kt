@@ -37,11 +37,19 @@ fun decideScreenRoles(displays: List<DisplayFact>, activityDisplay: Int): Screen
     return ScreenRoles(controls = activityDisplay, companion = companion?.id)
 }
 
-/** What the companion screen shows for the current phase. */
-enum class CompanionView { ChoiceSummary, Progress }
+/** What is up while choosing: the app list, the sign-in, or the saved profiles. */
+enum class Page { Apps, SignIn, Profiles }
 
-fun companionViewFor(phase: Phase): CompanionView =
-    if (phase == Phase.Choosing) CompanionView.ChoiceSummary else CompanionView.Progress
+/** What the companion screen shows for the current phase. */
+enum class CompanionView { ChoiceSummary, SignIn, Profile, Progress }
+
+/** `page` only counts while choosing: a run and its results have the screens to themselves. */
+fun companionViewFor(phase: Phase, page: Page = Page.Apps): CompanionView = when {
+    phase != Phase.Choosing -> CompanionView.Progress
+    page == Page.SignIn -> CompanionView.SignIn
+    page == Page.Profiles -> CompanionView.Profile
+    else -> CompanionView.ChoiceSummary
+}
 
 /** Where the app is: choosing apps, installing them, or finished. */
 enum class Phase { Choosing, Running, Done }
