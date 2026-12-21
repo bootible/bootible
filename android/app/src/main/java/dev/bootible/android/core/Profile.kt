@@ -1,6 +1,10 @@
 package dev.bootible.android.core
 
 import java.net.URI
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -277,6 +281,27 @@ fun StoreApp.asCatalogApp(): CatalogApp =
     CatalogApp(id = storeAppId(packageName), name = name, android = AndroidInstall(packageName, Source.Play))
 
 /** How much of a profile this device does, in one line. */
+private val UPDATED_DAY = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH)
+
+/** When a profile last changed, on the clock of the place the device is in:
+ *  "Updated today at 3:42 pm", "Updated yesterday at 9:05 am" or
+ *  "Updated 3 Dec 2026 at 11:00 am". Empty when the profile does not say.
+ *  `updatedAt` is the server's time in milliseconds. */
+fun updatedLine(updatedAt: Long, now: Instant, zone: ZoneId): String {
+    if (updatedAt <= 0) return ""
+    val at = Instant.ofEpochMilli(updatedAt).atZone(zone)
+    val today = now.atZone(zone).toLocalDate()
+    val day = when {
+        // A clock that is behind the server's still reads as today.
+        !at.toLocalDate().isBefore(today) -> "today"
+        at.toLocalDate() == today.minusDays(1) -> "yesterday"
+        else -> at.format(UPDATED_DAY)
+    }
+    val hour = if (at.hour % 12 == 0) 12 else at.hour % 12
+    val half = if (at.hour < 12) "am" else "pm"
+    return "Updated $day at $hour:${at.minute.toString().padStart(2, '0')} $half"
+}
+
 fun profileLine(choices: AndroidChoices, pc: List<String>): String {
     val count = choices.apps.size + choices.storeApps.size
     val apps = if (count == 1) "1 app" else "$count apps"

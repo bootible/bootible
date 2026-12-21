@@ -1,6 +1,8 @@
 package dev.bootible.android.core
 
 import java.io.File
+import java.time.Instant
+import java.time.ZoneId
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
@@ -160,5 +162,23 @@ class ProfileTest {
         val one = everything.copy(apps = listOf("obtainium"), storeApps = emptyList())
         assertEquals("1 app. 1 setting needs the bootible app on a PC.", profileLine(one, listOf("Set the fan mode")))
         assertEquals("1 app.", profileLine(one, emptyList()))
+    }
+
+    @Test
+    fun saysWhenAProfileLastChangedOnTheClockWhereTheDeviceIs() {
+        val auckland = ZoneId.of("Pacific/Auckland")
+        // 22 Dec 2026, 10:00 in Auckland.
+        val now = Instant.parse("2026-12-21T21:00:00Z")
+        fun at(time: String) = Instant.parse(time).toEpochMilli()
+        // 02:42 UTC on the 21st is 15:42 on the 21st in Auckland: yesterday there.
+        assertEquals("Updated yesterday at 3:42 pm", updatedLine(at("2026-12-21T02:42:00Z"), now, auckland))
+        // 20:05 UTC on the 21st is 09:05 on the 22nd in Auckland.
+        assertEquals("Updated today at 9:05 am", updatedLine(at("2026-12-21T20:05:00Z"), now, auckland))
+        assertEquals("Updated today at 8:05 pm", updatedLine(at("2026-12-21T20:05:00Z"), now, ZoneId.of("UTC")))
+        assertEquals("Updated 3 Dec 2026 at 12:00 pm", updatedLine(at("2026-12-02T23:00:00Z"), now, auckland))
+        assertEquals("Updated 3 Dec 2026 at 12:30 am", updatedLine(at("2026-12-02T11:30:00Z"), now, auckland))
+        // A clock that is behind the server's still reads as today.
+        assertEquals("Updated today at 11:00 am", updatedLine(at("2026-12-22T22:00:00Z"), now, auckland))
+        assertEquals("", updatedLine(0, now, auckland))
     }
 }

@@ -40,6 +40,7 @@ import dev.bootible.android.core.AppStatus
 import dev.bootible.android.core.SignInRow
 import dev.bootible.android.core.SignInState
 import dev.bootible.android.core.lastUsedLine
+import dev.bootible.android.core.updatedLine
 import java.time.Instant
 import java.time.ZoneId
 import kotlinx.coroutines.flow.first
@@ -182,6 +183,7 @@ private fun ProfileRowView(
             fontWeight = FontWeight.SemiBold,
         )
         Text(row.line, color = t.dim, fontSize = 13.sp, modifier = Modifier.testTag("profile-line:${row.id}"))
+        UpdatedLine(row, 13, "profile-updated:${row.id}")
         // One screen: what only a PC can do is said here, not on a screen that isn't there.
         if (detailHere && row.usable) {
             for (step in row.pcOnly) Text("Needs a PC: $step", color = t.dim, fontSize = 13.sp)
@@ -190,6 +192,14 @@ private fun ProfileRowView(
             }
         }
     }
+}
+
+/** When the profile last changed, on this device's clock. Nothing when it does not say. */
+@Composable
+private fun UpdatedLine(row: ProfileRow, size: Int, tag: String) {
+    val now = remember { Instant.now() }
+    val line = updatedLine(row.updatedAt, now, ZoneId.systemDefault())
+    if (line.isNotEmpty()) Text(line, color = LocalTokens.current.dim, fontSize = size.sp, modifier = Modifier.testTag(tag))
 }
 
 /** The second screen while the saved profiles are up: the one the controller is on. */
@@ -209,6 +219,7 @@ fun CompanionProfile(model: SetupModel) {
     } else {
         Text(row.name, color = t.ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("companion-profile"))
         Text(row.line, color = t.dim, fontSize = 15.sp, modifier = Modifier.testTag("companion-profile-line"))
+        UpdatedLine(row, 15, "companion-profile-updated")
     }
     val choices = row?.choices
     LazyColumn(Modifier.fillMaxSize().padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
