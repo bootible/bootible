@@ -1,11 +1,14 @@
 package dev.bootible.android.platform
 
 import android.content.Context
+import android.net.Uri
+import android.provider.OpenableColumns
 import dev.bootible.android.core.ApkResolver
 import dev.bootible.android.core.ArchiveInfo
 import dev.bootible.android.core.CatalogApp
 import dev.bootible.android.core.Download
 import dev.bootible.android.core.Downloader
+import dev.bootible.android.core.FileNames
 import dev.bootible.android.core.GithubRelease
 import dev.bootible.android.core.Resolution
 import dev.bootible.android.core.Source
@@ -154,12 +157,42 @@ class HttpApkResolver(
     }
 }
 
-/** Downloads into the app's cache and reads what the APK says it is. */
+/** The start of the address of a file the person chose in Android's file picker. */
+private const val CHOSEN_FILE = "content://"
+
+/** The names of files the person chose, from whichever app holds them. */
+class ChosenFileNames(private val context: Context) : FileNames {
+    override fun nameOf(address: String): String? = runCatching {
+        context.contentResolver.query(Uri.parse(address), arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+            ?.use { row -> if (row.moveToFirst()) row.getString(0) else null }
+    }.getOrNull()
+}
+
+/** Downloads into the app's cache and reads what the APK says it is. A file the
+ *  person chose on the device is copied there the same way. */
 class HttpDownloader(private val context: Context) : Downloader {
+    private fun copyChosen(address: String, file: File): Download =
+        try {
+            val input = context.contentResolver.openInputStream(Uri.parse(address))
+            if (input == null) {
+                Download.Unreachable("Couldn't open the file you chose")
+            } else {
+                input.use { from -> file.outputStream().use { to -> from.copyTo(to) } }
+                Download.Done(file, archiveInfo(file))
+            }
+        } catch (e: IOException) {
+            file.delete()
+            Download.Unreachable("Couldn't open the file you chose (${e.message ?: "no detail"})")
+        } catch (e: SecurityException) {
+            file.delete()
+            Download.Unreachable("Android no longer lets bootible read the file you chose. Choose it again.")
+        }
+
     override suspend fun download(url: String, pkg: String, onProgress: (Float?) -> Unit): Download =
         withContext(Dispatchers.IO) {
             val dir = File(context.cacheDir, "apks").apply { mkdirs() }
             val file = File(dir, "$pkg.apk")
+            if (url.startsWith(CHOSEN_FILE)) return@withContext copyChosen(url, file)
             val c = try {
                 open(url).also { it.connect() }
             } catch (e: IOException) {

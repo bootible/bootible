@@ -8,6 +8,7 @@ import dev.bootible.android.core.AppInstaller
 import dev.bootible.android.core.Catalog
 import dev.bootible.android.core.DeviceFacts
 import dev.bootible.android.core.Downloader
+import dev.bootible.android.core.FileNames
 import dev.bootible.android.core.InstallRunner
 import dev.bootible.android.core.InstalledApps
 import dev.bootible.android.core.ObtainiumOpener
@@ -16,6 +17,7 @@ import dev.bootible.android.core.SelfUpdater
 import dev.bootible.android.core.StoreOpener
 import dev.bootible.android.core.TokenStore
 import dev.bootible.android.core.parseCatalog
+import dev.bootible.android.platform.ChosenFileNames
 import dev.bootible.android.platform.HttpAccountApi
 import dev.bootible.android.platform.HttpApkResolver
 import dev.bootible.android.platform.HttpDownloader
@@ -46,6 +48,8 @@ class Graph(
     /** The bootible account server, and where this device keeps its sign-in. */
     val account: AccountApi,
     val tokens: TokenStore,
+    /** The names of files the person chose in Android's file picker. */
+    val fileNames: FileNames,
     /** bootible's own updates; null where it doesn't update itself (a build made
      *  on a PC, and the tests). */
     val selfUpdater: SelfUpdater? = null,
@@ -103,6 +107,7 @@ object Bootible {
             deviceFacts = { readDeviceFacts(context, catalog, installed) },
             account = HttpAccountApi(BuildConfig.API_BASE),
             tokens = KeystoreTokenStore(context),
+            fileNames = ChosenFileNames(context),
             selfUpdater = selfUpdater,
         )
     }

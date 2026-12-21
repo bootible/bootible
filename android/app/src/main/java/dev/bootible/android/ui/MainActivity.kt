@@ -1,5 +1,6 @@
 package dev.bootible.android.ui
 
+import android.content.ActivityNotFoundException
 import android.hardware.display.DisplayManager
 import android.os.Build
 import android.os.Bundle
@@ -11,6 +12,7 @@ import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -22,9 +24,29 @@ import dev.bootible.android.core.DisplayFact
 import dev.bootible.android.core.ScreenRoles
 import dev.bootible.android.core.decideScreenRoles
 
+/** What an APK is called by the apps that hold files: its own type, or plain
+ *  "a file" from the ones that don't know it. */
+private val APK_TYPES = arrayOf("application/vnd.android.package-archive", "application/octet-stream")
+
 class MainActivity : ComponentActivity() {
-    private val model: SetupModel by viewModels {
+    /** Open to the tests: Android's file picker is its own screen, so a test
+     *  hands the model what the picker would have answered. */
+    val model: SetupModel by viewModels {
         viewModelFactory { initializer { SetupModel(Bootible.graph(applicationContext)) } }
+    }
+
+    private val apkPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        model.apkChosen(uri?.toString())
+    }
+
+    /** Android's file picker, for the APK of an app bootible can't download. */
+    private fun chooseApk(appId: String) {
+        model.wantApk(appId)
+        try {
+            apkPicker.launch(APK_TYPES)
+        } catch (ignored: ActivityNotFoundException) {
+            model.noFilePicker()
+        }
     }
 
     private lateinit var displays: DisplayManager
@@ -50,6 +72,7 @@ class MainActivity : ComponentActivity() {
                     model = model,
                     companion = screenRoles?.companion != null,
                     onAllowInstalls = { startActivity(model.permissionIntent()) },
+                    onChooseApk = ::chooseApk,
                 )
             }
         }

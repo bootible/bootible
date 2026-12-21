@@ -80,6 +80,43 @@ fun interface AppInstaller {
     suspend fun install(file: File, pkg: String): InstallResult
 }
 
+fun interface FileNames {
+    /** The name a file the person chose shows under, when the app holding it says. */
+    fun nameOf(address: String): String?
+}
+
+/** The file chosen for an app bootible can't download (one sold by its maker). */
+sealed interface ApkChoice {
+    data object Checking : ApkChoice
+
+    /** It is the app's APK. `label`: its name and version, for the row. */
+    data class Ready(val address: String, val label: String) : ApkChoice
+
+    /** It can't be used, with what to do about it. */
+    data class Wrong(val reason: String) : ApkChoice
+}
+
+/** What a chosen file is, from reading it: the app's own APK, or why it can't be used. */
+fun judgeChosenApk(appName: String, pkg: String, address: String, fileName: String?, read: Download): ApkChoice {
+    val file = fileName ?: "That file"
+    return when (read) {
+        is Download.Unreachable -> ApkChoice.Wrong(read.reason)
+        is Download.Broken -> ApkChoice.Wrong(read.reason)
+        is Download.Done -> {
+            val archive = read.archive
+            when {
+                archive == null -> ApkChoice.Wrong("$file isn't an Android app. Choose $appName's APK.")
+                archive.packageName != pkg ->
+                    ApkChoice.Wrong("$file is a different app (${archive.packageName}). Choose $appName's APK.")
+                else -> ApkChoice.Ready(
+                    address,
+                    listOfNotNull(fileName, archive.versionName?.let { "version $it" }).joinToString(", ").ifEmpty { "an APK" },
+                )
+            }
+        }
+    }
+}
+
 fun interface StoreOpener {
     /** Open `pkg`'s Play Store page. False when there is no Play Store to open. */
     fun open(pkg: String): Boolean
@@ -136,12 +173,14 @@ class InstallRunner(
     /**
      * Install each job in turn, reporting every change of status. Every app ends
      * Installed, Skipped or Failed; one that fails doesn't stop the rest.
-     * `stopped` is checked before each app: the rest are skipped.
+     * `stopped` is checked before each app: the rest are skipped. `brought`: the
+     * file the person chose for an app bootible can't download, by app id.
      */
     suspend fun run(
         jobs: List<InstallJob>,
         abis: List<String>,
         stopped: () -> Boolean = { false },
+        brought: Map<String, String> = emptyMap(),
         report: (id: String, status: AppStatus) -> Unit,
     ) {
         for (job in jobs) {
@@ -150,7 +189,7 @@ class InstallRunner(
                 continue
             }
             val status = try {
-                runOne(job, abis) { report(job.app.id, it) }
+                runOne(job, abis, brought[job.app.id]) { report(job.app.id, it) }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -162,7 +201,12 @@ class InstallRunner(
         }
     }
 
-    private suspend fun runOne(job: InstallJob, abis: List<String>, report: (AppStatus) -> Unit): AppStatus {
+    private suspend fun runOne(
+        job: InstallJob,
+        abis: List<String>,
+        chosenFile: String?,
+        report: (AppStatus) -> Unit,
+    ): AppStatus {
         val android = job.app.android
         val have = installed.versionOf(job.pkg)
         val fromPlay = have?.takeIf { it.fromPlay } ?: android.playPackage?.let { installed.versionOf(it) }
@@ -170,7 +214,11 @@ class InstallRunner(
             return AppStatus.Skipped("Already installed (${installedLabel(fromPlay)}); the Play Store keeps it up to date")
         }
         return when (val source = android.source) {
-            is Source.Byo -> AppStatus.Skipped("Sold by its maker: get it from ${source.page}")
+            is Source.Byo -> {
+                if (chosenFile == null) return AppStatus.Skipped("Sold by its maker: get it from ${source.page}")
+                report(AppStatus.Checking)
+                install(job, have, chosenFile, chosen = true, report)
+            }
             else -> download(job, have, abis, report)
         }
     }
@@ -190,18 +238,36 @@ class InstallRunner(
             return AppStatus.Skipped("Already installed (${installedLabel(have)}), the same or newer")
         }
         report(AppStatus.Downloading(null))
-        val file = when (val d = downloader.download(found.url, job.pkg) { report(AppStatus.Downloading(it)) }) {
+        return install(job, have, found.url, chosen = false, report)
+    }
+
+    /**
+     * Fetch the APK from `address` and install it. `chosen`: it is a file the
+     * person chose on the device, so a wrong one is theirs to choose again (a
+     * skip with the reason), where a wrong download is a failure.
+     */
+    private suspend fun install(
+        job: InstallJob,
+        have: InstalledVersion?,
+        address: String,
+        chosen: Boolean,
+        report: (AppStatus) -> Unit,
+    ): AppStatus {
+        val what = if (chosen) "file you chose" else "download"
+        val wrong: (String) -> AppStatus = { if (chosen) AppStatus.Skipped(it) else AppStatus.Failed(it) }
+        val progress: (Float?) -> Unit = { if (!chosen) report(AppStatus.Downloading(it)) }
+        val file = when (val d = downloader.download(address, job.pkg, progress)) {
             is Download.Unreachable -> return AppStatus.Skipped(d.reason)
-            is Download.Broken -> return AppStatus.Failed(d.reason)
+            is Download.Broken -> return wrong(d.reason)
             is Download.Done -> {
                 val archive = d.archive
                 if (archive == null) {
                     d.file.delete()
-                    return AppStatus.Failed("The download isn't an Android app")
+                    return wrong("The $what isn't an Android app")
                 }
                 if (archive.packageName != job.pkg) {
                     d.file.delete()
-                    return AppStatus.Failed("The download is a different app (${archive.packageName}), not ${job.pkg}")
+                    return wrong("The $what is a different app (${archive.packageName}), not ${job.pkg}")
                 }
                 if (have != null && have.code >= archive.versionCode) {
                     d.file.delete()

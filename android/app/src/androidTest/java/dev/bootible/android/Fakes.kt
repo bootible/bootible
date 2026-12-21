@@ -59,6 +59,12 @@ class FakeWorld(
     var profileList: Fetched<List<ProfileSummary>> = Fetched.Ok(emptyList())
     @Volatile
     var savedProfiles: Map<String, Fetched<SavedProfile>> = emptyMap()
+    /** Files on the device, by address: what each says it is, null when it is
+     *  no Android app. An address not here can't be opened. */
+    val files = ConcurrentHashMap<String, ArchiveInfo>()
+    val notApps = mutableSetOf<String>()
+    /** The addresses of the files that were installed from. */
+    val installedFrom = mutableListOf<String>()
     /** Everywhere the account is signed in. */
     @Volatile
     var signIns: Fetched<List<SignInRow>> = Fetched.Ok(emptyList())
@@ -74,13 +80,23 @@ class FakeWorld(
                 if (pkg in unavailable) Resolution.Unavailable("Couldn't reach the download site")
                 else Resolution.Found("https://example.invalid/$pkg.apk", versionName = "v1.0.0")
             },
-            downloader = { _, pkg, progress ->
-                progress(0.5f)
-                delay(150)
-                val file = File(context.cacheDir, "fake-$pkg.apk").apply { writeText("fake") }
-                Download.Done(file, ArchiveInfo(pkg, 1, "1.0.0"))
+            downloader = { url, pkg, progress ->
+                val file = File(context.cacheDir, "fake-$pkg.apk")
+                if (url.startsWith("content://")) {
+                    val archive = files[url]
+                    if (archive == null && url !in notApps) {
+                        Download.Unreachable("Couldn't open the file you chose")
+                    } else {
+                        Download.Done(file.apply { writeText(url) }, archive)
+                    }
+                } else {
+                    progress(0.5f)
+                    delay(150)
+                    Download.Done(file.apply { writeText("fake") }, ArchiveInfo(pkg, 1, "1.0.0"))
+                }
             },
-            installer = { _, pkg ->
+            installer = { file, pkg ->
+                installedFrom += file.readText()
                 delay(150)
                 installed[pkg] = InstalledVersion(1, "1.0.0")
                 InstallResult.Success
@@ -126,6 +142,7 @@ class FakeWorld(
 
                 override fun phoneAddress(link: LinkStart) = "https://api.example.invalid/link/${link.id}"
             },
+            fileNames = { it.substringAfterLast('/') },
             tokens = object : TokenStore {
                 override fun load() = kept
 

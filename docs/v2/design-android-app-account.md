@@ -7,7 +7,7 @@ purpose: { design: 90, plan: 10 }
 
 # The Android app: sign in and load a saved profile
 
-*Status: APPROVED by Gavin, 21 Dec 2026, with one change to what was proposed: a profile can be changed and saved from the handheld, because a signed-in device can be signed out from the website and the apps. Built: the app list (step 1), and from step 2 the QR sign-in, the saved-profile list, load and run, and the signed-in devices list. Not built: **Choose APK…**, saving from the handheld (step 3), files from the account (step 4) and the settings behind a permission (step 5). See [Decisions](#decisions).*
+*Status: APPROVED by Gavin, 21 Dec 2026, with one change to what was proposed: a profile can be changed and saved from the handheld, because a signed-in device can be signed out from the website and the apps. Built: the app list (step 1), and from step 2 the QR sign-in, the saved-profile list, load and run with **Choose APK…**, and the signed-in devices list. Not built: saving from the handheld (step 3), files from the account (step 4) and the settings behind a permission (step 5). See [Decisions](#decisions).*
 
 ## Intent
 

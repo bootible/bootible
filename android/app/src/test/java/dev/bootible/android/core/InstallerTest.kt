@@ -45,9 +45,15 @@ class InstallerTest {
         )
     }
 
-    private suspend fun run(f: Fakes, apps: List<CatalogApp>, abis: List<String> = listOf("arm64-v8a"), stopped: () -> Boolean = { false }): List<Pair<String, AppStatus>> {
+    private suspend fun run(
+        f: Fakes,
+        apps: List<CatalogApp>,
+        abis: List<String> = listOf("arm64-v8a"),
+        stopped: () -> Boolean = { false },
+        brought: Map<String, String> = emptyMap(),
+    ): List<Pair<String, AppStatus>> {
         val log = mutableListOf<Pair<String, AppStatus>>()
-        f.runner().run(planJobs(apps, abis), abis, stopped) { id, s -> log += id to s }
+        f.runner().run(planJobs(apps, abis), abis, stopped, brought) { id, s -> log += id to s }
         return log
     }
 
@@ -174,6 +180,87 @@ class InstallerTest {
     fun aSoldAppIsSkippedWithWhereToGetIt() = runTest {
         val status = run(Fakes(), listOf(app("jump", Source.Byo("https://shop")))).final("jump")
         assertEquals(AppStatus.Skipped("Sold by its maker: get it from https://shop"), status)
+    }
+
+    @Test
+    fun aSoldAppInstallsFromTheFileThePersonChose() = runTest {
+        val f = Fakes()
+        val log = run(f, listOf(app("jump", Source.Byo("https://shop"))), brought = mapOf("jump" to "content://files/jump.apk"))
+        // Nothing is downloaded, so nothing says so; the file is read from where it is.
+        assertEquals(listOf(AppStatus.Checking, AppStatus.Installing), log.map { it.second }.dropLast(1))
+        assertTrue(log.final("jump") is AppStatus.Installed)
+        assertEquals(listOf("content://files/jump.apk"), f.downloads)
+        assertEquals(listOf("pkg.jump"), f.installedFiles)
+    }
+
+    @Test
+    fun aChosenFileThatIsWrongIsASkipBecauseTheDeviceIsNotAtFault() = runTest {
+        val jump = app("jump", Source.Byo("https://shop"))
+        val brought = mapOf("jump" to "content://files/x.apk")
+
+        val other = Fakes().apply { download = { Download.Done(File.createTempFile("bootible", ".apk"), ArchiveInfo("org.other", 1, "1")) } }
+        assertEquals(
+            AppStatus.Skipped("The file you chose is a different app (org.other), not pkg.jump"),
+            run(other, listOf(jump), brought = brought).final("jump"),
+        )
+        assertTrue(other.installedFiles.isEmpty())
+
+        val picture = Fakes().apply { download = { Download.Done(File.createTempFile("bootible", ".png"), null) } }
+        assertEquals(
+            AppStatus.Skipped("The file you chose isn't an Android app"),
+            run(picture, listOf(jump), brought = brought).final("jump"),
+        )
+
+        val gone = Fakes().apply { download = { Download.Unreachable("Couldn't open the file you chose") } }
+        assertEquals(
+            AppStatus.Skipped("Couldn't open the file you chose"),
+            run(gone, listOf(jump), brought = brought).final("jump"),
+        )
+    }
+
+    @Test
+    fun aChosenFileNoNewerThanTheInstalledAppIsSkipped() = runTest {
+        val f = Fakes()
+        f.installed["pkg.jump"] = InstalledVersion(200, "2.0.0")
+        val status = run(f, listOf(app("jump", Source.Byo("https://shop"))), brought = mapOf("jump" to "content://files/jump.apk")).final("jump")
+        assertEquals(AppStatus.Skipped("Already installed (version 2.0.0), the same or newer"), status)
+        assertTrue(f.installedFiles.isEmpty())
+    }
+
+    @Test
+    fun aFileChosenForAnotherAppIsNotUsed() = runTest {
+        val f = Fakes()
+        val status = run(f, listOf(app("jump", Source.Byo("https://shop"))), brought = mapOf("esde" to "content://files/esde.apk")).final("jump")
+        assertEquals(AppStatus.Skipped("Sold by its maker: get it from https://shop"), status)
+        assertTrue(f.downloads.isEmpty())
+    }
+
+    @Test
+    fun judgesAChosenFileByWhatItSaysItIs() {
+        val file = File.createTempFile("bootible", ".apk")
+        val address = "content://files/EmuDeck.apk"
+        val judge = { name: String?, read: Download -> judgeChosenApk("EmuDeck", "com.emudeck.emudeck", address, name, read) }
+        assertEquals(
+            ApkChoice.Ready(address, "EmuDeck.apk, version 2.1"),
+            judge("EmuDeck.apk", Download.Done(file, ArchiveInfo("com.emudeck.emudeck", 21, "2.1"))),
+        )
+        assertEquals(
+            ApkChoice.Ready(address, "an APK"),
+            judge(null, Download.Done(file, ArchiveInfo("com.emudeck.emudeck", 21, null))),
+        )
+        assertEquals(
+            ApkChoice.Wrong("Jump.apk is a different app (com.ryanretro.jump). Choose EmuDeck's APK."),
+            judge("Jump.apk", Download.Done(file, ArchiveInfo("com.ryanretro.jump", 4, "0.4"))),
+        )
+        assertEquals(
+            ApkChoice.Wrong("That file isn't an Android app. Choose EmuDeck's APK."),
+            judge(null, Download.Done(file, null)),
+        )
+        assertEquals(
+            ApkChoice.Wrong("Couldn't open the file you chose"),
+            judge("EmuDeck.apk", Download.Unreachable("Couldn't open the file you chose")),
+        )
+        file.delete()
     }
 
     @Test
