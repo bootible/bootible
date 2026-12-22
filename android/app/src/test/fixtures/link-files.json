@@ -1,0 +1,27 @@
+{
+  "requestId": "0123456789abcdef0123456789abcdef",
+  "publicKey": "BClCVUwaNXu6IH1DyQGB4x_gmDHkMJPNw49Y9RJN_IVDjPRomaF9k8Yhr2wjVqS6furoPvNLMXlQNb6KneI0NkI",
+  "privateKey": "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgY6pG0lE/5pQVEdOFshQ1hq3VJLfQKTJR7dzeBgKl+gahRANCAAQpQlVMGjV7uiB9Q8kBgeMf4Jgx5DCTzcOPWPUSTfyFQ4z0aJmhfZPGIa9sI1akun7q6D7zSzF5UDW+ip3iNDZC",
+  "bundle": {
+    "v": 1,
+    "epk": "BHprWq0t9F5tvW8Hb3klUQD9KXcKHOx3Y91koKi8mPxH_PLlfxQHSk9nqV9RE2VjX-ydLp6UFnRYte2joIXhXF0",
+    "sealed": "YRzqty7eCXF66v2CkWO8CVynCsGqHXKt8fRuvnuDvd3dGS44oqWLJDcIJPZMV67HnmR6HIjjJyh/ZYKYCJmj8g0BcE1UzDgtRGN1R37Lx2B+VEe2tz/NSzf0DVm77VMDXZcDnnfaqNn4XRFKimKeRlvjtNn1H4Uic/xEQ8SWuBi8rPsAbnaRxoPkF6STMdzfJGkS2TNpooGILrc9sEPhbNG/As/EjbXXWkLY/CN5fteujmU1QyJvLabsRJAVNxUixUIh7E4S9XEuK97WKoIPRl8TcvZwa6z7DCugEpRn6GRYoZ6XCGNjt8a17WZnfK7Ka7m+0zVM4aWDGrEtBvISvpZXL35+RIBmK8nePok6WJEf4S8vdL4S4Trjck68t832i2AayCekXlDQ"
+  },
+  "files": {
+    "cocoon-fbbc8602f58797b5d21434d246ffbfe0": {
+      "name": "red sun.png",
+      "key": "a6d432ac2661e39ec5635c872ed6b6aa0ef52c2aed23c81155c29b12f0a96b39"
+    },
+    "apk-esde": {
+      "name": "ES-DE_3.5.0-65.apk",
+      "key": "abababababababababababababababababababababababababababababababab"
+    }
+  },
+  "chunk": {
+    "key": "a6d432ac2661e39ec5635c872ed6b6aa0ef52c2aed23c81155c29b12f0a96b39",
+    "index": 0,
+    "count": 1,
+    "plain": "YSBwaWN0dXJlLCBhcyBmYXIgYXMgdGhpcyBleGFtcGxlIGdvZXM=",
+    "sealed": "MYA7nNIZGNWzI+tgpxNKEmbIJEn3kvQvXIKmpL/MgL5LvIHENC5vErZHxtQynx3gpYibO7gr"
+  }
+}

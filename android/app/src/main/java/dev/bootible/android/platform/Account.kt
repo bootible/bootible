@@ -7,14 +7,17 @@ import android.util.Base64
 import dev.bootible.android.core.AccountApi
 import dev.bootible.android.core.AccountToken
 import dev.bootible.android.core.Fetched
+import dev.bootible.android.core.KeptFile
 import dev.bootible.android.core.LinkAnswer
 import dev.bootible.android.core.LinkStart
 import dev.bootible.android.core.ProfileSummary
 import dev.bootible.android.core.SavedProfile
 import dev.bootible.android.core.SignInRow
 import dev.bootible.android.core.StartAnswer
+import dev.bootible.android.core.Taken
 import dev.bootible.android.core.TokenStore
 import dev.bootible.android.core.parseAccountToken
+import dev.bootible.android.core.parseKeptFiles
 import dev.bootible.android.core.parseLinkAnswer
 import dev.bootible.android.core.parseLinkStart
 import dev.bootible.android.core.parseProfileList
@@ -42,19 +45,22 @@ private class Reply(val status: Int, val text: String?)
  * what it holds is the request's secret, then its own token.
  */
 class HttpAccountApi(private val base: String) : AccountApi {
-    private fun call(
-        path: String,
-        method: String = "GET",
-        headers: Map<String, String> = emptyMap(),
-        body: String? = null,
-    ): Reply {
-        val c = (URL("$base$path").openConnection() as HttpURLConnection).apply {
+    private fun open(path: String, method: String, headers: Map<String, String>): HttpURLConnection =
+        (URL("$base$path").openConnection() as HttpURLConnection).apply {
             requestMethod = method
             connectTimeout = 15_000
             readTimeout = 30_000
             setRequestProperty("User-Agent", "bootible")
             for ((name, value) in headers) setRequestProperty(name, value)
         }
+
+    private fun call(
+        path: String,
+        method: String = "GET",
+        headers: Map<String, String> = emptyMap(),
+        body: String? = null,
+    ): Reply {
+        val c = open(path, method, headers)
         try {
             if (body != null) {
                 c.doOutput = true
@@ -123,6 +129,46 @@ class HttpAccountApi(private val base: String) : AccountApi {
 
     override suspend fun signIns(token: String): Fetched<List<SignInRow>> =
         read(token, "/api/device/sign-ins", ::parseSignIns)
+
+    override suspend fun takeFiles(link: LinkStart): Taken? = withContext(Dispatchers.IO) {
+        try {
+            val reply = call("/api/link/${link.id}/secrets", headers = mapOf("X-Link-Secret" to link.secret))
+            val bundle = reply.text
+            when {
+                reply.status == 204 -> Taken.Waiting
+                reply.status == 404 -> Taken.Gone
+                reply.status == 200 && bundle != null -> Taken.Bundle(bundle)
+                else -> null
+            }
+        } catch (e: IOException) {
+            null
+        }
+    }
+
+    override suspend fun files(token: String): Fetched<List<KeptFile>> =
+        read(token, "/api/files", ::parseKeptFiles)
+
+    override suspend fun fileChunk(token: String, id: String, index: Int): Fetched<ByteArray> =
+        withContext(Dispatchers.IO) {
+            try {
+                val c = open(
+                    "/api/files/${URLEncoder.encode(id, "UTF-8")}/chunks/$index",
+                    "GET",
+                    mapOf("Authorization" to "Device $token"),
+                )
+                try {
+                    when (c.responseCode) {
+                        401 -> Fetched.SignedOut
+                        in 200..299 -> Fetched.Ok(c.inputStream.use { it.readBytes() })
+                        else -> Fetched.Failed
+                    }
+                } finally {
+                    c.disconnect()
+                }
+            } catch (e: IOException) {
+                Fetched.Failed
+            }
+        }
 
     override fun phoneAddress(link: LinkStart): String = "$base/link/${link.id}"
 }

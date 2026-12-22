@@ -10,6 +10,7 @@
  * Pure, no Node imports: the caller loads the registry.
  */
 import {
+  type AndroidConfig,
   CHILD_PROCESS_APPS,
   DEFAULT_ANDROID_CONFIG,
   DUAL_SCREEN_APPS,
@@ -203,7 +204,11 @@ export interface ProfileFixtureCase {
   obtainiumSeed: boolean;
   /** What Obtainium is handed on a 64-bit device: the apps and the person's own links. */
   obtainiumLink: string;
-  /** The steps only the PC app does, by the names it gives them, in its order. */
+  /** The pictures for Cocoon's screens as the account keeps them; "" for none. */
+  cocoonFiles: { top: string; bottom: string };
+  /** The steps only the PC app does, by the names it gives them, in its order.
+   *  Cocoon's backgrounds are not among them once the account keeps every
+   *  picture: the app on the handheld then sets them itself. */
   needsPc: string[];
 }
 
@@ -283,6 +288,36 @@ const PROFILE_CASES: readonly [string, unknown][] = [
     },
   ],
   [
+    "both pictures kept in the account: the handheld sets Cocoon's backgrounds",
+    {
+      apps: ["cocoon"],
+      autoRotate: "unchanged",
+      cocoonBackgrounds: { top: "C:\\Pictures\\red sun.png", bottom: "C:\\Pictures\\floor.JPG" },
+      cocoonBackgroundFiles: {
+        top: "cocoon-0123456789abcdef0123456789abcdef",
+        bottom: "cocoon-fedcba9876543210fedcba9876543210",
+      },
+    },
+  ],
+  [
+    "one picture kept and one only on the PC, and an id with no picture",
+    {
+      apps: ["cocoon"],
+      autoRotate: "unchanged",
+      cocoonBackgrounds: { top: "C:\\Pictures\\red sun.png", bottom: "C:\\Pictures\\floor.jpg" },
+      cocoonBackgroundFiles: { top: "cocoon-0123456789abcdef0123456789abcdef", bottom: "apk-esde" },
+    },
+  ],
+  [
+    "a kept picture's id beside a screen with no picture",
+    {
+      apps: ["cocoon"],
+      autoRotate: "unchanged",
+      cocoonBackgrounds: { top: "", bottom: "" },
+      cocoonBackgroundFiles: { top: "cocoon-0123456789abcdef0123456789abcdef", bottom: "" },
+    },
+  ],
+  [
     "values of the wrong kind",
     {
       apps: "obtainium",
@@ -296,6 +331,14 @@ const PROFILE_CASES: readonly [string, unknown][] = [
     },
   ],
 ];
+
+/** True when the account keeps the picture of every screen that has one. */
+function picturesKept(config: AndroidConfig): boolean {
+  const sides = ["top", "bottom"] as const;
+  return sides.every(
+    (side) => !config.cocoonBackgrounds[side] || config.cocoonBackgroundFiles[side] !== "",
+  );
+}
 
 /** The fixture: what each example profile means, worked out by the code the PC
  *  app runs. */
@@ -316,9 +359,11 @@ export function profilesFixture(): ProfileFixtureCase[] {
       storeApps: config.storeApps,
       obtainiumSeed: config.obtainium.seed,
       obtainiumLink: obtainiumLink(obtainiumApps(config, catalog, ["arm64-v8a"])),
+      cocoonFiles: config.cocoonBackgroundFiles,
       needsPc: buildAndroidPlan(config, null, catalog)
         .filter((s) => s.kind !== "install" && s.kind !== "store" && s.status === "todo")
         .filter((s) => s.id !== "obtainium-apps")
+        .filter((s) => s.id !== "cocoon-backgrounds" || !picturesKept(config))
         .map((s) => s.label),
     };
   });

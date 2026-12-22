@@ -8,6 +8,11 @@
          cable, to skip apps that are already installed. A sideloaded app, not a
          Play Store listing. -->
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
+    <!-- Put the person's background pictures in Cocoon's own folder on shared
+         storage, as the PC app does over the cable. Off until the person turns
+         on "All files access" for bootible, which the app asks for only when a
+         saved profile has pictures. -->
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
 
     <!-- A controller is enough: a touch screen is not required. -->
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />

@@ -39,6 +39,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -50,6 +51,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.bootible.android.core.ApkChoice
 import dev.bootible.android.core.AppStatus
+import dev.bootible.android.core.Backgrounds
+import dev.bootible.android.core.BackgroundsFix
 import dev.bootible.android.core.CatalogApp
 import dev.bootible.android.core.Page
 import dev.bootible.android.core.Phase
@@ -399,6 +402,41 @@ private fun SettingBox(label: String, checked: Boolean, tag: String, modifier: M
     }
 }
 
+/** How setting Cocoon's backgrounds went in a run, with the way to put right
+ *  what stopped it. Nothing here when the run had none to set. */
+@Composable
+fun BackgroundsPanel(model: SetupModel) {
+    val t = LocalTokens.current
+    val context = LocalContext.current
+    val state = model.backgrounds ?: return
+    val (words, colour) = when (state) {
+        Backgrounds.Working -> "Cocoon backgrounds: getting your pictures" to t.dim
+        is Backgrounds.Done -> state.detail to t.dim
+        is Backgrounds.Skipped -> "Cocoon backgrounds skipped. ${state.reason}" to t.warning
+        Backgrounds.SignedOut -> return
+    }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp)
+            .semantics { liveRegion = LiveRegionMode.Polite }
+            .testTag("backgrounds"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(words, color = colour, fontSize = 13.sp, modifier = Modifier.weight(1f).testTag("backgrounds-note"))
+        when ((state as? Backgrounds.Skipped)?.fix) {
+            BackgroundsFix.AllowFiles -> SecondaryButton("Allow file access", "backgrounds-allow") {
+                model.filesAccessIntent()?.let { intent -> runCatching { context.startActivity(intent) } }
+            }
+            BackgroundsFix.ScanForFiles -> SecondaryButton("Scan to get your files", "backgrounds-scan") {
+                model.scanForFiles()
+            }
+            null -> Unit
+        }
+    }
+}
+
 /** After a run: the chosen apps Obtainium can keep up to date, and the button
  *  that hands it the list. Nothing opens by itself. */
 @Composable
@@ -495,6 +533,7 @@ private fun ColumnScope.ProgressScreen(model: SetupModel, compact: Boolean) {
     )
     Summary(model)
     ObtainiumHandover(model)
+    BackgroundsPanel(model)
     if (compact) {
         val current = model.runOrder.firstOrNull { model.statuses[it.id]?.finished == false && model.statuses[it.id] != AppStatus.Waiting }
         Column(Modifier.weight(1f).padding(top = 16.dp)) {

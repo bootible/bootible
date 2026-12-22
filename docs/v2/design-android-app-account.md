@@ -7,7 +7,7 @@ purpose: { design: 90, plan: 10 }
 
 # The Android app: sign in and load a saved profile
 
-*Status: APPROVED by Gavin, 21 Dec 2026, with one change to what was proposed: a profile can be changed and saved from the handheld, because a signed-in device can be signed out from the website and the apps. Built: the app list (step 1), and from step 2 the QR sign-in, the saved-profile list, load and run with **Choose APK…**, and the signed-in devices list. Being built: files from the account (step 4), for the Cocoon pictures first. Not built: saving from the handheld (step 3), an APK from the account, and the settings behind a permission (step 5). See [Decisions](#decisions).*
+*Status: APPROVED by Gavin, 21 Dec 2026, with one change to what was proposed: a profile can be changed and saved from the handheld, because a signed-in device can be signed out from the website and the apps. Built: the app list (step 1), and from step 2 the QR sign-in, the saved-profile list, load and run with **Choose APK…**, and the signed-in devices list; from step 4, the Cocoon pictures from the account. Not built: saving from the handheld (step 3), an APK from the account, and the settings behind a permission (step 5). See [Decisions](#decisions).*
 
 ## Intent
 
@@ -140,7 +140,7 @@ Both are solved the way saved passwords already are for the setup page (`design-
 
 1. The app makes a one-time P-256 key pair and puts the public half after the `#` of the QR address (`#k=`), where the server never sees it.
 2. After **Yes, allow**, the phone asks **Send your saved files too?** and takes the sync passphrase. It opens each file's key and name, locks them for the handheld's public half, and leaves the bundle with the server, which cannot open it.
-3. The app collects the bundle once from `GET /api/link/<id>/secrets`, with the request's secret, and opens it with its private half.
+3. The app collects the bundle once from `GET /api/link/<id>/secrets`, with the request's secret, and opens it with its private half. It is signed in from **Yes, allow** on; while the phone asks, it says so and offers **Continue without them**, and it stops waiting by itself after ten minutes.
 4. The device token gains two reads: `GET /api/files` and `GET /api/files/<id>/chunks/<index>`. The app fetches the chunks and decrypts them with the file's key.
 
 A phone that opens an address with no `#k=` (an older app) is not asked, and nothing is held for it. An account with no kept files is not asked either.
@@ -251,4 +251,5 @@ Not verified:
 - That "All files access" reaches the ES-DE folder on an SD card as well as on built-in storage.
 - Which part of `ui_json` holds the Android choices in a profile saved by today's PC app; the fixture settles it.
 - How the account space lists the PC apps' sign-ins today, and what it would take to add **Sign out** beside each.
+- That Cocoon reads a theme folder this app wrote the same as one the PC wrote over the cable, and that "All files access" lets the app write in `/sdcard/Cocoon` on the Thor. The Kotlin that opens the phone's bundle and a file's chunks is tested against an example locked by `@bootible/core` (`android/app/src/test/fixtures/link-files.json`); the whole path, phone to picture on screen, has not been run on a device.
 - How a profile records which device last changed it; the "last changed on" line needs that.

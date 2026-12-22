@@ -121,7 +121,17 @@ data class AndroidChoices(
     /** The picture paths on the PC for Cocoon's screens; "" for none. */
     val cocoonTop: String,
     val cocoonBottom: String,
-)
+    /** The same pictures as the account keeps them, by file id; "" for a picture
+     *  it does not keep. */
+    val cocoonTopFile: String = "",
+    val cocoonBottomFile: String = "",
+) {
+    /** The account keeps the picture of every screen that has one, so this device
+     *  can set them itself. */
+    val picturesKept: Boolean
+        get() = listOf(cocoonTop to cocoonTopFile, cocoonBottom to cocoonBottomFile)
+            .all { (path, file) -> path.isEmpty() || file.isNotEmpty() }
+}
 
 private const val UNCHANGED = "unchanged"
 private val AUTO_ROTATE = listOf(UNCHANGED, "off", "on")
@@ -134,6 +144,7 @@ private const val STORE_APPS_LIMIT = 100
 private const val NAME_LIMIT = 80
 private val PACKAGE = Regex("^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+$")
 private val SPACES = Regex("[\\s\\p{Z}\\uFEFF]+")
+private val KEPT_PICTURE = Regex("^cocoon-[0-9a-f]{32}$")
 
 private fun JsonElement?.text(): String? = (this as? JsonPrimitive)?.takeIf { it.isString }?.content
 
@@ -191,6 +202,13 @@ fun readChoices(ui: JsonObject, catalog: Catalog): AndroidChoices {
     val apps = known.filter { id -> catalog.app(id)?.android?.under?.let { it in known } ?: true }
     val ayn = ui["ayn"] as? JsonObject
     val backgrounds = ui["cocoonBackgrounds"] as? JsonObject
+    val kept = ui["cocoonBackgroundFiles"] as? JsonObject
+    val top = backgrounds?.get("top").text().orEmpty()
+    val bottom = backgrounds?.get("bottom").text().orEmpty()
+    // A kept picture goes with the screen's own picture: none there, none kept.
+    val keptId = { side: String, path: String ->
+        kept?.get(side).text()?.takeIf { path.isNotEmpty() && KEPT_PICTURE.matches(it) }.orEmpty()
+    }
     val obtainium = ui["obtainium"] as? JsonObject
     return AndroidChoices(
         apps = apps,
@@ -206,8 +224,10 @@ fun readChoices(ui: JsonObject, catalog: Catalog): AndroidChoices {
         performance = pick(ayn?.get("performance"), PERFORMANCE, UNCHANGED),
         fan = pick(ayn?.get("fan"), FAN, UNCHANGED),
         controllerStyle = pick(ayn?.get("controllerStyle"), CONTROLLER, UNCHANGED),
-        cocoonTop = backgrounds?.get("top").text().orEmpty(),
-        cocoonBottom = backgrounds?.get("bottom").text().orEmpty(),
+        cocoonTop = top,
+        cocoonBottom = bottom,
+        cocoonTopFile = keptId("top", top),
+        cocoonBottomFile = keptId("bottom", bottom),
     )
 }
 
@@ -221,6 +241,16 @@ private fun isPicture(path: String): Boolean {
     val name = path.split('\\', '/').lastOrNull { it.isNotEmpty() } ?: path
     return name.contains('.') && name.substringAfterLast('.').lowercase() in PICTURE_ENDINGS
 }
+
+/** The profile has pictures for Cocoon's screens that Cocoon can be given. */
+private fun hasPictures(choices: AndroidChoices, catalog: Catalog): Boolean {
+    val pictures = listOf(choices.cocoonTop, choices.cocoonBottom).filter { it.isNotEmpty() }
+    return pictures.isNotEmpty() && pictures.all(::isPicture) && catalog.app("cocoon") != null
+}
+
+/** This device sets the profile's Cocoon backgrounds itself, from the account's copies. */
+fun setsBackgroundsHere(choices: AndroidChoices, catalog: Catalog): Boolean =
+    hasPictures(choices, catalog) && choices.picturesKept
 
 /**
  * The parts of a profile this app cannot do, by the names the PC app gives its
@@ -248,10 +278,8 @@ fun needsPc(choices: AndroidChoices, catalog: Catalog): List<String> = buildList
             }
         }
     }
-    val pictures = listOf(choices.cocoonTop, choices.cocoonBottom).filter { it.isNotEmpty() }
-    if (pictures.isNotEmpty() && pictures.all(::isPicture) && catalog.app("cocoon") != null) {
-        add("Add your backgrounds to Cocoon")
-    }
+    // Pictures the account keeps are set here; any it does not keep are on the PC only.
+    if (hasPictures(choices, catalog) && !choices.picturesKept) add("Add your backgrounds to Cocoon")
     if ("emudeck" in choices.apps && "esde" in choices.apps) {
         add("Point ES-DE at the emulators EmuDeck installed")
     }

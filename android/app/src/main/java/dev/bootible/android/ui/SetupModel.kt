@@ -10,6 +10,8 @@ import dev.bootible.android.Graph
 import dev.bootible.android.core.AndroidChoices
 import dev.bootible.android.core.ApkChoice
 import dev.bootible.android.core.AppStatus
+import dev.bootible.android.core.Backgrounds
+import dev.bootible.android.core.BackgroundsFix
 import dev.bootible.android.core.CatalogApp
 import dev.bootible.android.core.DeviceSpec
 import dev.bootible.android.core.Download
@@ -27,6 +29,7 @@ import dev.bootible.android.core.SignInState
 import dev.bootible.android.core.Source
 import dev.bootible.android.core.ObtainiumApp
 import dev.bootible.android.core.asCatalogApp
+import dev.bootible.android.core.collectFiles
 import dev.bootible.android.core.identifyDevice
 import dev.bootible.android.core.judgeChosenApk
 import dev.bootible.android.core.needsPc
@@ -36,10 +39,14 @@ import dev.bootible.android.core.planJobs
 import dev.bootible.android.core.profileFit
 import dev.bootible.android.core.profileLine
 import dev.bootible.android.core.readChoices
+import dev.bootible.android.core.setCocoonBackgrounds
+import dev.bootible.android.core.setsBackgroundsHere
 import dev.bootible.android.core.signIn
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Said after a sign-out the server never heard, so the person can end it from their account. */
 private const val SIGNED_OUT_HERE_ONLY =
@@ -47,6 +54,10 @@ private const val SIGNED_OUT_HERE_ONLY =
 
 private const val SIGNED_OUT_ELSEWHERE =
     "This device was signed out from your account. Sign in again to use a saved profile."
+
+/** Said on the app list after a scan for the saved files, by how it went. */
+const val FILES_HERE = "Your saved pictures can be used on this device now. Press Install to set your backgrounds."
+const val FILES_NOT_SENT = "Your phone sent no saved files, so your backgrounds can't be set from here yet."
 
 const val NEEDS_PC = "Needs the bootible app on a PC"
 const val NOT_IN_THIS_VERSION = "Not in this version of bootible. Update the app."
@@ -209,19 +220,83 @@ class SetupModel(private val graph: Graph) : ViewModel() {
 
     private var signInJob: Job? = null
 
+    /** Signing in again while signed in, to get the saved files' keys from the phone. */
+    private var scanning = false
+
+    /** How setting Cocoon's backgrounds went in the last run; null when the run had none to set. */
+    var backgrounds by mutableStateOf<Backgrounds?>(null)
+        private set
+
     /** Show a code and wait for the phone. Also "Try again" after one that ended. */
     fun startSignIn() {
-        if (phase != Phase.Choosing || accountState is SignInState.SignedIn) return
+        if (phase != Phase.Choosing) return
+        if (accountState is SignInState.SignedIn && !scanning) return
         signInJob?.cancel()
         accountNote = null
         page = Page.SignIn
         signInJob = viewModelScope.launch {
-            val token = signIn(graph.account, deviceName, System::currentTimeMillis, { accountState = it })
-            if (token != null) {
-                graph.tokens.save(token)
-                accountState = SignInState.SignedIn(token.email)
-                showProfiles()
-            }
+            val approved = signIn(graph.account, deviceName, System::currentTimeMillis, { accountState = it })
+                ?: return@launch
+            val before = graph.tokens.load()
+            graph.tokens.save(approved.token)
+            // The sign-in this one replaces is ended, so the account lists this device once.
+            if (before != null) viewModelScope.launch { graph.account.signOut(before.token) }
+            accountState = SignInState.Finishing
+            val files = collectFiles(graph.account, approved, System::currentTimeMillis)
+            if (files.isNotEmpty()) graph.tokens.save(approved.token.copy(files = files))
+            signedIn(gotFiles = files.isNotEmpty())
+        }
+    }
+
+    /** The sign-in is over: on to the saved profiles, or back to the apps after a scan for files. */
+    private fun signedIn(gotFiles: Boolean) {
+        val token = graph.tokens.load() ?: return
+        accountState = SignInState.SignedIn(token.email)
+        if (!scanning) return showProfiles()
+        scanning = false
+        page = Page.Apps
+        accountNote = if (gotFiles) FILES_HERE else FILES_NOT_SENT
+    }
+
+    /** Stop waiting for the phone to send the saved files. The device stays signed in. */
+    private fun continueWithoutFiles() {
+        signInJob?.cancel()
+        signInJob = null
+        signedIn(gotFiles = false)
+    }
+
+    /** Sign in again to get the saved files' keys: the way out of a run whose
+     *  backgrounds were skipped for want of them. */
+    fun scanForFiles() {
+        if (phase != Phase.Done) return
+        phase = Phase.Choosing
+        scanning = true
+        startSignIn()
+    }
+
+    /** The Settings screen where the person lets bootible write in Cocoon's folder. */
+    fun filesAccessIntent() = graph.filesAccess()
+
+    /** Back from Settings: when the backgrounds only waited on file access, set them now. */
+    fun refreshFilesAccess() {
+        val choices = loaded?.choices ?: return
+        val waiting = (backgrounds as? Backgrounds.Skipped)?.fix == BackgroundsFix.AllowFiles
+        if (phase != Phase.Done || !waiting || graph.cocoon.allowed() != true) return
+        viewModelScope.launch { setBackgrounds(choices) }
+    }
+
+    private suspend fun setBackgrounds(choices: AndroidChoices) {
+        val token = graph.tokens.load() ?: return
+        backgrounds = Backgrounds.Working
+        // Opening the pictures and writing them is kept off the screen's thread.
+        val outcome = withContext(Dispatchers.Default) {
+            setCocoonBackgrounds(choices.cocoonTopFile, choices.cocoonBottomFile, token, graph.account, graph.cocoon)
+        }
+        if (outcome == Backgrounds.SignedOut) {
+            backgrounds = null
+            signedOutElsewhere()
+        } else {
+            backgrounds = outcome
         }
     }
 
@@ -316,12 +391,16 @@ class SetupModel(private val graph: Graph) : ViewModel() {
                 row.choices?.missing.orEmpty().map { Leftover("missing:$it", it, NOT_IN_THIS_VERSION) }
         }
 
-    /** Leave the sign-in page. A code still waiting is dropped: it runs out by itself. */
+    /** Leave the sign-in page. A code still waiting is dropped: it runs out by
+     *  itself. Once the phone has said yes, leaving only gives up on the files. */
     fun cancelSignIn() {
+        if (accountState == SignInState.Finishing) return continueWithoutFiles()
         signInJob?.cancel()
         signInJob = null
+        scanning = false
         if (page == Page.SignIn) page = Page.Apps
-        if (accountState !is SignInState.SignedIn) accountState = SignInState.SignedOut
+        // A scan that was backed out of leaves the device signed in as it was.
+        accountState = graph.tokens.load()?.let { SignInState.SignedIn(it.email) } ?: SignInState.SignedOut
     }
 
     /** Sign this device out. It is signed out here whatever the server says. */
@@ -330,6 +409,7 @@ class SetupModel(private val graph: Graph) : ViewModel() {
         graph.tokens.clear()
         accountState = SignInState.SignedOut
         accountNote = null
+        scanning = false
         signIns = emptyList()
         closeProfiles()
         dropProfile()
@@ -521,6 +601,7 @@ class SetupModel(private val graph: Graph) : ViewModel() {
         statuses.clear()
         handed = emptyList()
         handedLinks = emptyList()
+        backgrounds = null
         listStoreApps((catalog.apps + ownStore).filter { it.id in storePending })
         phase = Phase.Done
     }
@@ -543,17 +624,23 @@ class SetupModel(private val graph: Graph) : ViewModel() {
         obtainiumProblem = null
         listStoreApps(chosenApps.filter(::isStoreApp))
         keepPending(storeApps.filterNot(::has).map { it.id }.toSet())
-        if (jobs.isEmpty()) {
+        // A loaded profile whose pictures the account keeps has its backgrounds set after the apps.
+        val pictures = loaded?.choices?.takeIf { setsBackgroundsHere(it, catalog) }
+        backgrounds = null
+        if (jobs.isEmpty() && pictures == null) {
             phase = Phase.Done
             return
         }
         phase = Phase.Running
         job = viewModelScope.launch {
-            val brought = apkChoices.mapNotNull { (id, choice) -> (choice as? ApkChoice.Ready)?.let { id to it.address } }.toMap()
-            graph.runner().run(jobs, facts.abis, brought = brought) { id, status ->
-                // A late progress report after Stop must not undo the skip.
-                if (phase == Phase.Running) statuses[id] = status
+            if (jobs.isNotEmpty()) {
+                val brought = apkChoices.mapNotNull { (id, choice) -> (choice as? ApkChoice.Ready)?.let { id to it.address } }.toMap()
+                graph.runner().run(jobs, facts.abis, brought = brought) { id, status ->
+                    // A late progress report after Stop must not undo the skip.
+                    if (phase == Phase.Running) statuses[id] = status
+                }
             }
+            if (pictures != null) setBackgrounds(pictures)
             phase = Phase.Done
         }
     }
@@ -566,6 +653,7 @@ class SetupModel(private val graph: Graph) : ViewModel() {
         for (app in runOrder) {
             if (statuses[app.id]?.finished != true) statuses[app.id] = AppStatus.Skipped("Stopped before it finished")
         }
+        if (backgrounds == Backgrounds.Working) backgrounds = null
         phase = Phase.Done
     }
 

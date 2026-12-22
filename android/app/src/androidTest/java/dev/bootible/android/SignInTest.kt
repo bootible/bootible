@@ -13,6 +13,7 @@ import dev.bootible.android.core.LinkAnswer
 import dev.bootible.android.core.STOPPED_REFUSED
 import dev.bootible.android.core.STOPPED_UNREACHABLE
 import dev.bootible.android.core.StartAnswer
+import dev.bootible.android.core.Taken
 import dev.bootible.android.platform.KeystoreTokenStore
 import dev.bootible.android.ui.MainActivity
 import org.junit.Assert.assertEquals
@@ -62,6 +63,20 @@ class SignInTest {
         compose.onNodeWithTag("app-list").assertExists()
         compose.onNodeWithTag("saved-profiles").assertExists()
         compose.onNodeWithTag("use-saved-profile").assertDoesNotExist()
+    }
+
+    @Test
+    fun waitsForThePhoneToSendTheSavedFilesAndCanCarryOnWithout() {
+        world.taken = Taken.Waiting
+        world.linkAnswer = LinkAnswer.Approved("tok-1", "u@example.com")
+        compose.onNodeWithTag("use-saved-profile").performClick()
+        // Signed in already: only the files are waited for, and said so in words.
+        waitFor("signin-finishing", "Your phone is asking whether to send your saved files")
+        assertEquals(AccountToken("tok-1", "u@example.com"), world.kept)
+        compose.onNodeWithTag("signin-cancel").assertTextContains("Continue without them")
+        compose.onNodeWithTag("signin-cancel").performClick()
+        waitFor("profiles-title")
+        assertEquals(AccountToken("tok-1", "u@example.com"), world.kept)
     }
 
     @Test
