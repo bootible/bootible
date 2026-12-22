@@ -118,7 +118,7 @@ Read from `packages/core/src/android-plan.ts`, which is what the PC app runs ove
 | Apps from GitHub, F-Droid, a maker's site | Yes | The app does this today |
 | Play Store apps from the catalogue | Yes | The Play Store list, today |
 | Play Store apps of the person's own (`storeApps`) | Yes | Added to the same list |
-| Obtainium: the chosen apps and the person's own links | Yes | The PC step opens an Obtainium link on the device; an app can open the same link. The "already given" stamp is kept in the app's own storage, not in `/sdcard/.bootible` |
+| Obtainium: the chosen apps and the person's own links | Yes | With "Manage all GitHub and GitLab apps with Obtainium" on and Obtainium chosen, bootible installs Obtainium and leaves the apps it follows for Obtainium to install: installed by bootible first, each needed updating again in Obtainium before Obtainium managed it. The PC step opens an Obtainium link on the device; an app can open the same link. The "already given" stamp is kept in the app's own storage, not in `/sdcard/.bootible` |
 | An app the person brings the APK for (EmuDeck, ES-DE) | Yes | First slice: **Choose APK…** opens Android's file picker. Second slice: fetched from the account (see below) |
 | Auto-rotate | Yes, with a permission | A standard Android setting. Needs "Modify system settings", which the person allows once on a system screen |
 | ES-DE rules for EmuDeck's builds | Yes, with a permission | A file in the ES-DE folder. Needs "All files access", allowed once on a system screen |

@@ -32,6 +32,7 @@ import dev.bootible.android.core.asCatalogApp
 import dev.bootible.android.core.collectFiles
 import dev.bootible.android.core.identifyDevice
 import dev.bootible.android.core.judgeChosenApk
+import dev.bootible.android.core.leftToObtainium
 import dev.bootible.android.core.needsPc
 import dev.bootible.android.core.obtainiumHandover
 import dev.bootible.android.core.obtainiumLink
@@ -158,6 +159,10 @@ class SetupModel(private val graph: Graph) : ViewModel() {
      *  Obtainium is handed. */
     private var handed by mutableStateOf(emptyList<CatalogApp>())
     private var handedLinks by mutableStateOf(emptyList<RepoLink>())
+
+    /** The apps of the last run left for Obtainium to install. */
+    var forObtainium by mutableStateOf(emptyList<CatalogApp>())
+        private set
 
     /** The hand-over link has been opened in Obtainium, where Continue adds the apps. */
     var obtainiumOpened by mutableStateOf(false)
@@ -527,6 +532,11 @@ class SetupModel(private val graph: Graph) : ViewModel() {
         return if (list.any { it.id != obtainium.packageName }) list else emptyList()
     }
 
+    /** Obtainium's id in the catalog when it installs the chosen apps it follows:
+     *  its setting is on and it is one of the chosen apps. */
+    private fun obtainiumInstalls(): String? =
+        catalog.obtainium?.app?.takeIf { seedObtainium && it in selected }
+
     /** How many apps Obtainium is offered; 0 when there is nothing to hand over. */
     val obtainiumCount: Int get() = handover().size
 
@@ -601,6 +611,7 @@ class SetupModel(private val graph: Graph) : ViewModel() {
         statuses.clear()
         handed = emptyList()
         handedLinks = emptyList()
+        forObtainium = emptyList()
         backgrounds = null
         listStoreApps((catalog.apps + ownStore).filter { it.id in storePending })
         phase = Phase.Done
@@ -614,7 +625,9 @@ class SetupModel(private val graph: Graph) : ViewModel() {
 
     fun start() {
         if (phase == Phase.Running || chosenApps.isEmpty()) return
-        val jobs = planJobs(chosenApps, facts.abis)
+        val viaObtainium = obtainiumInstalls()
+        val jobs = planJobs(chosenApps, facts.abis, viaObtainium)
+        forObtainium = chosenApps.filter { leftToObtainium(it, viaObtainium) }
         runOrder = jobs.map { it.app }
         statuses.clear()
         jobs.forEach { statuses[it.app.id] = AppStatus.Waiting }
@@ -671,9 +684,11 @@ class SetupModel(private val graph: Graph) : ViewModel() {
             failed = all.count { it is AppStatus.Failed },
             left = all.count { !it.finished },
             store = storeApps.size,
+            obtainium = forObtainium.size,
         )
     }
 
-    /** `store`: the chosen apps the Play Store installs, which a run only lists. */
-    data class Counts(val installed: Int, val skipped: Int, val failed: Int, val left: Int, val store: Int)
+    /** `store` and `obtainium`: the chosen apps the Play Store and Obtainium
+     *  install, which a run only lists. */
+    data class Counts(val installed: Int, val skipped: Int, val failed: Int, val left: Int, val store: Int, val obtainium: Int)
 }

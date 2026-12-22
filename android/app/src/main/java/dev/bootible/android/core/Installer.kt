@@ -159,17 +159,29 @@ private fun installedLabel(v: InstalledVersion): String =
 /** One app to install: the catalog entry and the package for this device. */
 data class InstallJob(val app: CatalogApp, val pkg: String)
 
-/** The jobs a run does for these apps: not the Play Store's, which are the
- *  person's to install. */
-/** A run in one line. `store`: the chosen apps the Play Store installs, which a
- *  run lists and does not install, so the line adds up to what was chosen. */
-fun runLine(installed: Int, skipped: Int, failed: Int, left: Int, store: Int): String {
-    val run = "$installed installed · $skipped skipped · $failed failed · $left to go"
-    return if (store == 0) run else "$run · $store from the Play Store"
-}
+/** A run in one line. `obtainium`: the chosen apps left for Obtainium to
+ *  install. `store`: the ones the Play Store installs. A run lists both and
+ *  installs neither, so the line adds up to what was chosen. */
+fun runLine(installed: Int, skipped: Int, failed: Int, left: Int, store: Int, obtainium: Int = 0): String =
+    listOfNotNull(
+        "$installed installed · $skipped skipped · $failed failed · $left to go",
+        "$obtainium for Obtainium".takeIf { obtainium > 0 },
+        "$store from the Play Store".takeIf { store > 0 },
+    ).joinToString(" · ")
 
-fun planJobs(apps: List<CatalogApp>, abis: List<String>): List<InstallJob> =
-    apps.filter { it.android.source !is Source.Play }.map { InstallJob(it, it.android.packageFor(abis)) }
+/** True when this app is left for Obtainium to install: Obtainium follows it,
+ *  and it is not Obtainium itself. `obtainiumApp`: Obtainium's id in the catalog
+ *  when it installs what it follows in this run, null when bootible installs
+ *  everything itself. Installed here too, each app would need updating again
+ *  in Obtainium before Obtainium managed it. */
+fun leftToObtainium(app: CatalogApp, obtainiumApp: String?): Boolean =
+    obtainiumApp != null && app.id != obtainiumApp && app.obtainium != null
+
+/** The jobs a run does for these apps: not the Play Store's, which are the
+ *  person's to install, and not the ones left to Obtainium. */
+fun planJobs(apps: List<CatalogApp>, abis: List<String>, obtainiumApp: String? = null): List<InstallJob> =
+    apps.filter { it.android.source !is Source.Play && !leftToObtainium(it, obtainiumApp) }
+        .map { InstallJob(it, it.android.packageFor(abis)) }
 
 class InstallRunner(
     private val installed: InstalledApps,

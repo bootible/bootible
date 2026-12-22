@@ -595,10 +595,10 @@ describe("buildAndroidPlan: Obtainium's list", () => {
     const step = steps.at(-1);
     expect(step).toMatchObject({
       id: "obtainium-apps",
-      label: "Give Obtainium your 2 apps to keep up to date",
+      label: "Give Obtainium your 2 apps to install and keep up to date",
       kind: "settings",
       status: "todo",
-      reason: "Tap Continue in Obtainium on your device to add them",
+      reason: "Tap Continue in Obtainium on your device, then install each app from its list",
     });
     const [open, folder, mark] = step?.commands ?? [];
     expect(open).toMatch(
@@ -624,7 +624,50 @@ describe("buildAndroidPlan: Obtainium's list", () => {
     });
     expect(
       seeded(["obtainium", "watermelonds"], { obtainiumMarker: mark }, ["github.com/o/p"]),
-    ).toMatchObject({ status: "todo", label: "Give Obtainium your 3 apps to keep up to date" });
+    ).toMatchObject({
+      status: "todo",
+      label: "Give Obtainium your 3 apps to install and keep up to date",
+    });
+  });
+
+  it("leaves the apps Obtainium follows for Obtainium to install", () => {
+    const steps = buildAndroidPlan(
+      config({
+        apps: ["obtainium", "watermelonds", "chrome"],
+        obtainium: { seed: true, links: [] },
+      }),
+      facts(),
+    );
+    // Obtainium itself is installed here, and the Play Store's app stays the person's.
+    expect(byId(steps, "app:obtainium")).toMatchObject({ kind: "install", status: "todo" });
+    expect(byId(steps, "app:chrome")).toMatchObject({ kind: "store" });
+    expect(byId(steps, "app:watermelonds")).toBeUndefined();
+  });
+
+  it("still says an app Obtainium follows is there when the device has it", () => {
+    const steps = buildAndroidPlan(
+      config({ apps: ["obtainium", "watermelonds"], obtainium: { seed: true, links: [] } }),
+      facts({ packages: ["me.magnum.melondualds"] }),
+    );
+    expect(byId(steps, "app:watermelonds")).toMatchObject({ status: "done" });
+  });
+
+  it("installs them itself with the setting off, or with Obtainium neither picked nor there", () => {
+    const off = buildAndroidPlan(
+      config({ apps: ["obtainium", "watermelonds"], obtainium: { seed: false, links: [] } }),
+      facts(),
+    );
+    expect(byId(off, "app:watermelonds")).toMatchObject({ kind: "install", status: "todo" });
+    const unpicked = buildAndroidPlan(
+      config({ apps: ["watermelonds"], obtainium: { seed: true, links: [] } }),
+      facts(),
+    );
+    expect(byId(unpicked, "app:watermelonds")).toMatchObject({ kind: "install", status: "todo" });
+    const there = buildAndroidPlan(
+      config({ apps: ["watermelonds"], obtainium: { seed: true, links: [] } }),
+      facts({ packages: ["dev.imranr.obtainium"] }),
+    );
+    expect(byId(there, "app:watermelonds")).toBeUndefined();
   });
 
   it("has no step when it is turned off, or when there is nothing but Obtainium to hand over", () => {
@@ -646,7 +689,7 @@ describe("buildAndroidPlan: Obtainium's list", () => {
   it("hands over the person's own links with only Obtainium picked", () => {
     expect(seeded(["obtainium"], {}, ["https://gitlab.com/group/two"])).toMatchObject({
       status: "todo",
-      label: "Give Obtainium your 2 apps to keep up to date",
+      label: "Give Obtainium your 2 apps to install and keep up to date",
     });
   });
 

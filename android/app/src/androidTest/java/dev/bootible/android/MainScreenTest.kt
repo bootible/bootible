@@ -133,7 +133,11 @@ class MainScreenTest {
         choose("shizuku")
         compose.onNodeWithTag("install").performClick()
         waitForText("summary", "0 to go")
-        compose.onNodeWithTag("obtainium-note").assertTextContains("2 of your apps", substring = true)
+        // Shizuku is left for Obtainium to install: bootible installs only Obtainium.
+        compose.onNodeWithTag("summary").assertTextContains("1 installed · 0 skipped · 0 failed · 0 to go · 1 for Obtainium")
+        compose.onNodeWithTag("status-word:shizuku").assertDoesNotExist()
+        assertNull(world.installed["moe.shizuku.privileged.api"])
+        compose.onNodeWithTag("obtainium-note").assertTextContains("its list of 2 apps", substring = true)
         // Nothing opens by itself.
         assertEquals(emptyList<String>(), world.handedToObtainium)
 
@@ -158,6 +162,8 @@ class MainScreenTest {
         compose.onNodeWithTag("install").performClick()
         waitForText("summary", "0 to go")
         compose.onNodeWithTag("obtainium-handover").assertDoesNotExist()
+        // With the setting off bootible installs Shizuku itself.
+        compose.onNodeWithTag("status-word:shizuku").assertTextContains("Installed")
     }
 
     @Test

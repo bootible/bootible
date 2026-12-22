@@ -300,6 +300,33 @@ class InstallerTest {
     }
 
     @Test
+    fun appsObtainiumFollowsAreLeftForItToInstall() {
+        val follow = ObtainiumFollowed("https://github.com/o/r", "o")
+        val obtainium = app("obtainium", github).copy(obtainium = follow)
+        val followed = app("followed", github).copy(obtainium = follow)
+        val direct = app("direct", Source.Fdroid)
+        val apps = listOf(obtainium, followed, direct)
+        val abis = listOf("arm64-v8a")
+        // Obtainium installs what it follows: bootible installs Obtainium and the rest.
+        assertEquals(listOf("obtainium", "direct"), planJobs(apps, abis, "obtainium").map { it.app.id })
+        assertTrue(leftToObtainium(followed, "obtainium"))
+        assertFalse(leftToObtainium(obtainium, "obtainium"))
+        assertFalse(leftToObtainium(direct, "obtainium"))
+        // With Obtainium not doing the installs, bootible installs everything.
+        assertEquals(listOf("obtainium", "followed", "direct"), planJobs(apps, abis).map { it.app.id })
+        assertFalse(leftToObtainium(followed, null))
+    }
+
+    @Test
+    fun theRunLineCountsTheAppsLeftForObtainium() {
+        assertEquals(
+            "1 installed · 0 skipped · 0 failed · 0 to go · 12 for Obtainium · 3 from the Play Store",
+            runLine(1, 0, 0, 0, 3, 12),
+        )
+        assertEquals("1 installed · 0 skipped · 0 failed · 0 to go · 1 for Obtainium", runLine(1, 0, 0, 0, 0, 1))
+    }
+
+    @Test
     fun versionRules() {
         assertEquals(listOf(1L, 7L, 5L), versionNumbers("v1.7.5-beta"))
         assertEquals(null, versionNumbers("nightly"))

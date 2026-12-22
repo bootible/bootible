@@ -31,7 +31,14 @@ import {
 } from "./android-device";
 import { type AndroidSource, androidCatalog, androidPackageFor, type CatalogApp } from "./catalog";
 import { ESDE_FORKS, esdeRulesHold, esdeRulesLines, esdeRulesPath } from "./esde-rules";
-import { OBTAINIUM_PACKAGE, obtainiumApps, obtainiumLink, obtainiumStamp } from "./obtainium";
+import {
+  OBTAINIUM_PACKAGE,
+  obtainiumApps,
+  obtainiumFollowed,
+  obtainiumInstalls,
+  obtainiumLink,
+  obtainiumStamp,
+} from "./obtainium";
 import { storeAppId } from "./play-store";
 
 export type AndroidStepKind = "install" | "store" | "settings" | "files";
@@ -144,6 +151,7 @@ function ownStoreSteps(
 
 function appSteps(config: AndroidConfig, facts: AndroidFacts | null, catalog: CatalogApp[]) {
   const installed = new Set(facts?.packages ?? []);
+  const toObtainium = obtainiumInstalls(config, facts?.packages);
   return config.apps.flatMap((id): AndroidStep[] => {
     const app = catalog.find((a) => a.id === id);
     const android = app?.android;
@@ -175,6 +183,9 @@ function appSteps(config: AndroidConfig, facts: AndroidFacts | null, catalog: Ca
         },
       ];
     }
+    // Obtainium installs the apps it follows: installed here too, each would
+    // need updating again in Obtainium before it managed it.
+    if (toObtainium && pkg !== OBTAINIUM_PACKAGE && obtainiumFollowed(android)) return [];
     if (android.source.kind === "byo") {
       const file = config.apkFiles[id];
       if (!file) {
@@ -589,7 +600,8 @@ function cocoonStep(
   ];
 }
 
-/** Hand Obtainium the chosen apps it can follow and the person's own links. It
+/** Hand Obtainium the chosen apps it can follow and the person's own links, to
+ *  install and keep up to date: bootible installs none of them itself. It
  *  shows the list and waits for Continue, so the step only opens it. A mark on
  *  the device says which list was last sent: sending the same one again would
  *  only ask to overwrite what is there. */
@@ -604,7 +616,7 @@ function obtainiumStep(
   if (!apps.some((a) => a.id !== OBTAINIUM_PACKAGE)) return [];
   const step = {
     id: "obtainium-apps",
-    label: `Give Obtainium your ${apps.length} apps to keep up to date`,
+    label: `Give Obtainium your ${apps.length} apps to install and keep up to date`,
     kind: "settings" as const,
   };
   if (!config.apps.includes("obtainium") && !facts?.packages.includes(OBTAINIUM_PACKAGE)) {
@@ -620,7 +632,7 @@ function obtainiumStep(
     {
       ...step,
       status: "todo",
-      reason: "Tap Continue in Obtainium on your device to add them",
+      reason: "Tap Continue in Obtainium on your device, then install each app from its list",
       commands: [
         `am start -a android.intent.action.VIEW -d '${obtainiumLink(apps)}' -p ${OBTAINIUM_PACKAGE}`,
         `mkdir -p ${OBTAINIUM_MARKER_DIR}`,
