@@ -106,7 +106,7 @@ class MainScreenTest {
 
         // The last page has nowhere to go on to.
         compose.openPage(compose.activity.model, steps.last().key)
-        compose.onNodeWithTag("step-title").assertTextContains("Personalize")
+        compose.onNodeWithTag("step-title").assertTextContains("Personalise")
         compose.onNodeWithTag("step-next").assertIsNotEnabled()
     }
 
@@ -194,9 +194,9 @@ class MainScreenTest {
     }
 
     @Test
-    fun personalizeSaysToLoadAProfileWhenThereIsNone() {
-        compose.openPage(compose.activity.model, "personalize")
-        compose.onNodeWithTag("personalize-none").assertTextContains("Load a saved profile", substring = true)
+    fun personaliseSaysToLoadAProfileWhenThereIsNone() {
+        compose.openPage(compose.activity.model, "personalise")
+        compose.onNodeWithTag("personalise-none").assertTextContains("Load a saved profile", substring = true)
         compose.onNodeWithTag("backgrounds-now").assertDoesNotExist()
     }
 

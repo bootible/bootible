@@ -176,7 +176,7 @@ Choosing is a run of pages (`core/Steps.kt`), in this order:
 1. **Sign in and saved profiles.**
 2. One page for each group of apps, in the catalogue's order, with the emulators after the rest.
 3. **More apps from GitHub or GitLab**: the person's own projects for Obtainium. An address is copied in the browser and added with **Paste a link**; nothing is typed.
-4. **Personalize**: the pictures the loaded profile keeps for Cocoon, with **Set backgrounds now**.
+4. **Personalise**: the pictures the loaded profile keeps for Cocoon, with **Set backgrounds now**.
 
 Still to build, each needing the handheld to save to the account: a page for the dual-screen and Android options, a page for device settings, and a last page to save the profile or make a new one.
 

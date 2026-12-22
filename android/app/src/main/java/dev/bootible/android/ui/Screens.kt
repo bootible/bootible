@@ -208,7 +208,7 @@ private fun ColumnScope.ChooseScreen(
                 Step.Account -> AccountStep(model)
                 is Step.Group -> GroupStep(model, step.group, first, onChooseApk)
                 Step.Links -> LinksStep(model, first)
-                Step.Personalize -> PersonalizeStep(model, first)
+                Step.Personalise -> PersonaliseStep(model, first)
             }
         }
     }
@@ -460,7 +460,7 @@ private fun pictureName(path: String): String = path.substringAfterLast('\\').su
 /** Cocoon's two backgrounds, from the pictures the loaded profile keeps in the
  *  account: what they are, the way to set them without a run, and how that went. */
 @Composable
-private fun ColumnScope.PersonalizeStep(model: SetupModel, first: FocusRequester) {
+private fun ColumnScope.PersonaliseStep(model: SetupModel, first: FocusRequester) {
     val t = LocalTokens.current
     val profile = model.loaded
     val choices = profile?.choices
@@ -475,18 +475,18 @@ private fun ColumnScope.PersonalizeStep(model: SetupModel, first: FocusRequester
             "Load a saved profile to set its pictures here. Pictures are chosen in the bootible app on a PC.",
             color = t.ink,
             fontSize = 15.sp,
-            modifier = Modifier.padding(top = 12.dp).testTag("personalize-none"),
+            modifier = Modifier.padding(top = 12.dp).testTag("personalise-none"),
         )
         choices.cocoonTop.isEmpty() && choices.cocoonBottom.isEmpty() -> Text(
             "${profile.name} has no pictures. Choose them in the bootible app on a PC, then save the profile.",
             color = t.ink,
             fontSize = 15.sp,
-            modifier = Modifier.padding(top = 12.dp).testTag("personalize-none"),
+            modifier = Modifier.padding(top = 12.dp).testTag("personalise-none"),
         )
         else -> {
             for ((screen, path, tag) in listOf(
-                Triple("Top screen", choices.cocoonTop, "personalize-top"),
-                Triple("Bottom screen", choices.cocoonBottom, "personalize-bottom"),
+                Triple("Top screen", choices.cocoonTop, "personalise-top"),
+                Triple("Bottom screen", choices.cocoonBottom, "personalise-bottom"),
             )) {
                 Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(screen.uppercase(), color = t.muted, fontFamily = Mono, fontSize = 12.sp)
@@ -504,7 +504,7 @@ private fun ColumnScope.PersonalizeStep(model: SetupModel, first: FocusRequester
                         "Open the profile in the bootible app on a PC and save it again, or set them from there.",
                     color = t.warning,
                     fontSize = 13.sp,
-                    modifier = Modifier.padding(top = 12.dp).testTag("personalize-not-kept"),
+                    modifier = Modifier.padding(top = 12.dp).testTag("personalise-not-kept"),
                 )
             } else {
                 Row(

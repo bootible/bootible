@@ -37,9 +37,9 @@ sealed interface Step {
     }
 
     /** The pictures a saved profile keeps for Cocoon's two screens. */
-    data object Personalize : Step {
-        override val key = "personalize"
-        override val title = "Personalize"
+    data object Personalise : Step {
+        override val key = "personalise"
+        override val title = "Personalise"
     }
 }
 
@@ -52,7 +52,7 @@ fun setupSteps(catalog: Catalog, twoScreens: Boolean): List<Step> {
     return listOfNotNull(Step.Account.takeUnless { twoScreens }) +
         (others + emulators).map { Step.Group(it) } +
         Step.Links +
-        Step.Personalize
+        Step.Personalise
 }
 
 /** The page to be on once the pages have changed (a second screen came or went):

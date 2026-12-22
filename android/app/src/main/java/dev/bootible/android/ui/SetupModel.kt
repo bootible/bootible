@@ -62,7 +62,7 @@ private const val SIGNED_OUT_ELSEWHERE =
     "This device was signed out from your account. Sign in again to use a saved profile."
 
 /** Said on the app list after a scan for the saved files, by how it went. */
-const val FILES_HERE = "Your saved pictures can be used on this device now. Press Install, or Set backgrounds now on the Personalize page."
+const val FILES_HERE = "Your saved pictures can be used on this device now. Press Install, or Set backgrounds now on the Personalise page."
 const val FILES_NOT_SENT = "Your phone sent no saved files, so your backgrounds can't be set from here yet."
 
 const val NEEDS_PC = "Needs the bootible app on a PC"
@@ -363,7 +363,7 @@ class SetupModel(private val graph: Graph) : ViewModel() {
     /** The loaded profile's choices, when this device can set its Cocoon pictures itself. */
     val pictures: AndroidChoices? get() = loaded?.choices?.takeIf { setsBackgroundsHere(it, catalog) }
 
-    /** Set the backgrounds without installing anything: from the Personalize page. */
+    /** Set the backgrounds without installing anything: from the Personalise page. */
     fun setBackgroundsNow() {
         val choices = pictures ?: return
         if (phase != Phase.Choosing || backgrounds == Backgrounds.Working) return

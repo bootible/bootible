@@ -242,10 +242,10 @@ class ProfilesTest {
     }
 
     @Test
-    fun personalizeSaysWhenTheProfileHasNoPictures() {
+    fun personaliseSaysWhenTheProfileHasNoPictures() {
         loadThor()
-        compose.openPage(compose.activity.model, "personalize")
-        compose.onNodeWithTag("personalize-none").assertTextContains("Thor main has no pictures", substring = true)
+        compose.openPage(compose.activity.model, "personalise")
+        compose.onNodeWithTag("personalise-none").assertTextContains("Thor main has no pictures", substring = true)
         compose.onNodeWithTag("backgrounds-now").assertDoesNotExist()
     }
 
@@ -254,10 +254,10 @@ class ProfilesTest {
         world.savedProfiles = world.savedProfiles +
             ("p-thor" to Fetched.Ok(SavedProfile("p-thor", "Thor main", "ayn-thor", 3, PICTURES_UI)))
         loadThor()
-        compose.openPage(compose.activity.model, "personalize")
-        compose.onNodeWithTag("personalize-top").assertTextContains("top.png")
-        compose.onNodeWithTag("personalize-bottom").assertTextContains("No picture")
-        compose.onNodeWithTag("personalize-not-kept").assertExists()
+        compose.openPage(compose.activity.model, "personalise")
+        compose.onNodeWithTag("personalise-top").assertTextContains("top.png")
+        compose.onNodeWithTag("personalise-bottom").assertTextContains("No picture")
+        compose.onNodeWithTag("personalise-not-kept").assertExists()
         // Nothing here can set them, so there is no button that would do nothing.
         compose.onNodeWithTag("backgrounds-now").assertDoesNotExist()
     }

@@ -14,7 +14,7 @@ class StepsTest {
     fun oneScreenStartsWithTheAccountAndEndsWithProjectsAndPictures() {
         val steps = setupSteps(catalog, twoScreens = false)
         assertEquals(Step.Account, steps.first())
-        assertEquals(listOf(Step.Links, Step.Personalize), steps.takeLast(2))
+        assertEquals(listOf(Step.Links, Step.Personalise), steps.takeLast(2))
         assertEquals(catalog.groups.size + 3, steps.size)
     }
 
@@ -61,7 +61,7 @@ class StepsTest {
     fun everyPageIsKnownByItsOwnKey() {
         val keys = setupSteps(catalog, twoScreens = false).map { it.key }
         assertEquals(keys.size, keys.toSet().size)
-        assertTrue("account" in keys && "links" in keys && "personalize" in keys)
+        assertTrue("account" in keys && "links" in keys && "personalise" in keys)
     }
 
     @Test
