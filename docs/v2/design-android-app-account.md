@@ -167,29 +167,42 @@ The PC app's Android list was regrouped in alpha.11. The handheld app reads the 
 
 This part needs no account and can ship on its own.
 
+### One page per thing
+
+Gavin, 23 Dec 2026: page the app like the PC app, one page per thing, so nothing is lost down a long list.
+
+Choosing is a run of pages (`core/Steps.kt`), in this order:
+
+1. **Sign in and saved profiles.**
+2. One page for each group of apps, in the catalogue's order, with the emulators after the rest.
+3. **More apps from GitHub or GitLab**: the person's own projects for Obtainium. An address is copied in the browser and added with **Paste a link**; nothing is typed.
+4. **Personalize**: the pictures the loaded profile keeps for Cocoon, with **Set backgrounds now**.
+
+Still to build, each needing the handheld to save to the account: a page for the dual-screen and Android options, a page for device settings, and a last page to save the profile or make a new one.
+
+- **Back** and **Next** turn the page. On a controller L1 and R1 do the same from wherever the focus is, and B goes back a page.
+- **Install** and the count of everything chosen are on every page. A page of apps also counts its own, and its **Recommended** and **Clear** act on that page only.
+- A page that is not the account's says which profile is in use.
+
 ### Two screens, and one
 
-Gavin, 21 Dec 2026: make full use of both screens, and it must work on a device with one.
-
-Today the second screen only repeats: the names of what is ticked, then the install list (`ui/Companion.kt`). The rules from here on:
+Gavin, 21 Dec 2026: make full use of both screens, and it must work on a device with one. Gavin, 23 Dec 2026: on two screens the bottom one has the login and saved profiles; it does not list what is already chosen.
 
 - **Every stage is whole on one screen.** A device with one screen gets every control and every fact, on that screen. This is the layout that is designed and tested first.
-- **A second screen takes the part you look at; the first keeps the part you press.** The screen the app was opened on has the controls and the controller's focus (`core/ScreenRoles.kt`). The other shows what the focused thing means. Nothing is shown twice.
-- **The second screen has nothing to press.** One place for the controller's focus, so a press never lands on the screen the person is not looking at. Touching it does nothing.
-- **It follows the focus.** Moving through a list on the controls screen changes the other screen at once.
-- **If the second screen goes away** (a lid, a cable, another app taking it), the stage falls back to its one-screen layout without losing its place.
+- **While choosing, the second screen holds the account.** Signing in (the QR code, the four characters, **Cancel**), the saved profiles and where the account is signed in are there, laid out as they are on one screen. The pages then start at the first group of apps. Nothing is shown twice.
+- **The second screen is worked by touch.** The controller's focus stays with the pages, so a press never lands on the screen the person is not looking at. B still backs out of what is open there.
+- **In a run, the second screen shows the whole list and its progress**, and the first keeps the controls.
+- **If the second screen goes away** (a lid, a cable, another app taking it), the account becomes the first page again and the page that was up stays up.
 
-| Stage | Controls screen | Other screen | With one screen |
+| Stage | Screen with the pages | Second screen | With one screen |
 |---|---|---|---|
-| Start, signed out | The app list, **Use a saved profile** | The focused app: what it is, where it comes from, its note, and what is ticked so far | The app list; an app's description sits in its row, as now |
-| Sign in | The four characters, "Waiting for your phone", **Cancel** | The QR code, as large as the screen allows, with "Scan this with your phone" | The QR code beside the four characters and **Cancel** |
-| Profiles | The list of profiles, **Sign out** | The focused profile: the device it was made for, its apps, and what in it needs a PC | The list; one press opens a profile's contents before it is loaded |
-| A loaded profile | The app list with the profile's apps ticked, **Install**, **Save changes** | The focused app as above, then the profile's **Needs a PC** list | The app list, with the Needs a PC line above the buttons and its list one press away |
+| Choosing | The pages, **Back**, **Next**, **Install** | Who is signed in, the profile in use, **Use a saved profile** or **Saved profiles** | The account is page 1 |
+| Sign in | The pages | The QR code, the four characters, "Waiting for your phone", **Cancel** | The same, in place of the pages |
+| Profiles | The pages | The list of profiles, where the account is signed in, **Sign out** | The same, in place of the pages |
 | Installing | What is installing now, **Stop** | The whole list and its progress | The whole list, with **Stop** |
-| Finished | The Play Store list, **Give Obtainium the list**, **Back to apps** | Each part's result, then **Needs a PC** with its reasons | The results list, then the same buttons |
-| Signed-in devices | The list, **Sign out** on this device | The focused entry: when it signed in and when it was last used | The list, with those two facts in each row |
+| Finished | The Play Store list, **Give Obtainium the list**, **Back to apps** | Each part's result | The results list, then the same buttons |
 
-Which screen is which is decided as it is today: the controls are where the app was opened, and the other screen is the largest other display that can show one. On the Thor that is usually the top screen for controls and the bottom for the rest; opened from the bottom screen, it is the other way round and still works.
+Which screen is which is decided as before (`core/ScreenRoles.kt`): the pages are where the app was opened, and the other screen is the largest other display that can show one. On the Thor that is usually the top screen for the pages and the bottom for the account.
 
 ### Cross-cutting
 
@@ -245,6 +258,7 @@ Read in the code on 21 Dec 2026: the link routes and their origin rule (`package
 Not verified:
 
 - That a QR code on the Thor's bottom screen (1240 by 1080) scans as easily as one on the top; and how the stages read when the app is opened from the bottom screen.
+- The pages and the account on the second screen have been run on emulators only, not on the Thor: that touch reaches the bottom screen while the controller stays with the top, and that L1, R1 and B arrive as the key codes the app listens for.
 - That Android refuses an installed app writing AYN's own settings keys on the Thor's firmware. This is Android's documented rule, not something tried on the device.
 - How the PC step changes Azahar's screens, and whether an installed app could do the same.
 - That Obtainium accepts its link from another app the same way it does from the cable.

@@ -26,7 +26,7 @@ class SignedInTest {
         compose.onNodeWithTag("signed-in-as").assertTextContains("Signed in as u@example.com")
         compose.onNodeWithTag("saved-profiles").assertExists()
         compose.onNodeWithTag("use-saved-profile").assertDoesNotExist()
-        compose.onNodeWithTag("app-list").assertExists()
+        compose.onNodeWithTag("step-title").assertTextContains("Sign in and saved profiles")
         assertTrue(world.startedAs.isEmpty())
     }
 }

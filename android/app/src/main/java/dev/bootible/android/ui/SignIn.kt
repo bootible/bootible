@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -106,13 +105,12 @@ fun AccountBar(model: SetupModel) {
 }
 
 /**
- * Signing in, on the screen with the controls. With one screen the QR code is
- * here beside the four characters. With two (`companion`) the code is on the
- * other screen, where a phone can be held up to it, and this one keeps the
- * characters and Cancel.
+ * Signing in, whole on the screen it is drawn on: the QR code beside the four
+ * characters, and Cancel. With one screen that is the screen with the pages;
+ * with two it is the second screen, which holds the account.
  */
 @Composable
-fun ColumnScope.SignInScreen(model: SetupModel, companion: Boolean) {
+fun ColumnScope.SignInScreen(model: SetupModel) {
     val t = LocalTokens.current
     val state = model.accountState
     val back = remember { FocusRequester() }
@@ -131,17 +129,15 @@ fun ColumnScope.SignInScreen(model: SetupModel, companion: Boolean) {
                 val width = maxWidth
                 val height = maxHeight
                 val wide = width >= 600.dp
-                if (companion) {
-                    SignInSteps(state, qrHere = false)
-                } else if (wide) {
+                if (wide) {
                     Row(horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {
                         QrImage(state.address, min(min(height, width / 2), QrMax))
-                        SignInSteps(state, qrHere = true)
+                        SignInSteps(state)
                     }
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                         QrImage(state.address, min(min(width, height * 0.55f), QrMax))
-                        SignInSteps(state, qrHere = true)
+                        SignInSteps(state)
                     }
                 }
             }
@@ -167,7 +163,7 @@ fun ColumnScope.SignInScreen(model: SetupModel, companion: Boolean) {
     ) {
         SecondaryButton(
             when (state) {
-                is SignInState.Stopped -> "Back to apps"
+                is SignInState.Stopped -> "Back"
                 SignInState.Finishing -> "Continue without them"
                 else -> "Cancel"
             },
@@ -184,14 +180,14 @@ fun ColumnScope.SignInScreen(model: SetupModel, companion: Boolean) {
 
 /** What to do, the four characters to check on the phone, and how the wait is going. */
 @Composable
-private fun SignInSteps(state: SignInState.Showing, qrHere: Boolean) {
+private fun SignInSteps(state: SignInState.Showing) {
     val t = LocalTokens.current
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
-            if (qrHere) "Scan this with your phone's camera." else "Scan the code on the other screen with your phone's camera.",
+            "Scan this with your phone's camera.",
             color = t.ink,
             fontSize = 15.sp,
-            modifier = Modifier.testTag(if (qrHere) "signin-scan" else "qr-on-companion"),
+            modifier = Modifier.testTag("signin-scan"),
         )
         Text("Your phone will ask if this device shows:", color = t.dim, fontSize = 13.sp)
         Text(
@@ -208,31 +204,6 @@ private fun SignInSteps(state: SignInState.Showing, qrHere: Boolean) {
             color = if (state.unreachable) t.warning else t.dim,
             fontSize = 13.sp,
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }.testTag("signin-status"),
-        )
-    }
-}
-
-/** The second screen while signing in: the QR code and nothing to press. */
-@Composable
-fun CompanionSignIn(state: SignInState) {
-    val t = LocalTokens.current
-    Text("bootible", color = t.ink, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
-    if (state is SignInState.Showing) {
-        Text(
-            "Scan this with your phone's camera.",
-            color = t.dim,
-            fontSize = 15.sp,
-            modifier = Modifier.testTag("companion-signin"),
-        )
-        BoxWithConstraints(Modifier.fillMaxSize().padding(top = 16.dp), contentAlignment = Alignment.Center) {
-            QrImage(state.address, min(min(maxWidth, maxHeight), QrMax * 1.5f))
-        }
-    } else {
-        Text(
-            "Signing in on the other screen.",
-            color = t.dim,
-            fontSize = 15.sp,
-            modifier = Modifier.testTag("companion-signin"),
         )
     }
 }

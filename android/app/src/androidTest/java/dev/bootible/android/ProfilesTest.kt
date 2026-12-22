@@ -64,6 +64,9 @@ class ProfilesTest {
         }
     }
 
+    /** Turn to the page an app is on. */
+    private fun page(appId: String) = compose.openPageOf(compose.activity.model, appId)
+
     private fun loadThor() {
         compose.onNodeWithTag("saved-profiles").performClick()
         waitFor("profile:p-thor")
@@ -128,10 +131,16 @@ class ProfilesTest {
     @Test
     fun loadingOneTicksItsAppsAndInstallsNothingByItself() {
         loadThor()
-        compose.onNodeWithTag("app-list").assertExists()
+        // Back on the account's page, which says what is in use.
+        compose.onNodeWithTag("step-title").assertTextContains("Sign in and saved profiles")
         compose.onNodeWithTag("loaded-profile")
             .assertTextContains("Using Thor main: 3 apps. 2 settings need the bootible app on a PC.", substring = true)
+        // Its ticks are on the pages that follow, which say whose they are.
+        page("obtainium")
+        compose.onNodeWithTag("using-profile").assertTextContains("Using Thor main")
         compose.onNodeWithTag("app:obtainium").assertIsOn()
+        page("fdroid")
+        compose.onNodeWithTag("app-list").performScrollToKey("app:fdroid")
         compose.onNodeWithTag("app:fdroid").assertIsOn()
         compose.onNodeWithTag("chosen-count").assertTextContains("3 chosen")
         compose.onNodeWithTag("install").assertTextContains("Install 3 apps")
@@ -165,7 +174,10 @@ class ProfilesTest {
         compose.onNodeWithTag("profile-drop").performClick()
         compose.onNodeWithTag("loaded-profile").assertDoesNotExist()
         compose.onNodeWithTag("profile-drop").assertDoesNotExist()
+        page("fdroid")
+        compose.onNodeWithTag("app-list").performScrollToKey("app:fdroid")
         compose.onNodeWithTag("app:fdroid").assertIsOn()
+        compose.onNodeWithTag("using-profile").assertDoesNotExist()
         compose.onNodeWithTag("chosen-count").assertTextContains("2 chosen")
     }
 
@@ -187,7 +199,7 @@ class ProfilesTest {
         world.profileList = Fetched.SignedOut
         compose.onNodeWithTag("saved-profiles").performClick()
         waitFor("account-note", "This device was signed out from your account.")
-        compose.onNodeWithTag("app-list").assertExists()
+        compose.onNodeWithTag("step-title").assertTextContains("Sign in and saved profiles")
         compose.onNodeWithTag("use-saved-profile").assertExists()
         assertNull(world.kept)
     }
@@ -207,15 +219,57 @@ class ProfilesTest {
 
     @Test
     fun backLeavesTheChoicesAsTheyWere() {
+        page("obtainium")
         compose.onNodeWithTag("app:obtainium").performClick().assertIsOff()
+        compose.openPage(compose.activity.model, "account")
         compose.onNodeWithTag("saved-profiles").performClick()
         waitFor("profile:p-thor")
+        compose.onNodeWithTag("profiles-back").assertTextContains("Back")
         compose.onNodeWithTag("profiles-back").performClick()
-        compose.onNodeWithTag("app:obtainium").assertIsOff()
         compose.onNodeWithTag("loaded-profile").assertDoesNotExist()
+        page("obtainium")
+        compose.onNodeWithTag("app:obtainium").assertIsOff()
+        compose.onNodeWithTag("using-profile").assertDoesNotExist()
+    }
+
+    @Test
+    fun aProfilesOwnProjectsAreOnTheirPageAndCanBeRemoved() {
+        loadThor()
+        compose.openPage(compose.activity.model, "links")
+        compose.onNodeWithTag("link-remove:someone/their-app").assertExists()
+        compose.onNodeWithTag("link-remove:someone/their-app").performClick()
+        compose.onNodeWithTag("links-empty").assertExists()
+    }
+
+    @Test
+    fun personalizeSaysWhenTheProfileHasNoPictures() {
+        loadThor()
+        compose.openPage(compose.activity.model, "personalize")
+        compose.onNodeWithTag("personalize-none").assertTextContains("Thor main has no pictures", substring = true)
+        compose.onNodeWithTag("backgrounds-now").assertDoesNotExist()
+    }
+
+    @Test
+    fun picturesTheAccountDoesNotKeepAreNamedWithTheWayToFixIt() {
+        world.savedProfiles = world.savedProfiles +
+            ("p-thor" to Fetched.Ok(SavedProfile("p-thor", "Thor main", "ayn-thor", 3, PICTURES_UI)))
+        loadThor()
+        compose.openPage(compose.activity.model, "personalize")
+        compose.onNodeWithTag("personalize-top").assertTextContains("top.png")
+        compose.onNodeWithTag("personalize-bottom").assertTextContains("No picture")
+        compose.onNodeWithTag("personalize-not-kept").assertExists()
+        // Nothing here can set them, so there is no button that would do nothing.
+        compose.onNodeWithTag("backgrounds-now").assertDoesNotExist()
     }
 
     private companion object {
+        /** Pictures chosen on a PC that the account does not keep. */
+        val PICTURES_UI = Json.parseToJsonElement(
+            """{
+                "apps": ["obtainium", "cocoon"],
+                "cocoonBackgrounds": {"top": "C:\\Users\\me\\Pictures\\top.png", "bottom": ""}
+            }""",
+        ) as JsonObject
         val THOR_UI = Json.parseToJsonElement(
             """{
                 "apps": ["obtainium", "fdroid", "an-app-from-a-newer-bootible"],

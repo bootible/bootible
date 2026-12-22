@@ -1,6 +1,8 @@
 package dev.bootible.android
 
 import android.hardware.display.DisplayManager
+import android.view.KeyEvent
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
@@ -17,10 +19,12 @@ import dev.bootible.android.core.LinkAnswer
 import dev.bootible.android.core.ProfileSummary
 import dev.bootible.android.core.SavedProfile
 import dev.bootible.android.core.SignInRow
+import dev.bootible.android.core.Step
 import dev.bootible.android.ui.MainActivity
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -55,15 +59,40 @@ class DualScreenTest {
     @get:Rule
     val rules: RuleChain = RuleChain.outerRule(secondDisplay).around(FakeWorldRule(world)).around(compose)
 
+    private val onCompanion = hasAnyAncestor(hasTestTag("companion"))
+
     private fun companionHas(tag: String, text: String) =
-        compose.onAllNodes(hasTestTag(tag) and hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty()
+        compose.onAllNodes(hasTestTag(tag) and hasText(text, substring = true) and onCompanion)
+            .fetchSemanticsNodes().isNotEmpty()
+
+    private fun waitForCompanion() {
+        compose.waitUntil(10_000) { compose.activity.screenRoles?.companion != null }
+        compose.waitUntil(10_000) { compose.activity.model.twoScreens }
+    }
+
+    /** Turn to the page an app is on. */
+    private fun page(appId: String) = compose.openPageOf(compose.activity.model, appId)
 
     @Test
-    fun theSecondScreenShowsTheChoiceThenTheProgress() {
-        compose.waitUntil(10_000) { compose.activity.screenRoles?.companion != null }
-        compose.waitUntil(10_000) { companionHas("companion-summary", "1 app chosen") }
+    fun theSecondScreenHoldsTheAccountThenTheProgress() {
+        waitForCompanion()
+        compose.waitUntil(10_000) { companionHas("companion-account", "Sign in and saved profiles") }
+        // The account is over there, once, so the pages here start at the apps.
+        val steps = compose.activity.model.steps
+        assertFalse(Step.Account in steps)
+        compose.onNodeWithTag("step-title").assertTextContains(steps.first().title)
+        compose.onNodeWithTag("step-count").assertTextContains("PAGE 1 OF ${steps.size}")
+        compose.onNodeWithTag("step-back").assertIsNotEnabled()
+        assertEquals(1, compose.onAllNodes(hasTestTag("use-saved-profile")).fetchSemanticsNodes().size)
+        compose.onNode(hasTestTag("use-saved-profile") and onCompanion).assertExists()
+        // Nothing over there lists what is chosen: this screen counts it.
+        assertEquals(0, compose.onAllNodes(hasTestTag("app:obtainium") and onCompanion).fetchSemanticsNodes().size)
+        compose.onNodeWithTag("chosen-count").assertTextContains("1 chosen")
+
+        page("fdroid")
+        compose.onNodeWithTag("app-list").performScrollToKey("app:fdroid")
         compose.onNodeWithTag("app:fdroid").performClick()
-        compose.waitUntil(5_000) { companionHas("companion-summary", "2 apps chosen") }
+        compose.onNodeWithTag("chosen-count").assertTextContains("2 chosen")
 
         compose.onNodeWithTag("install").performClick()
         // The main screen keeps the controls; the list moves to the companion.
@@ -76,22 +105,33 @@ class DualScreenTest {
         compose.waitUntil(15_000) { companionHas("summary", "0 to go") }
         compose.onNode(hasTestTag("status-word:obtainium") and hasAnyAncestor(hasTestTag("companion-status-list")))
             .assertTextContains("Installed")
+        // The account gives way to the progress for as long as the run is up.
+        assertEquals(0, compose.onAllNodes(hasTestTag("use-saved-profile")).fetchSemanticsNodes().size)
         compose.onNodeWithTag("stop").assertDoesNotExist()
         compose.onNodeWithTag("back-to-apps").assertExists()
     }
 
     @Test
-    fun theQrCodeIsOnTheSecondScreenWhileSigningIn() {
-        compose.waitUntil(10_000) { compose.activity.screenRoles?.companion != null }
-        compose.onNodeWithTag("use-saved-profile").performClick()
-        compose.waitUntil(10_000) { companionHas("companion-signin", "Scan this") }
-        // This screen keeps the characters and Cancel, and says where the code is.
-        compose.onNodeWithTag("signin-code").assertTextContains("7KQ2")
-        compose.onNodeWithTag("qr-on-companion").assertExists()
-        compose.onNodeWithTag("signin-cancel").assertExists()
-        // One QR code, and it is on the second screen.
+    fun signingInAndTheSavedProfilesAreOnTheSecondScreen() {
+        waitForCompanion()
+        compose.waitUntil(10_000) { companionHas("companion-account", "Sign in and saved profiles") }
+        compose.onNode(hasTestTag("use-saved-profile") and onCompanion).performClick()
+        // The QR code, the characters and Cancel are together over there.
+        compose.waitUntil(10_000) { companionHas("signin-code", "7KQ2") }
         assertEquals(1, compose.onAllNodes(hasTestTag("signin-qr")).fetchSemanticsNodes().size)
-        compose.onNode(hasTestTag("signin-qr") and hasAnyAncestor(hasTestTag("companion"))).assertExists()
+        compose.onNode(hasTestTag("signin-qr") and onCompanion).assertExists()
+        compose.onNode(hasTestTag("signin-scan") and onCompanion).assertExists()
+        compose.onNode(hasTestTag("signin-cancel") and onCompanion).assertExists()
+        // The pages stay up here, and still turn.
+        val steps = compose.activity.model.steps
+        compose.onNodeWithTag("app-list").assertExists()
+        compose.onNodeWithTag("step-next").performClick()
+        compose.onNodeWithTag("step-title").assertTextContains(steps[1].title)
+        compose.runOnUiThread {
+            compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BUTTON_L1))
+            compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BUTTON_L1))
+        }
+        compose.onNodeWithTag("step-title").assertTextContains(steps[0].title)
 
         world.profileList = Fetched.Ok(listOf(ProfileSummary("p-thor", "Thor main", 2, 100)))
         world.savedProfiles = mapOf(
@@ -107,28 +147,30 @@ class DualScreenTest {
         )
         world.signIns = Fetched.Ok(listOf(SignInRow("device:d-1", "bootible on AYN Thor", "", current = true)))
         world.linkAnswer = LinkAnswer.Approved("tok-1", "u@example.com")
-        // Signed in: the saved profiles come up here, and the second screen describes one.
-        compose.waitUntil(15_000) { companionHas("companion-profile", "Thor main") }
-        compose.onNodeWithTag("signed-in-as").assertTextContains("u@example.com", substring = true)
+        // Signed in: the saved profiles come up over there, each row whole.
+        compose.waitUntil(15_000) { companionHas("profile:p-thor", "Thor main") }
         assertEquals(0, compose.onAllNodes(hasTestTag("signin-qr")).fetchSemanticsNodes().size)
-        assertTrue(companionHas("companion-profile-line", "2 apps. 2 settings need the bootible app on a PC."))
-        compose.onNode(hasTestTag("companion-needs-pc") and hasAnyAncestor(hasTestTag("companion"))).assertExists()
-        compose.onNode(hasText("Set the fan mode") and hasAnyAncestor(hasTestTag("companion"))).assertExists()
-        // The detail is over there, so the row here keeps to its one line.
-        assertEquals(0, compose.onAllNodes(hasText("Needs a PC: Set the fan mode", substring = true)).fetchSemanticsNodes().size)
-
-        // Where the account is signed in is over there too, once.
+        assertTrue(companionHas("profile:p-thor", "2 apps. 2 settings need the bootible app on a PC."))
+        assertTrue(companionHas("profile:p-thor", "Needs a PC: Set the fan mode"))
         compose.waitUntil(10_000) { companionHas("sign-in:device:d-1", "This device") }
         assertEquals(1, compose.onAllNodes(hasTestTag("signed-in-on")).fetchSemanticsNodes().size)
+        // None of it is on the screen with the pages.
+        assertEquals(1, compose.onAllNodes(hasTestTag("profile:p-thor")).fetchSemanticsNodes().size)
+        compose.onNodeWithTag("app-list").assertExists()
 
-        compose.onNodeWithTag("profile:p-thor").performClick()
-        compose.waitUntil(10_000) { companionHas("companion-summary", "2 apps chosen") }
-        compose.onNodeWithTag("loaded-profile").assertTextContains("Using Thor main", substring = true)
+        compose.onNode(hasTestTag("profile:p-thor") and onCompanion).performClick()
+        compose.waitUntil(10_000) { companionHas("loaded-profile", "Using Thor main") }
+        compose.onNode(hasTestTag("signed-in-as") and onCompanion).assertTextContains("u@example.com", substring = true)
+        compose.onNodeWithTag("chosen-count").assertTextContains("2 chosen")
+        page("fdroid")
+        compose.onNodeWithTag("app-list").performScrollToKey("app:fdroid")
+        compose.onNodeWithTag("app:fdroid").assertExists()
     }
 
     @Test
     fun thePlayStoreListIsOnTheScreenWithTheControls() {
-        compose.waitUntil(10_000) { compose.activity.screenRoles?.companion != null }
+        waitForCompanion()
+        page("chrome")
         compose.onNodeWithTag("app-list").performScrollToKey("app:chrome")
         compose.onNodeWithTag("app:chrome").performClick()
         compose.onNodeWithTag("install").performClick()

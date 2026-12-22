@@ -1,6 +1,9 @@
 package dev.bootible.android
 
 import android.content.Intent
+import androidx.compose.ui.test.junit4.ComposeTestRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.bootible.android.core.AccountApi
 import dev.bootible.android.core.AccountToken
@@ -23,6 +26,7 @@ import dev.bootible.android.core.StartAnswer
 import dev.bootible.android.core.Taken
 import dev.bootible.android.core.TokenStore
 import dev.bootible.android.platform.InstallPermission
+import dev.bootible.android.ui.SetupModel
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.delay
@@ -194,6 +198,26 @@ class FakeWorld(
         val THOR = DeviceFacts("AYN Thor", "AYN", "1080x1920", listOf("arm64-v8a"), vendor = "ayn")
         val UNKNOWN = DeviceFacts("Pixel 7", "Google", "1080x2400", listOf("arm64-v8a"), vendor = null)
     }
+}
+
+/** Turn the pages with Back and Next, as a person would, until the page known
+ *  by `key` is up. */
+fun ComposeTestRule.openPage(model: SetupModel, key: String) {
+    val want = model.steps.indexOfFirst { it.key == key }
+    check(want >= 0) { "No page $key in ${model.steps.map { it.key }}" }
+    repeat(model.steps.size) {
+        val at = model.stepNumber - 1
+        if (at == want) return
+        onNodeWithTag(if (at < want) "step-next" else "step-back").performClick()
+        waitForIdle()
+    }
+    check(model.stepNumber - 1 == want) { "Never reached page $key: on ${model.step.key}" }
+}
+
+/** Turn to the page an app is on. */
+fun ComposeTestRule.openPageOf(model: SetupModel, appId: String) {
+    val group = model.catalog.groups.first { g -> g.apps.any { it.id == appId } }
+    openPage(model, "group:${group.id}")
 }
 
 /** Puts the fake world in place before the activity starts. */

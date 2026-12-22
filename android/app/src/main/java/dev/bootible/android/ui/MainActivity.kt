@@ -89,6 +89,7 @@ class MainActivity : ComponentActivity() {
         presentation?.dismiss()
         presentation = null
         screenRoles = null
+        model.screens(two = false)
         super.onStop()
     }
 
@@ -105,13 +106,17 @@ class MainActivity : ComponentActivity() {
         super.onPause()
     }
 
-    /** B on the controller is Back, whatever the device's key map says. */
+    /** B on the controller is Back, whatever the device's key map says, and the
+     *  shoulder buttons turn the pages from wherever the focus is. */
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (event.keyCode == KeyEvent.KEYCODE_BUTTON_B) {
-            if (event.action == KeyEvent.ACTION_UP) onBackPressedDispatcher.onBackPressed()
-            return true
+        val up = event.action == KeyEvent.ACTION_UP
+        when (event.keyCode) {
+            KeyEvent.KEYCODE_BUTTON_B -> if (up) onBackPressedDispatcher.onBackPressed()
+            KeyEvent.KEYCODE_BUTTON_L1 -> if (up) model.previousStep()
+            KeyEvent.KEYCODE_BUTTON_R1 -> if (up) model.nextStep()
+            else -> return super.dispatchKeyEvent(event)
         }
-        return super.dispatchKeyEvent(event)
+        return true
     }
 
     private fun activityDisplayId(): Int =
@@ -144,6 +149,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         screenRoles = roles.copy(companion = presentation?.display?.displayId)
+        model.screens(two = presentation != null)
     }
 
     override fun onDestroy() {

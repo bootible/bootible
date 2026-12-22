@@ -1,10 +1,13 @@
 package dev.bootible.android
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.view.KeyEvent
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextContains
@@ -67,10 +70,140 @@ class MainScreenTest {
         }
     }
 
+    /** Turn to the page an app is on. */
+    private fun page(appId: String) = compose.openPageOf(compose.activity.model, appId)
+
+    /** A press of one of the controller's buttons, as the activity gets it. */
+    private fun press(code: Int) {
+        compose.runOnUiThread {
+            compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
+            compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
+        }
+        compose.waitForIdle()
+    }
+
+    private fun copy(text: String) {
+        compose.runOnUiThread {
+            compose.activity.getSystemService(ClipboardManager::class.java)
+                .setPrimaryClip(ClipData.newPlainText("address", text))
+        }
+    }
+
+    @Test
+    fun startsOnTheAccountAndNextAndBackTurnThePages() {
+        val steps = compose.activity.model.steps
+        compose.onNodeWithTag("step-title").assertTextContains("Sign in and saved profiles")
+        compose.onNodeWithTag("step-count").assertTextContains("PAGE 1 OF ${steps.size}")
+        compose.onNodeWithTag("use-saved-profile").assertExists()
+        compose.onNodeWithTag("app-list").assertDoesNotExist()
+        compose.onNodeWithTag("step-back").assertIsNotEnabled()
+
+        compose.onNodeWithTag("step-next").performClick()
+        compose.onNodeWithTag("step-title").assertTextContains(steps[1].title)
+        compose.onNodeWithTag("step-count").assertTextContains("PAGE 2 OF ${steps.size}")
+        compose.onNodeWithTag("app-list").assertExists()
+        // The account has its own page, so it is not on this one.
+        compose.onNodeWithTag("use-saved-profile").assertDoesNotExist()
+
+        compose.onNodeWithTag("step-back").performClick()
+        compose.onNodeWithTag("step-title").assertTextContains("Sign in and saved profiles")
+
+        // The last page has nowhere to go on to.
+        compose.openPage(compose.activity.model, steps.last().key)
+        compose.onNodeWithTag("step-title").assertTextContains("Personalize")
+        compose.onNodeWithTag("step-next").assertIsNotEnabled()
+    }
+
+    @Test
+    fun eachGroupOfAppsHasItsOwnPage() {
+        page("obtainium")
+        compose.onNodeWithTag("app:obtainium").assertExists()
+        compose.onNodeWithTag("page-count").assertTextContains("1 of ", substring = true)
+        // An app from another group is not on this page.
+        compose.onNodeWithTag("app-list").assertExists()
+        assertEquals(0, compose.onAllNodes(hasTestTag("app:chrome")).fetchSemanticsNodes().size)
+        page("chrome")
+        compose.onNodeWithTag("app-list").performScrollToKey("app:chrome")
+        compose.onNodeWithTag("app:chrome").assertExists()
+        compose.onNodeWithTag("page-count").assertTextContains("0 of ", substring = true)
+        compose.onNodeWithTag("app:obtainium").assertDoesNotExist()
+        // What is chosen on the other pages still counts.
+        compose.onNodeWithTag("chosen-count").assertTextContains("1 chosen")
+    }
+
+    @Test
+    fun theShoulderButtonsTurnThePagesAndBGoesBackOne() {
+        val steps = compose.activity.model.steps
+        press(KeyEvent.KEYCODE_BUTTON_R1)
+        compose.onNodeWithTag("step-title").assertTextContains(steps[1].title)
+        press(KeyEvent.KEYCODE_BUTTON_R1)
+        compose.onNodeWithTag("step-title").assertTextContains(steps[2].title)
+        press(KeyEvent.KEYCODE_BUTTON_L1)
+        compose.onNodeWithTag("step-title").assertTextContains(steps[1].title)
+        press(KeyEvent.KEYCODE_BUTTON_B)
+        compose.onNodeWithTag("step-title").assertTextContains("Sign in and saved profiles")
+        // Nothing before the first page: L1 stays put.
+        press(KeyEvent.KEYCODE_BUTTON_L1)
+        compose.onNodeWithTag("step-title").assertTextContains("Sign in and saved profiles")
+    }
+
+    @Test
+    fun aCopiedProjectAddressIsPastedNotTyped() {
+        compose.openPage(compose.activity.model, "links")
+        compose.onNodeWithTag("step-title").assertTextContains("More apps from GitHub or GitLab")
+        compose.onNodeWithTag("links-empty").assertExists()
+        // Obtainium is ticked, so there is something to follow the projects.
+        compose.onNodeWithTag("links-need-obtainium").assertDoesNotExist()
+
+        copy("https://github.com/someone/their-app")
+        compose.onNodeWithTag("link-paste").performClick()
+        compose.onNodeWithTag("link-remove:someone/their-app").assertExists()
+        compose.onNodeWithTag("links-empty").assertDoesNotExist()
+        compose.onNodeWithTag("link-note").assertDoesNotExist()
+
+        compose.onNodeWithTag("link-paste").performClick()
+        compose.onNodeWithTag("link-note").assertTextContains("someone/their-app is already in the list.")
+        copy("not an address")
+        compose.onNodeWithTag("link-paste").performClick()
+        compose.onNodeWithTag("link-note").assertTextContains("Not a GitHub or GitLab project address", substring = true)
+
+        compose.onNodeWithTag("link-remove:someone/their-app").performClick()
+        compose.onNodeWithTag("links-empty").assertExists()
+    }
+
+    @Test
+    fun aPastedProjectGoesToObtainiumWithTheChosenApps() {
+        compose.openPage(compose.activity.model, "links")
+        copy("github.com/someone/their-app")
+        compose.onNodeWithTag("link-paste").performClick()
+        compose.onNodeWithTag("install").performClick()
+        waitForText("summary", "0 to go")
+        compose.onNodeWithTag("obtainium-give").performClick()
+        compose.waitForIdle()
+        val link = world.handedToObtainium.single()
+        assertTrue(link, link.contains("dev.imranr.obtainium") && link.contains("someone.their-app"))
+    }
+
+    @Test
+    fun projectsSayWhenObtainiumIsNotTicked() {
+        page("obtainium")
+        compose.onNodeWithTag("app:obtainium").performClick().assertIsOff()
+        compose.openPage(compose.activity.model, "links")
+        compose.onNodeWithTag("links-need-obtainium").assertTextContains("Tick it on the", substring = true)
+    }
+
+    @Test
+    fun personalizeSaysToLoadAProfileWhenThereIsNone() {
+        compose.openPage(compose.activity.model, "personalize")
+        compose.onNodeWithTag("personalize-none").assertTextContains("Load a saved profile", substring = true)
+        compose.onNodeWithTag("backgrounds-now").assertDoesNotExist()
+    }
+
     @Test
     fun showsTheDeviceAndTheRecommendedChoice() {
         compose.onNodeWithTag("device-name").assertTextContains("AYN Thor")
         compose.onNodeWithTag("ayn-modes-note").assertExists()
+        page("obtainium")
         compose.onNodeWithTag("app:obtainium").assertIsOn()
         compose.onNodeWithTag("app:fdroid").assertIsOff()
         compose.onNodeWithTag("chosen-count").assertTextContains("1 chosen")
@@ -86,7 +219,7 @@ class MainScreenTest {
     @Test
     fun choosesAppsAndInstallsThemWithAResultEach() {
         world.unavailable += "org.fdroid.fdroid"
-        compose.onNodeWithTag("app:fdroid").performClick().assertIsOn()
+        choose("fdroid")
         compose.onNodeWithTag("chosen-count").assertTextContains("2 chosen")
         compose.onNodeWithTag("install").performClick()
 
@@ -100,6 +233,7 @@ class MainScreenTest {
     }
 
     private fun choose(id: String) {
+        page(id)
         compose.onNodeWithTag("app-list").performScrollToKey("app:$id")
         compose.onNodeWithTag("app:$id").performClick().assertIsOn()
     }
@@ -110,6 +244,7 @@ class MainScreenTest {
 
     @Test
     fun anAppUnderAnotherShowsOnlyWhileItsParentIsTicked() {
+        page("esde")
         compose.onNodeWithTag("app-list").performScrollToKey("brought:frontends")
         compose.onNodeWithTag("brought:frontends").assertExists()
         compose.onNodeWithTag("app-list").performScrollToKey("app:esde")
@@ -129,6 +264,7 @@ class MainScreenTest {
 
     @Test
     fun obtainiumIsHandedTheChosenAppsFromItsOwnButton() {
+        page("obtainium")
         compose.onNodeWithTag("obtainium-seed").assertIsOn()
         choose("shizuku")
         compose.onNodeWithTag("install").performClick()
@@ -157,6 +293,7 @@ class MainScreenTest {
         compose.onNodeWithTag("obtainium-handover").assertDoesNotExist()
 
         compose.onNodeWithTag("back-to-apps").performClick()
+        page("obtainium")
         compose.onNodeWithTag("obtainium-seed").performClick().assertIsOff()
         choose("shizuku")
         compose.onNodeWithTag("install").performClick()
@@ -199,6 +336,7 @@ class MainScreenTest {
 
     @Test
     fun whatIsSkippedStaysOnTheListForLater() {
+        page("obtainium")
         compose.onNodeWithTag("choose-none").performClick()
         choose("chrome")
         choose("discord")
@@ -212,7 +350,11 @@ class MainScreenTest {
         compose.onNodeWithTag("store-show").performClick()
         compose.onNodeWithTag("store-install:chrome").assertExists()
         compose.onNodeWithTag("store-done").performClick()
-        // Unticking one takes it off.
+        // Unticking them takes them off. Clear is for the page it is on.
+        page("chrome")
+        compose.onNodeWithTag("choose-none").performClick()
+        compose.onNode(hasText("1 app is left to install from the Play Store.")).assertExists()
+        page("discord")
         compose.onNodeWithTag("choose-none").performClick()
         compose.onNodeWithTag("store-reminder").assertDoesNotExist()
         assertEquals(emptySet<String>(), world.pending)
@@ -230,6 +372,7 @@ class MainScreenTest {
 
     @Test
     fun theControllerWorksThroughTheList() {
+        page("obtainium")
         compose.onNodeWithTag("choose-none").performClick()
         choose("chrome")
         choose("discord")
@@ -257,7 +400,8 @@ class MainScreenTest {
 
     @Test
     fun theDpadMovesAndAOrCentreSelects() {
-        // The first app takes focus by itself.
+        // The page's first app takes focus by itself.
+        page("obtainium")
         leaveTouchMode()
         waitForFocus("app:obtainium")
         // Obtainium is ticked, so its own setting is the next row down.
@@ -277,6 +421,7 @@ class MainScreenTest {
 
     @Test
     fun bGoesBackFromTheResults() {
+        page("obtainium")
         compose.onNodeWithTag("install").performClick()
         waitForText("summary", "0 to go")
         compose.runOnUiThread {
@@ -289,6 +434,7 @@ class MainScreenTest {
 
     @Test
     fun recommendedAndClearResetTheChoice() {
+        page("obtainium")
         compose.onNodeWithTag("choose-none").performClick()
         compose.onNodeWithTag("chosen-count").assertTextContains("0 chosen")
         compose.onNodeWithTag("choose-recommended").performClick()
