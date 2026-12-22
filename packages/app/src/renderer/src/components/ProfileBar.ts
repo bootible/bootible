@@ -51,7 +51,8 @@ export interface ProfileBarElement extends HTMLElement {
  * its own capture/apply + the shared save/load/delete IPC + cloud sync. Actions:
  * Load, Save new, Update, Delete. An action that can't run yet is disabled and
  * says why; Save new never overwrites an existing profile (that is Update's
- * job); and there is at most one primary button, Save new once a name is typed.
+ * job); Update asks before it replaces a profile that is not the loaded one;
+ * and there is at most one primary button, Save new once a name is typed.
  */
 export function ProfileBar(o: ProfileBarOptions): ProfileBarElement {
   const root = el("div", "profile-bar");
@@ -186,10 +187,32 @@ export function ProfileBar(o: ProfileBarOptions): ProfileBarElement {
     }
     o.onSaveNew(name);
   });
-  // Update — overwrite the selected (or loaded) profile with the current config.
+  // Update: overwrite the selected (or loaded) profile with the current config.
+  // The loaded profile is what is on screen, so it needs no question. Any other
+  // one was never loaded: its saved choices would go, so this asks first.
   updateBtn.addEventListener("click", () => {
     const name = target();
-    if (name) o.onUpdate(name);
+    if (!name) return;
+    if (name === o.loadedName) {
+      o.onUpdate(name);
+      return;
+    }
+    void (async () => {
+      const yes = await confirmDialog({
+        title: "Replace this profile?",
+        body: [
+          el("strong", "", `“${name}”`),
+          document.createTextNode(
+            " is not loaded, so what it holds is not on screen. Everything saved in it will be replaced with the choices on screen now.",
+          ),
+        ],
+        warning: "To change it instead, load it first, at the start of setup.",
+        confirmLabel: "Replace profile",
+        cancelLabel: "Keep it",
+        danger: true,
+      });
+      if (yes) o.onUpdate(name);
+    })();
   });
   sel.addEventListener("change", sync);
   nameInput.addEventListener("input", sync);

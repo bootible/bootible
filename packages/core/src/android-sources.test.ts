@@ -229,6 +229,7 @@ describe("apps the Play Store has and bootible downloads itself", () => {
       .map((a) => a.id);
     expect(play.sort()).toEqual([
       "1password",
+      "authy",
       "chatgpt",
       "chrome",
       "claude",
@@ -238,6 +239,8 @@ describe("apps the Play Store has and bootible downloads itself", () => {
       "expressvpn",
       "geforcenow",
       "gemini",
+      "google-authenticator",
+      "microsoft-authenticator",
       "opera",
       "plex",
       "spotify",
