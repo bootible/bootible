@@ -7,7 +7,7 @@ purpose: { design: 90, plan: 10 }
 
 # The Android app: sign in and load a saved profile
 
-*Status: APPROVED by Gavin, 21 Dec 2026, with one change to what was proposed: a profile can be changed and saved from the handheld, because a signed-in device can be signed out from the website and the apps. Built: the app list (step 1), and from step 2 the QR sign-in, the saved-profile list, load and run with **Choose APK…**, and the signed-in devices list. Not built: saving from the handheld (step 3), files from the account (step 4) and the settings behind a permission (step 5). See [Decisions](#decisions).*
+*Status: APPROVED by Gavin, 21 Dec 2026, with one change to what was proposed: a profile can be changed and saved from the handheld, because a signed-in device can be signed out from the website and the apps. Built: the app list (step 1), and from step 2 the QR sign-in, the saved-profile list, load and run with **Choose APK…**, and the signed-in devices list. Being built: files from the account (step 4), for the Cocoon pictures first. Not built: saving from the handheld (step 3), an APK from the account, and the settings behind a permission (step 5). See [Decisions](#decisions).*
 
 ## Intent
 
@@ -125,20 +125,37 @@ Read from `packages/core/src/android-plan.ts`, which is what the PC app runs ove
 | Child-process limit | No | A global setting. Android lets no installed app change it; only the cable can |
 | AYN performance mode, fan mode, controller layout | No | AYN's own keys in system settings. Android lets an app write only its standard keys |
 | Dual-screen layout in Azahar | No *(not checked)* | The PC step changes Azahar's own files. Android keeps one app out of another's files. Marked no until read on a device |
-| Cocoon backgrounds | No | The pictures are files on the PC; a profile holds their paths, not the pictures |
+| Cocoon backgrounds | Yes, with a permission | The PC app keeps the two pictures in the account, and the profile names them. The app fetches them and writes Cocoon's theme folder, which is on shared storage. Needs "All files access", allowed once on a system screen. A profile saved before pictures were kept names none, and stays under **Needs a PC** until it is saved again on the PC |
 
 The "No" rows are shown together under **Needs a PC**, each with its reason and the same wording the PC app uses for the step. The first slice does the plain "Yes" rows; the two "with a permission" rows are the third slice, because each adds a system permission screen and should be tried on a real device first.
 
 ### Files kept in the account (second slice)
 
-EmuDeck's and ES-DE's APKs can already be kept in the account, encrypted (`docs/v2/cloud/design-account-files.md`). Two things stand between the handheld and them:
+The account can keep a person's own files, encrypted (`docs/v2/cloud/design-account-files.md`): EmuDeck's and ES-DE's APKs, and the pictures for Cocoon's two screens. Two things stand between the handheld and them:
 
 - Each file's key is locked with the sync key, which only the sync passphrase opens.
 - The device token cannot read files.
 
-Both are solved the way saved passwords already are for the setup page. The app makes a one-time key pair and puts the public half in the QR address. After **Yes, allow**, the phone asks **Send your saved files' keys too?**, takes the sync passphrase, opens each file's key and locks them again for the handheld. The server passes the bundle on and cannot open it. The device token gains two reads: `GET /api/files` and `GET /api/files/<id>/chunks/<index>`. The app then fetches the chunks, decrypts them and installs the APK.
+Both are solved the way saved passwords already are for the setup page (`design-web-signin.md`, "Saved passwords").
 
-The handheld keeps the file keys in its Keystore-encrypted storage so it does not need the phone again for the same files.
+1. The app makes a one-time P-256 key pair and puts the public half after the `#` of the QR address (`#k=`), where the server never sees it.
+2. After **Yes, allow**, the phone asks **Send your saved files too?** and takes the sync passphrase. It opens each file's key and name, locks them for the handheld's public half, and leaves the bundle with the server, which cannot open it.
+3. The app collects the bundle once from `GET /api/link/<id>/secrets`, with the request's secret, and opens it with its private half.
+4. The device token gains two reads: `GET /api/files` and `GET /api/files/<id>/chunks/<index>`. The app fetches the chunks and decrypts them with the file's key.
+
+A phone that opens an address with no `#k=` (an older app) is not asked, and nothing is held for it. An account with no kept files is not asked either.
+
+The handheld keeps the file keys in its Keystore-encrypted storage, so it does not need the phone again for the same files. A file kept in the account after the handheld signed in has no key on the handheld. The app then says so beside the part that needs it, with **Scan to get your files**, which is the same sign-in again: a new device token and a new bundle, and the old token signed out.
+
+#### Pictures for Cocoon
+
+- The PC app keeps a chosen picture under the id `cocoon-` plus the first 32 hex characters of the picture's SHA-256, so two profiles with different pictures never share an id, and the same picture is kept once.
+- The profile names them in `cocoonBackgroundFiles` (`top`, `bottom`), beside the paths in `cocoonBackgrounds`. The paths still mean something only on the PC they were chosen on; the ids mean the same everywhere.
+- On a PC where a path is not there, the plan uses the account's copy, as it does for an APK.
+- On the handheld the app writes what the PC writes over the cable: the pictures as `main.<ending>` and `external.<ending>` in `/sdcard/Cocoon/themes/bootible-b0071b1e/wallpapers`, `theme.json`, and the marker file. It cannot stop another app, so the result says "Close Cocoon and open it again, then pick the bootible theme".
+- Skips, each with its reason and never a failure: Cocoon's folder is not there yet (open Cocoon once), "All files access" is not allowed (with a button to the system screen), no key for a picture (with **Scan to get your files**), the account no longer holds a picture.
+
+*Trade-off:* a picture no profile names any more stays in the account, counted against its 500 MB, until the person removes it. Nothing clears these yet.
 
 ### The same app list
 

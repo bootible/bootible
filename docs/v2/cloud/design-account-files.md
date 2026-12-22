@@ -50,7 +50,7 @@ sequenceDiagram
 
 ## Routes
 
-All need a signed-in session. All but the list answer `503 unavailable` where no bucket is bound.
+All need a signed-in session; the list and the chunk read also take a handheld's device token. All but the list answer `503 unavailable` where no bucket is bound.
 
 | Route | What it does |
 |---|---|
@@ -67,6 +67,8 @@ All need a signed-in session. All but the list answer `503 unavailable` where no
 - Choosing a file under the app's own row in the app list sends it. The row says where the file stands: kept in the account, or only on this PC and why.
 - When a setup names an own-file app whose file is not on this PC, the plan treats the account's copy as chosen, and the copy is fetched into the app's own folder when the setup runs.
 - Clearing the file removes it from the account.
+- A picture for one of Cocoon's two screens is kept under `cocoon-` plus the first 32 hex characters of its SHA-256, and the profile names it (`cocoonBackgroundFiles`).
+- The app on a handheld reads the list and the chunks with its device token. It is given the files' keys by the phone that signs it in (`docs/v2/design-android-app-account.md`, "Files kept in the account").
 
 ## What the server can still learn
 
@@ -79,7 +81,7 @@ All need a signed-in session. All but the list answer `503 unavailable` where no
 - **Shared copies over per-account ciphertext.** Encrypting each account's copy with its own key would hide which accounts share a file, and would store every copy. One copy was chosen.
 - **A begun upload that is never committed leaves chunks behind.** They are named by hash and reused if the upload is begun again. Nothing clears the rest yet, and they are not counted against the account, so a signed-in account could fill the bucket this way. A sweep of chunks no stored file names is needed before production.
 - **Removing the last link races with adding a new one.** A stored file is dropped when no account links to it. An account linking to it in the same moment could be left with a link to chunks that are gone; its next fetch fails and the file has to be chosen again.
-- **The app on the handheld has no sign-in**, so it cannot fetch these files. Only the PC app does.
+- **A picture no profile names is not cleared.** Pictures are kept under an id made from their contents, so removing one from a profile cannot tell whether another profile still names it.
 
 ## Where the code is
 
