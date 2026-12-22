@@ -45,7 +45,7 @@ import {
   listAndroidDevices,
 } from "./adb";
 import { applyDevice, exportConfig } from "./apply";
-import { accountApks } from "./cloud";
+import { accountApks, accountPictures } from "./cloud";
 import { resolveDeckImageUrl, writeDeckProvisionUsb, writeDeckReimageUsb } from "./deck-usb";
 import { startDiscovery, stopDiscovery } from "./discovery";
 import { dismissEarlierWrite, earlierWrite, markBusy } from "./earlier-write";
@@ -286,6 +286,9 @@ export function registerIpc(): void {
     accountApks.keep(appId, path),
   );
   ipcMain.handle(CHANNELS.androidApkForget, (_event, appId: string) => accountApks.forget(appId));
+  ipcMain.handle(CHANNELS.androidPictureKeep, (_event, path: string, known: string) =>
+    accountPictures.keep(path, known),
+  );
   ipcMain.handle(CHANNELS.androidAdbStatus, () => adbStatus());
   ipcMain.handle(CHANNELS.androidAdbInstall, () => installAdb());
   ipcMain.handle(CHANNELS.androidDevices, () => listAndroidDevices());

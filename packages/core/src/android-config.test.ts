@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   CHILD_PROCESS_APPS,
+  cocoonPictureId,
   DEFAULT_ANDROID_CONFIG,
   DUAL_SCREEN_APPS,
   normalizeAndroidConfig,
@@ -94,6 +95,29 @@ describe("android config: Cocoon backgrounds", () => {
     expect(
       normalizeAndroidConfig({ cocoonBackgrounds: { top: 3, bottom: null } as never })
         .cocoonBackgrounds,
+    ).toEqual({ top: "", bottom: "" });
+  });
+
+  it("names a picture kept in the account by an id made from its contents", () => {
+    const sha = "0123456789ABCDEF0123456789abcdef".repeat(2);
+    expect(cocoonPictureId(sha)).toBe("cocoon-0123456789abcdef0123456789abcdef");
+  });
+
+  it("keeps a kept picture's id only beside that screen's picture", () => {
+    const id = cocoonPictureId("ab".repeat(32));
+    expect(DEFAULT_ANDROID_CONFIG.cocoonBackgroundFiles).toEqual({ top: "", bottom: "" });
+    expect(normalizeAndroidConfig({}).cocoonBackgroundFiles).toEqual({ top: "", bottom: "" });
+    expect(
+      normalizeAndroidConfig({
+        cocoonBackgrounds: { top: "C:/pics/top.png", bottom: "" },
+        cocoonBackgroundFiles: { top: id, bottom: id },
+      }).cocoonBackgroundFiles,
+    ).toEqual({ top: id, bottom: "" });
+    expect(
+      normalizeAndroidConfig({
+        cocoonBackgrounds: { top: "C:/pics/top.png", bottom: "C:/pics/b.png" },
+        cocoonBackgroundFiles: { top: "apk-esde", bottom: 7 } as never,
+      }).cocoonBackgroundFiles,
     ).toEqual({ top: "", bottom: "" });
   });
 });

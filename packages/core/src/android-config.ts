@@ -34,6 +34,15 @@ export interface CocoonBackgrounds {
   bottom: string;
 }
 
+/** The id a picture for one of Cocoon's screens is kept under in the person's
+ *  bootible account, from the SHA-256 of the file (hex). Made from the contents,
+ *  so the same picture is kept once and two different ones never share an id. */
+export function cocoonPictureId(sha256: string): string {
+  return `cocoon-${sha256.slice(0, 32).toLowerCase()}`;
+}
+
+const COCOON_PICTURE_ID = /^cocoon-[0-9a-f]{32}$/;
+
 /** What Obtainium, the app that keeps apps up to date, is given. */
 export interface ObtainiumSeed {
   /** Hand Obtainium the chosen apps it can follow, so they stay up to date. */
@@ -61,6 +70,11 @@ export interface AndroidConfig {
   /** Pictures on this PC shown behind Cocoon's home screens: one for the top
    *  screen, one for the bottom, "" for none. Copied over ADB as a Cocoon theme. */
   cocoonBackgrounds: CocoonBackgrounds;
+  /** The same two pictures as the person's bootible account keeps them (see
+   *  cocoonPictureId); "" for a picture that is not kept there. A path means
+   *  something only on the PC it was chosen on; these mean the same on any PC
+   *  and on the handheld itself. */
+  cocoonBackgroundFiles: CocoonBackgrounds;
   obtainium: ObtainiumSeed;
   /** Play Store apps the person named that bootible doesn't list. Each gets an
    *  Install button at the end, which opens its Play Store page on the device. */
@@ -121,6 +135,7 @@ export const DEFAULT_ANDROID_CONFIG: AndroidConfig = {
   autoRotate: "off",
   ayn: { performance: "unchanged", fan: "unchanged", controllerStyle: "unchanged" },
   cocoonBackgrounds: { top: "", bottom: "" },
+  cocoonBackgroundFiles: { top: "", bottom: "" },
   obtainium: { seed: true, links: [] },
   storeApps: [],
   apkFiles: {},
@@ -147,6 +162,17 @@ export function normalizeAndroidConfig(partial: Partial<AndroidConfig> | undefin
   });
   const ayn: Partial<AynSettings> = p.ayn ?? {};
   const backgrounds: Partial<CocoonBackgrounds> = p.cocoonBackgrounds ?? {};
+  const kept: Partial<CocoonBackgrounds> = p.cocoonBackgroundFiles ?? {};
+  // A kept picture goes with the screen's own picture: none there, none kept.
+  const keptId = (side: keyof CocoonBackgrounds): string => {
+    const id = kept[side];
+    return typeof backgrounds[side] === "string" &&
+      backgrounds[side] !== "" &&
+      typeof id === "string" &&
+      COCOON_PICTURE_ID.test(id)
+      ? id
+      : "";
+  };
   const seed: Partial<ObtainiumSeed> = p.obtainium ?? {};
   const links = (Array.isArray(seed.links) ? seed.links : []).flatMap((text) => {
     const link = typeof text === "string" ? parseRepoLink(text) : null;
@@ -178,6 +204,7 @@ export function normalizeAndroidConfig(partial: Partial<AndroidConfig> | undefin
       controllerStyle: pick(ayn.controllerStyle, AYN_CONTROLLER_STYLES, d.ayn.controllerStyle),
     },
     cocoonBackgrounds: { top: path(backgrounds.top), bottom: path(backgrounds.bottom) },
+    cocoonBackgroundFiles: { top: keptId("top"), bottom: keptId("bottom") },
     obtainium: {
       seed: typeof seed.seed === "boolean" ? seed.seed : d.obtainium.seed,
       links: [...new Set(links)],

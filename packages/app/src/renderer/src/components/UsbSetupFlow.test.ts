@@ -70,6 +70,7 @@ const config = (): AndroidConfig => ({
   autoRotate: "unchanged",
   ayn: { performance: "unchanged", fan: "unchanged", controllerStyle: "xbox" },
   cocoonBackgrounds: { top: "", bottom: "" },
+  cocoonBackgroundFiles: { top: "", bottom: "" },
   storeApps: [],
   obtainium: { seed: true, links: [] },
   apkFiles: {},

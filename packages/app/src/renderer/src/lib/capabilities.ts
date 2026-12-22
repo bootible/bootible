@@ -259,7 +259,15 @@ export interface DefaultBrowserBinding {
 
 export interface ImagesBinding {
   title: string;
-  items: readonly { label: string; path: string; set(path: string): void }[];
+  items: readonly {
+    label: string;
+    path: string;
+    set(path: string): void;
+    /** Where the picture stands with the person's bootible account, in words (""
+     *  for nothing to say). Asked when the row is shown and after each change; it
+     *  may send the picture there, so the row says so while it waits. */
+    account?(path: string): Promise<string>;
+  }[];
   /** A line under the buttons, such as where the picture goes. */
   note?: string;
 }

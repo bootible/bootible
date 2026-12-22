@@ -37,6 +37,7 @@ import type {
   LanguageOption,
   OpResult,
   PasswordManager,
+  PictureKept,
   PlatformOption,
   Profile,
   ProfileSaveResult,
@@ -131,6 +132,8 @@ const api = {
       ipcRenderer.invoke(CHANNELS.androidApkKeep, appId, path),
     forgetApk: (appId: string): Promise<void> =>
       ipcRenderer.invoke(CHANNELS.androidApkForget, appId),
+    keepPicture: (path: string, known: string): Promise<PictureKept> =>
+      ipcRenderer.invoke(CHANNELS.androidPictureKeep, path, known),
     plan: (serial: string | null, config: AndroidConfig): Promise<AndroidPlanResult> =>
       ipcRenderer.invoke(CHANNELS.androidPlan, serial, config),
     apply: (req: AndroidApplyRequest): Promise<AndroidApplyResult> =>

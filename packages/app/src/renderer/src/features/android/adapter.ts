@@ -13,7 +13,7 @@ import type { Capabilities } from "../../lib/capabilities";
 import { type DeviceAdapter, registerAdapter, type SummaryRow } from "../../lib/device-adapter";
 import { thisComputer } from "../../lib/host";
 import { session } from "../../lib/session";
-import { androidPickers, pickedAndroid } from "./pickers";
+import { androidPickers, onlyHereWords, pickedAndroid } from "./pickers";
 import { androidApps, androidProfile, androidState, loadAndroidApps } from "./state";
 
 // The Android handheld adapter: it binds the shared wizard screens to
@@ -49,6 +49,32 @@ async function addStoreApp(line: string): Promise<string | null> {
   return null;
 }
 
+/**
+ * Keep one screen's picture in the person's bootible account and remember the id
+ * it is kept under, which is what lets another computer, and the bootible app on
+ * the handheld, use it. Answers where the picture stands, in words.
+ */
+async function keepPicture(side: "top" | "bottom", path: string): Promise<string> {
+  if (!path) {
+    androidState.cocoonBackgroundFiles[side] = "";
+    return "";
+  }
+  const kept = await window.bootible?.android?.keepPicture(
+    path,
+    androidState.cocoonBackgroundFiles[side],
+  );
+  // The person may have chosen another picture while this one was sent.
+  if (!kept || androidState.cocoonBackgrounds[side] !== path) return "";
+  androidState.cocoonBackgroundFiles[side] = kept.id;
+  if (kept.state === "kept") {
+    return "Kept in your bootible account, so the bootible app on your handheld can use it too.";
+  }
+  if (kept.state === "not-kept") {
+    return `It is not on ${thisComputer()} or in your bootible account. Choose it again.`;
+  }
+  return onlyHereWords(kept.state);
+}
+
 /** The pictures Cocoon shows behind its two home screens. */
 function images(): Capabilities["images"] {
   const picked = androidState.apps.includes("cocoon");
@@ -61,14 +87,18 @@ function images(): Capabilities["images"] {
         path: androidState.cocoonBackgrounds.top,
         set: (path) => {
           androidState.cocoonBackgrounds.top = path;
+          androidState.cocoonBackgroundFiles.top = "";
         },
+        account: (path) => keepPicture("top", path),
       },
       {
         label: "Choose bottom screen background…",
         path: androidState.cocoonBackgrounds.bottom,
         set: (path) => {
           androidState.cocoonBackgrounds.bottom = path;
+          androidState.cocoonBackgroundFiles.bottom = "";
         },
+        account: (path) => keepPicture("bottom", path),
       },
     ],
   };

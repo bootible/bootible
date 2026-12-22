@@ -56,6 +56,18 @@ function toggle(id: string, on: boolean): void {
   if (on && CHILD_PROCESS_APPS.includes(id)) androidState.liftChildProcessLimit = true;
 }
 
+/** Why a file chosen on this computer is not in the person's bootible account, in words. */
+export function onlyHereWords(state: Exclude<ApkAccountState, "kept" | "not-kept">): string {
+  const why: Record<typeof state, string> = {
+    "signed-out": "Sign in to keep it in your bootible account.",
+    locked: "Unlock your bootible account to keep it there.",
+    unavailable: "bootible can't keep files in accounts yet.",
+    "over-limit": "It is too big for your bootible account, or the account is full.",
+    failed: "Couldn't reach your bootible account. bootible tries again next time.",
+  };
+  return `It is only on ${thisComputer()}. ${why[state]}`;
+}
+
 /** Where an APK stands with the person's bootible account, in words. */
 function accountWords(state: ApkAccountState | undefined, chosen: boolean): string {
   if (state === "kept") {
@@ -64,14 +76,7 @@ function accountWords(state: ApkAccountState | undefined, chosen: boolean): stri
       : "In your bootible account. bootible fetches it when it sets up your device.";
   }
   if (!chosen || !state || state === "not-kept") return "";
-  const why: Record<Exclude<ApkAccountState, "kept" | "not-kept">, string> = {
-    "signed-out": "Sign in to keep it in your bootible account.",
-    locked: "Unlock your bootible account to keep it there.",
-    unavailable: "bootible can't keep files in accounts yet.",
-    "over-limit": "It is too big for your bootible account, or the account is full.",
-    failed: "Couldn't reach your bootible account. bootible tries again next time.",
-  };
-  return `It is only on ${thisComputer()}. ${why[state]}`;
+  return onlyHereWords(state);
 }
 
 /** The APK of an app the person brings the file for: where to get it, the file
