@@ -3,6 +3,8 @@ package dev.bootible.android
 import android.hardware.display.DisplayManager
 import android.view.KeyEvent
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
@@ -18,6 +20,7 @@ import dev.bootible.android.core.InstalledVersion
 import dev.bootible.android.core.LinkAnswer
 import dev.bootible.android.core.ProfileSummary
 import dev.bootible.android.core.SavedProfile
+import dev.bootible.android.core.SettingsScreen
 import dev.bootible.android.core.SignInRow
 import dev.bootible.android.core.Step
 import dev.bootible.android.ui.MainActivity
@@ -109,6 +112,30 @@ class DualScreenTest {
         assertEquals(0, compose.onAllNodes(hasTestTag("use-saved-profile")).fetchSemanticsNodes().size)
         compose.onNodeWithTag("stop").assertDoesNotExist()
         compose.onNodeWithTag("back-to-apps").assertExists()
+    }
+
+    @Test
+    fun theSettingsAndSavePagesAreOnTheScreenWithTheControls() {
+        waitForCompanion()
+        val model = compose.activity.model
+        compose.openPage(model, "options")
+        compose.onNodeWithTag("step-title").assertTextContains("Dual screen and Android options")
+        compose.onNodeWithTag("option-dual-screen").assertIsOn()
+        compose.onNodeWithTag("options-list").performScrollToKey("child-open")
+        compose.onNodeWithTag("open-developer").performClick()
+
+        compose.openPage(model, "device")
+        compose.onNodeWithTag("set-controller:unchanged").assertIsSelected()
+        compose.onNodeWithTag("device-list").performScrollToKey("rotate-open")
+        compose.onNodeWithTag("open-rotate").performClick()
+        assertEquals(listOf(SettingsScreen.DeveloperOptions, SettingsScreen.AutoRotate), world.settingsOpened)
+        // The pages are here once: the second screen keeps the account.
+        assertEquals(0, compose.onAllNodes(hasTestTag("open-rotate") and onCompanion).fetchSemanticsNodes().size)
+        compose.waitUntil(10_000) { companionHas("companion-account", "Sign in and saved profiles") }
+
+        compose.openPage(model, "save")
+        compose.onNodeWithTag("step-title").assertTextContains("Save your choices")
+        compose.onNodeWithTag("save-sign-in").assertExists()
     }
 
     @Test

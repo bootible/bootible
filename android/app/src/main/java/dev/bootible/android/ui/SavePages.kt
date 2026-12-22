@@ -1,5 +1,6 @@
 package dev.bootible.android.ui
 
+import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -30,16 +31,30 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.bootible.android.core.SettingOption
+import dev.bootible.android.core.SettingsScreen
 
 /**
  * The pages for what Android lets no installed app change, and the page that
  * keeps the choices in the account. The settings are chosen here so a profile
- * saved from the handheld carries them; the bootible app on a PC sets them.
+ * saved from the handheld carries them; the bootible app on a PC sets them, or
+ * the person does, in the device's own settings that these pages open.
  */
 
 /** Said at the top of the two settings pages. */
 const val SET_FROM_PC =
-    "This device can't change these itself. They are kept in your saved profile, and the bootible app on a PC sets them over the USB cable."
+    "Android lets no app change these for you. They are kept in your saved profile: the bootible app on a PC " +
+        "sets them over the USB cable, or you can open the setting from here and change it yourself."
+
+/** Where the child-process limit is in Developer options, by Android version (14 gave it its own switch). */
+fun childProcessHint(sdk: Int): String =
+    if (sdk >= 34) {
+        "In Developer options, turn on Disable child process restrictions."
+    } else {
+        "In Developer options, open Feature flags and turn off settings_enable_monitor_phantom_procs."
+    }
+
+const val DEVELOPER_OPTIONS_OFF =
+    "If Developer options is off, turn it on first: in Settings, open About and tap Build number seven times."
 
 /** "A", "A and B", "A, B and C". */
 private fun listed(names: List<String>): String = when (names.size) {
@@ -56,6 +71,39 @@ private fun PcNote() {
         fontSize = 13.sp,
         modifier = Modifier.padding(top = 4.dp).testTag("set-from-pc"),
     )
+}
+
+/** Why the device's own settings didn't open, said where the button is. */
+@Composable
+private fun SettingsProblem(model: SetupModel) {
+    val problem = model.settingsProblem ?: return
+    Text(
+        problem,
+        color = LocalTokens.current.warning,
+        fontSize = 13.sp,
+        modifier = Modifier
+            .padding(top = 4.dp)
+            .semantics { liveRegion = LiveRegionMode.Polite }
+            .testTag("settings-problem"),
+    )
+}
+
+/** A button that opens one of the device's own settings screens, with what to do there. */
+@Composable
+private fun OpenSettings(model: SetupModel, screen: SettingsScreen, button: String, tag: String, what: String) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = 8.dp, top = 4.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            what,
+            color = LocalTokens.current.dim,
+            fontSize = 13.sp,
+            modifier = Modifier.weight(1f).testTag("$tag-help"),
+        )
+        SecondaryButton(button, tag) { model.openSettings(screen) }
+    }
 }
 
 @Composable
@@ -77,6 +125,7 @@ internal fun ColumnScope.OptionsStep(model: SetupModel, first: FocusRequester) {
     val needing = model.catalog.apps.filter { it.id in model.catalog.childProcessApps }.map { it.name }
     val neededBy = model.childProcessNeededBy
     PcNote()
+    SettingsProblem(model)
     LazyColumn(
         modifier = Modifier
             .weight(1f)
@@ -107,6 +156,15 @@ internal fun ColumnScope.OptionsStep(model: SetupModel, first: FocusRequester) {
                     else "${listed(neededBy)} is ticked and needs this, so it is on.",
             ) { model.change(options.copy(liftChildProcessLimit = !options.liftChildProcessLimit)) }
         }
+        item(key = "child-open") {
+            OpenSettings(
+                model,
+                SettingsScreen.DeveloperOptions,
+                "Open Developer options",
+                "open-developer",
+                "To do it yourself: ${childProcessHint(Build.VERSION.SDK_INT)} $DEVELOPER_OPTIONS_OFF",
+            )
+        }
     }
 }
 
@@ -124,6 +182,7 @@ internal fun ColumnScope.DeviceStep(model: SetupModel, first: FocusRequester) {
         fontSize = 13.sp,
         modifier = Modifier.padding(top = 4.dp),
     )
+    SettingsProblem(model)
     LazyColumn(
         modifier = Modifier
             .weight(1f)
@@ -153,8 +212,28 @@ internal fun ColumnScope.DeviceStep(model: SetupModel, first: FocusRequester) {
             options.fan,
             null,
         ) { model.change(options.copy(fan = it)) }
+        if (model.aynSettings) {
+            item(key = "ayn-open") {
+                OpenSettings(
+                    model,
+                    SettingsScreen.Ayn,
+                    "Open AYN settings",
+                    "open-ayn",
+                    "To do it yourself: set the controller style, performance mode and fan mode in AYN's own settings.",
+                )
+            }
+        }
         picker("rotate", "Auto-rotate screen", null, settings.autoRotate, options.autoRotate, null) {
             model.change(options.copy(autoRotate = it))
+        }
+        item(key = "rotate-open") {
+            OpenSettings(
+                model,
+                SettingsScreen.AutoRotate,
+                "Open auto-rotate settings",
+                "open-rotate",
+                "To do it yourself: turn auto-rotate on or off in Android's settings.",
+            )
         }
     }
 }

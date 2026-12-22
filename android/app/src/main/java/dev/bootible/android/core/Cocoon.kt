@@ -56,12 +56,14 @@ const val BACKGROUNDS_OLD_ANDROID =
 const val BACKGROUNDS_NOT_ALLOWED =
     "Android needs your OK before bootible can put pictures in Cocoon's folder. " +
         "Allow file access opens the setting: turn it on, then come back."
-const val BACKGROUNDS_NO_COCOON = "Open Cocoon once and finish its setup, then install again."
+const val BACKGROUNDS_NO_COCOON =
+    "Cocoon isn't set up on this device yet. If Obtainium is still installing it, wait for that. " +
+        "Then open Cocoon once and finish its setup, and try again."
 const val BACKGROUNDS_NO_KEY =
     "Your phone hasn't sent this device your saved pictures. Scan to get your files, then say yes on your phone."
 const val BACKGROUNDS_NOT_KEPT =
     "Your account no longer holds one of these pictures. Save the profile again in the bootible app on a PC."
-const val BACKGROUNDS_UNREACHABLE = "Couldn't reach bootible. Check the connection, then install again."
+const val BACKGROUNDS_UNREACHABLE = "Couldn't reach bootible. Check the connection, then try again."
 const val BACKGROUNDS_WRONG_KEY =
     "A picture couldn't be opened with what your phone sent. Scan to get your files again."
 const val BACKGROUNDS_NOT_WRITTEN = "Couldn't write to Cocoon's folder."

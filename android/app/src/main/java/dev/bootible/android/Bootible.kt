@@ -17,6 +17,7 @@ import dev.bootible.android.core.InstalledApps
 import dev.bootible.android.core.ObtainiumOpener
 import dev.bootible.android.core.PendingStoreApps
 import dev.bootible.android.core.SelfUpdater
+import dev.bootible.android.core.SettingsOpener
 import dev.bootible.android.core.StoreOpener
 import dev.bootible.android.core.TokenStore
 import dev.bootible.android.core.parseCatalog
@@ -34,6 +35,7 @@ import dev.bootible.android.platform.PlayStoreOpener
 import dev.bootible.android.platform.SavedStoreApps
 import dev.bootible.android.platform.SessionInstaller
 import dev.bootible.android.platform.SystemInstallPermission
+import dev.bootible.android.platform.SystemSettingsOpener
 import dev.bootible.android.platform.readDeviceFacts
 
 /** Everything the screens need from the device and the network, in one place so
@@ -46,6 +48,8 @@ class Graph(
     val installer: AppInstaller,
     val store: StoreOpener,
     val obtainium: ObtainiumOpener,
+    /** The device's own settings screens, for what bootible can't change itself. */
+    val settings: SettingsOpener,
     val permission: InstallPermission,
     val pendingStoreApps: PendingStoreApps,
     val deviceFacts: () -> DeviceFacts,
@@ -114,6 +118,7 @@ object Bootible {
             installer = SessionInstaller(context),
             store = PlayStoreOpener(context),
             obtainium = ObtainiumLinkOpener(context),
+            settings = SystemSettingsOpener(context),
             permission = SystemInstallPermission(context),
             pendingStoreApps = SavedStoreApps(context),
             deviceFacts = { readDeviceFacts(context, catalog, installed) },
