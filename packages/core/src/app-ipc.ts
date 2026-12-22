@@ -55,6 +55,7 @@ export const CHANNELS = {
   androidApkBrowse: "android:apk-browse",
   androidApkForget: "android:apk-forget",
   androidApkKeep: "android:apk-keep",
+  androidPictureKeep: "android:picture-keep",
   androidAccountOpen: "android:account-open",
   androidAdbStatus: "android:adb-status",
   androidApply: "android:apply",
@@ -356,6 +357,13 @@ export type ApkAccountState =
   /** Too big, or the account is full. */
   | "over-limit"
   | "failed";
+
+/** Where a picture for one of Cocoon's screens stands with the account, and the
+ *  id it is kept under there ("" when it is not kept). */
+export interface PictureKept {
+  state: ApkAccountState;
+  id: string;
+}
 
 export interface AndroidApplyRequest {
   serial: string;

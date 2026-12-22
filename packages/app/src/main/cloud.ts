@@ -25,6 +25,7 @@ import {
 import { app, ipcMain, safeStorage, shell } from "electron";
 import { accountCall } from "./account";
 import { apkAccount } from "./account-apks";
+import { pictureAccount } from "./account-pictures";
 import {
   cloudFailure,
   httpFailure,
@@ -112,6 +113,12 @@ function api(): CloudApi {
 
 /** The APKs the person keeps in their account, sent and fetched with its key. */
 export const accountApks = apkAccount({
+  access: () => (!token ? "signed-out" : !dek ? "locked" : { api: api(), dek }),
+  cacheDir: () => join(app.getPath("userData"), "account-files"),
+});
+
+/** The pictures for Cocoon's screens, kept in the account the same way. */
+export const accountPictures = pictureAccount({
   access: () => (!token ? "signed-out" : !dek ? "locked" : { api: api(), dek }),
   cacheDir: () => join(app.getPath("userData"), "account-files"),
 });

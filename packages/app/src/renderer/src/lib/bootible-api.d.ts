@@ -36,6 +36,7 @@ import type {
   LanguageOption,
   OpResult,
   PasswordManager,
+  PictureKept,
   PlatformOption,
   Profile,
   ProfileSaveResult,
@@ -121,6 +122,10 @@ export interface BootibleApi {
     keepApk(appId: string, path: string): Promise<ApkAccountState>;
     /** Take this app's APK out of the account. */
     forgetApk(appId: string): Promise<void>;
+    /** Keep the picture at `path` in the account (sending it when it isn't there
+     *  yet), and say where it stands and the id it is kept under. With no such
+     *  file on this PC, says whether the account holds `known`. */
+    keepPicture(path: string, known: string): Promise<PictureKept>;
     plan(serial: string | null, config: AndroidConfig): Promise<AndroidPlanResult>;
     apply(req: AndroidApplyRequest): Promise<AndroidApplyResult>;
     undo(serial: string): Promise<AndroidApplyResult>;

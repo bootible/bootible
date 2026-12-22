@@ -6,30 +6,14 @@
  * given file however many accounts hold it. When a setup names an app whose file
  * is not on this PC, it is fetched from the account into the app's own folder.
  */
-import { createHash } from "node:crypto";
-import { createReadStream, existsSync, mkdirSync, renameSync, statSync } from "node:fs";
-import { open } from "node:fs/promises";
+import { existsSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
-import {
-  type AndroidConfig,
-  type ApkAccountState,
-  androidCatalog,
-  type CloudApi,
-  CloudError,
-  type CloudFile,
-} from "@bootible/core";
-import {
-  type LocalFile,
-  readFileInfo,
-  receiveFile,
-  sendFile,
-} from "@bootible/core/account-file-transfer";
+import { type AndroidConfig, type ApkAccountState, androidCatalog } from "@bootible/core";
+import { readFileInfo, sendFile } from "@bootible/core/account-file-transfer";
 import { MAX_FILE_BYTES } from "@bootible/core/account-files";
+import { type AccountAccess, failure, fetchTo, localFile } from "./account-file-io";
 
-/** The account as this module needs it: its API and its key, or why not. */
-export type AccountAccess =
-  | { api: CloudApi; dek: Uint8Array }
-  | Extract<ApkAccountState, "signed-out" | "locked">;
+export type { AccountAccess };
 
 export interface ApkAccountDeps {
   access(): AccountAccess;
@@ -38,33 +22,6 @@ export interface ApkAccountDeps {
 }
 
 const fileId = (appId: string): string => `apk-${appId}`;
-
-async function localFile(path: string): Promise<LocalFile | null> {
-  if (!path || !existsSync(path)) return null;
-  const hash = createHash("sha256");
-  for await (const piece of createReadStream(path)) hash.update(piece as Buffer);
-  return {
-    name: basename(path),
-    size: statSync(path).size,
-    sha256: hash.digest("hex"),
-    read: async (offset, length) => {
-      const handle = await open(path, "r");
-      try {
-        const buffer = Buffer.alloc(length);
-        const { bytesRead } = await handle.read(buffer, 0, length, offset);
-        return new Uint8Array(buffer.subarray(0, bytesRead));
-      } finally {
-        await handle.close();
-      }
-    },
-  };
-}
-
-function failure(e: unknown): ApkAccountState {
-  if (e instanceof CloudError && e.status === 503) return "unavailable";
-  if (e instanceof CloudError && e.status === 413) return "over-limit";
-  return "failed";
-}
 
 const byoApps = (): Set<string> =>
   new Set(
@@ -100,26 +57,6 @@ export function apkAccount(deps: ApkAccountDeps) {
     const account = deps.access();
     if (typeof account === "string") return;
     await account.api.deleteFile(fileId(appId)).catch(() => undefined);
-  }
-
-  async function fetchTo(
-    account: Exclude<AccountAccess, string>,
-    file: CloudFile,
-    target: string,
-  ): Promise<void> {
-    const info = await readFileInfo(account.dek, file);
-    if (!info) throw new Error("file-info-unreadable");
-    mkdirSync(join(target, ".."), { recursive: true });
-    const partial = `${target}.part`;
-    const handle = await open(partial, "w");
-    try {
-      await receiveFile(account.api, file, info, async (chunk) => {
-        await handle.write(chunk);
-      });
-    } finally {
-      await handle.close();
-    }
-    renameSync(partial, target);
   }
 
   /**

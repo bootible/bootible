@@ -4,6 +4,7 @@ import type {
   AndroidAppOption,
   AndroidPlanResult,
   ApkAccountState,
+  PictureKept,
   Profile,
   SetupStepEvent,
   StoreLookup,
@@ -92,6 +93,10 @@ function stubApi() {
       async (_id: string, path: string): Promise<ApkAccountState> => (path ? "kept" : "not-kept"),
     ),
     forgetApk: vi.fn(async () => undefined),
+    keepPicture: vi.fn(
+      async (path: string, _known: string): Promise<PictureKept> =>
+        path ? { state: "kept", id: `cocoon-${"ab".repeat(16)}` } : { state: "not-kept", id: "" },
+    ),
     plan: vi.fn(async () => thorPlan),
     apply: vi.fn(async () => ({ ok: 1, failed: 0, skipped: 0, dryRun: false, changed: [] })),
     undo: vi.fn(async () => ({ ok: 0, failed: 0, skipped: 0, dryRun: false, changed: [] })),
@@ -646,6 +651,51 @@ describe("Android steps: only what it has (finding 40)", () => {
     personalise.querySelectorAll<HTMLButtonElement>(".link-button")[0]?.click();
     expect(androidState.cocoonBackgrounds.top).toBe("");
     expect(railText("access", "top background")).toBe("none");
+  });
+
+  it("a chosen background is kept in the account, and the profile names it there", async () => {
+    const id = `cocoon-${"ab".repeat(16)}`;
+    Object.assign(api, { browseImage: vi.fn(async () => "C:\\Pictures\\red sun.png") });
+    await enterAccess();
+    await tick();
+    const personalise = section("access", "images") as HTMLElement;
+    const says = (): (string | null)[] =>
+      [...personalise.querySelectorAll(".img-account")].map((line) => line.textContent);
+    expect(says()).toEqual(["", ""]);
+
+    personalise.querySelectorAll<HTMLButtonElement>(".img-btn")[0]?.click();
+    await tick();
+    expect(api.android.keepPicture).toHaveBeenLastCalledWith("C:\\Pictures\\red sun.png", "");
+    expect(says()).toEqual([
+      "Kept in your bootible account, so the bootible app on your handheld can use it too.",
+      "",
+    ]);
+    expect(androidProfile.capture("Thor").ui).toMatchObject({
+      cocoonBackgroundFiles: { top: id, bottom: "" },
+    });
+
+    // Signed out, the picture stays on this computer and the profile names none.
+    api.android.keepPicture.mockResolvedValueOnce({ state: "signed-out", id: "" });
+    personalise.querySelectorAll<HTMLButtonElement>(".img-btn")[1]?.click();
+    await tick();
+    expect(says()[1]).toContain("Sign in to keep it in your bootible account.");
+    expect(androidState.cocoonBackgroundFiles).toEqual({ top: id, bottom: "" });
+
+    personalise.querySelectorAll<HTMLButtonElement>(".link-button")[0]?.click();
+    await tick();
+    expect(androidState.cocoonBackgroundFiles.top).toBe("");
+    expect(says()[0]).toBe("");
+  });
+
+  it("a saved background is checked against the account when the step opens", async () => {
+    const id = `cocoon-${"cd".repeat(16)}`;
+    androidState.cocoonBackgrounds.top = "D:\\other-pc\\top.png";
+    androidState.cocoonBackgroundFiles.top = id;
+    api.android.keepPicture.mockResolvedValueOnce({ state: "kept", id });
+    await enterAccess();
+    await tick();
+    expect(api.android.keepPicture).toHaveBeenCalledWith("D:\\other-pc\\top.png", id);
+    expect(androidState.cocoonBackgroundFiles.top).toBe(id);
   });
 
   it("a profile round-trips every choice, and one saved with old settings still loads", async () => {

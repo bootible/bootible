@@ -887,6 +887,21 @@ function imagesSection(binding: ImagesBinding, ctx: ScreenContext): SectionHandl
     remove.type = "button";
     remove.hidden = !item.path;
     remove.setAttribute("aria-label", `Remove ${item.label.replace(/^Choose |…$/g, "")}`);
+    const account = el("p", "file-pick-status img-account");
+    account.setAttribute("role", "status");
+    let asked = 0;
+    const showAccount = (path: string): void => {
+      if (!item.account) return;
+      const mine = ++asked;
+      account.textContent = path ? "Saving to your bootible account…" : "";
+      void item.account(path).then((words) => {
+        // Only the answer to the latest question is shown.
+        if (mine !== asked) return;
+        account.textContent = words;
+        // What the account answered is part of what a profile saves.
+        ctx.changed();
+      });
+    };
     btn.addEventListener("click", () => {
       void (async () => {
         name.removeAttribute("role");
@@ -904,6 +919,7 @@ function imagesSection(binding: ImagesBinding, ctx: ScreenContext): SectionHandl
         name.textContent = fileName(path);
         remove.hidden = false;
         ctx.changed();
+        showAccount(path);
       })();
     });
     remove.addEventListener("click", () => {
@@ -912,9 +928,14 @@ function imagesSection(binding: ImagesBinding, ctx: ScreenContext): SectionHandl
       remove.hidden = true;
       btn.focus();
       ctx.changed();
+      showAccount("");
     });
     row.append(btn, name, remove);
     wrap.append(row);
+    if (item.account) {
+      wrap.append(account);
+      if (item.path) showAccount(item.path);
+    }
   }
   if (binding.note) wrap.append(el("p", "form-hint", binding.note));
   return { root: Section(binding.title, [wrap]) };

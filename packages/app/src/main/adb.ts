@@ -46,7 +46,7 @@ import {
   undoAndroid,
 } from "./android-executor";
 import { resolveApk } from "./apk-resolve";
-import { accountApks } from "./cloud";
+import { accountApks, accountPictures } from "./cloud";
 import { explain, hostOs, thisComputer } from "./errors";
 import { jobs } from "./jobs";
 import { loadRegistryEntries } from "./registry";
@@ -280,7 +280,11 @@ export function androidPlan(
   config: Partial<AndroidConfig>,
 ): Promise<AndroidPlanResult> {
   // An APK kept in the account counts as chosen; it is fetched when the setup runs.
-  return accountApks.resolve(config, false).then((known) => planFor(deps(), serial, known));
+  // A picture kept there is fetched now: the plan reads it, and it is small.
+  return accountApks
+    .resolve(config, false)
+    .then((known) => accountPictures.resolve(known))
+    .then((known) => planFor(deps(), serial, known));
 }
 
 export async function androidApply(
@@ -292,11 +296,14 @@ export async function androidApply(
   if (req.dryRun) {
     return applyAndroid(deps(sender), {
       ...req,
-      config: await accountApks.resolve(req.config, false),
+      config: await accountPictures.resolve(await accountApks.resolve(req.config, false)),
     });
   }
   return asJob("Setting up your Android device", async () =>
-    applyAndroid(deps(sender), { ...req, config: await accountApks.resolve(req.config, true) }),
+    applyAndroid(deps(sender), {
+      ...req,
+      config: await accountPictures.resolve(await accountApks.resolve(req.config, true)),
+    }),
   );
 }
 
