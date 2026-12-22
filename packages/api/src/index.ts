@@ -1,8 +1,11 @@
 import { type Context, Hono } from "hono";
 import { appAgent, findSignIn, inListOrder, type StoredSignIn, signInRows } from "./account";
 import { ACCOUNT_CSP, ANALYTICS_REPORT } from "./account-csp";
+import { ANDROID_DEVICE_IDS } from "./android-devices";
 import { createAuth, socialProviders } from "./auth";
 import {
+  addProfileFromDevice,
+  changeProfileFromDevice,
   deleteAccountData,
   deleteAccountRecords,
   getKeys,
@@ -609,7 +612,8 @@ const strOrNull = (v: unknown): string | null => (typeof v === "string" ? v : nu
 /**
  * The account for a profile read: the session first, then a device token, then a
  * link token. A link token is accepted here and on no other route, and only from
- * an allowed page. A device token comes from the app, which sends no Origin.
+ * an allowed page. A device token comes from the app, which sends no Origin; it
+ * can also save (see saveFromDevice), which a link token never can.
  */
 async function profileReader(
   c: Ctx,
@@ -636,8 +640,9 @@ async function fileReader(c: Ctx): Promise<string | null> {
 
 // ── The app on a handheld ────────────────────────────────────────────────────
 // (It also reads the account's kept files: see fileReader.)
-// What a device token may do besides read profiles: see where the account is
-// signed in, and sign itself out. It cannot sign anything else out, so a lost
+// What a device token may do besides read profiles and save the ones for
+// Android handhelds (see saveFromDevice): see where the account is signed in,
+// and sign itself out. It cannot sign anything else out, so a lost
 // handheld cannot lock its owner out of the others.
 app.get("/api/device/sign-ins", async (c) => {
   const now = Date.now();
@@ -679,10 +684,72 @@ app.get("/api/profiles/:id", async (c) => {
   return c.json(reader.viaLink ? forLinkReader(row) : row);
 });
 
+/** The ids the app on a handheld may give a profile it adds. */
+const DEVICE_PROFILE_ID = /^[A-Za-z0-9_-]{1,64}$/;
+
+/** True for the text of a JSON object: what a profile's choices are kept as. */
+function isJsonObject(text: string): boolean {
+  try {
+    const value: unknown = JSON.parse(text);
+    return typeof value === "object" && value !== null && !Array.isArray(value);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * A save from the app on a handheld. Its token may change the name and the
+ * choices of a profile for an Android handheld, or add one, and nothing else:
+ * a profile for a Windows or SteamOS device can hold SSH keys and an account
+ * name, so a lost handheld must not be able to change one. It never holds a
+ * profile's saved passwords, so a change keeps the stored ones. The server sets
+ * the version and the time.
+ *
+ * `expect_version` is the version the app loaded; without it the save adds a
+ * new profile. A profile that has moved on since is not replaced.
+ */
+async function saveFromDevice(c: Ctx, id: string, b: Record<string, unknown>) {
+  const now = Date.now();
+  const device = await deviceReader(c.env.DATABASE, c.req.header("Authorization"), now);
+  if (!device) return c.json({ error: "unauthorized" }, 401);
+  const name = str(b.name).trim();
+  if (!name) return c.json({ error: "name-required" }, 400);
+  const ui_json = str(b.ui_json);
+  if (!isJsonObject(ui_json)) return c.json({ error: "bad-choices" }, 400);
+  const save = { id, name, ui_json, updated_at: now };
+
+  if (typeof b.expect_version !== "number") {
+    const device_id = str(b.device_id);
+    if (!ANDROID_DEVICE_IDS.includes(device_id)) return c.json({ error: "not-android" }, 403);
+    if (!DEVICE_PROFILE_ID.test(id)) return c.json({ error: "bad-id" }, 400);
+    const added = await addProfileFromDevice(c.env.DATABASE, device.accountId, {
+      ...save,
+      device_id,
+    });
+    return added ? c.json({ ok: true, version: 1 }) : c.json({ error: "exists" }, 409);
+  }
+
+  const changed = await changeProfileFromDevice(
+    c.env.DATABASE,
+    device.accountId,
+    save,
+    b.expect_version,
+    ANDROID_DEVICE_IDS,
+  );
+  if (changed) return c.json({ ok: true, version: b.expect_version + 1 });
+  // Nothing landed: say which rule stopped it.
+  const stored = await getProfile(c.env.DATABASE, device.accountId, id);
+  if (!stored || stored.deleted) return c.json({ error: "not-found" }, 404);
+  if (!ANDROID_DEVICE_IDS.includes(stored.device_id ?? "")) {
+    return c.json({ error: "not-android" }, 403);
+  }
+  return c.json({ error: "changed", version: stored.version }, 409);
+}
+
 app.put("/api/profiles/:id", async (c) => {
   const acct = await accountId(c);
-  if (!acct) return c.json({ error: "unauthorized" }, 401);
   const b = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
+  if (!acct) return saveFromDevice(c, c.req.param("id"), b);
   const row: ProfileRow = {
     id: c.req.param("id"),
     name: str(b.name),
