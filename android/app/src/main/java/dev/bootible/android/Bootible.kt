@@ -1,5 +1,6 @@
 package dev.bootible.android
 
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.util.Log
@@ -57,6 +58,9 @@ class Graph(
      *  there (null where Android has none). */
     val cocoon: CocoonFolder,
     val filesAccess: () -> Intent?,
+    /** What is copied, as text: null when nothing is, or Android won't say (it
+     *  tells only the app the person is in). */
+    val copied: () -> String?,
     /** bootible's own updates; null where it doesn't update itself (a build made
      *  on a PC, and the tests). */
     val selfUpdater: SelfUpdater? = null,
@@ -118,6 +122,10 @@ object Bootible {
             fileNames = ChosenFileNames(context),
             cocoon = cocoon,
             filesAccess = cocoon::settingsIntent,
+            copied = {
+                val clip = context.getSystemService(ClipboardManager::class.java)?.primaryClip
+                clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()
+            },
             selfUpdater = selfUpdater,
         )
     }

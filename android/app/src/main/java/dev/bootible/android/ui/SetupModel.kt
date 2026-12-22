@@ -262,9 +262,9 @@ class SetupModel(private val graph: Graph) : ViewModel() {
     var linkNote by mutableStateOf<String?>(null)
         private set
 
-    /** Add the project a copied address names. `text`: what is on the clipboard. */
-    fun addLink(text: String?) {
-        val pasted = text?.trim().orEmpty()
+    /** Add the project the copied address names. Nothing is typed. */
+    fun pasteLink() {
+        val pasted = graph.copied()?.trim().orEmpty()
         val link = parseRepoLink(pasted)
         linkNote = when {
             pasted.isEmpty() -> "Nothing is copied. Copy a project's address in your browser, then press Paste a link."

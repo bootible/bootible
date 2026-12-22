@@ -1,6 +1,5 @@
 package dev.bootible.android.ui
 
-import android.content.ClipboardManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -392,7 +391,6 @@ private fun ColumnScope.GroupStep(
 @Composable
 private fun ColumnScope.LinksStep(model: SetupModel, first: FocusRequester) {
     val t = LocalTokens.current
-    val context = LocalContext.current
     Text(
         "Obtainium can install and follow any app that releases on GitHub or GitLab. " +
             "Copy the project's address in your browser, then press Paste a link. Nothing is typed.",
@@ -410,10 +408,7 @@ private fun ColumnScope.LinksStep(model: SetupModel, first: FocusRequester) {
         )
     }
     Row(Modifier.padding(top = 12.dp)) {
-        SecondaryButton("Paste a link", "link-paste", Modifier.focusRequester(first)) {
-            val clip = context.getSystemService(ClipboardManager::class.java)?.primaryClip
-            model.addLink(clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString())
-        }
+        SecondaryButton("Paste a link", "link-paste", Modifier.focusRequester(first)) { model.pasteLink() }
     }
     model.linkNote?.let {
         Text(

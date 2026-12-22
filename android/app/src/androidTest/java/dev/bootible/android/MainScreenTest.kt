@@ -1,7 +1,5 @@
 package dev.bootible.android
 
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.view.KeyEvent
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ComposeTimeoutException
@@ -82,11 +80,9 @@ class MainScreenTest {
         compose.waitForIdle()
     }
 
+    /** The person copies this somewhere else, as an address in the browser. */
     private fun copy(text: String) {
-        compose.runOnUiThread {
-            compose.activity.getSystemService(ClipboardManager::class.java)
-                .setPrimaryClip(ClipData.newPlainText("address", text))
-        }
+        world.copied = text
     }
 
     @Test
@@ -154,6 +150,11 @@ class MainScreenTest {
         compose.onNodeWithTag("links-empty").assertExists()
         // Obtainium is ticked, so there is something to follow the projects.
         compose.onNodeWithTag("links-need-obtainium").assertDoesNotExist()
+
+        // Nothing copied yet: it says so and adds nothing.
+        compose.onNodeWithTag("link-paste").performClick()
+        compose.onNodeWithTag("link-note").assertTextContains("Nothing is copied.", substring = true)
+        compose.onNodeWithTag("links-empty").assertExists()
 
         copy("https://github.com/someone/their-app")
         compose.onNodeWithTag("link-paste").performClick()

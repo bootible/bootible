@@ -44,6 +44,9 @@ class FakeWorld(
     /** The links handed to Obtainium. */
     val handedToObtainium = mutableListOf<String>()
     var hasPlayStore = true
+    /** What is copied: null is nothing. */
+    @Volatile
+    var copied: String? = null
     /** The Play Store list kept from before bootible started. */
     var pending = emptySet<String>()
 
@@ -178,6 +181,7 @@ class FakeWorld(
                 }
             },
             filesAccess = { null },
+            copied = { copied },
             tokens = object : TokenStore {
                 override fun load() = kept
 
