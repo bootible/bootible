@@ -20,6 +20,8 @@ import dev.bootible.android.core.InstalledApps
 import dev.bootible.android.core.InstalledVersion
 import dev.bootible.android.core.ObtainiumOpener
 import dev.bootible.android.core.PendingStoreApps
+import dev.bootible.android.core.SettingsOpener
+import dev.bootible.android.core.SettingsScreen
 import dev.bootible.android.core.SigningCheck
 import dev.bootible.android.core.Signers
 import dev.bootible.android.core.StoreOpener
@@ -92,6 +94,32 @@ class PlayStoreOpener(private val context: Context) : StoreOpener {
         )
         true
     } catch (ignored: ActivityNotFoundException) {
+        false
+    }
+}
+
+/** AYN's settings app and its main screen, read off a Thor. */
+private const val AYN_SETTINGS = "com.odin.settings"
+private const val AYN_SETTINGS_MAIN = "com.ro.settings.activity.MainSettingsActivity"
+
+/** Opens the device's own settings at the screen a setting is on. A screen an
+ *  older Android lacks falls back to the one above it. */
+class SystemSettingsOpener(private val context: Context) : SettingsOpener {
+    override fun open(screen: SettingsScreen): Boolean = intents(screen).any(::start)
+
+    private fun intents(screen: SettingsScreen): List<Intent> = when (screen) {
+        SettingsScreen.AutoRotate ->
+            listOf(Intent("android.settings.AUTO_ROTATE_SETTINGS"), Intent(Settings.ACTION_DISPLAY_SETTINGS))
+        SettingsScreen.DeveloperOptions -> listOf(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))
+        SettingsScreen.Ayn -> listOf(Intent(Intent.ACTION_MAIN).setClassName(AYN_SETTINGS, AYN_SETTINGS_MAIN))
+    }
+
+    private fun start(intent: Intent): Boolean = try {
+        context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        true
+    } catch (ignored: ActivityNotFoundException) {
+        false
+    } catch (ignored: SecurityException) {
         false
     }
 }

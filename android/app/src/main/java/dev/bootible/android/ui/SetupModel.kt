@@ -25,6 +25,7 @@ import dev.bootible.android.core.RepoLink
 import dev.bootible.android.core.SavedProfile
 import dev.bootible.android.core.SELF_CHECK_EVERY_MS
 import dev.bootible.android.core.SelfUpdate
+import dev.bootible.android.core.SettingsScreen
 import dev.bootible.android.core.SignInRow
 import dev.bootible.android.core.SignInState
 import dev.bootible.android.core.Source
@@ -53,6 +54,7 @@ import dev.bootible.android.core.setsBackgroundsHere
 import dev.bootible.android.core.setupSteps
 import dev.bootible.android.core.signIn
 import dev.bootible.android.core.stepAfter
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -342,6 +344,38 @@ class SetupModel(private val graph: Graph) : ViewModel() {
     var backgrounds by mutableStateOf<Backgrounds?>(null)
         private set
 
+    /** The last run left its settings for the person to start: Obtainium was
+     *  still to install apps, and a setting for an app that isn't there is skipped. */
+    var settingsHeld by mutableStateOf(false)
+        private set
+
+    /** A finished run has settings this device makes itself, so its last step is offered. */
+    val settingsStep: Boolean get() = phase == Phase.Done && pictures != null
+
+    /** Make the run's settings: only ever from its own button, as often as it takes. */
+    fun updateSettings() {
+        val choices = pictures ?: return
+        if (phase != Phase.Done || backgrounds == Backgrounds.Working) return
+        settingsHeld = false
+        viewModelScope.launch { setBackgrounds(choices) }
+    }
+
+    /** Why the device's own settings didn't open, when they didn't. */
+    var settingsProblem by mutableStateOf<String?>(null)
+        private set
+
+    /** This is an AYN handheld, whose own settings hold the controller, performance and fan choices. */
+    val aynSettings: Boolean get() = facts.vendor == "ayn"
+
+    /** Open the device's own settings where a choice is made by hand. */
+    fun openSettings(screen: SettingsScreen) {
+        settingsProblem = if (graph.settings.open(screen)) {
+            null
+        } else {
+            "This device has no settings screen for that. The bootible app on a PC can set it over the USB cable."
+        }
+    }
+
     /** Show a code and wait for the phone. Also "Try again" after one that ended. */
     fun startSignIn() {
         if (phase != Phase.Choosing) return
@@ -414,8 +448,15 @@ class SetupModel(private val graph: Graph) : ViewModel() {
         val token = graph.tokens.load() ?: return
         backgrounds = Backgrounds.Working
         // Opening the pictures and writing them is kept off the screen's thread.
-        val outcome = withContext(Dispatchers.Default) {
-            setCocoonBackgrounds(choices.cocoonTopFile, choices.cocoonBottomFile, token, graph.account, graph.cocoon)
+        val outcome = try {
+            withContext(Dispatchers.Default) {
+                setCocoonBackgrounds(choices.cocoonTopFile, choices.cocoonBottomFile, token, graph.account, graph.cocoon)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Something bootible didn't expect: said, and left for another try.
+            Backgrounds.Skipped("bootible couldn't finish this: ${e.message ?: e.javaClass.simpleName}. Try again.")
         }
         if (outcome == Backgrounds.SignedOut) {
             backgrounds = null
@@ -880,6 +921,7 @@ class SetupModel(private val graph: Graph) : ViewModel() {
         handedLinks = emptyList()
         forObtainium = emptyList()
         backgrounds = null
+        settingsHeld = false
         listStoreApps((catalog.apps + ownStore).filter { it.id in storePending })
         phase = Phase.Done
     }
@@ -904,9 +946,13 @@ class SetupModel(private val graph: Graph) : ViewModel() {
         obtainiumProblem = null
         listStoreApps(chosenApps.filter(::isStoreApp))
         keepPending(storeApps.filterNot(::has).map { it.id }.toSet())
-        // A loaded profile whose pictures the account keeps has its backgrounds set after the apps.
+        // A loaded profile whose pictures the account keeps has its backgrounds set
+        // after the apps. When Obtainium still has apps to install, that waits for
+        // the person: Update settings, once Obtainium has finished.
         val pictures = this.pictures
+        val hold = forObtainium.isNotEmpty()
         backgrounds = null
+        settingsHeld = false
         if (jobs.isEmpty() && pictures == null) {
             phase = Phase.Done
             return
@@ -920,7 +966,9 @@ class SetupModel(private val graph: Graph) : ViewModel() {
                     if (phase == Phase.Running) statuses[id] = status
                 }
             }
-            if (pictures != null) setBackgrounds(pictures)
+            if (pictures != null) {
+                if (hold) settingsHeld = true else setBackgrounds(pictures)
+            }
             phase = Phase.Done
         }
     }
@@ -934,6 +982,8 @@ class SetupModel(private val graph: Graph) : ViewModel() {
             if (statuses[app.id]?.finished != true) statuses[app.id] = AppStatus.Skipped("Stopped before it finished")
         }
         if (backgrounds == Backgrounds.Working) backgrounds = null
+        // Stopped before the settings were made: they are still there to start.
+        if (backgrounds == null && pictures != null) settingsHeld = true
         phase = Phase.Done
     }
 

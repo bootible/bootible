@@ -21,6 +21,7 @@ import dev.bootible.android.core.PendingStoreApps
 import dev.bootible.android.core.ProfileSave
 import dev.bootible.android.core.ProfileSummary
 import dev.bootible.android.core.Resolution
+import dev.bootible.android.core.SettingsScreen
 import dev.bootible.android.core.Saved
 import dev.bootible.android.core.SavedProfile
 import dev.bootible.android.core.SignInRow
@@ -49,6 +50,10 @@ class FakeWorld(
     /** What is copied: null is nothing. */
     @Volatile
     var copied: String? = null
+
+    /** The device's own settings screens it has, and the ones bootible opened. */
+    var settingsScreens: Set<SettingsScreen> = SettingsScreen.entries.toSet()
+    val settingsOpened = mutableListOf<SettingsScreen>()
     /** The Play Store list kept from before bootible started. */
     var pending = emptySet<String>()
 
@@ -131,6 +136,7 @@ class FakeWorld(
                 hasPlayStore
             },
             obtainium = { _, link -> handedToObtainium.add(link) },
+            settings = { screen -> (screen in settingsScreens).also { if (it) settingsOpened += screen } },
             permission = object : InstallPermission {
                 override fun granted() = permissionGranted
                 override fun settingsIntent() = Intent()

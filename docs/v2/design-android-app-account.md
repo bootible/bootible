@@ -186,6 +186,23 @@ Choosing is a run of pages (`core/Steps.kt`), in this order:
 
 Android lets no installed app change what pages 3 and 4 hold, so both pages say that the settings are kept in the saved profile and set by the bootible app on a PC over the USB cable. They are chosen on the handheld so a profile saved from it carries them. After a run, the settings a loaded profile still needs a PC for are listed from what is on the pages at that moment, not from what the profile held when it was loaded.
 
+Gavin, 23 Dec 2026: let the person change these by hand from the pages. Each setting that has a screen of its own in the device's settings has a button that opens it (`SettingsOpener`, `core/Settings.kt`), with a line saying what to change there:
+
+- **Open Developer options** for the child-process limit. Android 14 has a switch for it; before that it is under Feature flags.
+- **Open AYN settings** for the controller style, performance mode and fan mode, on AYN handhelds only. It opens the main screen of AYN's settings app; AYN gives no way to open one setting.
+- **Open auto-rotate settings**.
+
+The dual-screen layouts have no screen to open: only the PC app sets them. bootible does not read back what the person changed by hand, so a run still lists these as left for a PC.
+
+### Settings are a run's last step
+
+Gavin, 23 Dec 2026: with Obtainium installing the followed apps in its own time, a setting for an app that isn't installed yet was skipped and needed a second run. So the settings this device makes itself (Cocoon's backgrounds) are a step of their own on the finished run, with **Update settings**:
+
+- When a run left apps to Obtainium, nothing is tried. The step says "Check Obtainium has finished installing apps before updating settings." and waits for the button.
+- When nothing was left to Obtainium, the settings are made straight after the apps, as before.
+- Either way the button stays, so a step that was skipped can be run again once its reason is put right. Each skip says its reason and, where there is one, has the button that fixes it (**Allow file access**, **Scan to get your files**). An error bootible didn't expect is a skip with what went wrong, never a crash or a silent stop.
+- A run stopped before its settings were made still offers them.
+
 Saving from the pages:
 
 - A save sends the ticked apps, the two pages of settings, Obtainium's setting and the person's own projects. Every other key of the loaded profile is sent back as it arrived (`savedUi` in `core/Profile.kt`): the pictures, the person's own Play Store apps, the APK paths, apps this version of bootible does not have, and anything a newer bootible added.

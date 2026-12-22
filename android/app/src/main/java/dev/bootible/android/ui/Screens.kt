@@ -690,6 +690,53 @@ internal fun SettingBox(
     }
 }
 
+/** Said when a run's settings wait for Obtainium. */
+const val SETTINGS_AFTER_OBTAINIUM = "Check Obtainium has finished installing apps before updating settings."
+
+/** Said when a run's settings are there to start and nothing is waited on. */
+const val SETTINGS_READY = "Your saved settings for this device are ready to make."
+
+/**
+ * A run's last step: the settings this device makes itself (Cocoon's
+ * backgrounds). They start from Update settings, and how they went is said
+ * beside it with the way to put right what stopped them, so the button can be
+ * pressed again. Nothing here when the run has no such settings.
+ */
+@Composable
+fun SettingsStepPanel(model: SetupModel) {
+    if (!model.settingsStep) {
+        BackgroundsPanel(model)
+        return
+    }
+    val t = LocalTokens.current
+    val working = model.backgrounds == Backgrounds.Working
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp).testTag("settings-step")) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "Settings",
+                    color = t.ink,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.semantics { heading() },
+                )
+                if (model.backgrounds == null) {
+                    Text(
+                        if (model.settingsHeld && model.forObtainium.isNotEmpty()) SETTINGS_AFTER_OBTAINIUM else SETTINGS_READY,
+                        color = t.dim,
+                        fontSize = 13.sp,
+                        modifier = Modifier.testTag("settings-wait"),
+                    )
+                }
+            }
+            SecondaryButton("Update settings", "settings-update", enabled = !working) { model.updateSettings() }
+        }
+        BackgroundsPanel(model)
+    }
+}
+
 /** How setting Cocoon's backgrounds went in a run, with the way to put right
  *  what stopped it. Nothing here when the run had none to set. */
 @Composable
@@ -843,7 +890,7 @@ private fun ColumnScope.ProgressScreen(model: SetupModel, compact: Boolean) {
     )
     Summary(model)
     ObtainiumHandover(model)
-    BackgroundsPanel(model)
+    SettingsStepPanel(model)
     if (compact) {
         val current = model.runOrder.firstOrNull { model.statuses[it.id]?.finished == false && model.statuses[it.id] != AppStatus.Waiting }
         Column(Modifier.weight(1f).padding(top = 16.dp)) {
