@@ -85,6 +85,61 @@ export async function upsertProfile(db: D1Like, accountId: string, p: ProfileRow
     .run();
 }
 
+/** What the app on a handheld sends when it saves: the name and the choices. */
+export interface DeviceProfileSave {
+  id: string;
+  name: string;
+  ui_json: string;
+  updated_at: number;
+}
+
+/**
+ * Add a profile saved by the app on a handheld. It starts at version 1 with no
+ * saved passwords. False when the account already has a profile with this id:
+ * nothing is replaced.
+ */
+export async function addProfileFromDevice(
+  db: D1Like,
+  accountId: string,
+  p: DeviceProfileSave & { device_id: string },
+): Promise<boolean> {
+  const done = await db
+    .prepare(
+      `INSERT INTO profile (account_id, id, name, device_id, base_id, ui_json, secrets_enc, version, updated_at, deleted)
+       VALUES (?, ?, ?, ?, NULL, ?, NULL, 1, ?, 0)
+       ON CONFLICT(account_id, id) DO NOTHING`,
+    )
+    .bind(accountId, p.id, p.name, p.device_id, p.ui_json, p.updated_at)
+    .run();
+  return done.meta.changes === 1;
+}
+
+/**
+ * Change a profile from the app on a handheld: its name and its choices, and
+ * nothing else. The device it is for, what it was made from and its saved
+ * passwords stay as stored. It lands only on a live profile for one of
+ * `devices` that is still at `expectVersion`, and moves it to the next version,
+ * all in one statement, so two saves cannot both land on the same version.
+ */
+export async function changeProfileFromDevice(
+  db: D1Like,
+  accountId: string,
+  p: DeviceProfileSave,
+  expectVersion: number,
+  devices: readonly string[],
+): Promise<boolean> {
+  if (devices.length === 0) return false;
+  const done = await db
+    .prepare(
+      `UPDATE profile SET name = ?, ui_json = ?, version = version + 1, updated_at = ?
+       WHERE account_id = ? AND id = ? AND version = ? AND deleted = 0
+         AND device_id IN (${devices.map(() => "?").join(", ")})`,
+    )
+    .bind(p.name, p.ui_json, p.updated_at, accountId, p.id, expectVersion, ...devices)
+    .run();
+  return done.meta.changes === 1;
+}
+
 /** Mark a profile deleted (tombstone) so the delete propagates to other devices. */
 export async function tombstoneProfile(
   db: D1Like,

@@ -105,7 +105,10 @@ The server keeps profiles as versioned rows and does not merge (`docs/v2/cloud/d
 
 - `PUT /api/profiles/<id>` learns the device token, for a profile whose device is an Android handheld only. A profile for a ROG Ally or a Steam Deck can hold SSH keys and a Windows account name, and a handheld's token cannot change it.
 - A token never receives `secrets_enc`, so it cannot send it back. For a save from a device token the server keeps the stored `secrets_enc` as it is.
-- Before saving, the app reads the profile's version again. If it is the version the app loaded, it saves with the next version. If it has moved, the app says "This profile was changed on another device" and offers **Load the newer one** or **Save as new**. Two saves in the same second can still cross; the PC app's own keep-both rule then applies when it next syncs.
+- The app sends the version it loaded (`expect_version`). The server replaces the profile only if it is still at that version, in one statement, and sets the next version and the time itself. If it has moved, the server answers 409 with the version it has, and the app says "This profile was changed on another device" and offers **Load the newer one** or **Save as new**.
+- A save changes the name and the choices only. The device the profile is for, what it was made from and `secrets_enc` stay as stored, whatever the app sends. A deleted profile is not brought back.
+- Without `expect_version` the save adds a profile, for an Android handheld only, and never over an id the account already has.
+- The server knows which devices are Android handhelds from a list of its own (`packages/api/src/android-devices.ts`), kept in step with `registry/devices` by a test, because a Worker cannot read the registry when it runs.
 - **Save as new** makes a profile with a new id, named by the person from a short list of suggestions ("<name> (AYN Thor)") so nothing is typed.
 - Deleting a profile stays on the PC app *(my call)*.
 
