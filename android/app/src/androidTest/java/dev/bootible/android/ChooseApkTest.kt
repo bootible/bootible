@@ -42,6 +42,7 @@ class ChooseApkTest {
     }
 
     private fun tickEmuDeck() {
+        compose.openPageOf(compose.activity.model, "emudeck")
         compose.onNodeWithTag("app-list").performScrollToKey("app:emudeck")
         compose.onNodeWithTag("app:emudeck").performClick().assertIsOn()
         compose.onNodeWithTag("app-list").performScrollToKey("choose-apk:emudeck")
@@ -57,6 +58,7 @@ class ChooseApkTest {
 
     @Test
     fun theWayToChooseIsUnderTheTickedAppOnly() {
+        compose.openPageOf(compose.activity.model, "emudeck")
         compose.onNodeWithTag("app-list").performScrollToKey("app:emudeck")
         compose.onNodeWithTag("choose-apk:emudeck").assertDoesNotExist()
         tickEmuDeck()

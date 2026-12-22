@@ -1,10 +1,10 @@
 package dev.bootible.android.core
 
 /**
- * Which screen shows what. The screen bootible was opened on keeps the controls;
+ * Which screen shows what. The screen bootible was opened on keeps the pages;
  * a second screen that can show a Presentation gets the companion view (the
- * install list and progress, or a summary of the choice). With one screen,
- * everything stays on it. Decided here from plain display facts so it is tested
+ * account and its saved profiles while choosing, then the install list and its
+ * progress). With one screen, everything stays on it. Decided here from plain display facts so it is tested
  * without a device.
  */
 
@@ -37,19 +37,16 @@ fun decideScreenRoles(displays: List<DisplayFact>, activityDisplay: Int): Screen
     return ScreenRoles(controls = activityDisplay, companion = companion?.id)
 }
 
-/** What is up while choosing: the app list, the sign-in, or the saved profiles. */
+/** Where the account stands while choosing: nothing open (the pages), the
+ *  sign-in, or the saved profiles. */
 enum class Page { Apps, SignIn, Profiles }
 
 /** What the companion screen shows for the current phase. */
-enum class CompanionView { ChoiceSummary, SignIn, Profile, Progress }
+enum class CompanionView { Account, Progress }
 
-/** `page` only counts while choosing: a run and its results have the screens to themselves. */
-fun companionViewFor(phase: Phase, page: Page = Page.Apps): CompanionView = when {
-    phase != Phase.Choosing -> CompanionView.Progress
-    page == Page.SignIn -> CompanionView.SignIn
-    page == Page.Profiles -> CompanionView.Profile
-    else -> CompanionView.ChoiceSummary
-}
+/** The account while choosing; a run and its results have the screens to themselves. */
+fun companionViewFor(phase: Phase): CompanionView =
+    if (phase == Phase.Choosing) CompanionView.Account else CompanionView.Progress
 
 /** Where the app is: choosing apps, installing them, or finished. */
 enum class Phase { Choosing, Running, Done }

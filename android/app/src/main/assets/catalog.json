@@ -1412,5 +1412,71 @@
     "app": "obtainium",
     "package": "dev.imranr.obtainium",
     "label": "Manage all GitHub and GitLab apps with Obtainium"
+  },
+  "settings": {
+    "controllerStyle": [
+      {
+        "id": "unchanged",
+        "label": "Leave as is"
+      },
+      {
+        "id": "xbox",
+        "label": "Xbox layout (A at the bottom)"
+      },
+      {
+        "id": "nintendo",
+        "label": "Nintendo layout (A on the right)"
+      }
+    ],
+    "performance": [
+      {
+        "id": "unchanged",
+        "label": "Leave as is"
+      },
+      {
+        "id": "standard",
+        "label": "Standard"
+      },
+      {
+        "id": "medium",
+        "label": "Performance"
+      },
+      {
+        "id": "high",
+        "label": "High Performance"
+      }
+    ],
+    "fan": [
+      {
+        "id": "unchanged",
+        "label": "Leave as is"
+      },
+      {
+        "id": "quiet",
+        "label": "Quiet"
+      },
+      {
+        "id": "smart",
+        "label": "Smart"
+      },
+      {
+        "id": "sports",
+        "label": "Sport"
+      }
+    ],
+    "autoRotate": [
+      {
+        "id": "unchanged",
+        "label": "Leave as is"
+      },
+      {
+        "id": "off",
+        "label": "Off"
+      },
+      {
+        "id": "on",
+        "label": "On"
+      }
+    ]
   }
 }

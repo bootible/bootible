@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -26,7 +25,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -35,7 +33,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.bootible.android.core.AndroidChoices
 import dev.bootible.android.core.AppStatus
 import dev.bootible.android.core.SignInRow
 import dev.bootible.android.core.SignInState
@@ -46,14 +43,14 @@ import java.time.ZoneId
 import kotlinx.coroutines.flow.first
 
 /**
- * The account's saved profiles, on the screen with the controls. Each row says
- * how much of the profile this device does, or why it can't be used here, so the
- * list is whole on one screen. With a second screen (`companion`), that screen
- * describes the profile the controller is on. Under the profiles is everywhere
- * the account is signed in; Sign out ends this device's sign-in and no other.
+ * The account's saved profiles, whole on the screen they are drawn on: the one
+ * with the pages, or the second screen when there is one. Each row says how much
+ * of the profile this device does, or why it can't be used here. Under the
+ * profiles is everywhere the account is signed in; Sign out ends this device's
+ * sign-in and no other.
  */
 @Composable
-fun ColumnScope.ProfilesScreen(model: SetupModel, companion: Boolean) {
+fun ColumnScope.ProfilesScreen(model: SetupModel) {
     val t = LocalTokens.current
     val state = model.profiles
     val back = remember { FocusRequester() }
@@ -99,9 +96,7 @@ fun ColumnScope.ProfilesScreen(model: SetupModel, companion: Boolean) {
                     items(state.rows, key = { it.id }) { row ->
                         ProfileRowView(
                             row = row,
-                            detailHere = !companion,
                             modifier = if (row.id == firstUsable) Modifier.focusRequester(first) else Modifier,
-                            onFocus = { model.focusProfile(row.id) },
                             onLoad = { model.loadProfile(row.id) },
                         )
                     }
@@ -115,8 +110,7 @@ fun ColumnScope.ProfilesScreen(model: SetupModel, companion: Boolean) {
                             )
                         }
                     }
-                    // With a second screen the sign-ins are over there, once.
-                    if (!companion) signedInOn(model.signIns)
+                    signedInOn(model.signIns)
                 }
             }
         }
@@ -126,7 +120,7 @@ fun ColumnScope.ProfilesScreen(model: SetupModel, companion: Boolean) {
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        SecondaryButton("Back to apps", "profiles-back", Modifier.focusRequester(back)) { model.closeProfiles() }
+        SecondaryButton("Back", "profiles-back", Modifier.focusRequester(back)) { model.closeProfiles() }
         SecondaryButton("Sign out", "sign-out") { model.signOut() }
         if (state == ProfilesState.Failed) {
             Spacer(Modifier.weight(1f))
@@ -152,16 +146,13 @@ fun ColumnScope.ProfilesScreen(model: SetupModel, companion: Boolean) {
 @Composable
 private fun ProfileRowView(
     row: ProfileRow,
-    detailHere: Boolean,
     modifier: Modifier,
-    onFocus: () -> Unit,
     onLoad: () -> Unit,
 ) {
     val t = LocalTokens.current
     val press = if (row.usable) {
         modifier
             .focusRing(RowShape)
-            .onFocusChanged { if (it.hasFocus) onFocus() }
             .onButtonA(onLoad)
             .clickable(role = Role.Button, onClick = onLoad)
     } else {
@@ -183,9 +174,8 @@ private fun ProfileRowView(
             fontWeight = FontWeight.SemiBold,
         )
         Text(row.line, color = t.dim, fontSize = 13.sp, modifier = Modifier.testTag("profile-line:${row.id}"))
-        UpdatedLine(row, 13, "profile-updated:${row.id}")
-        // One screen: what only a PC can do is said here, not on a screen that isn't there.
-        if (detailHere && row.usable) {
+        UpdatedLine(row, "profile-updated:${row.id}")
+        if (row.usable) {
             for (step in row.pcOnly) Text("Needs a PC: $step", color = t.dim, fontSize = 13.sp)
             for (id in row.choices?.missing.orEmpty()) {
                 Text("$id: $NOT_IN_THIS_VERSION", color = t.dim, fontSize = 13.sp)
@@ -196,51 +186,10 @@ private fun ProfileRowView(
 
 /** When the profile last changed, on this device's clock. Nothing when it does not say. */
 @Composable
-private fun UpdatedLine(row: ProfileRow, size: Int, tag: String) {
+private fun UpdatedLine(row: ProfileRow, tag: String) {
     val now = remember { Instant.now() }
     val line = updatedLine(row.updatedAt, now, ZoneId.systemDefault())
-    if (line.isNotEmpty()) Text(line, color = LocalTokens.current.dim, fontSize = size.sp, modifier = Modifier.testTag(tag))
-}
-
-/** The second screen while the saved profiles are up: the one the controller is on. */
-@Composable
-fun CompanionProfile(model: SetupModel) {
-    val t = LocalTokens.current
-    val rows = (model.profiles as? ProfilesState.Listed)?.rows.orEmpty()
-    val row = rows.firstOrNull { it.id == model.focusedProfile }
-    Text("bootible", color = t.ink, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
-    if (row == null) {
-        Text(
-            "Your saved profiles are on the other screen.",
-            color = t.dim,
-            fontSize = 15.sp,
-            modifier = Modifier.testTag("companion-profile"),
-        )
-    } else {
-        Text(row.name, color = t.ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("companion-profile"))
-        Text(row.line, color = t.dim, fontSize = 15.sp, modifier = Modifier.testTag("companion-profile-line"))
-        UpdatedLine(row, 15, "companion-profile-updated")
-    }
-    val choices = row?.choices
-    LazyColumn(Modifier.fillMaxSize().padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        if (row != null && choices != null) profileDetail(model, row, choices)
-        signedInOn(model.signIns)
-    }
-}
-
-/** What a usable profile holds: its apps, what only a PC does, and what this version lacks. */
-private fun LazyListScope.profileDetail(model: SetupModel, row: ProfileRow, choices: AndroidChoices) {
-    val names = choices.apps.mapNotNull { model.catalog.app(it)?.name } + choices.storeApps.map { it.name }
-    item(key = "apps-title") { Text("APPS", color = LocalTokens.current.muted, fontFamily = Mono, fontSize = 12.sp) }
-    items(names) { Text(it, color = LocalTokens.current.ink, fontSize = 15.sp) }
-    if (row.pcOnly.isNotEmpty()) {
-        item(key = "pc-title") { SectionTitle("NEEDS A PC", "companion-needs-pc") }
-        items(row.pcOnly) { Text(it, color = LocalTokens.current.ink, fontSize = 15.sp) }
-    }
-    if (choices.missing.isNotEmpty()) {
-        item(key = "missing-title") { SectionTitle("NOT IN THIS VERSION OF BOOTIBLE", "companion-missing") }
-        items(choices.missing) { Text(it, color = LocalTokens.current.ink, fontSize = 15.sp) }
-    }
+    if (line.isNotEmpty()) Text(line, color = LocalTokens.current.dim, fontSize = 13.sp, modifier = Modifier.testTag(tag))
 }
 
 /** Everywhere the account is signed in. Nothing here is pressed: Sign out is this device's own. */

@@ -47,7 +47,6 @@ class SignInTest {
         // One screen: the QR code is here, beside the characters and Cancel.
         compose.onNodeWithTag("signin-qr").assertExists()
         compose.onNodeWithTag("signin-scan").assertExists()
-        compose.onNodeWithTag("qr-on-companion").assertDoesNotExist()
         compose.onNodeWithTag("signin-status").assertTextContains("Waiting for your phone")
         compose.onNodeWithTag("signin-cancel").assertExists()
         assertEquals(listOf("AYN Thor"), world.startedAs.toList())
@@ -60,7 +59,7 @@ class SignInTest {
         assertEquals(AccountToken("tok-1", "u@example.com"), world.kept)
         assertEquals(listOf("tok-1"), world.profilesAskedWith.toList())
         compose.onNodeWithTag("profiles-back").performClick()
-        compose.onNodeWithTag("app-list").assertExists()
+        compose.onNodeWithTag("step-title").assertTextContains("Sign in and saved profiles")
         compose.onNodeWithTag("saved-profiles").assertExists()
         compose.onNodeWithTag("use-saved-profile").assertDoesNotExist()
     }
@@ -125,9 +124,9 @@ class SignInTest {
         compose.onNodeWithTag("use-saved-profile").performClick()
         waitFor("signin-stopped", STOPPED_UNREACHABLE)
         compose.onNodeWithTag("signin-code").assertDoesNotExist()
-        compose.onNodeWithTag("signin-cancel").assertTextContains("Back to apps")
+        compose.onNodeWithTag("signin-cancel").assertTextContains("Back")
         compose.onNodeWithTag("signin-cancel").performClick()
-        compose.onNodeWithTag("app-list").assertExists()
+        compose.onNodeWithTag("step-title").assertTextContains("Sign in and saved profiles")
         compose.onNodeWithTag("use-saved-profile").assertExists()
     }
 
@@ -136,8 +135,8 @@ class SignInTest {
         compose.onNodeWithTag("use-saved-profile").performClick()
         waitFor("signin-code")
         compose.onNodeWithTag("signin-cancel").performClick()
-        compose.onNodeWithTag("app-list").assertExists()
-        compose.onNodeWithTag("app:obtainium").assertExists()
+        compose.onNodeWithTag("step-title").assertTextContains("Sign in and saved profiles")
+        compose.onNodeWithTag("use-saved-profile").assertExists()
         // The phone answering a code nobody is waiting on signs nothing in.
         world.linkAnswer = LinkAnswer.Approved("tok-late", null)
         Thread.sleep(4_000)

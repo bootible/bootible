@@ -28,6 +28,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -44,6 +45,7 @@ import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -54,20 +56,24 @@ import dev.bootible.android.core.AppStatus
 import dev.bootible.android.core.Backgrounds
 import dev.bootible.android.core.BackgroundsFix
 import dev.bootible.android.core.CatalogApp
+import dev.bootible.android.core.CatalogGroup
 import dev.bootible.android.core.Page
 import dev.bootible.android.core.Phase
 import dev.bootible.android.core.SelfUpdate
 import dev.bootible.android.core.Source
+import dev.bootible.android.core.Step
 import dev.bootible.android.core.runLine
 
-/** How many frames the app list keeps asking for the starting focus: about two seconds. */
+/** How many frames a page keeps asking for its starting focus: about two seconds. */
 private const val STARTING_FOCUS_FRAMES = 120
 
 val RowShape = RoundedCornerShape(8.dp)
 val PanelShape = RoundedCornerShape(12.dp)
 
-/** The controls screen: choosing apps, then their progress. `companion`: a
- *  second screen shows the full list, so this one keeps to the controls. */
+/** The screen with the pages: choosing, a page at a time, then the progress of
+ *  a run. `companion`: a second screen is up. While choosing it holds the account
+ *  and its saved profiles; in a run it shows the full list, so this one keeps to
+ *  the controls. */
 @Composable
 fun MainScreen(model: SetupModel, companion: Boolean, onAllowInstalls: () -> Unit, onChooseApk: (appId: String) -> Unit) {
     val t = LocalTokens.current
@@ -82,10 +88,11 @@ fun MainScreen(model: SetupModel, companion: Boolean, onAllowInstalls: () -> Uni
             .padding(horizontal = 24.dp, vertical = 16.dp),
     ) {
         when (model.phase) {
-            Phase.Choosing -> when (model.page) {
-                Page.SignIn -> SignInScreen(model, companion)
-                Page.Profiles -> ProfilesScreen(model, companion)
-                Page.Apps -> ChooseScreen(model, onAllowInstalls, onChooseApk)
+            // With a second screen the account is over there, so the pages stay up here.
+            Phase.Choosing -> when (if (companion) Page.Apps else model.page) {
+                Page.SignIn -> SignInScreen(model)
+                Page.Profiles -> ProfilesScreen(model)
+                Page.Apps -> ChooseScreen(model, companion, onAllowInstalls, onChooseApk)
             }
             Phase.Running -> ProgressScreen(model, compact = companion)
             Phase.Done ->
@@ -161,60 +168,65 @@ private fun SelfUpdateBar(model: SetupModel) {
     }
 }
 
+/**
+ * Choosing, a page at a time: the account and its saved profiles, each group of
+ * apps, the settings, the person's own projects, the pictures, and saving. Back and Next turn the
+ * page, as do the shoulder buttons from wherever the focus is; Install is on
+ * every page. `companion`: the second screen holds the account, so there is no
+ * page for it here.
+ */
 @Composable
-private fun ColumnScope.ChooseScreen(model: SetupModel, onAllowInstalls: () -> Unit, onChooseApk: (appId: String) -> Unit) {
+private fun ColumnScope.ChooseScreen(
+    model: SetupModel,
+    companion: Boolean,
+    onAllowInstalls: () -> Unit,
+    onChooseApk: (appId: String) -> Unit,
+) {
     val t = LocalTokens.current
+    val step = model.step
     val first = remember { FocusRequester() }
-    val firstId = model.catalog.apps.firstOrNull()?.id
+    // The page whose content has the focus. Kept by page, so focus that was on
+    // the page before this one is never taken for this one's.
+    var focusedPage by remember { mutableStateOf<String?>(null) }
+    // B goes back a page. On the first page it leaves bootible, as Back always has.
+    BackHandler(enabled = model.hasPreviousStep) { model.previousStep() }
     Header(model)
-    AccountBar(model)
     SelfUpdateBar(model)
     StoreReminder(model)
-    Spacer(Modifier.padding(top = 8.dp))
-    var listHasFocus by remember { mutableStateOf(false) }
-    LazyColumn(
-        modifier = Modifier
+    // The account's own page says these, and so does a second screen that holds it.
+    if (!companion && step != Step.Account) AccountLines(model)
+    StepHeading(model, step)
+    Column(
+        Modifier
             .weight(1f)
             .fillMaxWidth()
-            .onFocusChanged { listHasFocus = it.hasFocus }
-            .testTag("app-list"),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+            .onFocusChanged { focusedPage = if (it.hasFocus) step.key else null },
     ) {
-        for (group in model.catalog.groups) {
-            val layout = group.rows()
-            item(key = "group:${group.id}") {
-                Column(Modifier.padding(top = 16.dp, bottom = 4.dp)) {
-                    Text(group.label.uppercase(), color = t.muted, fontFamily = Mono, fontSize = 12.sp)
-                    for (note in group.notes) Text(note, color = t.dim, fontSize = 12.sp)
-                }
-            }
-            appRows(model, layout.rows, firstId, first, onChooseApk)
-            if (layout.brought.isNotEmpty()) {
-                item(key = "brought:${group.id}") {
-                    Text(
-                        "YOU BRING THE APK",
-                        color = t.muted,
-                        fontFamily = Mono,
-                        fontSize = 11.sp,
-                        modifier = Modifier
-                            .padding(start = 8.dp, top = 8.dp, bottom = 2.dp)
-                            .testTag("brought:${group.id}"),
-                    )
-                }
-                appRows(model, layout.brought, firstId, first, onChooseApk)
+        // Each page starts at its own top.
+        key(step.key) {
+            when (step) {
+                Step.Account -> AccountStep(model)
+                is Step.Group -> GroupStep(model, step.group, first, onChooseApk)
+                Step.Options -> OptionsStep(model, first)
+                Step.Device -> DeviceStep(model, first)
+                Step.Links -> LinksStep(model, first)
+                Step.Personalise -> PersonaliseStep(model, first)
+                Step.Save -> SaveStep(model, first)
             }
         }
     }
     // Touch mode gives nothing focus. The first press on the controller leaves
-    // touch mode: then the first app takes focus, unless a row already has it.
-    // The rows are laid out a frame after the screen, and Android gives the focus
-    // to the first button on it (the account's) when the window takes focus, so
-    // this asks again each frame until a row has it.
+    // touch mode: then the page's first control takes focus, unless something on
+    // the page already has it. The same on each turn of the page, so the
+    // controller is in the new page and not left on Back or Next. The rows are
+    // laid out a frame after the screen, and Android gives the focus to the
+    // first button on it when the window takes focus, so this asks again each
+    // frame until the page has it.
     val inputMode = LocalInputModeManager.current.inputMode
-    LaunchedEffect(inputMode) {
+    LaunchedEffect(inputMode, step.key) {
         if (inputMode != InputMode.Keyboard) return@LaunchedEffect
         var frames = 0
-        while (!listHasFocus && frames < STARTING_FOCUS_FRAMES) {
+        while (focusedPage != step.key && frames < STARTING_FOCUS_FRAMES) {
             runCatching { first.requestFocus() }
             withFrameNanos { }
             frames++
@@ -229,13 +241,21 @@ private fun ColumnScope.ChooseScreen(model: SetupModel, onAllowInstalls: () -> U
             modifier = Modifier.padding(top = 8.dp),
         )
     }
+    if (inputMode == InputMode.Keyboard) {
+        Text(
+            "L1 and R1 turn the page. B goes back a page.",
+            color = t.muted,
+            fontSize = 12.sp,
+            modifier = Modifier.padding(top = 8.dp).testTag("pad-hint"),
+        )
+    }
     Row(
         Modifier.fillMaxWidth().padding(top = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        SecondaryButton("Recommended", "choose-recommended") { model.chooseRecommended() }
-        SecondaryButton("Clear", "choose-none") { model.chooseNone() }
+        SecondaryButton("Back", "step-back", enabled = model.hasPreviousStep) { model.previousStep() }
+        SecondaryButton("Next", "step-next", enabled = model.hasNextStep) { model.nextStep() }
         Spacer(Modifier.weight(1f))
         Text("$n chosen", color = t.dim, fontFamily = Mono, fontSize = 13.sp, modifier = Modifier.testTag("chosen-count"))
         if (model.needsInstallPermission) {
@@ -248,6 +268,263 @@ private fun ColumnScope.ChooseScreen(model: SetupModel, onAllowInstalls: () -> U
             ) { model.start() }
         }
     }
+}
+
+/** Which page this is, and on a page of apps how many of its own are ticked,
+ *  with the two buttons that tick or untick that page. */
+@Composable
+private fun StepHeading(model: SetupModel, step: Step) {
+    val t = LocalTokens.current
+    Row(
+        Modifier.fillMaxWidth().padding(top = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                "PAGE ${model.stepNumber} OF ${model.steps.size}",
+                color = t.muted,
+                fontFamily = Mono,
+                fontSize = 12.sp,
+                modifier = Modifier.testTag("step-count"),
+            )
+            Text(
+                step.title,
+                color = t.ink,
+                fontSize = 22.sp,
+                fontWeight = FontWeight.ExtraBold,
+                modifier = Modifier
+                    .semantics {
+                        heading()
+                        liveRegion = LiveRegionMode.Polite
+                    }
+                    .testTag("step-title"),
+            )
+            if (step is Step.Group) {
+                Text(
+                    "${model.chosenIn(step.group)} of ${step.group.apps.size} on this page",
+                    color = t.dim,
+                    fontFamily = Mono,
+                    fontSize = 13.sp,
+                    modifier = Modifier.testTag("page-count"),
+                )
+            }
+        }
+        if (step is Step.Group) {
+            SecondaryButton("Recommended", "choose-recommended") { model.chooseRecommended(step.group) }
+            SecondaryButton("Clear", "choose-none") { model.chooseNone(step.group) }
+        }
+    }
+}
+
+/** On a page that is not the account's, with one screen: the profile in use and
+ *  anything the account has to say. */
+@Composable
+private fun AccountLines(model: SetupModel) {
+    val t = LocalTokens.current
+    model.loaded?.let {
+        Text("Using ${it.name}", color = t.dim, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp).testTag("using-profile"))
+    }
+    model.accountNote?.let {
+        Text(
+            it,
+            color = t.warning,
+            fontSize = 13.sp,
+            modifier = Modifier
+                .padding(top = 8.dp)
+                .semantics { liveRegion = LiveRegionMode.Polite }
+                .testTag("account-note"),
+        )
+    }
+}
+
+/** The account's page, with one screen: sign in, or who is signed in and the
+ *  way to the saved profiles. */
+@Composable
+private fun AccountStep(model: SetupModel) {
+    val t = LocalTokens.current
+    AccountBar(model)
+    Text(
+        "A saved profile ticks its apps on the pages that follow. Without one, press Next and choose your apps.",
+        color = t.dim,
+        fontSize = 13.sp,
+        modifier = Modifier.padding(top = 12.dp),
+    )
+}
+
+/** One group of apps. */
+@Composable
+private fun ColumnScope.GroupStep(
+    model: SetupModel,
+    group: CatalogGroup,
+    first: FocusRequester,
+    onChooseApk: (appId: String) -> Unit,
+) {
+    val t = LocalTokens.current
+    val layout = group.rows()
+    val firstId = (layout.rows + layout.brought).firstOrNull()?.id
+    for (note in group.notes) Text(note, color = t.dim, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+    LazyColumn(
+        modifier = Modifier
+            .weight(1f)
+            .fillMaxWidth()
+            .padding(top = 8.dp)
+            .testTag("app-list"),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        appRows(model, layout.rows, firstId, first, onChooseApk)
+        if (layout.brought.isNotEmpty()) {
+            item(key = "brought:${group.id}") {
+                Text(
+                    "YOU BRING THE APK",
+                    color = t.muted,
+                    fontFamily = Mono,
+                    fontSize = 11.sp,
+                    modifier = Modifier
+                        .padding(start = 8.dp, top = 8.dp, bottom = 2.dp)
+                        .testTag("brought:${group.id}"),
+                )
+            }
+            appRows(model, layout.brought, firstId, first, onChooseApk)
+        }
+    }
+}
+
+/** The person's own projects for Obtainium. An address is pasted, never typed. */
+@Composable
+private fun ColumnScope.LinksStep(model: SetupModel, first: FocusRequester) {
+    val t = LocalTokens.current
+    Text(
+        "Obtainium can install and follow any app that releases on GitHub or GitLab. " +
+            "Copy the project's address in your browser, then press Paste a link. Nothing is typed.",
+        color = t.dim,
+        fontSize = 13.sp,
+        modifier = Modifier.padding(top = 4.dp),
+    )
+    if (!model.obtainiumChosen) {
+        Text(
+            "Obtainium does this, and it isn't ticked." +
+                (model.obtainiumPage?.let { " Tick it on the $it page." } ?: ""),
+            color = t.warning,
+            fontSize = 13.sp,
+            modifier = Modifier.padding(top = 8.dp).testTag("links-need-obtainium"),
+        )
+    }
+    Row(Modifier.padding(top = 12.dp)) {
+        SecondaryButton("Paste a link", "link-paste", Modifier.focusRequester(first)) { model.pasteLink() }
+    }
+    model.linkNote?.let {
+        Text(
+            it,
+            color = t.warning,
+            fontSize = 13.sp,
+            modifier = Modifier
+                .padding(top = 8.dp)
+                .semantics { liveRegion = LiveRegionMode.Polite }
+                .testTag("link-note"),
+        )
+    }
+    LazyColumn(
+        modifier = Modifier
+            .weight(1f)
+            .fillMaxWidth()
+            .padding(top = 12.dp)
+            .testTag("link-list"),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        items(model.links, key = { "link:${it.url}" }) { link ->
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 56.dp)
+                    .border(1.dp, t.line, PanelShape)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("${link.author}/${link.name}", color = t.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Text(link.url, color = t.dim, fontSize = 13.sp)
+                }
+                SecondaryButton("Remove", "link-remove:${link.author}/${link.name}") { model.removeLink(link.url) }
+            }
+        }
+        if (model.links.isEmpty()) {
+            item(key = "links-empty") {
+                Text("No projects of your own yet.", color = t.dim, fontSize = 15.sp, modifier = Modifier.testTag("links-empty"))
+            }
+        }
+    }
+}
+
+/** A picture's file name, from where it was on the PC it was chosen on. */
+private fun pictureName(path: String): String = path.substringAfterLast('\\').substringAfterLast('/')
+
+/** Cocoon's two backgrounds, from the pictures the loaded profile keeps in the
+ *  account: what they are, the way to set them without a run, and how that went. */
+@Composable
+private fun ColumnScope.PersonaliseStep(model: SetupModel, first: FocusRequester) {
+    val t = LocalTokens.current
+    val profile = model.loaded
+    val choices = profile?.choices
+    Text(
+        "Cocoon's top and bottom screen backgrounds, from the pictures your saved profile keeps in your account.",
+        color = t.dim,
+        fontSize = 13.sp,
+        modifier = Modifier.padding(top = 4.dp),
+    )
+    when {
+        profile == null || choices == null -> Text(
+            "Load a saved profile to set its pictures here. Pictures are chosen in the bootible app on a PC.",
+            color = t.ink,
+            fontSize = 15.sp,
+            modifier = Modifier.padding(top = 12.dp).testTag("personalise-none"),
+        )
+        choices.cocoonTop.isEmpty() && choices.cocoonBottom.isEmpty() -> Text(
+            "${profile.name} has no pictures. Choose them in the bootible app on a PC, then save the profile.",
+            color = t.ink,
+            fontSize = 15.sp,
+            modifier = Modifier.padding(top = 12.dp).testTag("personalise-none"),
+        )
+        else -> {
+            for ((screen, path, tag) in listOf(
+                Triple("Top screen", choices.cocoonTop, "personalise-top"),
+                Triple("Bottom screen", choices.cocoonBottom, "personalise-bottom"),
+            )) {
+                Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(screen.uppercase(), color = t.muted, fontFamily = Mono, fontSize = 12.sp)
+                    Text(
+                        if (path.isEmpty()) "No picture" else pictureName(path),
+                        color = t.ink,
+                        fontSize = 15.sp,
+                        modifier = Modifier.testTag(tag),
+                    )
+                }
+            }
+            if (model.pictures == null) {
+                Text(
+                    "This device can't set these: your account doesn't keep them. " +
+                        "Open the profile in the bootible app on a PC and save it again, or set them from there.",
+                    color = t.warning,
+                    fontSize = 13.sp,
+                    modifier = Modifier.padding(top = 12.dp).testTag("personalise-not-kept"),
+                )
+            } else {
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    SecondaryButton("Set backgrounds now", "backgrounds-now", Modifier.focusRequester(first)) {
+                        model.setBackgroundsNow()
+                    }
+                    Text("They are also set when you press Install.", color = t.dim, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                }
+            }
+            BackgroundsPanel(model)
+        }
+    }
+    Spacer(Modifier.weight(1f))
 }
 
 /** Set in under the app's row it belongs to. */
@@ -381,9 +658,17 @@ private fun TickBox(checked: Boolean) {
     )
 }
 
-/** A setting that belongs to one app, under that app's row. */
+/** A setting that is on or off: one that belongs to an app, under that app's
+ *  row, or one of a page of settings, with a line saying what it does. */
 @Composable
-private fun SettingBox(label: String, checked: Boolean, tag: String, modifier: Modifier, onToggle: () -> Unit) {
+internal fun SettingBox(
+    label: String,
+    checked: Boolean,
+    tag: String,
+    modifier: Modifier,
+    desc: String? = null,
+    onToggle: () -> Unit,
+) {
     val t = LocalTokens.current
     Row(
         modifier
@@ -398,7 +683,10 @@ private fun SettingBox(label: String, checked: Boolean, tag: String, modifier: M
     ) {
         TickBox(checked)
         Spacer(Modifier.width(12.dp))
-        Text(label, color = t.ink, fontSize = 15.sp)
+        Column(Modifier.weight(1f)) {
+            Text(label, color = t.ink, fontSize = 15.sp)
+            desc?.let { Text(it, color = t.dim, fontSize = 13.sp) }
+        }
     }
 }
 
@@ -522,17 +810,24 @@ fun PrimaryButton(
 }
 
 @Composable
-fun SecondaryButton(text: String, tag: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+fun SecondaryButton(
+    text: String,
+    tag: String,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
     val t = LocalTokens.current
     OutlinedButton(
         onClick = onClick,
+        enabled = enabled,
         shape = RowShape,
         modifier = modifier
             .heightIn(min = 48.dp)
             .focusRing(RowShape)
-            .onButtonA(onClick)
+            .onButtonA { if (enabled) onClick() }
             .testTag(tag),
-    ) { Text(text, color = t.ink) }
+    ) { Text(text, color = if (enabled) t.ink else t.muted) }
 }
 
 @Composable
