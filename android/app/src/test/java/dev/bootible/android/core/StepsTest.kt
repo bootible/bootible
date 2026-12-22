@@ -11,11 +11,17 @@ class StepsTest {
     private val catalog = parseCatalog(File("src/main/assets/catalog.json").readText())
 
     @Test
-    fun oneScreenStartsWithTheAccountAndEndsWithProjectsAndPictures() {
+    fun oneScreenStartsWithTheAccountAndEndsWithSaving() {
         val steps = setupSteps(catalog, twoScreens = false)
         assertEquals(Step.Account, steps.first())
-        assertEquals(listOf(Step.Links, Step.Personalise), steps.takeLast(2))
-        assertEquals(catalog.groups.size + 3, steps.size)
+        // After the apps: the options, the device's settings, the person's own
+        // projects, the pictures, and saving.
+        assertEquals(
+            listOf(Step.Options, Step.Device, Step.Links, Step.Personalise, Step.Save),
+            steps.takeLast(5),
+        )
+        assertEquals(catalog.groups.size + 6, steps.size)
+        assertEquals("group:emulators", steps[steps.size - 6].key)
     }
 
     @Test
@@ -61,7 +67,7 @@ class StepsTest {
     fun everyPageIsKnownByItsOwnKey() {
         val keys = setupSteps(catalog, twoScreens = false).map { it.key }
         assertEquals(keys.size, keys.toSet().size)
-        assertTrue("account" in keys && "links" in keys && "personalise" in keys)
+        assertTrue(keys.containsAll(listOf("account", "options", "device", "links", "personalise", "save")))
     }
 
     @Test

@@ -7,6 +7,11 @@ import java.util.Locale
 import kotlinx.coroutines.delay
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.put
 
 /**
  * Signing in to a bootible account with nothing typed. The app starts a request
@@ -56,6 +61,62 @@ sealed interface Fetched<out T> {
     data object Failed : Fetched<Nothing>
 }
 
+/**
+ * A profile to keep in the account. With `expectVersion` it changes the profile
+ * the app loaded, and lands only if the account's copy is still at that version.
+ * Without, it adds a new one for `deviceId`.
+ */
+data class ProfileSave(
+    val id: String,
+    val name: String,
+    val ui: JsonObject,
+    val expectVersion: Int?,
+    val deviceId: String?,
+)
+
+/** What the server takes for a save. It sets the version and the time itself. */
+fun saveBody(save: ProfileSave): String = buildJsonObject {
+    put("name", save.name)
+    put("ui_json", save.ui.toString())
+    if (save.expectVersion != null) put("expect_version", save.expectVersion) else put("device_id", save.deviceId)
+}.toString()
+
+/** The version the server gave a saved profile. Null when its answer is not one. */
+fun parseSavedVersion(text: String): Int? =
+    runCatching { (Json.parseToJsonElement(text) as? JsonObject)?.get("version") as? JsonPrimitive }
+        .getOrNull()?.takeIf { !it.isString }?.intOrNull
+
+/** How a save went. */
+sealed interface Saved {
+    /** Kept, at this version. */
+    data class Ok(val version: Int) : Saved
+
+    /** The server did not take the token. */
+    data object SignedOut : Saved
+
+    /** The account's copy has changed since the app loaded it: nothing was replaced. */
+    data object Changed : Saved
+
+    /** The profile is no longer in the account. */
+    data object Gone : Saved
+
+    /** The server keeps no profile like this from a handheld. */
+    data object NotAllowed : Saved
+
+    /** The server could not be reached, or answered with something else. */
+    data object Failed : Saved
+}
+
+/** A save's answer, from the server's status and what it sent with it. */
+fun savedAnswer(status: Int, text: String?, changing: Boolean): Saved = when (status) {
+    in 200..299 -> text?.let(::parseSavedVersion)?.let { Saved.Ok(it) } ?: Saved.Failed
+    401 -> Saved.SignedOut
+    403 -> Saved.NotAllowed
+    404 -> Saved.Gone
+    409 -> if (changing) Saved.Changed else Saved.Failed
+    else -> Saved.Failed
+}
+
 /** The account server, as much of it as the app uses. */
 interface AccountApi {
     suspend fun startLink(device: String): StartAnswer
@@ -71,6 +132,9 @@ interface AccountApi {
 
     /** One saved profile with its choices. */
     suspend fun profile(token: String, id: String): Fetched<SavedProfile>
+
+    /** Keep a profile in the account. */
+    suspend fun saveProfile(token: String, save: ProfileSave): Saved
 
     /** Everywhere the account is signed in: browsers, PC apps and handhelds. */
     suspend fun signIns(token: String): Fetched<List<SignInRow>>

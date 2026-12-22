@@ -2,9 +2,9 @@ package dev.bootible.android.core
 
 /**
  * Choosing is paged like the PC app, one thing to a page: the account and its
- * saved profiles, each group of apps, the emulators, the person's own projects,
- * and the pictures. Decided here from the catalog so it is tested without a
- * device.
+ * saved profiles, each group of apps, the emulators, the options, the device's
+ * settings, the person's own projects, the pictures, and saving. Decided here
+ * from the catalog so it is tested without a device.
  */
 
 /** The group that gets its page after every other group of apps. */
@@ -30,6 +30,18 @@ sealed interface Step {
         override val title: String get() = group.label
     }
 
+    /** The dual-screen layouts and Android's child-process limit. */
+    data object Options : Step {
+        override val key = "options"
+        override val title = "Dual screen and Android options"
+    }
+
+    /** The controller, performance, fan and auto-rotate settings. */
+    data object Device : Step {
+        override val key = "device"
+        override val title = "Device settings"
+    }
+
     /** The person's own projects for Obtainium to follow. */
     data object Links : Step {
         override val key = "links"
@@ -41,6 +53,12 @@ sealed interface Step {
         override val key = "personalise"
         override val title = "Personalise"
     }
+
+    /** Keeping what was chosen in the account: over the loaded profile, or as a new one. */
+    data object Save : Step {
+        override val key = "save"
+        override val title = "Save your choices"
+    }
 }
 
 /**
@@ -51,8 +69,11 @@ fun setupSteps(catalog: Catalog, twoScreens: Boolean): List<Step> {
     val (emulators, others) = catalog.groups.partition { it.id == EMULATORS_GROUP }
     return listOfNotNull(Step.Account.takeUnless { twoScreens }) +
         (others + emulators).map { Step.Group(it) } +
+        Step.Options +
+        Step.Device +
         Step.Links +
-        Step.Personalise
+        Step.Personalise +
+        Step.Save
 }
 
 /** The page to be on once the pages have changed (a second screen came or went):

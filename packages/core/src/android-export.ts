@@ -11,6 +11,10 @@
  */
 import {
   type AndroidConfig,
+  AUTO_ROTATE_OPTIONS,
+  AYN_CONTROLLER_STYLES,
+  AYN_FAN_MODES,
+  AYN_PERFORMANCE_MODES,
   CHILD_PROCESS_APPS,
   DEFAULT_ANDROID_CONFIG,
   DUAL_SCREEN_APPS,
@@ -92,7 +96,24 @@ export interface AndroidExport {
   vendors: Record<string, { name: string; settingsPackage: string }>;
   vendorPageHosts: string[];
   obtainium: AndroidExportObtainium;
+  /** The choices of each device setting, in the order and by the names the PC
+   *  app shows them. */
+  settings: {
+    controllerStyle: AndroidExportOption[];
+    performance: AndroidExportOption[];
+    fan: AndroidExportOption[];
+    autoRotate: AndroidExportOption[];
+  };
 }
+
+/** One choice of a device setting. */
+export interface AndroidExportOption {
+  id: string;
+  label: string;
+}
+
+const options = (list: readonly AndroidExportOption[]): AndroidExportOption[] =>
+  list.map((o) => ({ id: o.id, label: o.label }));
 
 /** The export for this registry (every entry with an `adb_detect` block). */
 export function androidExport(registry: readonly DeviceEntry[]): AndroidExport {
@@ -135,6 +156,12 @@ export function androidExport(registry: readonly DeviceEntry[]): AndroidExport {
       app: OBTAINIUM_APP_ID,
       package: OBTAINIUM_PACKAGE,
       label: OBTAINIUM_SEED_LABEL,
+    },
+    settings: {
+      controllerStyle: options(AYN_CONTROLLER_STYLES),
+      performance: options(AYN_PERFORMANCE_MODES),
+      fan: options(AYN_FAN_MODES),
+      autoRotate: options(AUTO_ROTATE_OPTIONS),
     },
   };
 }

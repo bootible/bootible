@@ -175,10 +175,21 @@ Choosing is a run of pages (`core/Steps.kt`), in this order:
 
 1. **Sign in and saved profiles.**
 2. One page for each group of apps, in the catalogue's order, with the emulators after the rest.
-3. **More apps from GitHub or GitLab**: the person's own projects for Obtainium. An address is copied in the browser and added with **Paste a link**; nothing is typed.
-4. **Personalise**: the pictures the loaded profile keeps for Cocoon, with **Set backgrounds now**.
+3. **Dual screen and Android options**: the dual-screen layouts and Android's child-process limit, worded as in the PC app.
+4. **Device settings**: controller style, performance mode, fan mode and auto-rotate, one choice of each. The choices and their names come from the catalogue export (`settings`), so they are the PC app's.
+5. **More apps from GitHub or GitLab**: the person's own projects for Obtainium. An address is copied in the browser and added with **Paste a link**; nothing is typed.
+6. **Personalise**: the pictures the loaded profile keeps for Cocoon, with **Set backgrounds now**.
+7. **Save your choices**: **Save changes** puts what is on the pages in the loaded profile; under **Save as new** each offered name is a button that keeps them as a new profile.
 
-Still to build, each needing the handheld to save to the account: a page for the dual-screen and Android options, a page for device settings, and a last page to save the profile or make a new one.
+Android lets no installed app change what pages 3 and 4 hold, so both pages say that the settings are kept in the saved profile and set by the bootible app on a PC over the USB cable. They are chosen on the handheld so a profile saved from it carries them. After a run, the settings a loaded profile still needs a PC for are listed from what is on the pages at that moment, not from what the profile held when it was loaded.
+
+Saving from the pages:
+
+- A save sends the ticked apps, the two pages of settings, Obtainium's setting and the person's own projects. Every other key of the loaded profile is sent back as it arrived (`savedUi` in `core/Profile.kt`): the pictures, the person's own Play Store apps, the APK paths, apps this version of bootible does not have, and anything a newer bootible added.
+- The names offered for a new profile are the loaded profile's name with the device's after it, the device's name, and the device's name with the day. A name the account already uses gets a number.
+- A new profile is for the loaded profile's device, else for this device when bootible knows it. On a device bootible does not know, with no profile loaded, the page says a new profile can't be kept.
+- A device that is not signed in gets **Sign in** on the page in place of the save buttons.
+- When the server refuses the token for a save, the app asks for the profile list before it signs the device out: a server from before handhelds could save refuses a save the same way and still answers a read.
 
 - **Back** and **Next** turn the page. On a controller L1 and R1 do the same from wherever the focus is, and B goes back a page.
 - **Install** and the count of everything chosen are on every page. A page of apps also counts its own, and its **Recommended** and **Clear** act on that page only.

@@ -23,6 +23,8 @@ data class Catalog(
     val vendorPageHosts: List<String> = emptyList(),
     /** Obtainium in this catalog; null in one that does not name it. */
     val obtainium: ObtainiumInfo? = null,
+    /** The choices of each device setting, by the names the PC app shows. */
+    val settings: DeviceSettings = DeviceSettings(),
 ) {
     val apps: List<CatalogApp> get() = groups.flatMap { it.apps }
 
@@ -165,6 +167,19 @@ data class ObtainiumFollowed(
 )
 
 /** The export schema this app reads. */
+/** One choice of a device setting. */
+@Serializable
+data class SettingOption(val id: String, val label: String)
+
+/** The choices of each device setting, in the order they are shown. */
+@Serializable
+data class DeviceSettings(
+    val controllerStyle: List<SettingOption> = emptyList(),
+    val performance: List<SettingOption> = emptyList(),
+    val fan: List<SettingOption> = emptyList(),
+    val autoRotate: List<SettingOption> = emptyList(),
+)
+
 const val CATALOG_SCHEMA = 2
 
 private val catalogJson = Json {

@@ -13,6 +13,8 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
 /**
  * A profile saved from the bootible app on a PC, read from the person's account.
@@ -131,9 +133,39 @@ data class AndroidChoices(
     val picturesKept: Boolean
         get() = listOf(cocoonTop to cocoonTopFile, cocoonBottom to cocoonBottomFile)
             .all { (path, file) -> path.isEmpty() || file.isNotEmpty() }
+
+    /** Its settings, as the pages for them hold them. */
+    val options: Options
+        get() = Options(dualScreenPresets, liftChildProcessLimit, autoRotate, performance, fan, controllerStyle)
+
+    /** The same profile with other settings. */
+    fun with(options: Options): AndroidChoices = copy(
+        dualScreenPresets = options.dualScreenPresets,
+        liftChildProcessLimit = options.liftChildProcessLimit,
+        autoRotate = options.autoRotate,
+        performance = options.performance,
+        fan = options.fan,
+        controllerStyle = options.controllerStyle,
+    )
 }
 
-private const val UNCHANGED = "unchanged"
+/** The value of a setting that is left as the device has it. */
+const val UNCHANGED = "unchanged"
+
+/**
+ * The settings a profile keeps that Android lets no installed app change: the
+ * bootible app on a PC sets them over the cable. Chosen here so a profile saved
+ * from the handheld carries them. The defaults are core's (DEFAULT_ANDROID_CONFIG).
+ */
+data class Options(
+    val dualScreenPresets: Boolean = true,
+    val liftChildProcessLimit: Boolean = false,
+    /** "unchanged", "off" or "on". */
+    val autoRotate: String = "off",
+    val performance: String = UNCHANGED,
+    val fan: String = UNCHANGED,
+    val controllerStyle: String = UNCHANGED,
+)
 private val AUTO_ROTATE = listOf(UNCHANGED, "off", "on")
 private val PERFORMANCE = listOf(UNCHANGED, "standard", "medium", "high")
 private val FAN = listOf(UNCHANGED, "quiet", "smart", "sports")
@@ -299,6 +331,70 @@ fun obtainiumHandover(apps: List<CatalogApp>, links: List<RepoLink>, abis: List<
         )
     }
     return list
+}
+
+/**
+ * A profile's choices as the account keeps them, for a save from this device.
+ * `base` is what the profile held when it was loaded (nothing for a new one):
+ * every key this app does not set stays as it was, so the pictures, the person's
+ * own Play Store apps and anything a newer bootible added are not lost. `apps`
+ * are the ticked ones in the catalog's order; `missing` are the apps the profile
+ * names that this catalog does not have, which stay in it.
+ */
+fun savedUi(
+    base: JsonObject?,
+    apps: List<String>,
+    missing: List<String>,
+    options: Options,
+    obtainiumSeed: Boolean,
+    links: List<RepoLink>,
+): JsonObject {
+    val was = base ?: JsonObject(emptyMap())
+    val ayn = buildJsonObject {
+        (was["ayn"] as? JsonObject)?.forEach { (key, value) -> put(key, value) }
+        put("performance", options.performance)
+        put("fan", options.fan)
+        put("controllerStyle", options.controllerStyle)
+    }
+    val obtainium = buildJsonObject {
+        (was["obtainium"] as? JsonObject)?.forEach { (key, value) -> put(key, value) }
+        put("seed", obtainiumSeed)
+        put("links", JsonArray(links.map { JsonPrimitive(it.url) }))
+    }
+    return buildJsonObject {
+        was.forEach { (key, value) -> put(key, value) }
+        put("apps", JsonArray((apps + missing).distinct().map { JsonPrimitive(it) }))
+        put("dualScreenPresets", options.dualScreenPresets)
+        put("liftChildProcessLimit", options.liftChildProcessLimit)
+        put("autoRotate", options.autoRotate)
+        put("ayn", ayn)
+        put("obtainium", obtainium)
+    }
+}
+
+/** How many names a new profile is offered. */
+private const val NAMES_OFFERED = 3
+
+/**
+ * Names for a new profile, so none is typed: the loaded profile's name with the
+ * device's after it, the device's name, and the device's name with the day.
+ * A name the account already uses gets a number after it.
+ */
+fun suggestNames(loaded: String?, device: String, taken: Collection<String>, day: String): List<String> {
+    val used = taken.map { it.trim().lowercase() }.toMutableSet()
+    val free = { name: String ->
+        var candidate = name
+        var n = 2
+        while (candidate.lowercase() in used) candidate = "$name (${n++})"
+        used += candidate.lowercase()
+        candidate
+    }
+    val wanted = listOfNotNull(
+        loaded?.takeIf { it.isNotBlank() && !it.contains(device, ignoreCase = true) }?.let { "$it ($device)" },
+        device,
+        "$device, $day",
+    )
+    return wanted.map { cleanName(it) }.filter { it.isNotEmpty() }.distinct().take(NAMES_OFFERED).map(free)
 }
 
 /** The id the lists know one of the person's own Play Store apps by. */

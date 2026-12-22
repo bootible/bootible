@@ -18,8 +18,10 @@ import dev.bootible.android.core.KeptFile
 import dev.bootible.android.core.LinkAnswer
 import dev.bootible.android.core.LinkStart
 import dev.bootible.android.core.PendingStoreApps
+import dev.bootible.android.core.ProfileSave
 import dev.bootible.android.core.ProfileSummary
 import dev.bootible.android.core.Resolution
+import dev.bootible.android.core.Saved
 import dev.bootible.android.core.SavedProfile
 import dev.bootible.android.core.SignInRow
 import dev.bootible.android.core.StartAnswer
@@ -69,6 +71,11 @@ class FakeWorld(
     var profileList: Fetched<List<ProfileSummary>> = Fetched.Ok(emptyList())
     @Volatile
     var savedProfiles: Map<String, Fetched<SavedProfile>> = emptyMap()
+    /** The saves the app sent, and what the account says to each: by default it
+     *  keeps it at the next version. */
+    val saves = mutableListOf<ProfileSave>()
+    @Volatile
+    var saveAnswer: (ProfileSave) -> Saved = { Saved.Ok((it.expectVersion ?: 0) + 1) }
     /** Files on the device, by address: what each says it is, null when it is
      *  no Android app. An address not here can't be opened. */
     val files = ConcurrentHashMap<String, ArchiveInfo>()
@@ -155,6 +162,11 @@ class FakeWorld(
 
                 override suspend fun profile(token: String, id: String): Fetched<SavedProfile> =
                     savedProfiles[id] ?: Fetched.Failed
+
+                override suspend fun saveProfile(token: String, save: ProfileSave): Saved {
+                    saves += save
+                    return saveAnswer(save)
+                }
 
                 override suspend fun signIns(token: String): Fetched<List<SignInRow>> = signIns
 

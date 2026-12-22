@@ -3,6 +3,9 @@ package dev.bootible.android.core
 import java.time.Instant
 import java.time.ZoneId
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -41,6 +44,8 @@ class AccountTest {
             override suspend fun profiles(token: String): Fetched<List<ProfileSummary>> = Fetched.Failed
 
             override suspend fun profile(token: String, id: String): Fetched<SavedProfile> = Fetched.Failed
+
+            override suspend fun saveProfile(token: String, save: ProfileSave): Saved = Saved.Failed
 
             override suspend fun signIns(token: String): Fetched<List<SignInRow>> = Fetched.Failed
 
@@ -251,5 +256,35 @@ class AccountTest {
         assertEquals("Last used today", lastUsedLine("2026-12-21T09:00:00.000Z", now, auckland))
         assertEquals("", lastUsedLine("", now, auckland))
         assertEquals("", lastUsedLine("last week", now, auckland))
+    }
+
+    @Test
+    fun aSaveSendsTheNameTheChoicesAndTheVersionItLoaded() {
+        val ui = Json.parseToJsonElement("""{"apps":["obtainium"],"ayn":{"fan":"quiet"}}""") as JsonObject
+        val change = Json.parseToJsonElement(saveBody(ProfileSave("p", "Thor", ui, 3, "ayn-thor"))) as JsonObject
+        // The server keeps the device and sets the version and the time itself.
+        assertEquals(setOf("name", "ui_json", "expect_version"), change.keys)
+        assertEquals(JsonPrimitive("Thor"), change["name"])
+        assertEquals(JsonPrimitive(3), change["expect_version"])
+        assertEquals(ui, Json.parseToJsonElement((change["ui_json"] as JsonPrimitive).content))
+
+        val fresh = Json.parseToJsonElement(saveBody(ProfileSave("n", "Thor", ui, null, "ayn-thor"))) as JsonObject
+        assertEquals(setOf("name", "ui_json", "device_id"), fresh.keys)
+        assertEquals(JsonPrimitive("ayn-thor"), fresh["device_id"])
+    }
+
+    @Test
+    fun readsWhatTheServerSaysToASave() {
+        assertEquals(Saved.Ok(4), savedAnswer(200, """{"ok":true,"version":4}""", changing = true))
+        assertEquals(Saved.Failed, savedAnswer(200, "<html>", changing = true))
+        assertEquals(Saved.Failed, savedAnswer(200, """{"ok":true,"version":"4"}""", changing = true))
+        assertEquals(Saved.SignedOut, savedAnswer(401, null, changing = true))
+        assertEquals(Saved.NotAllowed, savedAnswer(403, null, changing = true))
+        assertEquals(Saved.Gone, savedAnswer(404, null, changing = true))
+        // The account's copy moved on. For a new profile the same status is an id
+        // already in use, which only trying again can fix.
+        assertEquals(Saved.Changed, savedAnswer(409, null, changing = true))
+        assertEquals(Saved.Failed, savedAnswer(409, null, changing = false))
+        assertEquals(Saved.Failed, savedAnswer(500, null, changing = true))
     }
 }

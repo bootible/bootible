@@ -170,7 +170,7 @@ private fun SelfUpdateBar(model: SetupModel) {
 
 /**
  * Choosing, a page at a time: the account and its saved profiles, each group of
- * apps, the person's own projects, and the pictures. Back and Next turn the
+ * apps, the settings, the person's own projects, the pictures, and saving. Back and Next turn the
  * page, as do the shoulder buttons from wherever the focus is; Install is on
  * every page. `companion`: the second screen holds the account, so there is no
  * page for it here.
@@ -207,8 +207,11 @@ private fun ColumnScope.ChooseScreen(
             when (step) {
                 Step.Account -> AccountStep(model)
                 is Step.Group -> GroupStep(model, step.group, first, onChooseApk)
+                Step.Options -> OptionsStep(model, first)
+                Step.Device -> DeviceStep(model, first)
                 Step.Links -> LinksStep(model, first)
                 Step.Personalise -> PersonaliseStep(model, first)
+                Step.Save -> SaveStep(model, first)
             }
         }
     }
@@ -655,9 +658,17 @@ private fun TickBox(checked: Boolean) {
     )
 }
 
-/** A setting that belongs to one app, under that app's row. */
+/** A setting that is on or off: one that belongs to an app, under that app's
+ *  row, or one of a page of settings, with a line saying what it does. */
 @Composable
-private fun SettingBox(label: String, checked: Boolean, tag: String, modifier: Modifier, onToggle: () -> Unit) {
+internal fun SettingBox(
+    label: String,
+    checked: Boolean,
+    tag: String,
+    modifier: Modifier,
+    desc: String? = null,
+    onToggle: () -> Unit,
+) {
     val t = LocalTokens.current
     Row(
         modifier
@@ -672,7 +683,10 @@ private fun SettingBox(label: String, checked: Boolean, tag: String, modifier: M
     ) {
         TickBox(checked)
         Spacer(Modifier.width(12.dp))
-        Text(label, color = t.ink, fontSize = 15.sp)
+        Column(Modifier.weight(1f)) {
+            Text(label, color = t.ink, fontSize = 15.sp)
+            desc?.let { Text(it, color = t.dim, fontSize = 13.sp) }
+        }
     }
 }
 

@@ -72,6 +72,8 @@ class CocoonTest {
 
         override suspend fun profile(token: String, id: String): Fetched<SavedProfile> = Fetched.Failed
 
+        override suspend fun saveProfile(token: String, save: ProfileSave): Saved = Saved.Failed
+
         override suspend fun signIns(token: String): Fetched<List<SignInRow>> = Fetched.Failed
 
         override suspend fun takeFiles(link: LinkStart): Taken? = null

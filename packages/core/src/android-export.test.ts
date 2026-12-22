@@ -50,6 +50,18 @@ describe("androidExport", () => {
     expect(out.vendors.ayn?.settingsPackage).toBe("com.odin.settings");
   });
 
+  it("carries the device settings' choices by the PC app's names", () => {
+    expect(out.settings.performance.map((o) => o.id)).toEqual([
+      "unchanged",
+      "standard",
+      "medium",
+      "high",
+    ]);
+    expect(out.settings.fan.find((o) => o.id === "sports")?.label).toBe("Sport");
+    expect(out.settings.controllerStyle[0]).toEqual({ id: "unchanged", label: "Leave as is" });
+    expect(out.settings.autoRotate.map((o) => o.id)).toEqual(["unchanged", "off", "on"]);
+  });
+
   it("is what the Android app has committed (run `npm run export:android`)", () => {
     const committed = readFileSync(`${root}${ANDROID_EXPORT_PATH}`, "utf8").replace(/\r\n/g, "\n");
     expect(committed).toBe(androidExportText(registry));

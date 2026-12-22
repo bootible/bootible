@@ -30,6 +30,11 @@ import dev.bootible.android.core.SignInState
 import dev.bootible.android.core.Source
 import dev.bootible.android.core.Step
 import dev.bootible.android.core.ObtainiumApp
+import dev.bootible.android.core.Options
+import dev.bootible.android.core.ProfileSave
+import dev.bootible.android.core.Saved
+import dev.bootible.android.core.savedUi
+import dev.bootible.android.core.suggestNames
 import dev.bootible.android.core.asCatalogApp
 import dev.bootible.android.core.collectFiles
 import dev.bootible.android.core.identifyDevice
@@ -53,6 +58,11 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import java.util.UUID
+import kotlinx.serialization.json.JsonObject
 
 /** Said after a sign-out the server never heard, so the person can end it from their account. */
 private const val SIGNED_OUT_HERE_ONLY =
@@ -68,6 +78,30 @@ const val FILES_NOT_SENT = "Your phone sent no saved files, so your backgrounds 
 const val NEEDS_PC = "Needs the bootible app on a PC"
 const val NOT_IN_THIS_VERSION = "Not in this version of bootible. Update the app."
 
+const val SAVE_FAILED = "Couldn't save. Check the Wi-Fi, then try again."
+const val SAVE_GONE = "This profile is no longer in your account. Pick a name to save your choices as a new one."
+const val SAVE_NOT_ALLOWED = "Only profiles for Android handhelds can be saved from here."
+const val LOAD_NEWER_FAILED = "Couldn't load the newer one. Check the Wi-Fi, then try again."
+
+/** The day in a suggested name: "23 Dec". */
+private val NAME_DAY = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
+
+/** Where keeping the choices in the account stands. */
+sealed interface SaveState {
+    data object Idle : SaveState
+
+    /** Talking to the account: what it is doing, in words. */
+    data class Working(val text: String) : SaveState
+
+    /** Kept under this name, and nothing chosen has changed since. */
+    data class Kept(val name: String) : SaveState
+
+    /** The account's copy changed on another device after it was loaded here. */
+    data object Conflict : SaveState
+
+    data class Problem(val text: String) : SaveState
+}
+
 /** A saved profile as the list shows it. */
 data class ProfileRow(
     val id: String,
@@ -79,6 +113,8 @@ data class ProfileRow(
     val pcOnly: List<String>,
     /** When it last changed, in the server's milliseconds; 0 when the list does not say. */
     val updatedAt: Long = 0,
+    /** The profile as the account holds it; null when it could not be read. */
+    val saved: SavedProfile? = null,
 ) {
     val usable: Boolean get() = fit?.usable == true && choices != null
 
@@ -272,12 +308,16 @@ class SetupModel(private val graph: Graph) : ViewModel() {
             links.any { it.url.equals(link.url, ignoreCase = true) } -> "${link.author}/${link.name} is already in the list."
             else -> null
         }
-        if (link != null && linkNote == null) links = links + link
+        if (link != null && linkNote == null) {
+            links = links + link
+            edited()
+        }
     }
 
     fun removeLink(url: String) {
         links = links.filterNot { it.url == url }
         linkNote = null
+        edited()
     }
 
     /** Obtainium is one of the chosen apps, so it is there to follow the projects. */
@@ -421,7 +461,7 @@ class SetupModel(private val graph: Graph) : ViewModel() {
     private fun row(profile: SavedProfile, updatedAt: Long): ProfileRow {
         val fit = profileFit(profile.deviceId, catalog, device)
         val choices = if (fit.usable) readChoices(profile.ui, catalog) else null
-        return ProfileRow(profile.id, profile.name, fit, choices, choices?.let { needsPc(it, catalog) }.orEmpty(), updatedAt)
+        return ProfileRow(profile.id, profile.name, fit, choices, choices?.let { needsPc(it, catalog) }.orEmpty(), updatedAt, profile)
     }
 
     /** The account ended this device's sign-in: say so, and offer the QR code again. */
@@ -445,14 +485,21 @@ class SetupModel(private val graph: Graph) : ViewModel() {
     fun loadProfile(id: String) {
         val row = (profiles as? ProfilesState.Listed)?.rows?.firstOrNull { it.id == id } ?: return
         val choices = row.choices?.takeIf { row.usable } ?: return
+        use(row, choices)
+        page = Page.Apps
+    }
+
+    /** Make a profile's choices the ones on the pages. */
+    private fun use(row: ProfileRow, choices: AndroidChoices) {
         loaded = row
         ownStore = choices.storeApps.map { it.asCatalogApp() }
         links = choices.obtainiumLinks
         linkNote = null
         seedObtainium = choices.obtainiumSeed
+        options = choices.options
         backgrounds = null
         choose(choices.apps.toSet())
-        page = Page.Apps
+        saveState = SaveState.Idle
     }
 
     /** Stop using the loaded profile. The ticks stay; what was only in the profile goes. */
@@ -462,16 +509,144 @@ class SetupModel(private val graph: Graph) : ViewModel() {
         links = emptyList()
         linkNote = null
         backgrounds = null
+        saveState = SaveState.Idle
         keepPending(storePending intersect selected)
+    }
+
+    /** The settings a saved profile carries for the bootible app on a PC to set. */
+    var options by mutableStateOf(Options())
+        private set
+
+    fun change(options: Options) {
+        if (phase != Phase.Choosing) return
+        this.options = options
+        edited()
+    }
+
+    /** The chosen apps that need Android's child-process limit off, whatever its tick says. */
+    val childProcessNeededBy: List<String>
+        get() = catalog.apps.filter { it.id in selected && it.id in catalog.childProcessApps }.map { it.name }
+
+    /** The ticked apps, in the catalog's order. */
+    private val tickedIds: List<String> get() = catalog.apps.filter { it.id in selected }.map { it.id }
+
+    /** A profile's choices as they stand on the pages now. */
+    private fun current(base: AndroidChoices): AndroidChoices =
+        base.with(options).copy(apps = tickedIds, obtainiumSeed = seedObtainium, obtainiumLinks = links)
+
+    var saveState by mutableStateOf<SaveState>(SaveState.Idle)
+        private set
+
+    private var saveJob: Job? = null
+
+    /** Something chosen changed, so what was saved is no longer what is on the pages. */
+    private fun edited() {
+        if (saveState is SaveState.Kept) saveState = SaveState.Idle
+    }
+
+    val signedIn: Boolean get() = accountState is SignInState.SignedIn
+
+    /** The loaded profile, when changes can be saved over it. */
+    val savable: ProfileRow? get() = loaded?.takeIf { it.usable && it.saved != null }
+
+    /** The device a new profile is for: the loaded profile's, else this one when bootible knows it. */
+    private val newDeviceId: String? get() = savable?.saved?.deviceId ?: device?.id
+
+    val canSaveNew: Boolean get() = newDeviceId != null
+
+    /** Names offered for a new profile: none the account already uses, as far as its list was read. */
+    val newNames: List<String>
+        get() = suggestNames(
+            loaded?.name,
+            deviceName,
+            (profiles as? ProfilesState.Listed)?.rows?.map { it.name }.orEmpty(),
+            LocalDate.now().format(NAME_DAY),
+        )
+
+    private fun uiNow(base: JsonObject?): JsonObject =
+        savedUi(base, tickedIds, loaded?.choices?.missing.orEmpty(), options, seedObtainium, links)
+
+    /** Put the choices in the loaded profile, if the account's copy is still the one loaded. */
+    fun saveChanges() {
+        val was = savable?.saved ?: return
+        save(ProfileSave(was.id, was.name, uiNow(was.ui), was.version, null), was.deviceId)
+    }
+
+    /** Keep the choices as a new profile under one of the offered names. */
+    fun saveAsNew(name: String) {
+        val deviceId = newDeviceId ?: return
+        save(ProfileSave(UUID.randomUUID().toString(), name, uiNow(savable?.saved?.ui), null, deviceId), deviceId)
+    }
+
+    private fun save(save: ProfileSave, deviceId: String?) {
+        val token = graph.tokens.load() ?: return
+        if (phase != Phase.Choosing || saveState is SaveState.Working) return
+        saveState = SaveState.Working("Saving")
+        saveJob = viewModelScope.launch {
+            when (val answer = graph.account.saveProfile(token.token, save)) {
+                is Saved.Ok -> {
+                    showSaved(row(SavedProfile(save.id, save.name, deviceId, answer.version, save.ui), System.currentTimeMillis()))
+                    saveState = SaveState.Kept(save.name)
+                }
+                Saved.Changed -> saveState = SaveState.Conflict
+                Saved.Gone -> saveState = SaveState.Problem(SAVE_GONE)
+                Saved.NotAllowed -> saveState = SaveState.Problem(SAVE_NOT_ALLOWED)
+                Saved.Failed -> saveState = SaveState.Problem(SAVE_FAILED)
+                // A server from before handhelds could save refuses the same way, so
+                // ask it something it has always answered before signing out here.
+                Saved.SignedOut ->
+                    if (graph.account.profiles(token.token) == Fetched.SignedOut) {
+                        saveState = SaveState.Idle
+                        signedOutElsewhere()
+                    } else {
+                        saveState = SaveState.Problem(SAVE_FAILED)
+                    }
+            }
+        }
+    }
+
+    /** The profile in use is this one now, and the list of saved profiles has it first. */
+    private fun showSaved(row: ProfileRow) {
+        loaded = row
+        (profiles as? ProfilesState.Listed)?.let { listed ->
+            profiles = ProfilesState.Listed(listOf(row) + listed.rows.filterNot { it.id == row.id })
+        }
+    }
+
+    /** After a save found the account's copy changed: take that copy's choices. */
+    fun loadNewer() {
+        val id = loaded?.id ?: return
+        val token = graph.tokens.load() ?: return
+        if (saveState != SaveState.Conflict) return
+        saveState = SaveState.Working("Loading the newer one")
+        saveJob = viewModelScope.launch {
+            when (val one = graph.account.profile(token.token, id)) {
+                Fetched.SignedOut -> {
+                    saveState = SaveState.Idle
+                    signedOutElsewhere()
+                }
+                Fetched.Failed -> saveState = SaveState.Problem(LOAD_NEWER_FAILED)
+                is Fetched.Ok -> {
+                    val row = row(one.value, System.currentTimeMillis())
+                    val choices = row.choices?.takeIf { row.usable }
+                    if (choices == null) {
+                        saveState = SaveState.Problem(LOAD_NEWER_FAILED)
+                    } else {
+                        use(row, choices)
+                        showSaved(row)
+                    }
+                }
+            }
+        }
     }
 
     /** What a run leaves out of the loaded profile: the PC's steps, and apps this
      *  version of bootible does not have. */
     val leftovers: List<Leftover>
         get() {
-            val row = loaded ?: return emptyList()
-            return row.pcOnly.map { Leftover("pc:$it", it, NEEDS_PC) } +
-                row.choices?.missing.orEmpty().map { Leftover("missing:$it", it, NOT_IN_THIS_VERSION) }
+            val choices = loaded?.choices ?: return emptyList()
+            return needsPc(current(choices), catalog).map { Leftover("pc:$it", it, NEEDS_PC) } +
+                choices.missing.map { Leftover("missing:$it", it, NOT_IN_THIS_VERSION) }
         }
 
     /** Leave the sign-in page. A code still waiting is dropped: it runs out by
@@ -603,12 +778,14 @@ class SetupModel(private val graph: Graph) : ViewModel() {
     /** Unticking an app takes the apps under it off too. */
     private fun choose(ids: Set<String>) {
         val settled = catalog.settle(ids)
+        if (settled != selected) edited()
         selected = settled
         keepPending(storePending intersect (settled + ownStore.map { it.id }))
     }
 
     fun toggleObtainiumSeed() {
         seedObtainium = !seedObtainium
+        edited()
     }
 
     /** What Obtainium is handed once a run is over: the apps chosen for it that

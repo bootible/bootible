@@ -190,4 +190,75 @@ class ProfileTest {
         assertEquals("Updated today at 11:00 am", updatedLine(at("2026-12-22T22:00:00Z"), now, auckland))
         assertEquals("", updatedLine(0, now, auckland))
     }
+
+    @Test
+    fun aSaveKeepsWhatAProfileMeansAndWhatThisAppDoesNotSet() {
+        val set = setOf("apps", "dualScreenPresets", "liftChildProcessLimit", "autoRotate", "ayn", "obtainium")
+        for (case in cases) {
+            val ui = case.ui as JsonObject
+            val was = readChoices(ui, catalog)
+            val saved = savedUi(ui, was.apps, was.missing, was.options, was.obtainiumSeed, was.obtainiumLinks)
+            assertEquals("${case.what}: read back", was, readChoices(saved, catalog))
+            for (key in ui.keys - set) assertEquals("${case.what}: $key is kept", ui[key], saved[key])
+        }
+    }
+
+    @Test
+    fun aSaveCarriesWhatWasChangedOnTheDevice() {
+        val ui = cases.first { it.what.startsWith("every setting") }.ui as JsonObject
+        val was = readChoices(ui, catalog)
+        val options = Options(
+            dualScreenPresets = false,
+            liftChildProcessLimit = false,
+            autoRotate = "unchanged",
+            performance = "standard",
+            fan = "quiet",
+            controllerStyle = "xbox",
+        )
+        val link = parseRepoLink("github.com/new/project")!!
+        val saved = savedUi(ui, listOf("obtainium"), was.missing, options, obtainiumSeed = false, links = listOf(link))
+        val now = readChoices(saved, catalog)
+        assertEquals(listOf("obtainium"), now.apps)
+        // An app this catalog lacks is still the profile's.
+        assertTrue(was.missing.isNotEmpty())
+        assertEquals(was.missing, now.missing)
+        assertEquals(options, now.options)
+        assertFalse(now.obtainiumSeed)
+        assertEquals(listOf(link), now.obtainiumLinks)
+        // What the handheld has no page for stays as the PC saved it.
+        assertEquals(was.storeApps, now.storeApps)
+        assertEquals(was.cocoonTop, now.cocoonTop)
+        assertEquals(ui["apkFiles"], saved["apkFiles"])
+        assertNotNull(ui["somethingANewerBootibleAdded"])
+        assertEquals(ui["somethingANewerBootibleAdded"], saved["somethingANewerBootibleAdded"])
+    }
+
+    @Test
+    fun aNewProfileHoldsOnlyWhatWasChosen() {
+        val saved = savedUi(null, listOf("obtainium"), emptyList(), Options(), obtainiumSeed = true, links = emptyList())
+        val now = readChoices(saved, catalog)
+        assertEquals(listOf("obtainium"), now.apps)
+        assertEquals(Options(), now.options)
+        assertEquals(emptyList<StoreApp>(), now.storeApps)
+        // The settings a profile starts with are the PC app's own.
+        assertEquals(readChoices(JsonObject(emptyMap()), catalog).options, Options())
+    }
+
+    @Test
+    fun offersNamesForANewProfileSoNoneIsTyped() {
+        assertEquals(
+            listOf("Thor main (AYN Thor)", "AYN Thor", "AYN Thor, 23 Dec"),
+            suggestNames("Thor main", "AYN Thor", emptyList(), "23 Dec"),
+        )
+        assertEquals(listOf("AYN Thor", "AYN Thor, 23 Dec"), suggestNames(null, "AYN Thor", emptyList(), "23 Dec"))
+        // A name the account uses gets a number, however it is spelled there.
+        assertEquals(
+            listOf("AYN Thor (2)", "AYN Thor, 23 Dec"),
+            suggestNames("AYN Thor", "AYN Thor", listOf("ayn thor "), "23 Dec"),
+        )
+        assertEquals(
+            "AYN Thor (3)",
+            suggestNames(null, "AYN Thor", listOf("AYN Thor", "AYN Thor (2)"), "23 Dec").first(),
+        )
+    }
 }
