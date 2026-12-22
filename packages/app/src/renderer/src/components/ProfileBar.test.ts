@@ -123,13 +123,32 @@ describe("ProfileBar", () => {
     expect(bar.querySelector("[data-action=update]")).not.toBeNull();
   });
 
-  it("update overwrites the profile selected in the picker", () => {
-    const h = handlers();
-    const bar = ProfileBar({ profiles, mode: "save", ...h });
+  const updatePicked = (h: ReturnType<typeof handlers>, loadedName?: string) => {
+    const bar = ProfileBar({ profiles, mode: "save", loadedName, ...h });
+    document.body.append(bar);
     const sel = get<HTMLSelectElement>(bar, "[data-field=select]");
     sel.value = "Beta";
+    fire(sel, "change");
     get<HTMLButtonElement>(bar, "[data-action=update]").click();
-    expect(h.onUpdate).toHaveBeenCalledWith("Beta");
+    return get<HTMLDialogElement>(document.body, "dialog");
+  };
+
+  it("update asks before it replaces a profile that was never loaded", async () => {
+    const h = handlers();
+    const dialog = updatePicked(h);
+    expect(h.onUpdate).not.toHaveBeenCalled();
+    expect(dialog.textContent).toContain("Replace this profile?");
+    expect(dialog.textContent).toContain("“Beta” is not loaded");
+    get<HTMLButtonElement>(dialog, "[data-action=confirm]").click();
+    await vi.waitFor(() => expect(h.onUpdate).toHaveBeenCalledWith("Beta"));
+  });
+
+  it("update leaves the picked profile alone when the answer is no", async () => {
+    const h = handlers();
+    const dialog = updatePicked(h, "Alpha");
+    get<HTMLButtonElement>(dialog, "[data-action=cancel]").click();
+    await vi.waitFor(() => expect(document.body.querySelector("dialog")).toBeNull());
+    expect(h.onUpdate).not.toHaveBeenCalled();
   });
 
   it("renders model and family profiles in separate labelled optgroups", () => {

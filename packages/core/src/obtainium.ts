@@ -21,7 +21,7 @@ export const OBTAINIUM_APP_ID = "obtainium";
 /** The one setting on Obtainium's row, in every bootible app. */
 export const OBTAINIUM_SEED_LABEL = "Manage all GitHub and GitLab apps with Obtainium";
 export const OBTAINIUM_SEED_DESC =
-  "Gives Obtainium the list of every app you pick that comes from GitHub or GitLab, so it keeps them up to date. You tap Continue once on the device.";
+  "Gives Obtainium the list of every app you pick that comes from GitHub or GitLab. Obtainium installs them and keeps them up to date, so bootible installs only Obtainium and the rest. You tap Continue once on the device, then install each app from Obtainium's list.";
 
 /** What stands for the device's processor type in a follow, until it is known. */
 const ABI_SLOT = "{abi}";
@@ -167,6 +167,18 @@ export function obtainiumApps(
     });
   }
   return apps;
+}
+
+/** True when Obtainium installs the chosen apps it can follow, so bootible
+ *  leaves them to it: its setting is on, and it is picked or on the device. */
+export function obtainiumInstalls(
+  config: AndroidConfig,
+  packages: readonly string[] = [],
+): boolean {
+  return (
+    config.obtainium.seed &&
+    (config.apps.includes("obtainium") || packages.includes(OBTAINIUM_PACKAGE))
+  );
 }
 
 /** The link that hands Obtainium the list. It holds no single quote, so it can

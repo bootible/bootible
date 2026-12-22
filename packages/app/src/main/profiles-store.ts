@@ -4,7 +4,15 @@
  * DPAPI-encrypted secrets and cloud-sync metadata (version / lastSyncedVersion /
  * updatedAt / deleted). The renderer works by display name; sync works by id.
  */
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import {
   CURRENT_PROFILE_VERSION,
@@ -31,9 +39,11 @@ type WritableProfile = Omit<PersistedProfile, "schemaVersion" | "deviceFamily">;
 function dir(): string {
   return join(app.getPath("userData"), "profiles");
 }
+function safeName(id: string): string {
+  return id.replace(/[^a-zA-Z0-9 _-]/g, "_").trim() || "profile";
+}
 function fileFor(id: string): string {
-  const safe = id.replace(/[^a-zA-Z0-9 _-]/g, "_").trim() || "profile";
-  return join(dir(), `${safe}.json`);
+  return join(dir(), `${safeName(id)}.json`);
 }
 
 function encSecrets(secrets: Record<string, string>): string {
@@ -64,6 +74,43 @@ function readAll(): StoredProfile[] {
     .filter((p): p is StoredProfile => p !== null);
 }
 
+/** How many earlier copies of one profile are kept beside it. */
+const PREVIOUS_COPIES = 5;
+
+/**
+ * Before a profile's choices are replaced, by a save here or by a copy from the
+ * account, put the file as it stands in profiles/previous. A profile saved over
+ * by mistake is then still on this computer. Never stops the save itself.
+ */
+function keepPrevious(next: StoredProfile): void {
+  try {
+    const current = fileFor(next.id);
+    if (!existsSync(current)) return;
+    const text = readFileSync(current, "utf8");
+    const before = JSON.parse(text) as Partial<StoredProfile>;
+    const same =
+      JSON.stringify(before.ui) === JSON.stringify(next.ui) &&
+      before.secretsEnc === next.secretsEnc &&
+      before.deleted === next.deleted;
+    if (same) return;
+    const previous = join(dir(), "previous");
+    mkdirSync(previous, { recursive: true });
+    const prefix = `${safeName(next.id)}.v`;
+    writeFileSync(
+      join(previous, `${prefix}${before.version ?? 0}.${Date.now()}.json`),
+      text,
+      "utf8",
+    );
+    const copies = readdirSync(previous)
+      .filter((f) => f.startsWith(prefix))
+      .map((f) => ({ f, at: statSync(join(previous, f)).mtimeMs }))
+      .sort((a, b) => b.at - a.at);
+    for (const old of copies.slice(PREVIOUS_COPIES)) unlinkSync(join(previous, old.f));
+  } catch {
+    // A copy that can't be kept is not a reason to refuse the save.
+  }
+}
+
 function write(s: WritableProfile): void {
   mkdirSync(dir(), { recursive: true });
   const full: StoredProfile = {
@@ -71,6 +118,7 @@ function write(s: WritableProfile): void {
     schemaVersion: CURRENT_PROFILE_VERSION,
     deviceFamily: deviceFamilyOf(s.deviceModel),
   };
+  keepPrevious(full);
   writeFileSync(fileFor(full.id), JSON.stringify(full, null, 2), "utf8");
 }
 

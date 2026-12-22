@@ -437,13 +437,28 @@ fun BackgroundsPanel(model: SetupModel) {
     }
 }
 
-/** After a run: the chosen apps Obtainium can keep up to date, and the button
- *  that hands it the list. Nothing opens by itself. */
+/** After a run: the chosen apps Obtainium installs and keeps up to date, and the
+ *  button that hands it the list. Nothing opens by itself. */
 @Composable
 fun ObtainiumHandover(model: SetupModel) {
     val t = LocalTokens.current
     val n = model.obtainiumCount
-    if (n == 0) return
+    if (n == 0) {
+        // Apps were left for Obtainium, and it is not on the device to take them.
+        val left = model.forObtainium.size
+        if (left > 0 && model.phase == Phase.Done) {
+            Text(
+                "Obtainium isn't installed, so the $left ${if (left == 1) "app" else "apps"} left for it couldn't be handed over. Go back and press Install again.",
+                color = t.warning,
+                fontSize = 13.sp,
+                modifier = Modifier
+                    .padding(top = 8.dp)
+                    .semantics { liveRegion = LiveRegionMode.Polite }
+                    .testTag("obtainium-missing"),
+            )
+        }
+        return
+    }
     Row(
         Modifier
             .fillMaxWidth()
@@ -455,8 +470,8 @@ fun ObtainiumHandover(model: SetupModel) {
     ) {
         Column(Modifier.weight(1f)) {
             Text(
-                if (model.obtainiumOpened) "Tap Continue in Obtainium to add them."
-                else "Obtainium can keep $n of your apps up to date. Give it the list, then tap Continue there.",
+                if (model.obtainiumOpened) "Tap Continue in Obtainium, then install each app from its list."
+                else "Give Obtainium its list of $n apps. Tap Continue there, then install each one from its list: Obtainium installs them and keeps them up to date.",
                 color = t.dim,
                 fontSize = 13.sp,
                 modifier = Modifier.testTag("obtainium-note"),
@@ -573,7 +588,7 @@ fun Summary(model: SetupModel) {
     val t = LocalTokens.current
     val c = model.counts()
     Text(
-        runLine(c.installed, c.skipped, c.failed, c.left, c.store),
+        runLine(c.installed, c.skipped, c.failed, c.left, c.store, c.obtainium),
         color = t.dim,
         fontFamily = Mono,
         fontSize = 13.sp,
