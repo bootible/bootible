@@ -362,7 +362,7 @@ export function approvePage(
 ): string {
   const account = email ? `\n    <p>Signed in as ${esc(email)}</p>` : "";
   const asks = asker
-    ? `${esc(askerName(asker))} wants to read your saved profiles. It stays signed in until you sign it out in your account, or for 30 days after it was last used. It can't change them, and it can't see your saved passwords.`
+    ? `${esc(askerName(asker))} wants to read your saved profiles, and to save changes to the ones for Android handhelds. It stays signed in until you sign it out in your account, or for 30 days after it was last used. It can't change any other profile, and it can't see your saved passwords.`
     : "A device wants to read your saved profiles for one hour. It can't change them, and it can't see your saved passwords.";
   const action =
     passkeyOffer === "here"

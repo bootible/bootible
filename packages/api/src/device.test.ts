@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { upsertProfile } from "./db";
+import { getProfile, upsertProfile } from "./db";
 import type { Bindings } from "./env";
 import app from "./index";
 import { freshDb, withAuthShape } from "./test-d1";
@@ -60,6 +60,15 @@ async function setup() {
   await upsertProfile(db, "u1", { id: "keep", ...profile, deleted: 0 });
   await upsertProfile(db, "u1", { id: "gone", ...profile, deleted: 1 });
   await upsertProfile(db, "u2", { id: "theirs", ...profile, deleted: 0 });
+  /** A profile of the account's for a Windows handheld, made on a PC. */
+  const addAllyProfile = () =>
+    upsertProfile(db, "u1", {
+      id: "ally",
+      ...profile,
+      name: "Ally",
+      device_id: "rog-ally",
+      deleted: 0,
+    });
 
   const call = (path: string, init: RequestInit = {}) => app.request(`${ORIGIN}${path}`, init, env);
   const json = { "content-type": "application/json" };
@@ -94,15 +103,28 @@ async function setup() {
     call(path, { method, headers: { Authorization: `Device ${token}` } });
   const signIns = async (): Promise<SignIn[]> =>
     ((await (await asPhone("/api/account/overview")).json()) as { signIns: SignIn[] }).signIns;
+  /** The app saving a profile: its token, and no Origin. */
+  const save = (token: string, id: string, body: unknown) =>
+    call(`/api/profiles/${encodeURIComponent(id)}`, {
+      method: "PUT",
+      headers: { ...json, Authorization: `Device ${token}` },
+      body: JSON.stringify(body),
+    });
+  const stored = (account: string, id: string) => getProfile(db, account, id);
 
-  return { call, asPhone, signInDevice, asDevice, signIns };
+  return { call, asPhone, signInDevice, asDevice, signIns, save, stored, addAllyProfile };
 }
 
 describe("the bootible app on a handheld", () => {
   it("is named on the phone's page, with how long it stays signed in and the step that sends kept files", async () => {
     const s = await setup();
     const { page, code } = await s.signInDevice();
-    expect(page).toContain("The bootible app on AYN Thor wants to read your saved profiles.");
+    expect(page).toContain(
+      "The bootible app on AYN Thor wants to read your saved profiles, and to save changes to the ones for Android handhelds.",
+    );
+    expect(page).toContain(
+      "It can't change any other profile, and it can't see your saved passwords.",
+    );
     expect(page).toContain("30 days after it was last used");
     expect(page).not.toContain("for one hour");
     expect(page).toContain(code);
@@ -164,10 +186,123 @@ describe("the bootible app on a handheld", () => {
     expect((await s.asDevice(token, "/api/profiles/theirs")).status).toBe(404);
   });
 
-  it("cannot change a profile, a key or the account", async () => {
+  it("saves a change to an Android handheld's profile, keeping its saved passwords", async () => {
     const s = await setup();
     const { token } = await s.signInDevice();
-    expect((await s.asDevice(token, "/api/profiles/keep", "PUT")).status).toBe(401);
+    const before = Date.now();
+    const res = await s.save(token, "keep", {
+      name: "Thor, evening",
+      ui_json: '{"apps":["obtainium"]}',
+      expect_version: 1,
+      // None of these is the handheld's to set.
+      device_id: "rog-ally",
+      secrets_enc: "forged",
+      version: 99,
+      updated_at: 5,
+      deleted: true,
+    });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true, version: 2 });
+    const stored = await s.stored("u1", "keep");
+    expect(stored).toMatchObject({
+      name: "Thor, evening",
+      ui_json: '{"apps":["obtainium"]}',
+      device_id: "ayn-thor",
+      secrets_enc: "sealed",
+      version: 2,
+      deleted: 0,
+    });
+    expect(stored?.updated_at).toBeGreaterThanOrEqual(before);
+  });
+
+  it("does not replace a profile that was changed somewhere else since it was loaded", async () => {
+    const s = await setup();
+    const { token } = await s.signInDevice();
+    const save = { name: "Mine", ui_json: "{}", expect_version: 1 };
+    expect((await s.save(token, "keep", save)).status).toBe(200);
+    // The same save again is now a version behind.
+    const late = await s.save(token, "keep", { ...save, name: "Late" });
+    expect(late.status).toBe(409);
+    expect(await late.json()).toEqual({ error: "changed", version: 2 });
+    expect(await s.stored("u1", "keep")).toMatchObject({ name: "Mine", version: 2 });
+  });
+
+  it("adds a new profile for an Android handheld, and never over one that is there", async () => {
+    const s = await setup();
+    const { token } = await s.signInDevice();
+    const fresh = { name: "Thor (2)", ui_json: '{"apps":[]}', device_id: "ayn-thor" };
+    const res = await s.save(token, "new-1", fresh);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true, version: 1 });
+    expect(await s.stored("u1", "new-1")).toMatchObject({
+      name: "Thor (2)",
+      device_id: "ayn-thor",
+      base_id: null,
+      secrets_enc: null,
+      version: 1,
+      deleted: 0,
+    });
+    // The same id again, and the id of a profile that is already there.
+    expect((await s.save(token, "new-1", fresh)).status).toBe(409);
+    const over = await s.save(token, "keep", fresh);
+    expect(over.status).toBe(409);
+    expect(await over.json()).toEqual({ error: "exists" });
+    expect(await s.stored("u1", "keep")).toMatchObject({ name: "Thor", version: 1 });
+    expect((await s.save(token, "has space", fresh)).status).toBe(400);
+  });
+
+  it("cannot change or add a profile for a device that is not an Android handheld", async () => {
+    const s = await setup();
+    const { token } = await s.signInDevice();
+    await s.addAllyProfile();
+    const save = { name: "Changed", ui_json: '{"ssh":{"keys":["attacker"]}}' };
+    const change = await s.save(token, "ally", { ...save, expect_version: 1 });
+    expect(change.status).toBe(403);
+    expect(await change.json()).toEqual({ error: "not-android" });
+    expect(await s.stored("u1", "ally")).toMatchObject({ name: "Ally", ui_json: "{}", version: 1 });
+    for (const device_id of ["rog-ally", "steamdeck", "", undefined]) {
+      expect((await s.save(token, "new-2", { ...save, device_id })).status).toBe(403);
+    }
+    expect(await s.stored("u1", "new-2")).toBeNull();
+  });
+
+  it("cannot bring back a deleted profile, or reach another account's", async () => {
+    const s = await setup();
+    const { token } = await s.signInDevice();
+    const save = { name: "Changed", ui_json: "{}", expect_version: 1 };
+    expect((await s.save(token, "gone", save)).status).toBe(404);
+    expect(await s.stored("u1", "gone")).toMatchObject({ name: "Thor", deleted: 1, version: 1 });
+    expect((await s.save(token, "theirs", save)).status).toBe(404);
+    expect(await s.stored("u2", "theirs")).toMatchObject({ name: "Thor", version: 1 });
+    expect((await s.save(token, "nowhere", save)).status).toBe(404);
+  });
+
+  it("refuses a save with no name, with choices that are not an object, or with no token", async () => {
+    const s = await setup();
+    const { token } = await s.signInDevice();
+    const save = { name: "Thor", ui_json: "{}", expect_version: 1 };
+    expect((await s.save(token, "keep", { ...save, name: "  " })).status).toBe(400);
+    for (const ui_json of ["", "not json", "[]", '"text"', "null", 7]) {
+      const res = await s.save(token, "keep", { ...save, ui_json });
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({ error: "bad-choices" });
+    }
+    expect((await s.save("not-a-token", "keep", save)).status).toBe(401);
+    expect(await s.stored("u1", "keep")).toMatchObject({ name: "Thor", version: 1 });
+  });
+
+  it("stops saving once it is signed out", async () => {
+    const s = await setup();
+    const { token } = await s.signInDevice();
+    expect((await s.asDevice(token, "/api/device/sign-out", "POST")).status).toBe(200);
+    const save = { name: "After", ui_json: "{}", expect_version: 1 };
+    expect((await s.save(token, "keep", save)).status).toBe(401);
+    expect(await s.stored("u1", "keep")).toMatchObject({ name: "Thor", version: 1 });
+  });
+
+  it("cannot delete a profile, or change a key or the account", async () => {
+    const s = await setup();
+    const { token } = await s.signInDevice();
     expect((await s.asDevice(token, "/api/profiles/keep", "DELETE")).status).toBe(401);
     expect((await s.asDevice(token, "/api/keys")).status).toBe(401);
     expect((await s.asDevice(token, "/api/account/overview")).status).toBe(401);
