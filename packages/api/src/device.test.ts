@@ -99,7 +99,7 @@ async function setup() {
 }
 
 describe("the bootible app on a handheld", () => {
-  it("is named on the phone's page, with how long it stays signed in and no passphrase step", async () => {
+  it("is named on the phone's page, with how long it stays signed in and the step that sends kept files", async () => {
     const s = await setup();
     const { page, code } = await s.signInDevice();
     expect(page).toContain("The bootible app on AYN Thor wants to read your saved profiles.");
@@ -107,7 +107,45 @@ describe("the bootible app on a handheld", () => {
     expect(page).not.toContain("for one hour");
     expect(page).toContain(code);
     expect(page).toContain("Signed in as u@example.com");
-    expect(page).not.toContain("/link/unlock.js");
+    expect(page).toContain('<script src="/link/unlock.js" defer></script>');
+    expect(page).toContain("Send your saved files too?");
+    expect(page).not.toContain("Send your saved passwords too?");
+  });
+
+  it("reads the list of the account's kept files, and can't send, replace or remove one", async () => {
+    const s = await setup();
+    const { token } = await s.signInDevice();
+    const list = await s.asDevice(token, "/api/files");
+    expect(list.status).toBe(200);
+    expect(await list.json()).toEqual({ files: [] });
+    expect((await s.asDevice("not-a-token", "/api/files")).status).toBe(401);
+    expect((await s.asDevice(token, "/api/files/cocoon-1/begin", "POST")).status).toBe(401);
+    expect((await s.asDevice(token, "/api/files/cocoon-1/chunks/0", "PUT")).status).toBe(401);
+    expect((await s.asDevice(token, "/api/files/cocoon-1/commit", "POST")).status).toBe(401);
+    expect((await s.asDevice(token, "/api/files/cocoon-1", "DELETE")).status).toBe(401);
+  });
+
+  it("takes its files' keys once, from the phone that allowed it", async () => {
+    const s = await setup();
+    const started = (await (
+      await s.call("/api/link", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ client: "android", device: "AYN Thor" }),
+      })
+    ).json()) as { id: string; secret: string };
+    const mine = { headers: { "X-Link-Secret": started.secret } };
+    const secrets = `/api/link/${started.id}/secrets`;
+    expect((await s.asPhone(`/api/link/${started.id}/decide`, { allow: true })).status).toBe(200);
+    expect((await s.call(`/api/link/${started.id}`, mine)).status).toBe(200);
+    // Signed in, and still waiting for the phone to finish with the passphrase.
+    expect((await s.call(secrets, mine)).status).toBe(204);
+    const bundle = { v: 1, epk: `BA${"A".repeat(85)}`, sealed: "QUJD" };
+    expect((await s.asPhone(secrets, bundle)).status).toBe(200);
+    const wrong = { headers: { "X-Link-Secret": "0".repeat(64) } };
+    expect((await s.call(secrets, wrong)).status).toBe(404);
+    expect(await (await s.call(secrets, mine)).json()).toEqual(bundle);
+    expect((await s.call(secrets, mine)).status).toBe(404);
   });
 
   it("reads the account's live profiles, without their saved passwords", async () => {

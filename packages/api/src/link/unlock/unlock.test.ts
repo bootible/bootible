@@ -1,6 +1,11 @@
 // @vitest-environment jsdom
 import { createKeyMaterial, encryptSecrets, type KeyMaterial } from "@bootible/core/cloud-crypto";
-import { type LinkKeyPair, newLinkKeyPair, openFromLink } from "@bootible/core/link-secrets";
+import {
+  type LinkKeyPair,
+  newLinkKeyPair,
+  openFilesFromLink,
+  openFromLink,
+} from "@bootible/core/link-secrets";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { approvePage, signInPage } from "../pages";
 import { installUnlock, type PhonePage, type PhoneWindow } from "./page";
@@ -58,6 +63,8 @@ interface Account {
   profiles?: Record<string, Record<string, string> | null>;
   deleted?: string[];
   secrets?: number;
+  /** Kept files by id, newest first; "fault" when the list can't be read. */
+  files?: Record<string, { name: string; key: string }> | "fault";
 }
 
 /** The API as the phone's page calls it. Records every call. */
@@ -96,6 +103,19 @@ async function api(account: Account = {}) {
     if (url.startsWith("/api/profiles/")) {
       return json({ id: url.slice(14), secrets_enc: rows[decodeURIComponent(url.slice(14))] });
     }
+    if (url === "/api/files") {
+      if (account.files === "fault") return json({}, 500);
+      const kept = Object.entries(account.files ?? {});
+      return json({
+        files: await Promise.all(
+          kept.map(async ([id, info], at) => ({
+            id,
+            info_enc: await encryptSecrets(dek, { ...info, sha256: "00" }),
+            updated_at: kept.length - at,
+          })),
+        ),
+      });
+    }
     if (url === `/api/link/${ID}/secrets`) {
       left.push(JSON.parse(String(init.body)));
       return json({ ok: true }, account.secrets ?? 200);
@@ -106,8 +126,9 @@ async function api(account: Account = {}) {
 }
 
 /** The approve page as a phone has it once "Yes, allow" has gone through. */
-function open(net: { fetch: typeof fetch }, hash?: string): string[] {
-  const html = approvePage(ID, "7KQ2", "n1", "u@example.com");
+function open(net: { fetch: typeof fetch }, hash?: string, app = false): string[] {
+  const asker = app ? ({ client: "android", device: "AYN Thor" } as const) : null;
+  const html = approvePage(ID, "7KQ2", "n1", "u@example.com", "none", asker);
   dom.body.innerHTML = html.slice(html.indexOf("<body>") + 6, html.indexOf("<script"));
   win.location.hash = hash ?? `#k=${handheld.publicKey}`;
   const finished: string[] = [];
@@ -307,5 +328,103 @@ describe("the handheld's key on the phone", () => {
     await settle(() => expect(el("unlock").hidden).toBe(false));
     // Used once: it is not left in the tab.
     expect(win.sessionStorage.getItem(keyStore(ID))).toBeNull();
+  });
+});
+
+describe("the phone's saved files step, for the bootible app on a handheld", () => {
+  const KEY_A = "a1".repeat(32);
+  const KEY_B = "b2".repeat(32);
+  const kept = {
+    "cocoon-1": { name: "top.png", key: KEY_A },
+    "apk-emudeck": { name: "EmuDeck.apk", key: KEY_B },
+  };
+
+  it("asks, then sends every kept file's name and key locked for the handheld", async () => {
+    const net = await api({ files: kept });
+    const finished = open(net, undefined, true);
+    await settle(() => expect(el("unlock").hidden).toBe(false));
+    expect(dom.body.innerHTML).toContain("Send your saved files too?");
+    expect(finished).toEqual([]);
+
+    send(PASSPHRASE);
+    await settle(() =>
+      expect(finished).toEqual(["Allowed, with your saved files. You can put your phone down."]),
+    );
+    expect(net.left).toHaveLength(1);
+    expect(await openFilesFromLink(handheld.privateKey, ID, net.left[0])).toEqual(kept);
+    const sent = JSON.stringify(net.calls);
+    expect(sent).not.toContain(PASSPHRASE);
+    expect(sent).not.toContain(KEY_A);
+    expect(sent).not.toContain("top.png");
+    // The setup page's passwords are not this step's business.
+    expect(net.calls.some((c) => c.url.startsWith("/api/profiles"))).toBe(false);
+  });
+
+  it("does not ask an account that keeps no files", async () => {
+    const net = await api({ files: {} });
+    const finished = open(net, undefined, true);
+    await settle(() => expect(finished).toEqual([ALLOWED]));
+    expect(el("unlock").hidden).toBe(true);
+    expect(net.left).toEqual([{ none: true }]);
+  });
+
+  it("does not ask when the list of files can't be read", async () => {
+    const net = await api({ files: "fault" });
+    const finished = open(net, undefined, true);
+    await settle(() => expect(finished).toEqual([ALLOWED]));
+    expect(net.left).toEqual([{ none: true }]);
+  });
+
+  it("does not ask for an app that showed no key", async () => {
+    const net = await api({ files: kept });
+    const finished = open(net, "", true);
+    await settle(() => expect(finished).toEqual([ALLOWED]));
+    expect(net.left).toEqual([{ none: true }]);
+    expect(net.calls.some((c) => c.url === "/api/files")).toBe(false);
+  });
+
+  it("says so for a wrong passphrase and lets the person try again", async () => {
+    const net = await api({ files: kept });
+    const finished = open(net, undefined, true);
+    await settle(() => expect(el("unlock").hidden).toBe(false));
+    send("not the passphrase");
+    await settle(() =>
+      expect(el("unlock-msg").textContent).toBe(
+        "That passphrase didn't open your files. Try again.",
+      ),
+    );
+    expect(finished).toEqual([]);
+    expect(net.left).toEqual([]);
+    send(PASSPHRASE);
+    await settle(() => expect(finished).toHaveLength(1));
+    expect(await openFilesFromLink(handheld.privateKey, ID, net.left[0])).toEqual(kept);
+  });
+
+  it("leaves the oldest files out when there are more than one bundle holds", async () => {
+    const many = Object.fromEntries(
+      Array.from({ length: 150 }, (_, at) => [
+        `cocoon-${String(at).padStart(3, "0")}`,
+        { name: `picture-${at}.png`, key: KEY_A },
+      ]),
+    );
+    const net = await api({ files: many });
+    const finished = open(net, undefined, true);
+    await settle(() => expect(el("unlock").hidden).toBe(false));
+    send(PASSPHRASE);
+    await settle(() => expect(finished).toHaveLength(1));
+    const opened = await openFilesFromLink(handheld.privateKey, ID, net.left[0]);
+    const ids = Object.keys(opened ?? {});
+    expect(ids.length).toBeGreaterThan(20);
+    expect(ids.length).toBeLessThan(150);
+    expect(ids).toEqual(Object.keys(many).slice(0, ids.length));
+  });
+
+  it("ends with nothing sent on Not now", async () => {
+    const net = await api({ files: kept });
+    const finished = open(net, undefined, true);
+    await settle(() => expect(el("unlock").hidden).toBe(false));
+    el("unlock-skip").click();
+    await settle(() => expect(finished).toEqual([ALLOWED]));
+    expect(net.left).toEqual([{ none: true }]);
   });
 });

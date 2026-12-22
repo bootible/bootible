@@ -12,7 +12,9 @@
  * Sending a file is three steps: begin (say what the file is; learn what is
  * missing), put each missing chunk, commit (link it to the account).
  *
- * Only a signed-in account reaches these routes. Nothing here logs a body.
+ * Only a signed-in account reaches these routes. The bootible app on a handheld,
+ * with its device token, reaches the two that read: the list and a chunk. It
+ * cannot send, replace or remove a file. Nothing here logs a body.
  */
 import {
   chunkProof,
@@ -96,14 +98,21 @@ export async function deleteAccountFiles(
   if (bucket) await dropUnused(db, bucket, refs);
 }
 
-export function fileRoutes(account: (c: Ctx) => Promise<string | null>): Hono<Env> {
+type Who = (c: Ctx) => Promise<string | null>;
+
+/**
+ * `account` resolves the signed-in account for a request. `reader` resolves who
+ * may read the list and a chunk: the same account, or a handheld's device token.
+ */
+export function fileRoutes(account: Who, reader: Who = account): Hono<Env> {
   const app = new Hono<Env>();
 
   /** The account and the bucket for this request, or the answer to send instead. */
   async function ready(
     c: Ctx,
+    who: Who = account,
   ): Promise<{ acct: string; bucket: BucketLike } | { refuse: Response }> {
-    const acct = await account(c);
+    const acct = await who(c);
     if (!acct) return { refuse: c.json({ error: "unauthorized" }, 401) };
     const bucket = c.env.FILES as BucketLike | undefined;
     if (!bucket) return { refuse: c.json({ error: "unavailable" }, 503) };
@@ -116,7 +125,7 @@ export function fileRoutes(account: (c: Ctx) => Promise<string | null>): Hono<En
   }
 
   app.get("/api/files", async (c) => {
-    const acct = await account(c);
+    const acct = await reader(c);
     if (!acct) return c.json({ error: "unauthorized" }, 401);
     return c.json({ files: await listFiles(c.env.DATABASE, acct) });
   });
@@ -227,7 +236,7 @@ export function fileRoutes(account: (c: Ctx) => Promise<string | null>): Hono<En
   });
 
   app.get("/api/files/:id/chunks/:index", async (c) => {
-    const who = await ready(c);
+    const who = await ready(c, reader);
     if ("refuse" in who) return who.refuse;
     const file = await getFile(c.env.DATABASE, who.acct, c.req.param("id"));
     const blob = file ? await getBlob(c.env.DATABASE, file.ref) : null;

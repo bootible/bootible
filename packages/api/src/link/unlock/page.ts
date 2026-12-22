@@ -1,5 +1,6 @@
 /**
- * The second step of the phone's approve page: "Send your saved passwords too?".
+ * The second step of the phone's approve page: "Send your saved passwords too?",
+ * or for the bootible app on a handheld, "Send your saved files too?".
  * The page's own script calls `bootibleUnlock` once "Yes, allow" has gone
  * through; everything it shows is already in the page, hidden, with its copy in
  * data- attributes.
@@ -10,10 +11,12 @@
 import type { KeyMaterial } from "@bootible/core/cloud-crypto";
 import {
   handheldKey,
+  hasFiles,
   keyStore,
   type PhoneDeps,
   readKeyMaterial,
   type Sent,
+  sendFiles,
   sendNone,
   sendPasswords,
 } from "./passwords";
@@ -66,6 +69,7 @@ export function installUnlock(win: PhoneWindow, page: PhonePage): void {
     }
     const deps: PhoneDeps = { ...none, key };
     const copy = form.dataset;
+    const files = copy.send === "files";
     const busy = (on: boolean) => {
       for (const button of Array.from(form.querySelectorAll("button"))) button.disabled = on;
     };
@@ -81,9 +85,10 @@ export function installUnlock(win: PhoneWindow, page: PhonePage): void {
       gone: copy.gone,
     };
 
-    void readKeyMaterial(deps.fetch).then((material) => {
-      // No sync key means no saved passwords; a fault here is not worth a dead end.
-      if (!material || material === "offline") {
+    void readKeyMaterial(deps.fetch).then(async (material) => {
+      // No sync key means no saved passwords and no kept files; a fault here is
+      // not worth a dead end. Nor is the app asked about files it has none of.
+      if (!material || material === "offline" || (files && !(await hasFiles(deps.fetch)))) {
         void sendNone(deps);
         finish(allowed);
         return;
@@ -107,7 +112,7 @@ export function installUnlock(win: PhoneWindow, page: PhonePage): void {
         busy(true);
         msg.textContent = copy.working ?? "";
         void drawn(win)
-          .then(() => sendPasswords(deps, material, passphrase))
+          .then(() => (files ? sendFiles : sendPasswords)(deps, material, passphrase))
           .then((how) => {
             if (how === "wrong" || how === "offline") {
               busy(false);
