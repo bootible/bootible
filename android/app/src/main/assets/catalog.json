@@ -1269,7 +1269,7 @@
     },
     {
       "id": "passwords",
-      "label": "Password managers",
+      "label": "Password managers & 2FA",
       "notes": [],
       "apps": [
         {
@@ -1314,6 +1314,42 @@
             "package": "com.kunzisoft.keepass.libre",
             "source": {
               "kind": "fdroid"
+            }
+          }
+        },
+        {
+          "id": "google-authenticator",
+          "name": "Google Authenticator",
+          "recommended": false,
+          "dualScreen": false,
+          "android": {
+            "package": "com.google.android.apps.authenticator2",
+            "source": {
+              "kind": "play"
+            }
+          }
+        },
+        {
+          "id": "microsoft-authenticator",
+          "name": "Microsoft Authenticator",
+          "recommended": false,
+          "dualScreen": false,
+          "android": {
+            "package": "com.azure.authenticator",
+            "source": {
+              "kind": "play"
+            }
+          }
+        },
+        {
+          "id": "authy",
+          "name": "Authy",
+          "recommended": false,
+          "dualScreen": false,
+          "android": {
+            "package": "com.authy.authy",
+            "source": {
+              "kind": "play"
             }
           }
         }
