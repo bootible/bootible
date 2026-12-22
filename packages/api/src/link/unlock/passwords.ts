@@ -5,6 +5,10 @@
  * bundle with the API. The passphrase, the sync key and the opened passwords
  * stay in this page; only the locked bundle is sent.
  *
+ * For the bootible app on a handheld it does the same with the keys of the
+ * files the account keeps (design-android-app-account.md, "Files kept in the
+ * account").
+ *
  * No DOM here, so it is tested without one. `page.ts` puts it on the page.
  */
 import {
@@ -12,7 +16,15 @@ import {
   type KeyMaterial,
   unlockWithPassphrase,
 } from "@bootible/core/cloud-crypto";
-import { isLinkPublicKey, type LinkPasswords, sealForLink } from "@bootible/core/link-secrets";
+import {
+  isLinkPublicKey,
+  type LinkBundle,
+  type LinkFiles,
+  type LinkPasswords,
+  MAX_BUNDLE_CHARS,
+  sealFilesForLink,
+  sealForLink,
+} from "@bootible/core/link-secrets";
 
 /** How sending ended. Only "wrong" leaves the person something to try again. */
 export type Sent = "sent" | "wrong" | "none" | "cannot" | "offline" | "gone";
@@ -93,10 +105,58 @@ async function savedPasswords(deps: PhoneDeps, dek: Uint8Array): Promise<LinkPas
   return passwords;
 }
 
-export async function sendPasswords(
+/** The account's kept files as the API lists them, newest first; null when they can't be read. */
+async function keptFiles(get: typeof fetch): Promise<{ id: string; info_enc: string }[] | null> {
+  const res = await get("/api/files", same);
+  if (!res.ok) return null;
+  const { files } = (await res.json()) as {
+    files?: { id: string; info_enc: string; updated_at?: number }[];
+  };
+  return [...(files ?? [])].sort((a, b) => (b.updated_at ?? 0) - (a.updated_at ?? 0));
+}
+
+/** Whether the account keeps any file: null when that can't be read. */
+export async function hasFiles(get: typeof fetch): Promise<boolean | null> {
+  try {
+    const files = await keptFiles(get);
+    return files ? files.length > 0 : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Every kept file's name and key, opened with the sync key. */
+async function savedFiles(deps: PhoneDeps, dek: Uint8Array): Promise<LinkFiles | null> {
+  const kept = await keptFiles(deps.fetch);
+  if (!kept) return null;
+  const files: LinkFiles = {};
+  for (const file of kept) {
+    const opened = await decryptSecrets(dek, file.info_enc);
+    const { name, key } = (opened.ok ? opened.value : {}) as { name?: unknown; key?: unknown };
+    if (typeof name === "string" && typeof key === "string") files[file.id] = { name, key };
+  }
+  return files;
+}
+
+/** The files' keys locked for the handheld. An account with more files than one
+ *  bundle holds sends its newest: the oldest are left out until it fits. */
+async function sealedFiles(deps: PhoneDeps, files: LinkFiles): Promise<LinkBundle> {
+  const ids = Object.keys(files);
+  for (;;) {
+    const some = Object.fromEntries(ids.map((id) => [id, files[id]])) as LinkFiles;
+    const bundle = await sealFilesForLink(deps.key, deps.id, some);
+    if (JSON.stringify(bundle).length <= MAX_BUNDLE_CHARS || ids.length <= 1) return bundle;
+    ids.pop();
+  }
+}
+
+/** Open the sync key, read what is to go, lock it for the handheld and leave it. */
+async function send<T extends object>(
   deps: PhoneDeps,
   material: KeyMaterial,
   passphrase: string,
+  read: (dek: Uint8Array) => Promise<T | null>,
+  seal: (found: T) => Promise<LinkBundle>,
 ): Promise<Sent> {
   let dek: Uint8Array;
   try {
@@ -109,13 +169,13 @@ export async function sendPasswords(
     return "cannot";
   }
   try {
-    const passwords = await savedPasswords(deps, dek);
-    if (!passwords) return "offline";
-    if (Object.keys(passwords).length === 0) {
+    const found = await read(dek);
+    if (!found) return "offline";
+    if (Object.keys(found).length === 0) {
       await sendNone(deps);
       return "none";
     }
-    const res = await leave(deps, await sealForLink(deps.key, deps.id, passwords));
+    const res = await leave(deps, await seal(found));
     // 409: this phone already left a bundle, on a tap that looked lost.
     if (res.ok || res.status === 409) return "sent";
     return res.status === 404 ? "gone" : "offline";
@@ -124,4 +184,33 @@ export async function sendPasswords(
   } finally {
     dek.fill(0);
   }
+}
+
+export function sendPasswords(
+  deps: PhoneDeps,
+  material: KeyMaterial,
+  passphrase: string,
+): Promise<Sent> {
+  return send(
+    deps,
+    material,
+    passphrase,
+    (dek) => savedPasswords(deps, dek),
+    (passwords) => sealForLink(deps.key, deps.id, passwords),
+  );
+}
+
+/** As sendPasswords, for the keys of the files the account keeps. */
+export function sendFiles(
+  deps: PhoneDeps,
+  material: KeyMaterial,
+  passphrase: string,
+): Promise<Sent> {
+  return send(
+    deps,
+    material,
+    passphrase,
+    (dek) => savedFiles(deps, dek),
+    (files) => sealedFiles(deps, files),
+  );
 }

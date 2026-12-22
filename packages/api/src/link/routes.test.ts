@@ -90,7 +90,7 @@ describe("link routes", () => {
     expect(await s.requests()).toHaveLength(1);
   });
 
-  it("gives the bootible app on a handheld a device token, and holds no passwords open for it", async () => {
+  it("gives the bootible app on a handheld a device token, and holds a place open for its files' keys", async () => {
     const s = setup();
     const st = (await (
       await s.request("/api/link", {
@@ -101,7 +101,9 @@ describe("link routes", () => {
     ).json()) as Started;
     expect(await s.requests()).toMatchObject([{ client: "android", device: "AYN Thor" }]);
     expect((await decide(s, st.id, true)).status).toBe(200);
-    expect(await s.rows("link_secret")).toEqual([]);
+    expect(await s.rows("link_secret")).toMatchObject([
+      { request_id: st.id, account_id: "acct-1", bundle: null },
+    ]);
     const got = (await (
       await s.request(`/api/link/${st.id}`, { headers: { "X-Link-Secret": st.secret } })
     ).json()) as { state: string; kind?: string; token?: string };

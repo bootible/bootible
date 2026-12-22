@@ -5,8 +5,9 @@
  * headers (the request's origin, never "*"); the API's other routes send none.
  * The bootible app on a handheld makes the same calls with no Origin header.
  *
- * The phone may also leave saved passwords, locked for the handheld, which the
- * handheld takes once. Nothing here can open them.
+ * The phone may also leave saved passwords (for the page) or the keys of kept
+ * files (for the app), locked for the handheld, which the handheld takes once.
+ * Nothing here can open them.
  */
 import { MAX_BUNDLE_CHARS, parseLinkBundle } from "@bootible/core/link-secrets";
 import { type Context, Hono } from "hono";
@@ -15,7 +16,6 @@ import { originAllowed } from "../sightings/worker";
 import {
   collectLink,
   decideLink,
-  linkAsker,
   openLinkSecret,
   putLinkSecret,
   startLink,
@@ -133,10 +133,7 @@ export function linkRoutes(account: (c: Ctx) => Promise<string | null>): Hono<En
       Date.now(),
     );
     if (!decided) return c.json({ error: "gone" }, 410);
-    // The app takes no saved passwords, so nothing is held open for it.
-    if (allow && !(await linkAsker(c.env.DATABASE, c.req.param("id")))) {
-      await openLinkSecret(c.env.DATABASE, c.req.param("id"), Date.now());
-    }
+    if (allow) await openLinkSecret(c.env.DATABASE, c.req.param("id"), Date.now());
     return c.json({ ok: true });
   });
 

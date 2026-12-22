@@ -1,6 +1,8 @@
 /**
  * Saved passwords on their way from a phone to a handheld (design-web-signin.md,
- * "Saved passwords", choice B).
+ * "Saved passwords", choice B), and the keys of the files an account keeps on
+ * their way to the bootible app on a handheld (design-android-app-account.md,
+ * "Files kept in the account").
  *
  * The handheld makes a one-time key pair and shows the public half in its QR
  * code. The phone, which has opened the passwords with the sync passphrase, locks
@@ -27,6 +29,10 @@ export interface LinkBundle {
 
 /** The passwords the setup page can act on, by profile id. */
 export type LinkPasswords = Record<string, { sunshinePass: string }>;
+
+/** What the app on a handheld needs to read a kept file, by the file's id: its
+ *  name, and its key in hex. */
+export type LinkFiles = Record<string, { name: string; key: string }>;
 
 /** The most a bundle's JSON may be. */
 export const MAX_BUNDLE_CHARS = 16_384;
@@ -105,17 +111,16 @@ async function sharedKey(
   }
 }
 
-/** Locks passwords for a handheld's public half. Throws when the key or id is not one. */
-export async function sealForLink(
+async function seal(
   publicKey: string,
   requestId: string,
-  passwords: LinkPasswords,
+  payload: { passwords: LinkPasswords } | { files: LinkFiles },
 ): Promise<LinkBundle> {
   const pair = await crypto.subtle.generateKey(CURVE, true, ["deriveBits"]);
   const key = await sharedKey(pair.privateKey, publicKey, requestId, "encrypt");
   if (!key) throw new Error("not a handheld's key or request");
   const iv = crypto.getRandomValues(new Uint8Array(IV_BYTES));
-  const text = new TextEncoder().encode(JSON.stringify({ v: 1, passwords }));
+  const text = new TextEncoder().encode(JSON.stringify({ v: 1, ...payload }));
   const locked = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, text));
   const sealed = new Uint8Array(iv.length + locked.length);
   sealed.set(iv);
@@ -127,6 +132,25 @@ export async function sealForLink(
     epk: toB64Url(new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey))),
     sealed: btoa(binary),
   };
+}
+
+/** Locks passwords for a handheld's public half. Throws when the key or id is not one. */
+export function sealForLink(
+  publicKey: string,
+  requestId: string,
+  passwords: LinkPasswords,
+): Promise<LinkBundle> {
+  return seal(publicKey, requestId, { passwords });
+}
+
+/** Locks kept files' names and keys for a handheld's public half. Throws when the
+ *  key or id is not one. */
+export function sealFilesForLink(
+  publicKey: string,
+  requestId: string,
+  files: LinkFiles,
+): Promise<LinkBundle> {
+  return seal(publicKey, requestId, { files });
 }
 
 /** A bundle of the right shape and size, or null. The server checks no more than this. */
@@ -155,12 +179,25 @@ function asPasswords(value: unknown): LinkPasswords | null {
   return out;
 }
 
-/** Opens a bundle with the handheld's private half. Null for anything that will not open. */
-export async function openFromLink(
-  privateKey: CryptoKey,
-  requestId: string,
-  bundle: unknown,
-): Promise<LinkPasswords | null> {
+const FILE_KEY = /^[0-9a-f]{64}$/;
+
+function asFiles(value: unknown): LinkFiles | null {
+  if (!value || typeof value !== "object") return null;
+  const { v, files } = value as { v?: unknown; files?: unknown };
+  if (v !== 1 || !files || typeof files !== "object" || Array.isArray(files)) return null;
+  const out: LinkFiles = {};
+  for (const [id, held] of Object.entries(files as Record<string, unknown>)) {
+    const { name, key } = (held ?? {}) as { name?: unknown; key?: unknown };
+    if (typeof name === "string" && typeof key === "string" && FILE_KEY.test(key)) {
+      out[id] = { name, key };
+    }
+  }
+  return out;
+}
+
+/** What a bundle holds once opened with the handheld's private half; null for
+ *  anything that will not open. */
+async function open(privateKey: CryptoKey, requestId: string, bundle: unknown): Promise<unknown> {
   const parsed = parseLinkBundle(bundle);
   if (!parsed) return null;
   const key = await sharedKey(privateKey, parsed.epk, requestId, "decrypt");
@@ -172,8 +209,27 @@ export async function openFromLink(
       key,
       sealed.slice(IV_BYTES),
     );
-    return asPasswords(JSON.parse(new TextDecoder().decode(text)));
+    return JSON.parse(new TextDecoder().decode(text)) as unknown;
   } catch {
     return null;
   }
+}
+
+/** Opens a bundle of passwords with the handheld's private half. Null for anything that will not open. */
+export async function openFromLink(
+  privateKey: CryptoKey,
+  requestId: string,
+  bundle: unknown,
+): Promise<LinkPasswords | null> {
+  return asPasswords(await open(privateKey, requestId, bundle));
+}
+
+/** Opens a bundle of kept files' keys with the handheld's private half. Null for
+ *  anything that will not open. */
+export async function openFilesFromLink(
+  privateKey: CryptoKey,
+  requestId: string,
+  bundle: unknown,
+): Promise<LinkFiles | null> {
+  return asFiles(await open(privateKey, requestId, bundle));
 }
