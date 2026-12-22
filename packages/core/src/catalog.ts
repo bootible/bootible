@@ -1251,7 +1251,7 @@ export const CATALOG: readonly CatalogApp[] = [
   // ── Remote access ────────────────────────────────────────────────────────────
   { id: "anydesk", name: "AnyDesk", category: "Remote", flatpak: "com.anydesk.Anydesk" },
 
-  // ── Password managers ────────────────────────────────────────────────────────
+  // ── Password managers and 2FA ────────────────────────────────────────────────────────
   {
     id: "1password",
     name: "1Password",
@@ -1292,6 +1292,20 @@ export const CATALOG: readonly CatalogApp[] = [
     desc: "Opens KeePass / KeePassXC databases on Android",
     android: fdroid("com.kunzisoft.keepass.libre"),
   },
+  // Android-only: the codes for two-step sign-in. Each is a phone app elsewhere.
+  {
+    id: "google-authenticator",
+    name: "Google Authenticator",
+    category: "Password",
+    android: play("com.google.android.apps.authenticator2"),
+  },
+  {
+    id: "microsoft-authenticator",
+    name: "Microsoft Authenticator",
+    category: "Password",
+    android: play("com.azure.authenticator"),
+  },
+  { id: "authy", name: "Authy", category: "Password", android: play("com.authy.authy") },
 ] as const;
 
 /** True when the app runs on Windows (any of the Windows install methods). */
@@ -1383,7 +1397,7 @@ export const CATEGORY_META: Record<AppCategory, CategoryMeta> = {
   Productivity: { id: "productivity", label: "Productivity" },
   Network: { id: "network", label: "Network & VPN" },
   Remote: { id: "remote", label: "Remote access" },
-  Password: { id: "passwords", label: "Password managers" },
+  Password: { id: "passwords", label: "Password managers & 2FA" },
 };
 
 export const CATEGORY_ORDER: AppCategory[] = [
