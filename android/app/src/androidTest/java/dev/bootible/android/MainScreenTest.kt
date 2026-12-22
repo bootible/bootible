@@ -106,7 +106,7 @@ class MainScreenTest {
 
         // The last page has nowhere to go on to.
         compose.openPage(compose.activity.model, steps.last().key)
-        compose.onNodeWithTag("step-title").assertTextContains("Personalise")
+        compose.onNodeWithTag("step-title").assertTextContains("Save your choices")
         compose.onNodeWithTag("step-next").assertIsNotEnabled()
     }
 
