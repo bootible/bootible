@@ -145,6 +145,12 @@ fun ColumnScope.SignInScreen(model: SetupModel, companion: Boolean) {
                     }
                 }
             }
+            SignInState.Finishing -> Text(
+                "Signed in. Your phone is asking whether to send your saved files. Answer there.",
+                color = t.ink,
+                fontSize = 15.sp,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }.testTag("signin-finishing"),
+            )
             is SignInState.Stopped -> Text(
                 state.reason,
                 color = t.warning,
@@ -160,7 +166,11 @@ fun ColumnScope.SignInScreen(model: SetupModel, companion: Boolean) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         SecondaryButton(
-            if (state is SignInState.Stopped) "Back to apps" else "Cancel",
+            when (state) {
+                is SignInState.Stopped -> "Back to apps"
+                SignInState.Finishing -> "Continue without them"
+                else -> "Cancel"
+            },
             "signin-cancel",
             Modifier.focusRequester(back),
         ) { model.cancelSignIn() }

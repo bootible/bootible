@@ -5,11 +5,13 @@ import androidx.test.platform.app.InstrumentationRegistry
 import dev.bootible.android.core.AccountApi
 import dev.bootible.android.core.AccountToken
 import dev.bootible.android.core.ArchiveInfo
+import dev.bootible.android.core.CocoonFolder
 import dev.bootible.android.core.DeviceFacts
 import dev.bootible.android.core.Fetched
 import dev.bootible.android.core.Download
 import dev.bootible.android.core.InstallResult
 import dev.bootible.android.core.InstalledVersion
+import dev.bootible.android.core.KeptFile
 import dev.bootible.android.core.LinkAnswer
 import dev.bootible.android.core.LinkStart
 import dev.bootible.android.core.PendingStoreApps
@@ -18,6 +20,7 @@ import dev.bootible.android.core.Resolution
 import dev.bootible.android.core.SavedProfile
 import dev.bootible.android.core.SignInRow
 import dev.bootible.android.core.StartAnswer
+import dev.bootible.android.core.Taken
 import dev.bootible.android.core.TokenStore
 import dev.bootible.android.platform.InstallPermission
 import java.io.File
@@ -70,6 +73,14 @@ class FakeWorld(
     var signIns: Fetched<List<SignInRow>> = Fetched.Ok(emptyList())
     /** The tokens the profiles were asked for with. */
     val profilesAskedWith = mutableListOf<String>()
+    /** What the server says to "has the phone left the saved files' keys?". */
+    @Volatile
+    var taken: Taken? = Taken.Gone
+    /** Whether Android lets bootible write in Cocoon's folder, and what was written there. */
+    @Volatile
+    var filesAllowed: Boolean? = true
+    @Volatile
+    var cocoonMarker: String? = null
 
     fun graph(): Graph {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
@@ -140,9 +151,29 @@ class FakeWorld(
 
                 override suspend fun signIns(token: String): Fetched<List<SignInRow>> = signIns
 
+                override suspend fun takeFiles(link: LinkStart): Taken? = taken
+
+                override suspend fun files(token: String): Fetched<List<KeptFile>> = Fetched.Failed
+
+                override suspend fun fileChunk(token: String, id: String, index: Int): Fetched<ByteArray> =
+                    Fetched.Failed
+
                 override fun phoneAddress(link: LinkStart) = "https://api.example.invalid/link/${link.id}"
             },
             fileNames = { it.substringAfterLast('/') },
+            cocoon = object : CocoonFolder {
+                override fun allowed() = filesAllowed
+
+                override fun themesExist() = true
+
+                override fun marker() = cocoonMarker
+
+                override fun write(pictures: Map<String, ByteArray>, themeJson: String, marker: String): Boolean {
+                    cocoonMarker = marker
+                    return true
+                }
+            },
+            filesAccess = { null },
             tokens = object : TokenStore {
                 override fun load() = kept
 

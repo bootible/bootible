@@ -23,6 +23,9 @@ class ProfileTest {
     private data class Store(@SerialName("package") val packageName: String, val name: String)
 
     @Serializable
+    private data class Sides(val top: String, val bottom: String)
+
+    @Serializable
     private data class Case(
         val what: String,
         val ui: JsonElement,
@@ -31,6 +34,7 @@ class ProfileTest {
         val storeApps: List<Store>,
         val obtainiumSeed: Boolean,
         val obtainiumLink: String,
+        val cocoonFiles: Sides,
         val needsPc: List<String>,
     )
 
@@ -54,6 +58,11 @@ class ProfileTest {
                 choices.storeApps,
             )
             assertEquals("${case.what}: Obtainium's setting", case.obtainiumSeed, choices.obtainiumSeed)
+            assertEquals(
+                "${case.what}: pictures the account keeps",
+                case.cocoonFiles,
+                Sides(choices.cocoonTopFile, choices.cocoonBottomFile),
+            )
             assertEquals("${case.what}: needs a PC", case.needsPc, needsPc(choices, catalog))
             val apps = choices.apps.map { id ->
                 assertNotNull("$id is in the fixture and not in the catalog", catalog.app(id))

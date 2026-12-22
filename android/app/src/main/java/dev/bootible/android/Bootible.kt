@@ -1,11 +1,13 @@
 package dev.bootible.android
 
 import android.content.Context
+import android.content.Intent
 import android.util.Log
 import dev.bootible.android.core.AccountApi
 import dev.bootible.android.core.ApkResolver
 import dev.bootible.android.core.AppInstaller
 import dev.bootible.android.core.Catalog
+import dev.bootible.android.core.CocoonFolder
 import dev.bootible.android.core.DeviceFacts
 import dev.bootible.android.core.Downloader
 import dev.bootible.android.core.FileNames
@@ -18,6 +20,7 @@ import dev.bootible.android.core.StoreOpener
 import dev.bootible.android.core.TokenStore
 import dev.bootible.android.core.parseCatalog
 import dev.bootible.android.platform.ChosenFileNames
+import dev.bootible.android.platform.DeviceCocoonFolder
 import dev.bootible.android.platform.HttpAccountApi
 import dev.bootible.android.platform.HttpApkResolver
 import dev.bootible.android.platform.HttpDownloader
@@ -50,6 +53,10 @@ class Graph(
     val tokens: TokenStore,
     /** The names of files the person chose in Android's file picker. */
     val fileNames: FileNames,
+    /** Cocoon's themes folder, and the Settings screen that lets bootible write
+     *  there (null where Android has none). */
+    val cocoon: CocoonFolder,
+    val filesAccess: () -> Intent?,
     /** bootible's own updates; null where it doesn't update itself (a build made
      *  on a PC, and the tests). */
     val selfUpdater: SelfUpdater? = null,
@@ -94,6 +101,7 @@ object Bootible {
         } else {
             null
         }
+        val cocoon = DeviceCocoonFolder(context)
         return Graph(
             catalog = catalog,
             installed = installed,
@@ -108,6 +116,8 @@ object Bootible {
             account = HttpAccountApi(BuildConfig.API_BASE),
             tokens = KeystoreTokenStore(context),
             fileNames = ChosenFileNames(context),
+            cocoon = cocoon,
+            filesAccess = cocoon::settingsIntent,
             selfUpdater = selfUpdater,
         )
     }

@@ -82,6 +82,7 @@ fun ColumnScope.StoreScreen(model: SetupModel, compact: Boolean) {
     )
     StoreCount(model, "store-count")
     ObtainiumHandover(model)
+    BackgroundsPanel(model)
     if (left.isNotEmpty()) {
         Text(
             "Sign in to the Play Store on this device first. Install opens the app's page: tap Install there, " +

@@ -96,6 +96,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         model.resumed()
         model.refreshPermission()
+        model.refreshFilesAccess()
         model.checkSelfUpdate()
     }
 

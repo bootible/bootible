@@ -21,6 +21,10 @@ class AccountTest {
         var clock = 0L
         val states = mutableListOf<SignInState>()
 
+        /** What the server says, in turn, to "has the phone left the files' keys?". */
+        val taken = ArrayDeque<Taken?>()
+        var filesAsks = 0
+
         val api = object : AccountApi {
             override suspend fun startLink(device: String): StartAnswer {
                 startedAs += device
@@ -40,14 +44,32 @@ class AccountTest {
 
             override suspend fun signIns(token: String): Fetched<List<SignInRow>> = Fetched.Failed
 
+            override suspend fun takeFiles(link: LinkStart): Taken? {
+                filesAsks += 1
+                return taken.removeFirst()
+            }
+
+            override suspend fun files(token: String): Fetched<List<KeptFile>> = Fetched.Failed
+
+            override suspend fun fileChunk(token: String, id: String, index: Int): Fetched<ByteArray> = Fetched.Failed
+
             override fun phoneAddress(link: LinkStart) = "https://api.bootible.dev/link/${link.id}"
         }
 
         suspend fun run(): AccountToken? =
-            signIn(api, "AYN Thor", { clock }, { states += it }, wait = { clock += it })
+            signIn(api, "AYN Thor", { clock }, { states += it }, wait = { clock += it }, keys = keys)?.token
+
+        suspend fun files(): Map<String, FileKey> =
+            collectFiles(api, LinkSignIn(AccountToken("tok"), link, keys), { clock }, wait = { clock += it })
     }
 
-    private val showing = SignInState.Showing("7KQ2", "https://api.bootible.dev/link/0123456789abcdef0123456789abcdef")
+    private val keys = newLinkKeyPair()
+
+    // The device's one-time public key rides after the #, where no server sees it.
+    private val showing = SignInState.Showing(
+        "7KQ2",
+        "https://api.bootible.dev/link/0123456789abcdef0123456789abcdef#k=${keys.publicKey}",
+    )
 
     @Test
     fun readsWhatTheServerSendsToStart() {
@@ -155,6 +177,44 @@ class AccountTest {
             listOf(SignInState.Starting, showing, showing.copy(unreachable = true), showing),
             w.states,
         )
+    }
+
+    @Test
+    fun theKeptTokenKeepsTheSavedFilesKeys() {
+        val token = AccountToken("tok", "u@example.com", mapOf("cocoon-1" to FileKey("red sun.png", "ab".repeat(32))))
+        assertEquals(token, parseAccountToken(token.toJson()))
+        // One kept before files were: it reads as holding none.
+        assertEquals(emptyMap<String, FileKey>(), parseAccountToken("""{"token":"tok"}""")?.files)
+    }
+
+    @Test
+    fun showsAKeyOfItsOwnInEachCode() {
+        val key = Regex("^[A-Za-z0-9_-]{87}$")
+        assertEquals(true, key.matches(keys.publicKey))
+        assertEquals(false, keys.publicKey == newLinkKeyPair().publicKey)
+    }
+
+    @Test
+    fun waitsForThePhoneToSendTheFilesThenStops() = runTest {
+        val none = World()
+        none.taken += listOf(Taken.Waiting, null, Taken.Waiting, Taken.Gone)
+        assertEquals(emptyMap<String, FileKey>(), none.files())
+        assertEquals(4, none.filesAsks)
+        assertEquals(3 * LINK_POLL_MS, none.clock)
+
+        // A bundle that will not open is no files, not an error.
+        val garbage = World()
+        garbage.taken += Taken.Bundle("""{"v":1,"epk":"nope","sealed":"AAAA"}""")
+        assertEquals(emptyMap<String, FileKey>(), garbage.files())
+        assertEquals(1, garbage.filesAsks)
+    }
+
+    @Test
+    fun givesUpOnTheFilesWhenThePhoneNeverAnswers() = runTest {
+        val w = World()
+        w.taken += List(400) { Taken.Waiting }
+        assertEquals(emptyMap<String, FileKey>(), w.files())
+        assertEquals((FILES_WAIT_MS / LINK_POLL_MS).toInt(), w.filesAsks)
     }
 
     @Test

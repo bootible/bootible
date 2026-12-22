@@ -75,13 +75,40 @@ interface AccountApi {
     /** Everywhere the account is signed in: browsers, PC apps and handhelds. */
     suspend fun signIns(token: String): Fetched<List<SignInRow>>
 
+    /** What the phone left for this request once it said yes. Null when the
+     *  server could not be asked. */
+    suspend fun takeFiles(link: LinkStart): Taken?
+
+    /** The files the account keeps. */
+    suspend fun files(token: String): Fetched<List<KeptFile>>
+
+    /** One encrypted chunk of a kept file. */
+    suspend fun fileChunk(token: String, id: String, index: Int): Fetched<ByteArray>
+
     /** The address the phone opens to answer. */
     fun phoneAddress(link: LinkStart): String
 }
 
-/** What the device keeps while it is signed in. */
+/** The server's answer to "has the phone left the saved files' keys?". */
+sealed interface Taken {
+    /** The phone has not answered yet. */
+    data object Waiting : Taken
+
+    /** There is nothing to wait for: the phone sent none, or the wait ran out. */
+    data object Gone : Taken
+
+    /** The locked bundle, handed over once. */
+    data class Bundle(val text: String) : Taken
+}
+
+/** What the device keeps while it is signed in: its token, and the names and
+ *  keys of the account's kept files when the phone sent them, by file id. */
 @Serializable
-data class AccountToken(val token: String, val email: String? = null)
+data class AccountToken(
+    val token: String,
+    val email: String? = null,
+    val files: Map<String, FileKey> = emptyMap(),
+)
 
 /** Where the token is kept between runs. */
 interface TokenStore {
@@ -100,6 +127,10 @@ sealed interface SignInState {
 
     /** The code is on screen. `unreachable`: the last few asks got no answer. */
     data class Showing(val code: String, val address: String, val unreachable: Boolean = false) : SignInState
+
+    /** The phone said yes and the device is signed in; the phone is now asking
+     *  whether to send the account's saved files. */
+    data object Finishing : SignInState
 
     /** It ended without signing in; `reason` says why, in words for the person. */
     data class Stopped(val reason: String) : SignInState
@@ -194,7 +225,8 @@ suspend fun signIn(
     now: () -> Long,
     onState: (SignInState) -> Unit,
     wait: suspend (Long) -> Unit = { delay(it) },
-): AccountToken? {
+    keys: LinkKeyPair = newLinkKeyPair(),
+): LinkSignIn? {
     onState(SignInState.Starting)
     val link = when (val started = api.startLink(device)) {
         is StartAnswer.Started -> started.link
@@ -207,7 +239,8 @@ suspend fun signIn(
             return null
         }
     }
-    val showing = SignInState.Showing(link.code, api.phoneAddress(link))
+    // The public half rides after the #, which a browser never sends to a server.
+    val showing = SignInState.Showing(link.code, api.phoneAddress(link) + "#k=" + keys.publicKey)
     onState(showing)
     var failures = 0
     while (true) {
@@ -233,7 +266,37 @@ suspend fun signIn(
                 onState(SignInState.Stopped(STOPPED_EXPIRED))
                 return null
             }
-            is LinkAnswer.Approved -> return AccountToken(answer.token, answer.email)
+            is LinkAnswer.Approved -> return LinkSignIn(AccountToken(answer.token, answer.email), link, keys)
         }
     }
+}
+
+/** A sign-in the phone said yes to: the token, and what collects the saved files' keys. */
+class LinkSignIn(val token: AccountToken, val link: LinkStart, val keys: LinkKeyPair)
+
+/** How long the server holds a place for the phone's bundle. */
+const val FILES_WAIT_MS = 600_000L
+
+/**
+ * After the phone says yes it asks whether to send the account's saved files.
+ * Wait for its answer: the files' names and keys by id, or none when the phone
+ * sent none, the bundle would not open, or the wait ran out. Cancelling the
+ * coroutine is how the person carries on without them.
+ */
+suspend fun collectFiles(
+    api: AccountApi,
+    signedIn: LinkSignIn,
+    now: () -> Long,
+    wait: suspend (Long) -> Unit = { delay(it) },
+): Map<String, FileKey> {
+    val until = now() + FILES_WAIT_MS
+    while (now() < until) {
+        when (val taken = api.takeFiles(signedIn.link)) {
+            Taken.Gone -> return emptyMap()
+            is Taken.Bundle ->
+                return openLinkFiles(signedIn.keys.privateKey, signedIn.link.id, taken.text).orEmpty()
+            Taken.Waiting, null -> wait(LINK_POLL_MS)
+        }
+    }
+    return emptyMap()
 }
