@@ -172,3 +172,79 @@ describe("profile reads with a link token", () => {
     expect(((await one.json()) as { secrets_enc: unknown }).secrets_enc).toBe("sealed");
   });
 });
+
+describe("a profile saved from the app on a computer", () => {
+  async function signedIn(host: string) {
+    const { db, env } = await setup();
+    const now = new Date().toISOString();
+    await db
+      .prepare(
+        `INSERT INTO "user" (id, name, email, emailVerified, createdAt, updatedAt) VALUES ('acct-1', 'A', 'a@example.test', 1, ?, ?)`,
+      )
+      .bind(now, now)
+      .run();
+    await db
+      .prepare(
+        `INSERT INTO "session" (id, expiresAt, token, createdAt, updatedAt, userId) VALUES ('s1', ?, 'tok-1', ?, ?, 'acct-1')`,
+      )
+      .bind(new Date(Date.now() + 3_600_000).toISOString(), now, now)
+      .run();
+    // index.ts keeps one better-auth per origin, bound to the first database it saw.
+    const save = (id: string, body: Record<string, unknown>) =>
+      app.request(
+        `http://${host}.localhost/api/profiles/${id}`,
+        {
+          method: "PUT",
+          headers: { Authorization: "Bearer tok-1", "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        },
+        env,
+      );
+    const stored = async (id: string) =>
+      (await db
+        .prepare("SELECT name, version FROM profile WHERE account_id = 'acct-1' AND id = ?")
+        .bind(id)
+        .first()) as { name: string; version: number } | null;
+    return { save, stored };
+  }
+  const body = (over: Record<string, unknown>) => ({
+    name: "Deck",
+    device_id: null,
+    base_id: null,
+    ui_json: "{}",
+    secrets_enc: null,
+    updated_at: 5,
+    deleted: 0,
+    ...over,
+  });
+
+  it("is refused when another computer saved the profile first, and nothing changes", async () => {
+    const { save, stored } = await signedIn("save-race");
+    // Both computers loaded version 1 and each made version 2 of it.
+    const pc = await save("keep", body({ name: "From the PC", version: 2, expect_version: 1 }));
+    expect(pc.status).toBe(200);
+    const laptop = await save(
+      "keep",
+      body({ name: "From the laptop", version: 2, expect_version: 1 }),
+    );
+    expect(laptop.status).toBe(409);
+    expect(await laptop.json()).toEqual({ error: "changed", version: 2 });
+    expect(await stored("keep")).toEqual({ name: "From the PC", version: 2 });
+  });
+
+  it("adds a new profile once, and refuses a second new one of the same id", async () => {
+    const { save, stored } = await signedIn("save-new");
+    expect(
+      (await save("fresh", body({ name: "One", version: 1, expect_version: null }))).status,
+    ).toBe(200);
+    const again = await save("fresh", body({ name: "Two", version: 1, expect_version: null }));
+    expect(again.status).toBe(409);
+    expect(await stored("fresh")).toEqual({ name: "One", version: 1 });
+  });
+
+  it("still saves from an app that does not say which copy it started from", async () => {
+    const { save, stored } = await signedIn("save-old");
+    expect((await save("keep", body({ name: "Old app", version: 4 }))).status).toBe(200);
+    expect(await stored("keep")).toEqual({ name: "Old app", version: 4 });
+  });
+});

@@ -1,7 +1,8 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import type { ProfilePayload } from "./cloud-api";
+import { CloudError, type ProfilePayload } from "./cloud-api";
 import { createKeyMaterial, encryptSecrets, type KdfParams } from "./cloud-crypto";
 import {
+  CHANGED_ELSEWHERE,
   conflictId,
   type LocalProfile,
   type LocalStore,
@@ -19,6 +20,8 @@ beforeAll(async () => {
 
 function fakeApi(seed: ProfilePayload[] = []) {
   const store = new Map(seed.map((p) => [p.id, p]));
+  /** Set `put` to do something as a save arrives, before the service looks at it. */
+  const before: { put?: () => void } = {};
   const api: SyncApi = {
     async listProfiles() {
       return [...store.values()].map((p) => ({
@@ -32,7 +35,12 @@ function fakeApi(seed: ProfilePayload[] = []) {
     async getProfile(id) {
       return store.get(id) ?? null;
     },
-    async putProfile(p) {
+    async putProfile(p, expectVersion) {
+      before.put?.();
+      // As the service does: only a save from the copy that is there lands.
+      if (expectVersion !== undefined && (store.get(p.id)?.version ?? null) !== expectVersion) {
+        throw new CloudError(409, "putProfile");
+      }
       store.set(p.id, { ...p });
     },
     async deleteProfile(id) {
@@ -40,7 +48,7 @@ function fakeApi(seed: ProfilePayload[] = []) {
       if (e) store.set(id, { ...e, deleted: 1, version: e.version + 1 });
     },
   };
-  return { api, store };
+  return { api, store, before };
 }
 
 function fakeStore(initial: LocalProfile[] = []) {
@@ -273,6 +281,44 @@ describe("runSync: passwords that can't be opened", () => {
     const rep = await runSync(api, dek, store, ME);
     expect(rep.failed).toEqual([{ id: "b", error: SECRETS_UNREADABLE }]);
     expect(m.has("b")).toBe(false);
+  });
+});
+
+describe("runSync: two computers save the same profile at once", () => {
+  it("does not count its save as synced when the other computer got there first", async () => {
+    const { api, store: remote, before } = fakeApi([payload({ id: "a", name: "A", version: 1 })]);
+    const mine = localProfile({ id: "a", name: "Mine", version: 2, lastSyncedVersion: 1 });
+    const { store, m } = fakeStore([mine]);
+    // After this sync listed the account, and before its save arrives, the
+    // other computer's version 2 lands.
+    before.put = () => {
+      before.put = undefined;
+      remote.set("a", payload({ id: "a", name: "Theirs", version: 2 }));
+    };
+    const rep = await runSync(api, dek, store, ME);
+    expect(rep.pushed).toEqual([]);
+    expect(rep.failed).toEqual([{ id: "a", error: CHANGED_ELSEWHERE }]);
+    expect(remote.get("a")?.name).toBe("Theirs");
+    expect(m.get("a")?.lastSyncedVersion).toBe(1);
+
+    // The next sync sees both sets of changes and keeps both.
+    const next = await runSync(api, dek, store, ME);
+    expect(next.conflicted).toEqual(["a"]);
+    expect(m.get(conflictId("a"))?.name).toBe("Theirs (conflict)");
+    expect(remote.get("a")?.name).toBe("Mine");
+  });
+
+  it("does not add a new profile over one another computer just added", async () => {
+    const { api, store: remote, before } = fakeApi();
+    const { store, m } = fakeStore([localProfile({ id: "Deck", name: "Mine" })]);
+    before.put = () => {
+      before.put = undefined;
+      remote.set("Deck", payload({ id: "Deck", name: "Theirs", version: 1 }));
+    };
+    const rep = await runSync(api, dek, store, ME);
+    expect(rep.failed).toEqual([{ id: "Deck", error: CHANGED_ELSEWHERE }]);
+    expect(remote.get("Deck")?.name).toBe("Theirs");
+    expect(m.get("Deck")?.lastSyncedVersion).toBeNull();
   });
 });
 

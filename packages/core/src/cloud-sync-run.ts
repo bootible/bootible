@@ -4,7 +4,7 @@
  * store (over its profile files) and an unlocked DEK; everything here is testable
  * with an in-memory fake.
  */
-import type { CloudApi, ProfilePayload } from "./cloud-api";
+import { type CloudApi, CloudError, type ProfilePayload } from "./cloud-api";
 import { decryptSecrets, encryptSecrets } from "./cloud-crypto";
 import { type LocalState, type RemoteState, reconcile } from "./cloud-sync";
 
@@ -55,6 +55,10 @@ export function syncNotRun(error: string): SyncReport {
   return { pulled: [], pushed: [], conflicted: [], failed: [{ id: "", error }], skipped: [] };
 }
 
+/** A save the account refused because another computer saved the profile first. */
+export const CHANGED_ELSEWHERE =
+  "This profile was changed on another computer a moment ago. Sync again to keep both sets of changes";
+
 /** Thrown when a profile's passwords from the account can't be opened. */
 export const SECRETS_UNREADABLE =
   "The passwords saved with this profile couldn't be opened with this sync key";
@@ -97,6 +101,8 @@ export async function runSync(
   report.skipped.push(...[...foreign].sort());
   const localById = new Map(localList.map((p) => [p.id, p]));
   const remoteList = everyRemote.filter((r) => !foreign.has(r.id));
+  /** The version of each profile the account held when this sync listed them. */
+  const listedVersion = new Map(remoteList.map((r) => [r.id, r.version]));
 
   const localStates: LocalState[] = localList.map((p) => ({
     id: p.id,
@@ -155,7 +161,15 @@ export async function runSync(
     } else {
       const payload = toPayload(p);
       payload.secrets_enc = p.secrets == null ? null : await encryptSecrets(dek, p.secrets);
-      await api.putProfile(payload);
+      // Lands only if the account's copy is still the one this sync listed. If
+      // another computer saved in between, this one is not marked as synced:
+      // the next sync sees both sets of changes and keeps both.
+      try {
+        await api.putProfile(payload, listedVersion.get(p.id) ?? null);
+      } catch (e) {
+        if (e instanceof CloudError && e.status === 409) throw new Error(CHANGED_ELSEWHERE);
+        throw e;
+      }
     }
     await store.markSynced(p.id, p.version);
   };

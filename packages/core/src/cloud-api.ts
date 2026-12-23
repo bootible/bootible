@@ -161,8 +161,15 @@ export class CloudApi {
     return (await r.json()) as ProfilePayload;
   }
 
-  async putProfile(p: ProfilePayload): Promise<void> {
-    const r = await this.req("PUT", `/api/profiles/${encodeURIComponent(p.id)}`, p);
+  /**
+   * Save a profile. With `expectVersion` the save lands only if the account's
+   * copy is still at that version (null: the account has no such profile);
+   * otherwise it is refused with status 409 and nothing is changed. Without
+   * it the save replaces whatever is there.
+   */
+  async putProfile(p: ProfilePayload, expectVersion?: number | null): Promise<void> {
+    const body = expectVersion === undefined ? p : { ...p, expect_version: expectVersion };
+    const r = await this.req("PUT", `/api/profiles/${encodeURIComponent(p.id)}`, body);
     if (!r.ok) throw new CloudError(r.status, "putProfile");
   }
 
