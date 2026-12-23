@@ -251,7 +251,7 @@ function installUsb(ctx: MediaContext): MediaWriteMethod {
         const result = await api.writeUsb({
           ...req,
           diskNumber: disk.number,
-          expect: { name: disk.name, sizeGb: disk.sizeGb },
+          expect: { name: disk.name, sizeGb: disk.sizeGb, ...(disk.id ? { id: disk.id } : {}) },
           isoPath: rog.usbState.isoPath || undefined,
           isoId: rog.usbState.isoId || undefined,
           regionId: rog.usbState.regionId || undefined,
@@ -316,7 +316,7 @@ function kitWholeDrive(ctx: MediaContext): MediaWriteMethod {
         const result = await api.writeStripKitUsb({
           ...req,
           diskNumber: disk.number,
-          expect: { name: disk.name, sizeGb: disk.sizeGb },
+          expect: { name: disk.name, sizeGb: disk.sizeGb, ...(disk.id ? { id: disk.id } : {}) },
         });
         if (result.started) void installHostStreaming(req, ctx);
         return result;

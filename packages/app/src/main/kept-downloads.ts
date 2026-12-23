@@ -96,8 +96,10 @@ export async function pruneDeckImages(keep: string): Promise<void> {
   }
 }
 
-// Everything the app and its writer scripts have ever put in Temp, by name. A
-// list, not "bootible-*": Temp is shared, and only these are known to be ours.
+// What the app and its writer scripts put in Temp, by name. A list, not
+// "bootible-*": Temp is shared, and only these are known to be ours. Earlier
+// versions also left Win11.iso and Fido.ps1 there; those names are not ours
+// alone, so a file called that is left where it is.
 const TEMP_NAMES: ReadonlySet<string> = new Set([
   "bootible-usb-bundle",
   "bootible-deck-bundle",
@@ -106,8 +108,7 @@ const TEMP_NAMES: ReadonlySet<string> = new Set([
   "bootible-install-image",
   "bootible-steamos-img",
   "bootible-steamos.img.zip",
-  "Win11.iso",
-  "Fido.ps1",
+  "bootible-Win11.iso",
 ]);
 const TEMP_PATTERNS: readonly RegExp[] = [
   /^bootible-run-[0-9a-f]+\.(ndjson|cancel|go|lock|ps1|job\.json)$/,

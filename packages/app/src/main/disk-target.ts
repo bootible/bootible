@@ -5,6 +5,7 @@
  * disks and refuses unless the target is present and matches. Pure, no Electron.
  */
 import { type DiskIdentity, MEDIA_LABEL, type UsbDisk, type UserError } from "@bootible/core";
+import { psQuote } from "./writer-monitor";
 
 export type TargetCheck = { ok: true; disk: UsbDisk } | { ok: false; error: UserError };
 
@@ -48,7 +49,23 @@ export function checkTarget(
       },
     };
   }
+  // Two sticks of one model and size differ only here.
+  if (expect?.id && expect.id !== disk.id) {
+    return {
+      ok: false,
+      error: {
+        ...CHANGED,
+        detail: `Another ${disk.name} (${disk.sizeGb} GB) is in that slot.`,
+      },
+    };
+  }
   return { ok: true, disk };
+}
+
+/** The Windows writer argument that names the one drive it may erase. The
+ *  writer compares it with the disk at that number just before the erase. */
+export function expectDiskArg(disk: Pick<UsbDisk, "id">): string[] {
+  return disk.id ? [`-ExpectDiskId ${psQuote(disk.id)}`] : [];
 }
 
 /** "SanDisk Ultra 32 GB" — how a drive is named in job labels and dialogs. */

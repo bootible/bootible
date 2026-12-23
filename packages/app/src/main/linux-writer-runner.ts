@@ -36,7 +36,7 @@ import { type MacWriterJob, runMacWriterJob } from "./mac-writer-job";
 import { runCommand } from "./plan-table";
 import { catalogDriverUrl } from "./update-catalog";
 import { readFolder } from "./volume-files";
-import { currentFidoData, windowsIsoLink } from "./windows-iso-link";
+import { fetchWindowsIsoLink } from "./windows-iso-link";
 import { convertEsd, installImageOf, stageWindowsMedia } from "./windows-media";
 import { CANCEL_SENTINEL } from "./writer-monitor";
 
@@ -132,8 +132,7 @@ async function main(): Promise<void> {
       openingIso: "Opening the Windows ISO. If a window opens to show its files, you can close it",
       pause: () => sleep(300),
       windows: {
-        isoLink: async (choice) =>
-          windowsIsoLink(choice, await currentFidoData(async (url) => (await fetch(url)).text())),
+        isoLink: fetchWindowsIsoLink,
         attach: (iso) => attachIsoWithUdisks(iso, runCommand, wait),
         installImage: (sourcesDir) => installImageOf(sourcesDir),
         convertEsd: (image, dir, wimlib, onPercent) =>

@@ -435,6 +435,10 @@ export interface UsbDisk {
   sizeGb: number;
   letters: string;
   label: string;
+  /** What tells this drive from another of the same model and size: on Windows
+   *  its unique id, serial number, model and size in bytes, as one string. Left
+   *  out where the system gives none. */
+  id?: string;
   /** Why this drive can't be chosen right now (a write is still using it). */
   busy?: string;
   /** Connected below USB 2's speed, which points to a faulty adapter, cable or
@@ -518,6 +522,8 @@ export interface WriteStartResult {
 export interface DiskIdentity {
   name: string;
   sizeGb: number;
+  /** The drive's `id` as it was listed, when it had one. */
+  id?: string;
 }
 
 /** What asking to cancel the running media write did. */

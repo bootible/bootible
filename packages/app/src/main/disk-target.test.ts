@@ -1,6 +1,6 @@
 import type { UsbDisk } from "@bootible/core";
 import { describe, expect, it } from "vitest";
-import { checkTarget, diskLabel, driveLabel, lettersOf } from "./disk-target";
+import { checkTarget, diskLabel, driveLabel, expectDiskArg, lettersOf } from "./disk-target";
 
 const disks: UsbDisk[] = [
   { number: 2, name: "SanDisk Ultra", sizeGb: 28.7, letters: "E:", label: "BOOTIBLE" },
@@ -30,6 +30,27 @@ describe("checkTarget", () => {
     expect(checkTarget(disks, { number: 2 }, { name: "SanDisk Ultra", sizeGb: 14.3 }).ok).toBe(
       false,
     );
+  });
+
+  it("refuses another stick of the same model and size", () => {
+    // The chosen stick was pulled during the download and its twin plugged in:
+    // Windows gives the twin the same disk number.
+    const chosen: UsbDisk = { ...(disks[0] as UsbDisk), id: "USBSTOR\\A|AA11|SanDisk Ultra|30" };
+    const twin: UsbDisk = { ...chosen, id: "USBSTOR\\B|BB22|SanDisk Ultra|30" };
+    const expectChosen = { name: chosen.name, sizeGb: chosen.sizeGb, id: chosen.id };
+    expect(checkTarget([chosen], { number: 2 }, expectChosen)).toEqual({ ok: true, disk: chosen });
+    const r = checkTarget([twin], { number: 2 }, expectChosen);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error.message).toMatch(/not the one you chose/);
+    // A drive listed with no id is not the one that was chosen with one.
+    expect(checkTarget(disks, { number: 2 }, expectChosen).ok).toBe(false);
+  });
+
+  it("names the chosen drive to the Windows writer, quoted", () => {
+    expect(expectDiskArg({ id: "USBSTOR\\A|it's|X|30" })).toEqual([
+      "-ExpectDiskId 'USBSTOR\\A|it''s|X|30'",
+    ]);
+    expect(expectDiskArg({})).toEqual([]);
   });
 
   it("accepts a matching identity", () => {

@@ -4,8 +4,8 @@
     Build a bootible zero-touch install USB for the ROG Ally.
 
 .DESCRIPTION
-    Resolves a Windows 11 ISO (an existing one, or downloaded from Microsoft via
-    Fido), fetches the MediaTek MT7922 WiFi driver, formats a USB stick you
+    Resolves a Windows 11 ISO (an existing one, or downloaded from Microsoft's
+    link), fetches the MediaTek MT7922 WiFi driver, formats a USB stick you
     select, lays down the Windows installer, and copies the bootible bundle
     (autounattend.xml + bootstrap + config + WiFi) onto it.
 
@@ -28,7 +28,14 @@
     Folder the app wrote the bundle into (autounattend.xml + sources/$OEM$/...).
 
 .PARAMETER IsoPath
-    Path to an existing Windows 11 ISO. If omitted, Fido downloads one.
+    Path to an existing Windows 11 ISO. If omitted, the ISO at -IsoUrl is
+    downloaded.
+
+.PARAMETER IsoUrl
+    Microsoft's download link for the ISO, which the app asks Microsoft for
+    (windows-iso-link.ts). Only an https address on microsoft.com is accepted.
+    This script runs as administrator, so it downloads the ISO and nothing else:
+    it never fetches a script to run.
 
 .PARAMETER IsoSavePath
     Where a downloaded ISO is kept so the app can use it again. Without it the
@@ -62,15 +69,15 @@ param(
     [string]$IsoSavePath,
     [string]$DriverPath,
     [int]$DiskNumber = -1,
+    # The drive the person confirmed (Get-DiskIdentity). Another drive at that
+    # number is refused.
+    [string]$ExpectDiskId,
     [string]$PlanFile,
     [string]$DriverQuery = "MediaTek Wi-Fi 6E MT7922",
     [string]$ProgressFile,
     # When this file appears, stop at the next safe point (see Stop-IfCancelled).
     [string]$CancelFile,
-    [string]$IsoRel = "Latest",
-    [string]$IsoEd = "Home/Pro",
-    [string]$IsoLang = "English (United Kingdom)",
-    [string]$IsoArch = "x64",
+    [string]$IsoUrl,
     [switch]$Force
 )
 
@@ -123,30 +130,17 @@ function Resolve-WindowsIso {
         Write-Step "Using provided ISO: $IsoPath"
         return (Resolve-Path $IsoPath).Path
     }
-    Send-Progress 3 "Asking Microsoft for a download link (Fido): $IsoRel $IsoEd $IsoLang $IsoArch"
-    $fido = Join-Path $env:TEMP ("bootible-fido-{0}.ps1" -f [guid]::NewGuid().ToString("N").Substring(0, 12))
-    Invoke-WebRequest "https://github.com/pbatard/Fido/raw/master/Fido.ps1" -OutFile $fido
-    # Fido prints a genuine microsoft.com download URL for the chosen edition.
-    # Capture ALL streams (*>&1) -- Fido reports errors via Write-Host, which 2>&1
-    # misses, so the failure reason would otherwise come back empty.
-    # Fido matches -Lang as a regex against each name and takes the first hit, so
-    # "Portuguese" would pick "Brazilian Portuguese". Anchor it to the whole name
-    # (Fido escapes the parentheses itself).
-    try {
-        $fidoOut = & $fido -Win "11" -Rel $IsoRel -Ed $IsoEd -Lang "^$IsoLang$" -Arch $IsoArch -GetUrl *>&1
-    } finally {
-        Remove-Item $fido -Force -ErrorAction SilentlyContinue
-    }
-    $url = $fidoOut | Where-Object { "$_" -match "^https" } | Select-Object -First 1
-    if (-not $url) {
-        $reason = (($fidoOut | Out-String).Trim() -replace '\s*\r?\n\s*', ' ').TrimEnd('.')
+    if (-not $IsoUrl) { throw "No Windows ISO to use: pass -IsoPath or -IsoUrl." }
+    # The link comes from the app. Before anything is fetched as administrator,
+    # make sure it is what it should be: https, on Microsoft's own servers.
+    $link = $IsoUrl -as [uri]
+    if (-not $link -or $link.Scheme -ne "https" -or $link.Host -notmatch '(^|\.)microsoft\.com$') {
         # The app matches on this opening and writes the message people see, with
-        # a button to Microsoft's download page. What follows the colon is Fido's
-        # own text and is shown under "Show details".
-        throw "Couldn't get a download link from Microsoft: $reason"
+        # a button to Microsoft's download page.
+        throw "Couldn't get a download link from Microsoft: the link is not an https address on microsoft.com"
     }
-    $url = "$url"
-    $iso = if ($IsoSavePath) { $IsoSavePath } else { Join-Path $env:TEMP "Win11.iso" }
+    $url = $link.AbsoluteUri
+    $iso = if ($IsoSavePath) { $IsoSavePath } else { Join-Path $env:TEMP "bootible-Win11.iso" }
     New-Item -ItemType Directory -Force -Path (Split-Path $iso -Parent) | Out-Null
     # Anything already at that path is not a finished download the app chose to use.
     Remove-Item $iso -Force -ErrorAction SilentlyContinue
@@ -235,6 +229,7 @@ function Format-UsbDisk($disk) {
     if (-not $PSCmdlet.ShouldProcess("disk $($disk.Number) ($($disk.FriendlyName))", "ERASE and format")) {
         return $null
     }
+    $disk = Assert-ExpectedDisk -Number $disk.Number -ExpectId $ExpectDiskId
     Write-Step "Erasing and formatting disk $($disk.Number)..."
     Clear-Disk -Number $disk.Number -RemoveData -RemoveOEM -Confirm:$false
     # Clear-Disk leaves the existing partition style in place, so the disk is

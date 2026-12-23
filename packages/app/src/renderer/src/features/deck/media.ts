@@ -53,7 +53,7 @@ function provisionUsb(): MediaWriteMethod {
           (await window.bootible?.writeDeckProvisionUsb?.({
             driveLetter: letter,
             ...(wholeDisks() ? { diskNumber: disk.number } : {}),
-            expect: { name: disk.name, sizeGb: disk.sizeGb },
+            expect: { name: disk.name, sizeGb: disk.sizeGb, ...(disk.id ? { id: disk.id } : {}) },
             config: deckState,
           })) ?? NO_BRIDGE
         );
@@ -127,7 +127,7 @@ function reimageUsb(): MediaWriteMethod {
         return (
           (await window.bootible?.writeDeckReimageUsb?.({
             diskNumber: disk.number,
-            expect: { name: disk.name, sizeGb: disk.sizeGb },
+            expect: { name: disk.name, sizeGb: disk.sizeGb, ...(disk.id ? { id: disk.id } : {}) },
             config: deckState,
           })) ?? NO_BRIDGE
         );
