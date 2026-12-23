@@ -36,7 +36,8 @@ import {
   signInRefused,
 } from "./cloud-errors";
 import { hostOs, thisComputer } from "./errors";
-import { makeLocalStore, setProfileAccount } from "./profiles-store";
+import { osVault } from "./os-vault";
+import { makeLocalStore, setProfileAccount, setProfileSyncKey } from "./profiles-store";
 import { decodeSessions, encodeSessions, type SavedSessions, withSession } from "./session-store";
 import {
   decodeSavedKey,
@@ -140,7 +141,7 @@ function keepKey(bytes: Uint8Array, dto: KeyMaterialDTO, owner: string | null): 
   dek = bytes;
   // Fail closed: the E2E data key never touches disk in plaintext, or without
   // its owner. Otherwise it stays in memory and the passphrase is asked for next run.
-  if (!owner || !safeStorage.isEncryptionAvailable()) {
+  if (!owner || !osVault()) {
     removeSavedKey();
     return;
   }
@@ -503,6 +504,9 @@ async function doSync(): Promise<SyncReport | null> {
 }
 
 export function registerCloudIpc(): void {
+  // On a computer with no secret store of its own, profile passwords are
+  // locked with the sync key while it is open.
+  setProfileSyncKey(() => dek);
   token = loadToken();
   savedKey = loadSavedKey();
   // An earlier build's key file, or one for another service address, says nothing

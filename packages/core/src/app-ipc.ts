@@ -552,6 +552,9 @@ export interface ProfileSaveResult {
   ok: boolean;
   name: string;
   error?: string;
+  /** The profile was saved, but the passwords in it were not: this computer
+   *  had nowhere safe to keep them. */
+  passwordsNotKept?: boolean;
 }
 
 /** Whether the LAN beacon listener is running. */

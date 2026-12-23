@@ -1,8 +1,12 @@
 /**
  * Local profile files (the single source of truth for both the profile UI and
  * cloud sync). Files live under userData/profiles, keyed by a stable id, with
- * DPAPI-encrypted secrets and cloud-sync metadata (version / lastSyncedVersion /
+ * encrypted secrets and cloud-sync metadata (version / lastSyncedVersion /
  * updatedAt / deleted). The renderer works by display name; sync works by id.
+ *
+ * Passwords are locked by this computer's own secret store (os-vault.ts). On a
+ * computer without one they are locked with the account's sync key while it is
+ * open, and otherwise not kept at all: never written in a form anyone can read.
  *
  * One folder holds the profiles of everyone who signs in to bootible under this
  * computer login, so each copy is stamped with the account it belongs to
@@ -20,7 +24,9 @@ import {
 import { basename, join } from "node:path";
 import {
   CURRENT_PROFILE_VERSION,
+  decryptSecrets,
   deviceFamilyOf,
+  encryptSecrets,
   type LocalProfile,
   type LocalStore,
   migrateProfile,
@@ -30,6 +36,7 @@ import {
   type ProfileSummary,
 } from "@bootible/core";
 import { app, safeStorage } from "electron";
+import { osVault } from "./os-vault";
 
 // Re-export the core profile types so existing consumers (main/index.ts) keep
 // importing them from here.
@@ -54,17 +61,75 @@ export function setProfileAccount(id: string | null): void {
   account = id;
 }
 
-function encSecrets(secrets: Record<string, string>): string {
-  if (Object.keys(secrets).length === 0 || !safeStorage.isEncryptionAvailable()) return "";
-  return safeStorage.encryptString(JSON.stringify(secrets)).toString("base64");
+type Secrets = Record<string, string>;
+
+/** The account's sync key while it is open, from cloud.ts. Null when locked. */
+let syncKey: () => Uint8Array | null = () => null;
+export function setProfileSyncKey(source: () => Uint8Array | null): void {
+  syncKey = source;
 }
-function decSecrets(secretsEnc: string): Record<string, string> {
-  if (!secretsEnc || !safeStorage.isEncryptionAvailable()) return {};
-  try {
-    return JSON.parse(safeStorage.decryptString(Buffer.from(secretsEnc, "base64")));
-  } catch {
-    return {};
+
+/** Marks passwords locked with the sync key. The other form is base64, which
+ *  has no colon in it. */
+const SYNC_KEY_FORM = "dek:";
+
+/**
+ * Lock passwords for the profile file. Null when there is nowhere safe to keep
+ * them: no secret store on this computer, and no open sync key of the account
+ * the profile belongs to.
+ */
+async function lockSecrets(secrets: Secrets, owner: string | undefined): Promise<string | null> {
+  if (Object.keys(secrets).length === 0) return "";
+  if (osVault()) return safeStorage.encryptString(JSON.stringify(secrets)).toString("base64");
+  const key = syncKey();
+  if (key && account && owner === account) {
+    return SYNC_KEY_FORM + (await encryptSecrets(key, secrets));
   }
+  return null;
+}
+
+/** A profile's passwords, or null when this computer can't say what they are:
+ *  they were not kept here, or what locks them is not open. */
+async function openSecrets(s: StoredProfile): Promise<Secrets | null> {
+  if (!s.secretsEnc) return s.secretsUnkept ? null : {};
+  if (s.secretsEnc.startsWith(SYNC_KEY_FORM)) {
+    const key = syncKey();
+    if (!key) return null;
+    const opened = await decryptSecrets(key, s.secretsEnc.slice(SYNC_KEY_FORM.length));
+    return opened.ok ? (opened.value as Secrets) : null;
+  }
+  if (!safeStorage.isEncryptionAvailable()) return null;
+  try {
+    return JSON.parse(safeStorage.decryptString(Buffer.from(s.secretsEnc, "base64")));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * What to write for a profile's passwords. When they can't be locked, what is
+ * already on disk stays, so passwords that are only locked right now are never
+ * replaced by none.
+ */
+async function secretsToStore(
+  secrets: Secrets,
+  owner: string | undefined,
+  prev: StoredProfile | null,
+): Promise<{ secretsEnc: string; secretsUnkept: boolean; kept: boolean }> {
+  const typed = Object.keys(secrets).length > 0;
+  // The screen had no passwords to show for this profile, so "none" from it is
+  // not a choice the person made.
+  if (!typed && prev && (await openSecrets(prev)) === null) {
+    return { secretsEnc: prev.secretsEnc, secretsUnkept: prev.secretsUnkept === true, kept: true };
+  }
+  const locked = await lockSecrets(secrets, owner);
+  if (locked !== null) return { secretsEnc: locked, secretsUnkept: false, kept: true };
+  const secretsEnc = prev?.secretsEnc ?? "";
+  return {
+    secretsEnc,
+    secretsUnkept: secretsEnc === "" || prev?.secretsUnkept === true,
+    kept: false,
+  };
 }
 
 interface Entry {
@@ -177,19 +242,20 @@ const SAVE_FAILED =
 
 /** Save a profile. A failure comes back as `{ ok: false, error }` with the
  *  reason in plain words, never as a thrown error the screen can't explain. */
-export function saveProfile(p: Profile): ProfileSaveResult {
+export async function saveProfile(p: Profile): Promise<ProfileSaveResult> {
   try {
-    return store(p);
+    return await store(p);
   } catch {
     return { ok: false, name: p.name, error: SAVE_FAILED };
   }
 }
 
-function store(p: Profile): ProfileSaveResult {
+async function store(p: Profile): Promise<ProfileSaveResult> {
   const prev = byName(p.name);
   // A profile stays with the account it already belongs to. A new one belongs
   // to whoever is signed in when it is saved, and to nobody when signed out.
   const owner = prev?.owner ?? account ?? undefined;
+  const secrets = await secretsToStore(p.secrets ?? {}, owner, prev);
   write({
     id: prev?.id ?? p.name,
     name: p.name,
@@ -198,26 +264,29 @@ function store(p: Profile): ProfileSaveResult {
     baseId: p.baseId,
     savedAt: new Date().toISOString(),
     ui: p.ui,
-    secretsEnc: encSecrets(p.secrets ?? {}),
+    secretsEnc: secrets.secretsEnc,
+    ...(secrets.secretsUnkept ? { secretsUnkept: true } : {}),
     version: (prev?.version ?? 0) + 1,
     lastSyncedVersion: prev?.lastSyncedVersion ?? null,
     updatedAt: Date.now(),
     deleted: false,
     ...(owner ? { owner } : {}),
   });
-  return { ok: true, name: p.name };
+  return { ok: true, name: p.name, ...(secrets.kept ? {} : { passwordsNotKept: true }) };
 }
 
-export function loadProfile(name: string): Profile | null {
+export async function loadProfile(name: string): Promise<Profile | null> {
   const s = byName(name);
   if (!s || s.deleted) return null;
+  const secrets = await openSecrets(s);
   return {
     name: s.name,
     deviceModel: s.deviceModel,
     instanceId: s.instanceId,
     baseId: s.baseId,
     ui: s.ui,
-    secrets: decSecrets(s.secretsEnc),
+    secrets: secrets ?? {},
+    ...(secrets === null ? { secretsMissing: true } : {}),
   };
 }
 
@@ -235,22 +304,34 @@ export function deleteProfile(name: string): { ok: boolean } {
 export function makeLocalStore(syncAccount: string): LocalStore {
   return {
     async list(): Promise<LocalProfile[]> {
-      return readAll().map((s) => ({
-        id: s.id,
-        name: s.name,
-        deviceModel: s.deviceModel ?? null,
-        baseId: s.baseId ?? null,
-        ui: s.ui,
-        secrets: decSecrets(s.secretsEnc),
-        version: s.version,
-        updatedAt: s.updatedAt,
-        deleted: s.deleted,
-        lastSyncedVersion: s.lastSyncedVersion,
-        owner: s.owner ?? null,
-      }));
+      return Promise.all(
+        readAll().map(async (s) => {
+          const secrets = await openSecrets(s);
+          return {
+            id: s.id,
+            name: s.name,
+            deviceModel: s.deviceModel ?? null,
+            baseId: s.baseId ?? null,
+            ui: s.ui,
+            secrets: secrets ?? {},
+            ...(secrets === null ? { secretsUnknown: true } : {}),
+            version: s.version,
+            updatedAt: s.updatedAt,
+            deleted: s.deleted,
+            lastSyncedVersion: s.lastSyncedVersion,
+            owner: s.owner ?? null,
+          };
+        }),
+      );
     },
     async put(p: LocalProfile): Promise<void> {
       const prev = byId(p.id);
+      const secrets = await secretsToStore(
+        (p.secrets as Secrets) ?? {},
+        syncAccount,
+        // What the account sent replaces what is here, readable or not.
+        null,
+      );
       write({
         id: p.id,
         name: p.name,
@@ -260,7 +341,8 @@ export function makeLocalStore(syncAccount: string): LocalStore {
         baseId: p.baseId ?? undefined,
         savedAt: prev?.savedAt ?? new Date().toISOString(),
         ui: (p.ui as Record<string, unknown>) ?? {},
-        secretsEnc: encSecrets((p.secrets as Record<string, string>) ?? {}),
+        secretsEnc: secrets.secretsEnc,
+        ...(secrets.secretsUnkept ? { secretsUnkept: true } : {}),
         version: p.version,
         lastSyncedVersion: p.lastSyncedVersion,
         updatedAt: p.updatedAt,
