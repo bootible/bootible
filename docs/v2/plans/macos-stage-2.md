@@ -16,7 +16,7 @@ The app is Windows-only in three places: packaging, the writers (PowerShell, run
 **Covers:**
 - A macOS build for Apple Silicon and Intel: `electron-builder` `mac` settings with the hardened runtime, unsigned in CI.
 - A `preview` status in `os-versions.yaml`: CI builds and tests the host, and nothing offers it to people yet. Both macOS hosts move from `planned` to `preview`.
-- The `host` job packages and smoke-tests the Mac build: `macos-latest` on every PR, `macos-15-intel` nightly.
+- The `host` job packages and smoke-tests the Mac build: `macos-latest` and `macos-15-intel` on every PR.
 - A GPT builder in `core` that makes a new table with only the BOOTIBLE partition. `diskutil partitionDisk` adds an EFI partition to every GPT disk, which the Windows stick does not have, so the macOS writer writes the table itself. The Linux image writer uses the same builder instead of `sgdisk`, so L1 checks it with `sgdisk --verify`.
 - A macOS writer that carries out a media plan on a whole disk: raw writes to `/dev/rdiskN`, the table from `core`, then a FAT32 or exFAT file system that bootible builds itself with the files already in it (`fat32-volume.ts`, `exfat-volume.ts`). Nothing is mounted, so a Mac whose management refuses to mount USB sticks still gets a complete stick.
 - A writer test on the macOS runner: each plan is written to a disk image attached with `hdiutil`, then checked.

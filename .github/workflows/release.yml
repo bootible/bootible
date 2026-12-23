@@ -39,6 +39,11 @@ on:
         description: Build the Mac app for the staging service, to test it by hand
         type: boolean
         default: false
+      mac_runner:
+        description: Which Mac builds the Mac app (auto takes turns, see the mac-app job)
+        type: choice
+        options: [auto, macos-latest, macos-15-intel]
+        default: auto
 
 permissions:
   contents: read
@@ -93,9 +98,15 @@ jobs:
           if-no-files-found: error
 
   mac-app:
-    # Both architectures on one Apple Silicon runner, so electron-builder writes
-    # one update file listing both. Apple's notary service can take a while.
-    runs-on: macos-latest
+    # Both architectures on one runner, so electron-builder writes one update
+    # file listing both. Apple's notary service can take a while.
+    #
+    # GitHub has two pools of Mac runners, Apple Silicon and Intel, and either
+    # can build both apps. When a pool is full GitHub cancels the job without
+    # running it, so the pools take turns: the first try is on Apple Silicon,
+    # a rerun is on Intel, the next on Apple Silicon again. Run by hand,
+    # mac_runner picks one.
+    runs-on: ${{ inputs.mac_runner != '' && inputs.mac_runner != 'auto' && inputs.mac_runner || contains(fromJSON('[1, 3, 5, 7, 9]'), github.run_attempt) && 'macos-latest' || 'macos-15-intel' }}
     timeout-minutes: 60
     env:
       # A tag is a release. Run by hand, it signs only when "sign" is ticked.
@@ -113,9 +124,11 @@ jobs:
           # Empty for a normal build, which then uses the live service.
           BOOTIBLE_API_BASE: ${{ env.STAGING == 'true' && 'https://api.staging.bootible.dev' || '' }}
       - name: Build wimlib for both architectures
-        # The x64 build runs its own --version check, which needs Rosetta.
+        # On Apple Silicon the x64 build runs its own --version check, which
+        # needs Rosetta. An Intel Mac can't run the arm64 build, so the script
+        # checks its architecture there.
         run: |
-          softwareupdate --install-rosetta --agree-to-license
+          if [ "$(uname -m)" = arm64 ]; then softwareupdate --install-rosetta --agree-to-license; fi
           bash packages/app/scripts/build-wimlib.sh arm64
           bash packages/app/scripts/build-wimlib.sh x64
       # Signing comes from five repository secrets: the Developer ID certificate

@@ -108,6 +108,7 @@ describe("matrixPlan", () => {
       { host: "win-x64", runner: "windows-latest", writer: "diskpart-vdisk" },
       { host: "win-arm64", runner: "windows-11-arm", writer: "diskpart-vdisk" },
       { host: "mac-arm64", runner: "macos-latest", writer: "hdiutil" },
+      { host: "mac-x64", runner: "macos-15-intel", writer: "hdiutil" },
       { host: "linux-x64", runner: "ubuntu-latest", writer: "losetup" },
       { host: "linux-arm64", runner: "ubuntu-24.04-arm", writer: "losetup" },
     ]);

@@ -64,7 +64,7 @@ hosts:
     priority: P2
     status: preview               # built and tested in CI; the app is not offered on a Mac yet
     runner: macos-15-intel        # last Intel image; retires fall 2027
-    cadence: nightly
+    cadence: pr                   # a second pool of Mac runners, for when the Apple Silicon one is full
     supported: ["15"]
     minimum: "13"
     writer: hdiutil
