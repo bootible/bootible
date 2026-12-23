@@ -100,4 +100,11 @@ elif otool -L "$OUT/wimlib-imagex" | tail -n +2 | grep -v -E '^\s+/usr/lib/|^\s+
   echo "wimlib-imagex links a library macOS doesn't have." >&2
   exit 1
 fi
-"$OUT/wimlib-imagex" --version | head -1
+# An Intel Mac can't run an arm64 build (Apple Silicon runs an x64 one through
+# Rosetta), so there its architecture is checked in place of running it.
+if [ "$OS" = Darwin ] && [ "$ARCH" = arm64 ] && [ "$(uname -m)" != arm64 ]; then
+  lipo -archs "$OUT/wimlib-imagex" | grep -qx arm64
+  echo "wimlib $VERSION for arm64, built on an Intel Mac so not run here"
+else
+  "$OUT/wimlib-imagex" --version | head -1
+fi

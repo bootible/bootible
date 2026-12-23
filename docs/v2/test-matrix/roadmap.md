@@ -73,7 +73,7 @@ Plan: [media-plan-stage-1.md](../plans/media-plan-stage-1.md).
 
 - A macOS build for Apple Silicon and Intel.
 - A macOS writer: `diskutil` for real media, and image files attached with `hdiutil` for tests.
-- `host` job: `macos-latest` on every PR, `macos-15-intel` nightly. The macOS rows become supported once they're green.
+- `host` job: `macos-latest` and `macos-15-intel` on every PR. The macOS rows become supported once they're green.
 
 - Signed and notarised builds. Signing runs on release tags only, never on pull requests.
 
