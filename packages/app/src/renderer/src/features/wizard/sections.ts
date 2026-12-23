@@ -89,15 +89,20 @@ async function syncStatus(): Promise<string> {
   }
 }
 
-/** Push a saved profile, and say whether it reached the account. */
-async function syncAfterSave(): Promise<string> {
+/** Push a saved profile (`id`), and say whether it reached the account. */
+async function syncAfterSave(id: string | undefined): Promise<string> {
   const cloud = window.bootible?.cloud;
   if (!cloud) return HERE_ONLY();
   try {
     const result = await cloud.syncNow();
     // Null means there was nothing to sync with: signed out, or sync is locked.
     if (!result) return syncStatus();
-    return result.failed.length ? SYNC_UNFINISHED() : `${SYNCED} to your bootible account.`;
+    if (result.failed.length) return SYNC_UNFINISHED();
+    // Left out of the sync: bootible could not tell it is this account's.
+    if (id !== undefined && result.skipped.includes(id)) {
+      return `${HERE_ONLY()}. It was not sent to your bootible account. Save it again to send it.`;
+    }
+    return `${SYNCED} to your bootible account.`;
   } catch {
     return SYNC_UNFINISHED();
   }
@@ -133,7 +138,7 @@ function profileSection(mode: "load" | "save") {
         : `Saved “${result.name}” to this computer.`;
       state.baseline = profileSnapshot(binding);
       await mount();
-      shown.sync = await syncAfterSave();
+      shown.sync = await syncAfterSave(result.id);
       shown.bar?.setSyncStatus(shown.sync);
     };
 

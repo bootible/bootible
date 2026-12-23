@@ -4,6 +4,7 @@ import { createKeyMaterial, encryptSecrets, type KdfParams } from "./cloud-crypt
 import {
   CHANGED_ELSEWHERE,
   conflictId,
+  LOCAL_CHANGED,
   type LocalProfile,
   type LocalStore,
   runSync,
@@ -11,6 +12,10 @@ import {
   type SyncApi,
   syncNotRun,
 } from "./cloud-sync-run";
+
+/** The account the syncs below run as, and another one on the same computer. */
+const ME = "account-b";
+const THEM = "account-a";
 
 const FAST: KdfParams = { memorySize: 1024, iterations: 1, parallelism: 1 };
 let dek: Uint8Array;
@@ -38,7 +43,11 @@ function fakeApi(seed: ProfilePayload[] = []) {
     async putProfile(p, expectVersion) {
       before.put?.();
       // As the service does: only a save from the copy that is there lands.
-      if (expectVersion !== undefined && (store.get(p.id)?.version ?? null) !== expectVersion) {
+      const held = store.get(p.id)?.version ?? null;
+      if (
+        expectVersion !== undefined &&
+        (held !== expectVersion || (held !== null && p.version <= held))
+      ) {
         throw new CloudError(409, "putProfile");
       }
       store.set(p.id, { ...p });
@@ -53,19 +62,27 @@ function fakeApi(seed: ProfilePayload[] = []) {
 
 function fakeStore(initial: LocalProfile[] = []) {
   const m = new Map(initial.map((p) => [p.id, p]));
+  /** Set `put` to do something on this computer as a copy from the account arrives. */
+  const before: { put?: () => void } = {};
   const store: LocalStore = {
     async list() {
       return [...m.values()];
     },
-    async put(p) {
+    async put(p, basedOn) {
+      before.put?.();
+      // As the app's store does: never over a copy saved since the sync read it.
+      if ((m.get(p.id)?.version ?? null) !== basedOn) throw new Error(LOCAL_CHANGED);
       m.set(p.id, p);
     },
-    async markSynced(id, v) {
+    async markSynced(id, v, basedOn) {
       const e = m.get(id);
-      if (e) e.lastSyncedVersion = v;
+      if (!e) return;
+      e.version = e.version === basedOn ? v : Math.max(e.version, v + 1);
+      e.lastSyncedVersion = v;
+      e.owner = ME;
     },
   };
-  return { store, m };
+  return { store, m, before };
 }
 
 const localProfile = (o: Partial<LocalProfile> & { id: string }): LocalProfile => ({
@@ -78,13 +95,10 @@ const localProfile = (o: Partial<LocalProfile> & { id: string }): LocalProfile =
   updatedAt: 100,
   deleted: false,
   lastSyncedVersion: null,
-  owner: null,
+  // Unless a test says otherwise, a copy that has been synced is this account's.
+  owner: o.lastSyncedVersion == null ? null : ME,
   ...o,
 });
-
-/** The account the syncs below run as, and another one on the same computer. */
-const ME = "account-b";
-const THEM = "account-a";
 
 const payload = (o: Partial<ProfilePayload> & { id: string }): ProfilePayload => ({
   name: "N",
@@ -144,8 +158,10 @@ describe("runSync", () => {
     expect(copy?.name).toBe("A (conflict)");
     expect(copy?.secrets).toEqual({ who: "remote" });
     expect(copy?.lastSyncedVersion).toBeNull(); // fresh local-only → pushes next sync
-    // local edits pushed under the original id
-    expect(remote.get("a")?.version).toBe(2);
+    // local edits pushed under the original id, as a version newer than the
+    // one they replace, so every other computer sees that it changed
+    expect(remote.get("a")?.version).toBe(4);
+    expect(m.get("a")).toMatchObject({ version: 4, lastSyncedVersion: 4 });
   });
 
   it("propagates a local delete as a cloud tombstone", async () => {
@@ -241,14 +257,57 @@ describe("runSync: one computer, more than one account", () => {
     expect(rep.skipped).toEqual(["old"]);
   });
 
-  it("keeps syncing a copy an older app synced with this account", async () => {
+  it("keeps syncing a copy an older app synced with this account, and stamps it", async () => {
+    const { api } = fakeApi([
+      payload({ id: "old", name: "Deck", ui_json: '{"pick":"same"}', version: 3 }),
+    ]);
+    const { store, m } = fakeStore([
+      localProfile({
+        id: "old",
+        name: "Deck",
+        ui: { pick: "same" },
+        version: 3,
+        lastSyncedVersion: 3,
+        owner: null,
+      }),
+    ]);
+    const rep = await runSync(api, dek, store, ME);
+    expect(rep.skipped).toEqual([]);
+    expect(m.get("old")?.owner).toBe(ME);
+  });
+
+  it("does not take an older app's copy because this account has a profile of the same id", async () => {
+    // A synced "Deck" here with an app that kept no stamp. B signs in for the
+    // first time, and has a "Deck" of their own from another computer.
+    const mine = await encryptSecrets(dek, { wifiPass: "B's password" });
+    const { api, store: remote } = fakeApi([
+      payload({ id: "Deck", name: "Deck", ui_json: '{"pick":"B"}', secrets_enc: mine, version: 3 }),
+    ]);
+    const theirs = localProfile({
+      id: "Deck",
+      name: "Deck",
+      ui: { pick: "A" },
+      secrets: { wifiPass: "A's password" },
+      version: 3,
+      lastSyncedVersion: 3,
+      owner: null,
+    });
+    const { store, m } = fakeStore([theirs]);
+    const rep = await runSync(api, dek, store, ME);
+    expect(rep).toEqual({ pulled: [], pushed: [], conflicted: [], failed: [], skipped: ["Deck"] });
+    expect(m.get("Deck")).toEqual(theirs);
+    expect(remote.get("Deck")?.secrets_enc).toBe(mine);
+  });
+
+  it("does not take an older app's copy that has changed since it was synced", async () => {
     const { api, store: remote } = fakeApi([payload({ id: "old", version: 3 })]);
     const { store } = fakeStore([
       localProfile({ id: "old", version: 4, lastSyncedVersion: 3, owner: null }),
     ]);
     const rep = await runSync(api, dek, store, ME);
-    expect(rep.pushed).toEqual(["old"]);
-    expect(remote.get("old")?.version).toBe(4);
+    expect(rep.pushed).toEqual([]);
+    expect(rep.skipped).toEqual(["old"]);
+    expect(remote.get("old")?.version).toBe(3);
   });
 });
 
@@ -305,7 +364,20 @@ describe("runSync: two computers save the same profile at once", () => {
     const next = await runSync(api, dek, store, ME);
     expect(next.conflicted).toEqual(["a"]);
     expect(m.get(conflictId("a"))?.name).toBe("Theirs (conflict)");
-    expect(remote.get("a")?.name).toBe("Mine");
+    expect(remote.get("a")).toMatchObject({ name: "Mine", version: 3 });
+  });
+
+  it("never replaces the account's copy with one of the same version", async () => {
+    // Both computers made a version 2. Theirs landed; a third computer is in
+    // step at 2. This one's must land as 3, or the third would never see it.
+    const { api, store: remote } = fakeApi([payload({ id: "a", name: "Theirs", version: 2 })]);
+    const { store, m } = fakeStore([
+      localProfile({ id: "a", name: "Mine", version: 2, lastSyncedVersion: 1 }),
+    ]);
+    const rep = await runSync(api, dek, store, ME);
+    expect(rep.conflicted).toEqual(["a"]);
+    expect(remote.get("a")).toMatchObject({ name: "Mine", version: 3 });
+    expect(m.get("a")).toMatchObject({ version: 3, lastSyncedVersion: 3 });
   });
 
   it("does not add a new profile over one another computer just added", async () => {
@@ -371,6 +443,84 @@ describe("runSync: a computer that does not hold the passwords", () => {
     ]);
     await runSync(api, dek, store, ME);
     expect(remote.get("new")?.secrets_enc).toBeNull();
+  });
+});
+
+describe("runSync: conflict copies", () => {
+  it("does not write over an earlier conflict copy", async () => {
+    const { api } = fakeApi([payload({ id: "a", name: "A", version: 5 })]);
+    const earlier = localProfile({ id: conflictId("a"), name: "A (conflict)", ui: { kept: 1 } });
+    const { store, m } = fakeStore([
+      localProfile({ id: "a", name: "A", version: 4, lastSyncedVersion: 3 }),
+      earlier,
+    ]);
+    const rep = await runSync(api, dek, store, ME);
+    expect(rep.conflicted).toEqual(["a"]);
+    expect(m.get(conflictId("a"))?.ui).toEqual({ kept: 1 });
+    expect(m.get(`${conflictId("a")}-2`)?.name).toBe("A (conflict)");
+  });
+
+  it("does not write over another account's profile that has the copy's id", async () => {
+    const { api } = fakeApi([payload({ id: "Deck", name: "Deck", version: 5 })]);
+    const theirs = localProfile({
+      id: conflictId("Deck"),
+      name: "Deck (conflict)",
+      secrets: { wifiPass: "A's password" },
+      version: 2,
+      lastSyncedVersion: 2,
+      owner: THEM,
+    });
+    const { store, m } = fakeStore([
+      localProfile({ id: "Deck", name: "Deck", version: 4, lastSyncedVersion: 3 }),
+      theirs,
+    ]);
+    const rep = await runSync(api, dek, store, ME);
+    expect(rep.skipped).toEqual([conflictId("Deck")]);
+    expect(m.get(conflictId("Deck"))).toEqual(theirs);
+    expect(m.get(`${conflictId("Deck")}-2`)?.owner).toBe(ME);
+  });
+});
+
+describe("runSync: a profile saved here while the account is answering", () => {
+  it("is not replaced by the copy the sync was fetching", async () => {
+    const { api } = fakeApi([payload({ id: "a", name: "From the account", version: 2 })]);
+    const { store, m, before } = fakeStore([
+      localProfile({ id: "a", name: "Here", version: 1, lastSyncedVersion: 1 }),
+    ]);
+    // The person presses Update while the account's copy is on its way.
+    before.put = () => {
+      before.put = undefined;
+      const here = m.get("a");
+      if (here) m.set("a", { ...here, name: "Saved just now", version: 2 });
+    };
+    const rep = await runSync(api, dek, store, ME);
+    expect(rep.pulled).toEqual([]);
+    expect(rep.failed).toEqual([{ id: "a", error: LOCAL_CHANGED }]);
+    expect(m.get("a")).toMatchObject({ name: "Saved just now", version: 2, lastSyncedVersion: 1 });
+
+    // The next sync sees both changed, and keeps both.
+    const next = await runSync(api, dek, store, ME);
+    expect(next.conflicted).toEqual(["a"]);
+    expect(m.get("a")?.name).toBe("Saved just now");
+    expect(m.get(conflictId("a"))?.name).toBe("From the account (conflict)");
+  });
+
+  it("stays changed when it is saved again while its earlier save is being sent", async () => {
+    const { api, store: remote, before } = fakeApi([payload({ id: "a", version: 1 })]);
+    const { store, m } = fakeStore([
+      localProfile({ id: "a", name: "Sent", version: 2, lastSyncedVersion: 1 }),
+    ]);
+    before.put = () => {
+      before.put = undefined;
+      const here = m.get("a");
+      if (here) m.set("a", { ...here, name: "Saved again", version: 3 });
+    };
+    await runSync(api, dek, store, ME);
+    expect(remote.get("a")).toMatchObject({ name: "Sent", version: 2 });
+    expect(m.get("a")).toMatchObject({ name: "Saved again", version: 3, lastSyncedVersion: 2 });
+    const next = await runSync(api, dek, store, ME);
+    expect(next.pushed).toEqual(["a"]);
+    expect(remote.get("a")).toMatchObject({ name: "Saved again", version: 3 });
   });
 });
 

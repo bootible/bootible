@@ -109,6 +109,20 @@ describe("a save that names the copy it started from", () => {
     expect(await getProfile(db, "acct", "p1")).toEqual(fromPc);
   });
 
+  it("does not replace a copy with one of the same version, or an older one", async () => {
+    await upsertProfile(db, "acct", profile({ name: "Theirs", version: 2 }));
+    expect(await saveProfileIfUnchanged(db, "acct", profile({ name: "Mine", version: 2 }), 2)).toBe(
+      false,
+    );
+    expect(await saveProfileIfUnchanged(db, "acct", profile({ name: "Mine", version: 1 }), 2)).toBe(
+      false,
+    );
+    expect((await getProfile(db, "acct", "p1"))?.name).toBe("Theirs");
+    expect(await saveProfileIfUnchanged(db, "acct", profile({ name: "Mine", version: 3 }), 2)).toBe(
+      true,
+    );
+  });
+
   it("adds a profile the account does not have, and only once", async () => {
     expect(await saveProfileIfUnchanged(db, "acct", profile({ name: "First" }), null)).toBe(true);
     expect(await saveProfileIfUnchanged(db, "acct", profile({ name: "Second" }), null)).toBe(false);

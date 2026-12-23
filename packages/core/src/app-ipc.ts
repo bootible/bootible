@@ -551,6 +551,8 @@ export type GithubKeysResult =
 export interface ProfileSaveResult {
   ok: boolean;
   name: string;
+  /** The saved profile's id, as a sync reports it. */
+  id?: string;
   error?: string;
   /** The profile was saved, but the passwords in it were not: this computer
    *  had nowhere safe to keep them. */

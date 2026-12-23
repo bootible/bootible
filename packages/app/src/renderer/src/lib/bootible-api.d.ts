@@ -244,6 +244,7 @@ export interface BootibleApi {
       pushed: string[];
       conflicted: string[];
       failed: { id: string; error: string }[];
+      skipped: string[];
     } | null>;
   };
 }

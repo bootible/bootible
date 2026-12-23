@@ -483,8 +483,21 @@ async function verifySecondFactor(
 /** Run a full profile sync when signed in + unlocked. Null when there is nothing
  *  to sync with (signed out, or sync is locked); a sync that could not start or
  *  finish says so in its report. */
-async function doSync(): Promise<SyncReport | null> {
+function doSync(): Promise<SyncReport | null> {
+  // One at a time: two syncs reading and writing the same files would each
+  // decide from a state the other is changing.
+  const next = syncing.then(syncOnce, syncOnce);
+  syncing = next.catch(() => null);
+  return next;
+}
+let syncing: Promise<unknown> = Promise.resolve();
+
+async function syncOnce(): Promise<SyncReport | null> {
   if (!token) return null;
+  // The sign-in this sync is for. Every request it makes is sent as this one,
+  // and it stops the moment another takes its place.
+  const session = token;
+  const current = (): boolean => token === session;
   try {
     // A key saved on this PC that has not been checked yet (the service could not
     // be reached earlier) is checked now, before anything is encrypted with it.
@@ -493,9 +506,17 @@ async function doSync(): Promise<SyncReport | null> {
     // Profiles are only ever synced with the account they belong to, so whose
     // session this is has to be known before anything is sent.
     const account = await whoAmI();
-    if (!token) return null;
+    if (!current() || !dek) return null;
     if (!account) return syncNotRun("Couldn't reach your bootible account");
-    return await runSync(api(), dek, makeLocalStore(account), account);
+    const bound = new CloudApi({
+      baseUrl: API_BASE,
+      origin: ORIGIN,
+      authHeader: () => {
+        if (!current()) throw new Error("The sign-in changed while syncing, so the sync stopped");
+        return `Bearer ${session}`;
+      },
+    });
+    return await runSync(bound, dek, makeLocalStore(account, current), account);
   } catch (e) {
     // Not null: null means there was nothing to sync with, and the screen then
     // reads the key's state, which can say "Synced" when nothing was sent.
