@@ -10,7 +10,10 @@
  *
  * One folder holds the profiles of everyone who signs in to bootible under this
  * computer login, so each copy is stamped with the account it belongs to
- * (`owner`), and a sync only ever takes the signed-in account's own.
+ * (`owner`), and a sync only ever takes the signed-in account's own. While an
+ * account is signed in, another account's profiles are not listed, loaded,
+ * changed or deleted: a change made to one would go to its owner's account at
+ * their next sync.
  */
 import {
   existsSync,
@@ -27,6 +30,7 @@ import {
   decryptSecrets,
   deviceFamilyOf,
   encryptSecrets,
+  LOCAL_CHANGED,
   type LocalProfile,
   type LocalStore,
   migrateProfile,
@@ -221,13 +225,33 @@ function write(s: WritableProfile): void {
   writeFileSync(file, JSON.stringify(full, null, 2), "utf8");
 }
 
-const byName = (name: string) => readAll().find((p) => p.name === name) ?? null;
 const byId = (id: string) => readAll().find((p) => p.id === id) ?? null;
+
+/** Whether the person at the screen may see and change a profile: one that is
+ *  theirs or nobody's, and any of them while nobody is signed in. */
+const visible = (p: StoredProfile): boolean => !p.owner || !account || p.owner === account;
+
+/** The profile the screen means by a name: the signed-in account's own before
+ *  one that is nobody's, and never another account's. */
+function byName(name: string): StoredProfile | null {
+  const named = readAll().filter((p) => p.name === name && visible(p));
+  return named.find((p) => p.owner) ?? named[0] ?? null;
+}
+
+/** An id for a new profile: its name, unless a profile here already has that
+ *  id (another account's, which this one must not replace). */
+function newId(name: string): string {
+  const taken = new Set(readAll().map((p) => p.id));
+  if (!taken.has(name)) return name;
+  for (let n = 2; ; n++) {
+    if (!taken.has(`${name}-${n}`)) return `${name}-${n}`;
+  }
+}
 
 // ── Renderer-facing API (keyed by display name) ──────────────────────────────
 export function listProfiles(): ProfileSummary[] {
   return readAll()
-    .filter((p) => !p.deleted)
+    .filter((p) => !p.deleted && visible(p))
     .map((p) => ({
       name: p.name,
       deviceModel: p.deviceModel,
@@ -252,12 +276,18 @@ export async function saveProfile(p: Profile): Promise<ProfileSaveResult> {
 
 async function store(p: Profile): Promise<ProfileSaveResult> {
   const prev = byName(p.name);
-  // A profile stays with the account it already belongs to. A new one belongs
-  // to whoever is signed in when it is saved, and to nobody when signed out.
+  // A profile stays with the account it already belongs to. One that is
+  // nobody's, or new, belongs to whoever is signed in when it is saved, and to
+  // nobody when signed out.
   const owner = prev?.owner ?? account ?? undefined;
+  // Taking a profile that an older app synced without saying with whom: what
+  // it was in step with is not known to be this account's copy, so it counts
+  // as never synced, and a profile of the same id in the account is kept too.
+  const taken = !!prev && !prev.owner && !!account && prev.lastSyncedVersion !== null;
   const secrets = await secretsToStore(p.secrets ?? {}, owner, prev);
+  const id = prev?.id ?? newId(p.name);
   write({
-    id: prev?.id ?? p.name,
+    id,
     name: p.name,
     deviceModel: p.deviceModel,
     instanceId: p.instanceId ?? prev?.instanceId,
@@ -267,12 +297,12 @@ async function store(p: Profile): Promise<ProfileSaveResult> {
     secretsEnc: secrets.secretsEnc,
     ...(secrets.secretsUnkept ? { secretsUnkept: true } : {}),
     version: (prev?.version ?? 0) + 1,
-    lastSyncedVersion: prev?.lastSyncedVersion ?? null,
+    lastSyncedVersion: taken ? null : (prev?.lastSyncedVersion ?? null),
     updatedAt: Date.now(),
     deleted: false,
     ...(owner ? { owner } : {}),
   });
-  return { ok: true, name: p.name, ...(secrets.kept ? {} : { passwordsNotKept: true }) };
+  return { ok: true, name: p.name, id, ...(secrets.kept ? {} : { passwordsNotKept: true }) };
 }
 
 export async function loadProfile(name: string): Promise<Profile | null> {
@@ -299,9 +329,29 @@ export function deleteProfile(name: string): { ok: boolean } {
 }
 
 // ── Cloud-sync LocalStore (keyed by stable id; secrets decrypted in memory) ──
-/** The profiles on this computer, for a sync with `syncAccount`. Every copy the
- *  sync writes or marks as synced is stamped as that account's. */
-export function makeLocalStore(syncAccount: string): LocalStore {
+/** Thrown when a sync tries to write a copy that belongs to another account. */
+const NOT_THIS_ACCOUNT = "This profile belongs to another bootible account on this computer";
+/** Thrown when the sign-in a sync started with is no longer the one in use. */
+const SIGN_IN_CHANGED = "The sign-in changed while syncing, so the sync stopped";
+
+/**
+ * The profiles on this computer, for a sync with `syncAccount`. Every copy the
+ * sync writes or marks as synced is stamped as that account's, and none that is
+ * another account's is ever written. `current` says whether the sign-in the
+ * sync started with is still the one in use; once it is not, nothing more is
+ * written.
+ */
+export function makeLocalStore(
+  syncAccount: string,
+  current: () => boolean = () => true,
+): LocalStore {
+  /** The copy a sync may write over, read at the last moment before it does. */
+  const writable = (id: string): StoredProfile | null => {
+    if (!current()) throw new Error(SIGN_IN_CHANGED);
+    const s = byId(id);
+    if (s?.owner && s.owner !== syncAccount) throw new Error(NOT_THIS_ACCOUNT);
+    return s;
+  };
   return {
     async list(): Promise<LocalProfile[]> {
       return Promise.all(
@@ -324,14 +374,17 @@ export function makeLocalStore(syncAccount: string): LocalStore {
         }),
       );
     },
-    async put(p: LocalProfile): Promise<void> {
-      const prev = byId(p.id);
+    async put(p: LocalProfile, basedOn: number | null): Promise<void> {
       const secrets = await secretsToStore(
         (p.secrets as Secrets) ?? {},
         syncAccount,
         // What the account sent replaces what is here, readable or not.
         null,
       );
+      // Read after the last wait: a save made while the account was answering
+      // is seen here, and is not replaced.
+      const prev = writable(p.id);
+      if ((prev?.version ?? null) !== basedOn) throw new Error(LOCAL_CHANGED);
       write({
         id: p.id,
         name: p.name,
@@ -350,9 +403,12 @@ export function makeLocalStore(syncAccount: string): LocalStore {
         owner: syncAccount,
       });
     },
-    async markSynced(id: string, version: number): Promise<void> {
-      const s = byId(id);
-      if (s) write({ ...s, lastSyncedVersion: version, owner: syncAccount });
+    async markSynced(id: string, version: number, basedOn: number): Promise<void> {
+      const s = writable(id);
+      if (!s) return;
+      // Saved again since the sync read it: it stays ahead of what was sent.
+      const next = s.version === basedOn ? version : Math.max(s.version, version + 1);
+      write({ ...s, version: next, lastSyncedVersion: version, owner: syncAccount });
     },
   };
 }

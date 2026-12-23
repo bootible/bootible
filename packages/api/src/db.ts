@@ -145,6 +145,9 @@ export async function changeProfileFromDevice(
  * the one that app last saw: at `expectVersion`, or not there at all when that
  * is null. Each is one statement, so of two saves that started from the same
  * copy only one lands; the other app is told, and keeps both sets of changes.
+ * What replaces a copy must carry a newer version than it: a save of the same
+ * number would leave another computer, in step at that number, sure nothing
+ * had changed.
  */
 export async function saveProfileIfUnchanged(
   db: D1Like,
@@ -176,9 +179,9 @@ export async function saveProfileIfUnchanged(
           .prepare(
             `UPDATE profile SET name = ?, device_id = ?, base_id = ?, ui_json = ?, secrets_enc = ?,
                version = ?, updated_at = ?, deleted = ?
-             WHERE account_id = ? AND id = ? AND version = ?`,
+             WHERE account_id = ? AND id = ? AND version = ? AND version < ?`,
           )
-          .bind(...values, accountId, p.id, expectVersion)
+          .bind(...values, accountId, p.id, expectVersion, p.version)
           .run();
   return done.meta.changes === 1;
 }

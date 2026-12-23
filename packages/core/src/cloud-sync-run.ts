@@ -31,11 +31,21 @@ export interface LocalProfile {
 /** The local profile store the orchestrator drives (implemented by the app). */
 export interface LocalStore {
   list(): Promise<LocalProfile[]>;
-  /** Insert/replace a profile (applies pulls + conflict copies). */
-  put(p: LocalProfile): Promise<void>;
-  /** Record the version that is now in sync with the cloud. The store stamps
-   *  the profile with the account it syncs with, as put does. */
-  markSynced(id: string, version: number): Promise<void>;
+  /**
+   * Insert/replace a profile (applies pulls + conflict copies). `basedOn` is
+   * the version of the copy on this computer that the sync decided from, or
+   * null when there was none. The store refuses (throws) when that is no
+   * longer what is here, so a save made while the sync was waiting on the
+   * account is never replaced; and when the copy here is another account's.
+   */
+  put(p: LocalProfile, basedOn: number | null): Promise<void>;
+  /**
+   * Record that the copy the sync read at `basedOn` is in the account as
+   * `version`. If the copy here has been saved again since, it stays changed,
+   * so the next sync sends it. The store stamps the profile with the account
+   * it syncs with, as put does, and refuses another account's copy.
+   */
+  markSynced(id: string, version: number, basedOn: number): Promise<void>;
 }
 
 /** The subset of CloudApi the orchestrator needs (CloudApi satisfies it; fakes too). */
@@ -67,21 +77,51 @@ export const CHANGED_ELSEWHERE =
 export const SECRETS_UNREADABLE =
   "The passwords saved with this profile couldn't be opened with this sync key";
 
+/** Thrown by a store when the copy on this computer is not the one the sync
+ *  decided from: it was saved again while the sync was waiting on the account. */
+export const LOCAL_CHANGED =
+  "This profile was saved on this computer while it was syncing. It is synced again next time";
+
 /**
  * Whether a profile on this computer is `account`'s to sync. A copy stamped with
  * an account belongs to that account alone. One with no stamp belongs to whoever
- * syncs it first when it has never been synced; when it has, it was synced by a
- * version of the app that kept no stamp, and it is this account's only if this
- * account has it.
+ * syncs it first when it has never been synced. One with no stamp that has been
+ * synced was synced by a version of the app that kept no stamp: whose it is has
+ * to be shown (`isSameAs`), because two accounts can each have a profile of the
+ * same id.
  */
-function belongsTo(p: LocalProfile, account: string, remoteIds: ReadonlySet<string>): boolean {
-  if (p.owner) return p.owner === account;
-  return p.lastSyncedVersion === null || remoteIds.has(p.id);
+function belongsTo(p: LocalProfile, account: string): "yes" | "no" | "unknown" {
+  if (p.owner) return p.owner === account ? "yes" : "no";
+  return p.lastSyncedVersion === null ? "yes" : "unknown";
 }
 
-/** Local id for the imported copy of a remotely-diverged profile. */
-export function conflictId(id: string): string {
-  return `${id}__conflict`;
+/**
+ * True when the account's copy is the very profile this computer last synced:
+ * neither side has changed since, and the name and every choice are the same.
+ * A profile of another account that only shares the id does not pass.
+ */
+function isSameAs(local: LocalProfile, remote: ProfilePayload): boolean {
+  return (
+    local.version === local.lastSyncedVersion &&
+    remote.version === local.lastSyncedVersion &&
+    !local.deleted &&
+    remote.deleted !== 1 &&
+    remote.name === local.name &&
+    JSON.stringify(safeParse(remote.ui_json)) === JSON.stringify(local.ui ?? {})
+  );
+}
+
+/**
+ * Local id for the imported copy of a remotely-diverged profile. With `taken`,
+ * an id no profile here or in the account already has, so an earlier conflict
+ * copy, or another account's profile, is never written over.
+ */
+export function conflictId(id: string, taken?: ReadonlySet<string>): string {
+  const base = `${id}__conflict`;
+  if (!taken?.has(base)) return base;
+  for (let n = 2; ; n++) {
+    if (!taken.has(`${base}-${n}`)) return `${base}-${n}`;
+  }
 }
 
 /**
@@ -100,9 +140,29 @@ export async function runSync(
   const everyLocal = await store.list();
   const everyRemote = await api.listProfiles();
   const remoteIds = new Set(everyRemote.map((r) => r.id));
-  const localList = everyLocal.filter((p) => belongsTo(p, account, remoteIds));
-  const foreign = new Set(everyLocal.filter((p) => !localList.includes(p)).map((p) => p.id));
+  const localList: LocalProfile[] = [];
+  for (const p of everyLocal) {
+    const mine = belongsTo(p, account);
+    if (mine === "yes") localList.push(p);
+    if (mine !== "unknown" || !remoteIds.has(p.id)) continue;
+    // Synced before copies were stamped. It is this account's only when the
+    // account holds this very profile; it is then stamped, and not asked again.
+    try {
+      const remote = await api.getProfile(p.id);
+      if (remote && isSameAs(p, remote)) {
+        await store.markSynced(p.id, p.version, p.version);
+        localList.push({ ...p, owner: account });
+      }
+    } catch {
+      // Not shown to be this account's this time: left alone, and tried again.
+    }
+  }
+  const foreign = new Set(
+    everyLocal.filter((p) => !localList.some((m) => m.id === p.id)).map((p) => p.id),
+  );
   report.skipped.push(...[...foreign].sort());
+  /** Every id in use, here or in the account: a conflict copy takes none of them. */
+  const takenIds = new Set([...everyLocal.map((p) => p.id), ...remoteIds]);
   const localById = new Map(localList.map((p) => [p.id, p]));
   const remoteList = everyRemote.filter((r) => !foreign.has(r.id));
   /** The version of each profile the account held when this sync listed them. */
@@ -132,7 +192,12 @@ export async function runSync(
     deleted: p.deleted ? 1 : 0,
   });
 
-  const pullInto = async (remoteId: string, localId: string, asConflict: boolean) => {
+  const pullInto = async (
+    remoteId: string,
+    localId: string,
+    asConflict: boolean,
+    basedOn: number | null,
+  ) => {
     const payload = await api.getProfile(remoteId);
     if (!payload) return;
     let secrets: unknown = null;
@@ -144,26 +209,35 @@ export async function runSync(
       if (!dec.ok) throw new Error(SECRETS_UNREADABLE);
       secrets = dec.value;
     }
-    await store.put({
-      id: localId,
-      name: asConflict ? `${payload.name} (conflict)` : payload.name,
-      deviceModel: payload.device_id,
-      baseId: payload.base_id,
-      ui: safeParse(payload.ui_json),
-      secrets,
-      version: asConflict ? 1 : payload.version,
-      updatedAt: payload.updated_at,
-      deleted: asConflict ? false : payload.deleted === 1,
-      lastSyncedVersion: asConflict ? null : payload.version,
-      owner: account,
-    });
+    takenIds.add(localId);
+    await store.put(
+      {
+        id: localId,
+        name: asConflict ? `${payload.name} (conflict)` : payload.name,
+        deviceModel: payload.device_id,
+        baseId: payload.base_id,
+        ui: safeParse(payload.ui_json),
+        secrets,
+        version: asConflict ? 1 : payload.version,
+        updatedAt: payload.updated_at,
+        deleted: asConflict ? false : payload.deleted === 1,
+        lastSyncedVersion: asConflict ? null : payload.version,
+        owner: account,
+      },
+      basedOn,
+    );
   };
 
   const push = async (p: LocalProfile) => {
+    // What replaces the account's copy always carries a newer version than it.
+    // After a conflict the two can hold the same number, and a save of "2 over
+    // 2" would leave another computer that synced at 2 sure it is in step.
+    const listed = listedVersion.get(p.id);
+    const version = listed !== undefined && p.version <= listed ? listed + 1 : p.version;
     if (p.deleted) {
       await api.deleteProfile(p.id);
     } else {
-      const payload = toPayload(p);
+      const payload = { ...toPayload(p), version };
       // A computer that doesn't hold the passwords sends its choices and
       // leaves the account's passwords exactly as they are.
       payload.secrets_enc = p.secretsUnknown
@@ -175,13 +249,13 @@ export async function runSync(
       // another computer saved in between, this one is not marked as synced:
       // the next sync sees both sets of changes and keeps both.
       try {
-        await api.putProfile(payload, listedVersion.get(p.id) ?? null);
+        await api.putProfile(payload, listed ?? null);
       } catch (e) {
         if (e instanceof CloudError && e.status === 409) throw new Error(CHANGED_ELSEWHERE);
         throw e;
       }
     }
-    await store.markSynced(p.id, p.version);
+    await store.markSynced(p.id, version, p.version);
   };
 
   for (const act of reconcile(localStates, remoteStates)) {
@@ -191,13 +265,13 @@ export async function runSync(
         // is open: take them from the account now.
         const local = localById.get(act.id);
         if (local?.secretsUnknown && !local.deleted && listedVersion.has(act.id)) {
-          await pullInto(act.id, act.id, false);
+          await pullInto(act.id, act.id, false, local.version);
           report.pulled.push(act.id);
         }
         continue;
       }
       if (act.type === "pull") {
-        await pullInto(act.id, act.id, false);
+        await pullInto(act.id, act.id, false, localById.get(act.id)?.version ?? null);
         report.pulled.push(act.id);
       } else if (act.type === "push") {
         const local = localById.get(act.id);
@@ -206,7 +280,7 @@ export async function runSync(
       } else if (act.type === "keepBoth") {
         const local = localById.get(act.id);
         // Save the diverged cloud copy locally (so its edits aren't lost)...
-        await pullInto(act.id, conflictId(act.id), true);
+        await pullInto(act.id, conflictId(act.id, takenIds), true, null);
         // ...then push the local edits under the original id.
         if (local) await push(local);
         report.conflicted.push(act.id);

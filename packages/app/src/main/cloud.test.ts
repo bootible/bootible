@@ -55,6 +55,10 @@ const service = {
   profiles: new Map<string, Map<string, ProfilePayload>>(),
   /** The profile list answers with a server fault while this is set. */
   profilesDown: false,
+  /** Set to hold the next answer to a profile listing until it is settled. */
+  holdList: null as Promise<void> | null,
+  /** Every profile save that arrived: whose sign-in sent it, and which profile. */
+  saves: [] as { account: string; id: string }[],
   /** The token the next email sign-in hands out. */
   nextToken: "",
   /** What the app said it was on its last request. */
@@ -97,9 +101,16 @@ async function fakeFetch(input: RequestInfo | URL, init?: RequestInit): Promise<
     if (service.profilesDown) return json(503, {});
     const mine = service.profiles.get(account) ?? new Map<string, ProfilePayload>();
     service.profiles.set(account, mine);
-    if (url.pathname === "/api/profiles") return json(200, { profiles: [...mine.values()] });
+    if (url.pathname === "/api/profiles") {
+      const answer = json(200, { profiles: [...mine.values()] });
+      const hold = service.holdList;
+      service.holdList = null;
+      await hold;
+      return answer;
+    }
     const id = decodeURIComponent(url.pathname.slice("/api/profiles/".length));
     if (init?.method === "PUT") {
+      service.saves.push({ account, id });
       mine.set(id, JSON.parse(String(init.body)) as ProfilePayload);
       return json(200, {});
     }
@@ -158,6 +169,8 @@ beforeEach(() => {
   service.keys.clear();
   service.profiles.clear();
   service.profilesDown = false;
+  service.holdList = null;
+  service.saves = [];
   electron.vault = true;
   vi.stubGlobal("fetch", fakeFetch);
 });
@@ -332,6 +345,9 @@ describe("profiles on a computer two people sign in on", () => {
     expect(report).toMatchObject({ pushed: [], pulled: [], failed: [], skipped: ["Deck"] });
     expect([...(service.profiles.get("alex")?.keys() ?? [])]).toEqual([]);
     // Sam's profile is still here, as Sam left it.
+    // Alex is not shown Sam's profile. It is still here, as Sam left it.
+    expect((await profileStore()).listProfiles()).toEqual([]);
+    await call(CHANNELS.cloudSignOut);
     expect(await (await profileStore()).loadProfile("Deck")).toMatchObject(deck("sam"));
   });
 
@@ -378,6 +394,7 @@ describe("profiles on a computer two people sign in on", () => {
       ]),
     );
     expect(await syncNow()).toMatchObject({ pulled: [], skipped: ["Deck"] });
+    await call(CHANNELS.cloudSignOut);
     expect((await (await profileStore()).loadProfile("Deck"))?.ui).toEqual({ pick: "sam" });
   });
 
@@ -385,7 +402,8 @@ describe("profiles on a computer two people sign in on", () => {
     await launch();
     await (await profileStore()).saveProfile(deck("nobody"));
     await signInUnlocked("sam");
-    expect((await syncNow())?.pushed).toEqual(["Deck"]);
+    await syncNow();
+    expect(service.profiles.get("sam")?.has("Deck")).toBe(true);
     await call(CHANNELS.cloudSignOut);
     await signInUnlocked("alex");
     expect(await syncNow()).toMatchObject({ pushed: [], skipped: ["Deck"] });
@@ -407,7 +425,11 @@ describe("a computer with no keyring", () => {
     // The sync key itself is never written here: there is nothing safe to lock it with.
     expect(existsSync(keyFile())).toBe(false);
 
-    expect(await (await profileStore()).saveProfile(deck)).toEqual({ ok: true, name: "Deck" });
+    expect(await (await profileStore()).saveProfile(deck)).toEqual({
+      ok: true,
+      name: "Deck",
+      id: "Deck",
+    });
     expect(profileFile()).not.toContain("the wifi password");
     expect((await (await profileStore()).loadProfile("Deck"))?.secrets).toEqual(deck.secrets);
     expect((await syncNow())?.pushed).toEqual(["Deck"]);
@@ -431,7 +453,7 @@ describe("a computer with no keyring", () => {
     await signIn("sam");
     await call(CHANNELS.cloudStatus);
     const saved = await (await profileStore()).saveProfile({ ...deck, ui: { pick: "changed" } });
-    expect(saved).toEqual({ ok: true, name: "Deck", passwordsNotKept: true });
+    expect(saved).toEqual({ ok: true, name: "Deck", id: "Deck", passwordsNotKept: true });
     expect(profileFile()).not.toContain("the wifi password");
 
     const unlocked = await call<{ ok: boolean }>(CHANNELS.cloudUnlock, "passphrase of sam");
@@ -441,6 +463,37 @@ describe("a computer with no keyring", () => {
     // A second sync brings the passwords down, now that they can be kept.
     await syncNow();
     expect((await (await profileStore()).loadProfile("Deck"))?.secrets).toEqual(deck.secrets);
+  });
+});
+
+describe("a sign-in that changes while a sync is running", () => {
+  it("sends nothing of the first account's under the second sign-in", async () => {
+    await launch();
+    await signInUnlocked("sam");
+    await (await profileStore()).saveProfile({
+      name: "Deck",
+      ui: { pick: "sam" },
+      secrets: { wifiPass: "sam's wifi password" },
+    });
+
+    // Sam's sync has asked for the account's list and is waiting on the answer.
+    let release = (): void => {};
+    service.holdList = new Promise<void>((done) => {
+      release = done;
+    });
+    const samsSync = syncNow();
+    await vi.waitFor(() => expect(service.holdList).toBeNull());
+
+    // Sam signs out and Alex signs in before it comes back.
+    await call(CHANNELS.cloudSignOut);
+    await signInUnlocked("alex");
+    release();
+    const report = await samsSync;
+    await syncNow();
+
+    expect(service.saves.filter((s) => s.account === "alex")).toEqual([]);
+    expect(service.profiles.get("alex")?.size ?? 0).toBe(0);
+    expect(report?.pushed ?? []).toEqual([]);
   });
 });
 

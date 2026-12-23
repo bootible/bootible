@@ -196,6 +196,7 @@ export type { LocalProfile, LocalStore, SyncApi, SyncReport } from "./cloud-sync
 export {
   CHANGED_ELSEWHERE,
   conflictId,
+  LOCAL_CHANGED,
   runSync,
   SECRETS_UNREADABLE,
   syncNotRun,
