@@ -11,6 +11,8 @@ export interface DiskRow {
   sizeGb: number;
   letters: string;
   label: string;
+  /** What tells this drive from a twin (UsbDisk.id), sent back with the write. */
+  id?: string;
   /** Why this drive can't be chosen right now (a write is still using it). */
   busy?: string;
   /** Connected below USB 2's speed: it can be chosen, with a warning. */

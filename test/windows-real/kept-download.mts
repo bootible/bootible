@@ -6,8 +6,8 @@
 // writer's arguments as writeUsb does, and prepare-usb.ps1 runs with them, as
 // the app runs it, but not elevated through a prompt (the runner already is).
 //
-// The first write has nothing kept, so the writer asks Microsoft for a link
-// (Fido) and downloads the image with BITS straight to where it is kept. The
+// The first write has nothing kept, so Microsoft is asked for a link, as the app
+// asks, and the writer downloads the image with BITS straight to where it is kept. The
 // second write must use the kept file: no link asked for, nothing transferred,
 // and the same bytes (SHA-256 before and after). Each write checks the image
 // (it mounts the ISO and reads its install image) and then stops at choosing the
@@ -23,6 +23,7 @@ import { appendFileSync, createReadStream, existsSync, readFileSync, statfsSync,
 import { join } from "node:path";
 import { findKept } from "../../packages/app/src/main/kept-downloads.ts";
 import { ISO_CATALOG, windowsIsoArgs } from "../../packages/app/src/main/iso-source.ts";
+import { fetchWindowsIsoLink } from "../../packages/app/src/main/windows-iso-link.ts";
 import { stageMediaPlan } from "../../packages/app/src/main/media-staging.ts";
 import { L1_PAYLOADS } from "../matrix/l1/payloads.mts";
 
@@ -140,7 +141,15 @@ const bundle = stageMediaPlan(payload(), join(work, "bundle"));
 
 // --- First write: nothing kept, so Microsoft's download ----------------------------
 if (await findKept(keptRoot, ref)) fail(`a download was already kept in ${keptRoot} before the first write.`);
-const firstArgs = await windowsIsoArgs(keptRoot, option.id);
+let firstArgs: string[];
+try {
+  firstArgs = await windowsIsoArgs(keptRoot, option.id, fetchWindowsIsoLink);
+} catch (error) {
+  const message = (error as Error).message;
+  if (!MICROSOFT_REFUSED.test(message)) throw error;
+  summary.push("### Microsoft refused this runner", "", "```", message, "```");
+  notChecked("Microsoft refused this runner, so nothing was downloaded. The detail is above.");
+}
 if (!firstArgs.some((a) => a.startsWith("-IsoSavePath "))) {
   fail(`with nothing kept, the writer was not asked to keep its download: ${firstArgs.join(" ")}`);
 }
@@ -178,7 +187,9 @@ summary.push(
 console.log(`::notice title=Windows download speed::${mbPerSecond.toFixed(1)} MB/s (${(kept.sizeBytes / GB).toFixed(2)} GB in ${seconds.toFixed(0)} s)`);
 
 // --- Second write: the kept download, and no second transfer -----------------------
-const secondArgs = await windowsIsoArgs(keptRoot, option.id);
+const secondArgs = await windowsIsoArgs(keptRoot, option.id, async () => {
+  throw new Error("the second write asked Microsoft for a link");
+});
 const expected = `-IsoPath '${kept.path.replace(/'/g, "''")}'`;
 if (secondArgs.length !== 1 || secondArgs[0] !== expected) {
   fail(`the second write was not given the kept download: ${secondArgs.join(" ")}`);

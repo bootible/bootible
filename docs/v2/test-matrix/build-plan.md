@@ -65,7 +65,7 @@ flowchart LR
 | `packages/app/src/main/mac-launcher.ts` | The macOS password prompt: `osascript` running the writer as root, with the command passed as an argument |
 | `packages/app/src/main/mac-writer-job.ts` | What the Mac writer does as root: the image download and unzip, then the plan, reported in the Windows writer's progress lines |
 | `packages/app/src/main/mac-writer-runner.ts` | The Mac writer's process, its own build entry, run by the app's binary in Node mode |
-| `packages/app/src/main/windows-iso-link.ts` | The Windows 11 ISO link from Microsoft's download service, the requests Fido makes, for the Mac writer |
+| `packages/app/src/main/windows-iso-link.ts` | The Windows 11 ISO link from Microsoft's download service, the requests Fido makes, for every writer (the Windows writer is handed the link and runs no downloaded script) |
 | `packages/app/src/main/update-catalog.ts` | The WiFi driver's address from the Microsoft Update Catalog, for the Mac writer |
 | `packages/app/src/main/windows-media.ts` | Windows Setup's files on a FAT32 stick without DISM: the ISO's files copied and the install image split by `wimlib-imagex` |
 | `packages/app/scripts/build-wimlib.sh` | Builds `wimlib-imagex` for the Mac and Linux apps from wimlib's checked source, into `packages/app/vendor/` |

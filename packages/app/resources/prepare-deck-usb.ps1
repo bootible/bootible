@@ -50,6 +50,9 @@ param(
     [string]$ImageUrl,
     [string]$ImageSavePath,
     [int]$DiskNumber = -1,
+    # The drive the person confirmed (Get-DiskIdentity). Another drive at that
+    # number is refused.
+    [string]$ExpectDiskId,
     [string]$BundleDir = $PSScriptRoot,
     [string]$PlanFile,
     [string]$ProgressFile,
@@ -162,10 +165,7 @@ if ($DiskNumber -lt 0) {
     $DiskNumber = [int](Read-Host "Enter the target USB disk Number")
 }
 
-$disk = Get-Disk -Number $DiskNumber
-if ($disk.BusType -ne "USB" -and -not $Force) {
-    throw "Disk $DiskNumber is $($disk.BusType), not USB. Refusing without -Force (this ERASES the disk)."
-}
+$disk = Assert-ExpectedDisk -Number $DiskNumber -ExpectId $ExpectDiskId
 $sizeGb = [math]::Round($disk.Size / 1GB, 1)
 # The recovery image's GPT is laid out for 512-byte sectors; a 4Kn stick can't boot it.
 $sectorSize = [int]$disk.LogicalSectorSize
@@ -180,6 +180,7 @@ if (-not $Force -and -not $PSCmdlet.ShouldProcess("Disk $DiskNumber ($($disk.Fri
 # a cancel during the raw write stops it between blocks, brings the disk back
 # online and reports the drive as unfinished.
 Stop-IfCancelled
+$disk = Assert-ExpectedDisk -Number $DiskNumber -ExpectId $ExpectDiskId
 $script:DriveErased = $true
 Send-Progress 47 "Preparing disk $DiskNumber ($($disk.FriendlyName), $sizeGb GB)"
 # Clear any existing layout so no volume locks the raw handle while we write the

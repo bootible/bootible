@@ -26,8 +26,8 @@ import {
 } from "@bootible/core";
 import { app, type WebContents } from "electron";
 import { lastBuild, rememberBuild } from "./build-state";
-import { checkTarget, diskLabel, type TargetCheck } from "./disk-target";
-import { registerWriteCancel, runElevatedWriter } from "./elevated-writer";
+import { checkTarget, diskLabel, expectDiskArg, type TargetCheck } from "./disk-target";
+import { registerWriteCancel, runElevatedWriter, sendProgress } from "./elevated-writer";
 import { explain } from "./errors";
 import { imageRefusal } from "./images";
 import { ISO_CATALOG, windowsIsoArgs } from "./iso-source";
@@ -42,6 +42,7 @@ import { type StagedPlan, stageMediaPlan } from "./media-staging";
 import { cabextract, downloadsDir, prepareUsbScript, wimlibImagex } from "./paths";
 import { profileFor, targetDevice } from "./registry";
 import { identityForKeys } from "./ssh";
+import { fetchWindowsIsoLink } from "./windows-iso-link";
 import { buildFormatLauncher, FORMAT_DECLINED_EXIT, psQuote } from "./writer-monitor";
 
 export { psQuote } from "./writer-monitor";
@@ -347,6 +348,26 @@ export async function writeUsb(
   const label = `Writing the USB drive (${diskLabel(target.disk)})`;
   job.relabel(label);
 
+  // The image comes first: nothing is staged or erased when Microsoft gives no
+  // link. The app asks for the link itself, so the writer, which runs as
+  // administrator, is handed an address and never a script to run.
+  const isoArgs: string[] = [];
+  if (req.isoPath) {
+    isoArgs.push(`-IsoPath ${psQuote(req.isoPath)}`);
+  } else if (req.isoId) {
+    sendProgress(sender, {
+      pct: 0,
+      status: "running",
+      message: "Asking Microsoft for a download link",
+      writer: "windows-install",
+    });
+    try {
+      isoArgs.push(...(await windowsIsoArgs(downloadsDir(), req.isoId, fetchWindowsIsoLink)));
+    } catch (error) {
+      return refuse(explain("usb-write", error));
+    }
+  }
+
   let staged: StagedPlan | null;
   try {
     staged = stageUsbBundle(req);
@@ -364,17 +385,14 @@ export async function writeUsb(
     `-BundleDir ${psQuote(staged.dir)}`,
     `-PlanFile ${psQuote(staged.planFile)}`,
     `-DiskNumber ${diskNumber}`,
+    ...expectDiskArg(target.disk),
     "-Force",
     // The UI already took an explicit erase confirmation; skip the script's
     // ShouldProcess prompt (ConfirmImpact=High) so the hidden process doesn't
     // hang waiting for a "yes" it can never receive.
     "-Confirm:$false",
+    ...isoArgs,
   ];
-  if (req.isoPath) {
-    callParts.push(`-IsoPath ${psQuote(req.isoPath)}`);
-  } else if (req.isoId) {
-    callParts.push(...(await windowsIsoArgs(downloadsDir(), req.isoId)));
-  }
 
   try {
     const run = await runElevatedWriter({
@@ -532,6 +550,11 @@ async function runPwsh(script: string, timeout = 30000): Promise<string> {
   return stdout;
 }
 
+/** One string that tells a disk from every other, built from `$d` (a Get-Disk
+ *  row). Get-DiskIdentity in writer-common.ps1 builds the same string, and the
+ *  writers compare the two just before they erase. */
+const DISK_ID_PS = `"$($d.UniqueId)|$($d.SerialNumber)|$($d.FriendlyName)|$($d.Size)"`;
+
 /** Removable USB disks with their drive letters + volume label, so the picker
  *  matches what the user sees in Explorer (listing needs no admin). THROWS when
  *  the disks can't be read: a failed scan must never look like "no drives". */
@@ -544,7 +567,7 @@ export async function listUsbDisks(): Promise<UsbDisk[]> {
       throw new Error(mapped.detail ? `${mapped.message} (${mapped.detail})` : mapped.message);
     }
   }
-  const script = `Get-Disk | Where-Object BusType -eq 'USB' | ForEach-Object { $d = $_; $vols = Get-Partition -DiskNumber $d.Number -ErrorAction SilentlyContinue | Get-Volume -ErrorAction SilentlyContinue | Where-Object { $_.DriveLetter }; [pscustomobject]@{ Number = $d.Number; Model = $d.FriendlyName; Size = $d.Size; Letters = (($vols | ForEach-Object { "$($_.DriveLetter):" }) -join ' '); Label = (($vols | Where-Object { $_.FileSystemLabel } | Select-Object -First 1).FileSystemLabel) } } | ConvertTo-Json -Compress`;
+  const script = `Get-Disk | Where-Object BusType -eq 'USB' | ForEach-Object { $d = $_; $vols = Get-Partition -DiskNumber $d.Number -ErrorAction SilentlyContinue | Get-Volume -ErrorAction SilentlyContinue | Where-Object { $_.DriveLetter }; [pscustomobject]@{ Number = $d.Number; Model = $d.FriendlyName; Size = $d.Size; Id = ${DISK_ID_PS}; Letters = (($vols | ForEach-Object { "$($_.DriveLetter):" }) -join ' '); Label = (($vols | Where-Object { $_.FileSystemLabel } | Select-Object -First 1).FileSystemLabel) } } | ConvertTo-Json -Compress`;
   let out: string;
   try {
     out = (await runPwsh(script)).trim();
@@ -563,6 +586,7 @@ export async function listUsbDisks(): Promise<UsbDisk[]> {
     Number: number;
     Model?: string;
     Size: number;
+    Id?: string;
     Letters?: string;
     Label?: string;
   }>;
@@ -572,5 +596,6 @@ export async function listUsbDisks(): Promise<UsbDisk[]> {
     sizeGb: Math.round((r.Size / 1024 ** 3) * 10) / 10,
     letters: r.Letters ?? "",
     label: r.Label ?? "",
+    ...(r.Id ? { id: r.Id } : {}),
   }));
 }

@@ -18,7 +18,7 @@ import {
 } from "@bootible/core";
 import { app, type WebContents } from "electron";
 import { lastBuild, rememberBuild } from "./build-state";
-import { diskLabel } from "./disk-target";
+import { diskLabel, expectDiskArg } from "./disk-target";
 import { registerWriteCancel, runElevatedWriter, sendProgress } from "./elevated-writer";
 import { explain } from "./errors";
 import { imageRefusal } from "./images";
@@ -390,6 +390,7 @@ export async function writeDeckReimageUsb(
             ? `-ImagePath ${psQuote(kept.path)}`
             : `-ImageUrl ${psQuote(img.url)}${keepAt ? ` -ImageSavePath ${psQuote(keepAt)}` : ""}`,
           `-DiskNumber ${diskNumber}`,
+          ...expectDiskArg(target.disk),
           `-BundleDir ${psQuote(staging.dir)}`,
           `-PlanFile ${psQuote(staging.planFile)}`,
           "-Force",

@@ -11,6 +11,26 @@ $script:BootibleCancelSentinel = "BOOTIBLE_CANCELLED"
 # The largest file FAT32 can hold: 4 GB less one byte.
 $script:Fat32MaxFileBytes = [long]4294967295
 
+# One string that tells a disk from every other. The app builds the same string
+# when it lists the drives (DISK_ID_PS in usb.ts) and passes it as -ExpectDiskId.
+function Get-DiskIdentity($Disk) {
+    return "$($Disk.UniqueId)|$($Disk.SerialNumber)|$($Disk.FriendlyName)|$($Disk.Size)"
+}
+
+# Stop unless the disk at this number is a USB disk and, when the app named one,
+# the very drive the person confirmed. Windows hands a freed disk number to the
+# next drive plugged in, so this runs straight before the erase.
+function Assert-ExpectedDisk {
+    param([int]$Number, [string]$ExpectId)
+    $now = Get-Disk -Number $Number -ErrorAction SilentlyContinue
+    if (-not $now) { throw "Disk $Number is no longer connected. Nothing was erased." }
+    if ($now.BusType -ne "USB") { throw "Disk $Number is $($now.BusType), not USB. Nothing was erased." }
+    if ($ExpectId -and (Get-DiskIdentity $now) -ne $ExpectId) {
+        throw "The drive at disk $Number is not the one that was chosen. Nothing was erased."
+    }
+    return $now
+}
+
 function Test-CancelRequested {
     param([string]$CancelFile)
     return [bool]($CancelFile -and (Test-Path -LiteralPath $CancelFile))

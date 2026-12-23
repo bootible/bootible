@@ -1,10 +1,11 @@
 /**
- * A Windows 11 ISO download link from Microsoft, for hosts that can't run Fido.
+ * A Windows 11 ISO download link from Microsoft, on every system the app runs on.
  *
- * On Windows, prepare-usb.ps1 downloads Fido (github.com/pbatard/Fido) and runs
- * it. This is the same conversation with Microsoft's download service, made from
- * the app: open a session, pass Microsoft's checks on it, list the languages for
- * the edition, then ask for the links for one language.
+ * This is the conversation Fido (github.com/pbatard/Fido) has with Microsoft's
+ * download service, made from the app: open a session, pass Microsoft's checks on
+ * it, list the languages for the edition, then ask for the links for one language.
+ * The Windows writer used to download Fido and run it as administrator; it is now
+ * handed the link instead (-IsoUrl), so no downloaded script is ever run.
  *
  * Microsoft changes the edition IDs with each Windows release, and Fido is updated
  * when it does, so the IDs and the service's constants are read from the current
@@ -13,7 +14,7 @@
  */
 import { randomUUID } from "node:crypto";
 
-/** What prepare-usb.ps1 passes Fido as -Rel, -Ed, -Lang and -Arch. */
+/** Which image: Fido's -Rel, -Ed, -Lang and -Arch. */
 export interface IsoChoice {
   rel: string;
   ed: string;
@@ -200,6 +201,12 @@ export async function windowsIsoLink(
     const reason = (error as Error).message.replace(/\s+/g, " ").trim().replace(/\.$/, "");
     throw new Error(`Couldn't get a download link from Microsoft: ${reason}`);
   }
+}
+
+/** The ISO's download link for a choice, with Fido's current data read over the
+ *  network. What every writer uses. */
+export async function fetchWindowsIsoLink(choice: IsoChoice): Promise<string> {
+  return windowsIsoLink(choice, await currentFidoData(async (url) => (await fetch(url)).text()));
 }
 
 /** Fido's current data, or the built-in values when it can't be fetched or read. */

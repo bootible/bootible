@@ -33,7 +33,7 @@ import { writePlanToDisk } from "./macos-disk-writer";
 import { runCommand } from "./plan-table";
 import { catalogDriverUrl } from "./update-catalog";
 import { readFolder } from "./volume-files";
-import { currentFidoData, windowsIsoLink } from "./windows-iso-link";
+import { fetchWindowsIsoLink } from "./windows-iso-link";
 import { convertEsd, installImageOf, stageWindowsMedia } from "./windows-media";
 
 const temps: string[] = [];
@@ -93,8 +93,7 @@ async function main(): Promise<void> {
       writePlanToDisk,
       pid: process.pid,
       windows: {
-        isoLink: async (choice) =>
-          windowsIsoLink(choice, await currentFidoData(async (url) => (await fetch(url)).text())),
+        isoLink: fetchWindowsIsoLink,
         attach: async (iso) => {
           const mountPoint = tempDir();
           const device = attachIso(iso, mountPoint, runCommand);
