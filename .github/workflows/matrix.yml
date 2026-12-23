@@ -221,7 +221,13 @@ jobs:
     name: Host ${{ matrix.host.host }}
     needs: plan
     if: needs.plan.outputs.hosts != '[]'
-    runs-on: ${{ matrix.host.runner }}
+    # The Apple Silicon Mac job can run on another pool of runners (GitHub's own
+    # is often full, and cancels the job unrun). Set the repository variable
+    # MAC_ARM64_RUNNER to the labels as JSON, for example
+    # ["bitrise-runner-bootible", "image:xcode-26"]. Unset, the job runs on
+    # GitHub's runner as before. A pull request from a fork always runs on
+    # GitHub's runner: its code is not ours, and the other pool is paid for.
+    runs-on: ${{ matrix.host.host == 'mac-arm64' && vars.MAC_ARM64_RUNNER != '' && github.event.pull_request.head.repo.fork != true && fromJSON(vars.MAC_ARM64_RUNNER) || matrix.host.runner }}
     strategy:
       fail-fast: false
       matrix:
