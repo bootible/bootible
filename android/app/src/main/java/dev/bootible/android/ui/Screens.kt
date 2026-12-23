@@ -553,7 +553,7 @@ private fun LazyListScope.appRows(
         // An app sold by its maker: the person can hand bootible the APK they have.
         if (app.android.source is Source.Byo) {
             item(key = "choose-apk:${app.id}") {
-                ChooseApkRow(app, model.apkChoices[app.id], UnderRow) { onChooseApk(app.id) }
+                ChooseApkRow(app, model.apkChoices[app.id], model.accountApk(app), UnderRow) { onChooseApk(app.id) }
             }
         }
         // Obtainium's one setting sits under its row, as in the PC app.
@@ -616,12 +616,17 @@ private fun AppRow(app: CatalogApp, checked: Boolean, onToggle: () -> Unit, modi
 }
 
 /** Under a ticked app that is sold by its maker: the way to hand over its APK,
- *  and what bootible made of the file chosen. */
+ *  and what bootible made of the file chosen. `kept`: the name of the APK the
+ *  account keeps for it, which is used when nothing is chosen here. */
 @Composable
-private fun ChooseApkRow(app: CatalogApp, choice: ApkChoice?, modifier: Modifier, onChoose: () -> Unit) {
+private fun ChooseApkRow(app: CatalogApp, choice: ApkChoice?, kept: String?, modifier: Modifier, onChoose: () -> Unit) {
     val t = LocalTokens.current
     val (text, color) = when (choice) {
-        null -> "Have ${app.name}'s APK on this device? Choose it and bootible installs it." to t.dim
+        null -> if (kept != null) {
+            "In your account: $kept. bootible installs it from there." to t.ink
+        } else {
+            "Have ${app.name}'s APK on this device? Choose it and bootible installs it." to t.dim
+        }
         ApkChoice.Checking -> "Checking the file" to t.dim
         is ApkChoice.Ready -> "Chosen: ${choice.label}" to t.ink
         is ApkChoice.Wrong -> choice.reason to t.warning

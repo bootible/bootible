@@ -128,7 +128,7 @@ class SettingsStepTest {
         world.azaharFiles = mapOf(INI to "layout_option = 2\nsecondary_display_layout = 0\n")
         compose.onNodeWithTag("settings-update").performClick()
         waitFor("azahar-layout-note", AZAHAR_SET)
-        assertEquals("layout_option = 1\nsecondary_display_layout = 0\n", world.azaharFiles?.get(INI))
+        assertEquals("layout_option = 1\nsecondary_display_layout = 4\n", world.azaharFiles?.get(INI))
         // Azahar was ended first, so it can't write the old layout back.
         assertEquals(listOf("org.azahar_emu.azahar"), world.stopped)
 
@@ -155,7 +155,7 @@ class SettingsStepTest {
         compose.runOnUiThread { model.refreshFilesAccess() }
         waitFor("azahar-layout-note", AZAHAR_SET)
         compose.onNodeWithTag("azahar-allow").assertDoesNotExist()
-        assertEquals("layout_option = 1\nsecondary_display_layout = 0\n", world.azaharFiles?.get(INI))
+        assertEquals("layout_option = 1\nsecondary_display_layout = 4\n", world.azaharFiles?.get(INI))
     }
 
     @Test

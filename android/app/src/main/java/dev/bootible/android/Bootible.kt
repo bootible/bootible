@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import dev.bootible.android.core.AccountApi
+import dev.bootible.android.core.AccountDownloader
 import dev.bootible.android.core.ApkResolver
 import dev.bootible.android.core.AppInstaller
 import dev.bootible.android.core.AzaharFiles
@@ -114,11 +115,14 @@ object Bootible {
             null
         }
         val cocoon = DeviceCocoonFolder(context)
+        val account = HttpAccountApi(BuildConfig.API_BASE)
+        val tokens = KeystoreTokenStore(context)
         return Graph(
             catalog = catalog,
             installed = installed,
             resolver = HttpApkResolver(),
-            downloader = downloader,
+            // An app sold by its maker can come from the person's account.
+            downloader = AccountDownloader(downloader, account, tokens::load, downloader),
             installer = SessionInstaller(context),
             store = PlayStoreOpener(context),
             obtainium = ObtainiumLinkOpener(context),
@@ -126,8 +130,8 @@ object Bootible {
             permission = SystemInstallPermission(context),
             pendingStoreApps = SavedStoreApps(context),
             deviceFacts = { readDeviceFacts(context, catalog, installed) },
-            account = HttpAccountApi(BuildConfig.API_BASE),
-            tokens = KeystoreTokenStore(context),
+            account = account,
+            tokens = tokens,
             fileNames = ChosenFileNames(context),
             cocoon = cocoon,
             filesAccess = cocoon::settingsIntent,

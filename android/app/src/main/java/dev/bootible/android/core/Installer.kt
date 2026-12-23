@@ -193,7 +193,8 @@ class InstallRunner(
      * Install each job in turn, reporting every change of status. Every app ends
      * Installed, Skipped or Failed; one that fails doesn't stop the rest.
      * `stopped` is checked before each app: the rest are skipped. `brought`: the
-     * file the person chose for an app bootible can't download, by app id.
+     * file for an app bootible can't download, by app id: one the person chose
+     * on the device, or the one their account keeps (AccountApks.kt).
      */
     suspend fun run(
         jobs: List<InstallJob>,
@@ -262,8 +263,9 @@ class InstallRunner(
 
     /**
      * Fetch the APK from `address` and install it. `chosen`: it is a file the
-     * person chose on the device, so a wrong one is theirs to choose again (a
-     * skip with the reason), where a wrong download is a failure.
+     * person brought (chosen on the device, or kept in their account), so a
+     * wrong one is theirs to bring again (a skip with the reason), where a wrong
+     * download is a failure.
      */
     private suspend fun install(
         job: InstallJob,
@@ -272,9 +274,15 @@ class InstallRunner(
         chosen: Boolean,
         report: (AppStatus) -> Unit,
     ): AppStatus {
-        val what = if (chosen) "file you chose" else "download"
+        // A kept file comes over the network, so it shows its progress as a download does.
+        val kept = address.startsWith(ACCOUNT_FILE)
+        val what = when {
+            kept -> "APK in your account"
+            chosen -> "file you chose"
+            else -> "download"
+        }
         val wrong: (String) -> AppStatus = { if (chosen) AppStatus.Skipped(it) else AppStatus.Failed(it) }
-        val progress: (Float?) -> Unit = { if (!chosen) report(AppStatus.Downloading(it)) }
+        val progress: (Float?) -> Unit = { if (kept || !chosen) report(AppStatus.Downloading(it)) }
         val file = when (val d = downloader.download(address, job.pkg, progress)) {
             is Download.Unreachable -> return AppStatus.Skipped(d.reason)
             is Download.Broken -> return wrong(d.reason)

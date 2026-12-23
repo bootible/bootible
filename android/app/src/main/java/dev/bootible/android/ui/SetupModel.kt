@@ -20,25 +20,24 @@ import dev.bootible.android.core.DeviceSpec
 import dev.bootible.android.core.Download
 import dev.bootible.android.core.Fetched
 import dev.bootible.android.core.InstallResult
+import dev.bootible.android.core.ObtainiumApp
+import dev.bootible.android.core.Options
 import dev.bootible.android.core.Page
 import dev.bootible.android.core.Phase
 import dev.bootible.android.core.ProfileFit
+import dev.bootible.android.core.ProfileSave
 import dev.bootible.android.core.RepoLink
-import dev.bootible.android.core.SavedProfile
 import dev.bootible.android.core.SELF_CHECK_EVERY_MS
+import dev.bootible.android.core.Saved
+import dev.bootible.android.core.SavedProfile
 import dev.bootible.android.core.SelfUpdate
 import dev.bootible.android.core.SettingsScreen
 import dev.bootible.android.core.SignInRow
 import dev.bootible.android.core.SignInState
 import dev.bootible.android.core.Source
 import dev.bootible.android.core.Step
-import dev.bootible.android.core.ObtainiumApp
-import dev.bootible.android.core.Options
-import dev.bootible.android.core.ProfileSave
-import dev.bootible.android.core.Saved
-import dev.bootible.android.core.savedUi
-import dev.bootible.android.core.setAzaharLayout
-import dev.bootible.android.core.suggestNames
+import dev.bootible.android.core.accountApkAddress
+import dev.bootible.android.core.accountApkId
 import dev.bootible.android.core.asCatalogApp
 import dev.bootible.android.core.collectFiles
 import dev.bootible.android.core.identifyDevice
@@ -52,11 +51,14 @@ import dev.bootible.android.core.planJobs
 import dev.bootible.android.core.profileFit
 import dev.bootible.android.core.profileLine
 import dev.bootible.android.core.readChoices
+import dev.bootible.android.core.savedUi
+import dev.bootible.android.core.setAzaharLayout
 import dev.bootible.android.core.setCocoonBackgrounds
 import dev.bootible.android.core.setsBackgroundsHere
 import dev.bootible.android.core.setupSteps
 import dev.bootible.android.core.signIn
 import dev.bootible.android.core.stepAfter
+import dev.bootible.android.core.suggestNames
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -238,6 +240,17 @@ class SetupModel(private val graph: Graph) : ViewModel() {
         graph.tokens.load()?.let { SignInState.SignedIn(it.email) } ?: SignInState.SignedOut,
     )
         private set
+
+    /** The names of the account's kept files this device was sent the keys of, by file id. */
+    private var keptNames by mutableStateOf(keptNamesNow())
+
+    private fun keptNamesNow(): Map<String, String> =
+        graph.tokens.load()?.files?.mapValues { it.value.name }.orEmpty()
+
+    /** The name of the APK the account keeps for an app bootible can't download,
+     *  when this device can open it. Null when there is none to use. */
+    fun accountApk(app: CatalogApp): String? =
+        if (app.android.source is Source.Byo) keptNames[accountApkId(app.id)] else null
 
     /** Where the account stands while choosing: nothing open, the sign-in, or the saved profiles. */
     var page by mutableStateOf(Page.Apps)
@@ -436,6 +449,7 @@ class SetupModel(private val graph: Graph) : ViewModel() {
     private fun signedIn(gotFiles: Boolean) {
         val token = graph.tokens.load() ?: return
         accountState = SignInState.SignedIn(token.email)
+        keptNames = keptNamesNow()
         if (!scanning) return showProfiles()
         scanning = false
         page = Page.Apps
@@ -548,6 +562,7 @@ class SetupModel(private val graph: Graph) : ViewModel() {
     private fun signedOutElsewhere() {
         graph.tokens.clear()
         accountState = SignInState.SignedOut
+        keptNames = emptyMap()
         signIns = emptyList()
         dropProfile()
         page = Page.Apps
@@ -746,6 +761,7 @@ class SetupModel(private val graph: Graph) : ViewModel() {
         val token = graph.tokens.load()
         graph.tokens.clear()
         accountState = SignInState.SignedOut
+        keptNames = emptyMap()
         accountNote = null
         scanning = false
         signIns = emptyList()
@@ -793,16 +809,21 @@ class SetupModel(private val graph: Graph) : ViewModel() {
     /** A catalog app, or one of the loaded profile's own, by id. */
     private fun known(id: String): CatalogApp? = catalog.app(id) ?: ownStore.firstOrNull { it.id == id }
 
-    /** Something chosen installs from an APK (a download, or a file chosen for an
+    /** Something chosen installs from an APK (a download, or a file brought for an
      *  app bootible can't download), which needs Android's OK first. */
     val needsInstallPermission: Boolean
         get() = !canInstall && chosenApps.any {
             when (it.android.source) {
                 is Source.Play -> false
-                is Source.Byo -> apkChoices[it.id] is ApkChoice.Ready
+                is Source.Byo -> broughtFile(it) != null
                 else -> true
             }
         }
+
+    /** Where the run gets the APK of an app bootible can't download: the file
+     *  chosen on this device, else the one the account keeps. Null for neither. */
+    private fun broughtFile(app: CatalogApp): String? =
+        (apkChoices[app.id] as? ApkChoice.Ready)?.address ?: accountApk(app)?.let { accountApkAddress(app.id) }
 
     /** The file chosen for each app bootible can't download, by app id. */
     val apkChoices = mutableStateMapOf<String, ApkChoice>()
@@ -1003,7 +1024,7 @@ class SetupModel(private val graph: Graph) : ViewModel() {
         phase = Phase.Running
         job = viewModelScope.launch {
             if (jobs.isNotEmpty()) {
-                val brought = apkChoices.mapNotNull { (id, choice) -> (choice as? ApkChoice.Ready)?.let { id to it.address } }.toMap()
+                val brought = chosenApps.mapNotNull { app -> broughtFile(app)?.let { app.id to it } }.toMap()
                 graph.runner().run(jobs, facts.abis, brought = brought) { id, status ->
                     // A late progress report after Stop must not undo the skip.
                     if (phase == Phase.Running) statuses[id] = status

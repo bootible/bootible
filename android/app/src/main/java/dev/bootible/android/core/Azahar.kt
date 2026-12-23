@@ -39,9 +39,13 @@ sealed interface AzaharLayout {
 /** Azahar's id in the catalog. */
 const val AZAHAR_APP = "azahar"
 
-/** Azahar's "Single Screen" landscape layout: the game fills the main screen and
- *  the second screen shows the other one ("Opposite Screen", its default). */
+/** Azahar's "Single Screen" landscape layout: the game fills the main screen. */
 const val AZAHAR_SINGLE_SCREEN = "1"
+
+/** Azahar's "Opposite Screen" for the second display: it shows whichever screen
+ *  the main one doesn't. It is Azahar's default (SecondaryDisplayLayout in its
+ *  src/common/settings.h), but a person may have changed it, so it is set too. */
+const val AZAHAR_OPPOSITE_SCREEN = "4"
 
 const val AZAHAR_SET =
     "Azahar now shows the game on the top screen and the touch screen on the bottom. " +
@@ -61,6 +65,8 @@ const val AZAHAR_NOT_WRITTEN = "Azahar's settings file couldn't be changed. Clos
 private val AZAHAR_ONLY = Regex("^secondary_display_layout", RegexOption.MULTILINE)
 private val LAYOUT_LINE = Regex("^layout_option *=.*$", RegexOption.MULTILINE)
 private val LAYOUT_VALUE = Regex("^layout_option *= *(\\S*)", RegexOption.MULTILINE)
+private val SECOND_LINE = Regex("^secondary_display_layout *=.*$", RegexOption.MULTILINE)
+private val SECOND_VALUE = Regex("^secondary_display_layout *= *(\\S*)", RegexOption.MULTILINE)
 
 /** Azahar is told apart from other Citra forks by a key only it writes. */
 fun isAzaharConfig(text: String): Boolean = AZAHAR_ONLY.containsMatchIn(text)
@@ -73,7 +79,20 @@ fun azaharLayoutOf(text: String): String? = LAYOUT_VALUE.find(text)?.groupValues
 fun withAzaharLayout(text: String, value: String): String =
     LAYOUT_LINE.replace(text, Regex.escapeReplacement("layout_option = $value"))
 
-/** Set Azahar to Single Screen in every settings file of its that is found. */
+/** What a settings file shows on the second display: "" when the line has no
+ *  value, null when the file has no such line. */
+fun azaharSecondScreenOf(text: String): String? = SECOND_VALUE.find(text)?.groupValues?.get(1)
+
+/** The same settings with something else on the second display. Nothing else changes. */
+fun withAzaharSecondScreen(text: String, value: String): String =
+    SECOND_LINE.replace(text, Regex.escapeReplacement("secondary_display_layout = $value"))
+
+/** The file already puts the game on the main screen and the other screen on the second. */
+private fun azaharIsSet(text: String): Boolean =
+    azaharLayoutOf(text) == AZAHAR_SINGLE_SCREEN && azaharSecondScreenOf(text) == AZAHAR_OPPOSITE_SCREEN
+
+/** Set Azahar to Single Screen, with the opposite screen on the second display,
+ *  in every settings file of its that is found. */
 fun setAzaharLayout(files: AzaharFiles, pkg: String): AzaharLayout {
     when (files.allowed()) {
         null -> return AzaharLayout.Skipped(AZAHAR_OLD_ANDROID)
@@ -83,13 +102,12 @@ fun setAzaharLayout(files: AzaharFiles, pkg: String): AzaharLayout {
     val found = files.configs() ?: return AzaharLayout.Skipped(AZAHAR_NOT_READ)
     val configs = found.filter { isAzaharConfig(it.text) && azaharLayoutOf(it.text) != null }
     if (configs.isEmpty()) return AzaharLayout.Skipped(AZAHAR_NOT_OPENED)
-    val change = configs.filter { azaharLayoutOf(it.text) != AZAHAR_SINGLE_SCREEN }
+    val change = configs.filterNot { azaharIsSet(it.text) }
     if (change.isEmpty()) return AzaharLayout.Done(AZAHAR_ALREADY)
     files.stop(pkg)
     for (config in change) {
-        if (!files.write(config.path, withAzaharLayout(config.text, AZAHAR_SINGLE_SCREEN))) {
-            return AzaharLayout.Skipped(AZAHAR_NOT_WRITTEN)
-        }
+        val text = withAzaharSecondScreen(withAzaharLayout(config.text, AZAHAR_SINGLE_SCREEN), AZAHAR_OPPOSITE_SCREEN)
+        if (!files.write(config.path, text)) return AzaharLayout.Skipped(AZAHAR_NOT_WRITTEN)
     }
     return AzaharLayout.Done(AZAHAR_SET)
 }
