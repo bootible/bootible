@@ -132,7 +132,7 @@ class AzaharTest {
     fun aSkipIsNeverSaidAsAFailureOfTheDevice() {
         // Every reason says what to do next, or that a PC can do it.
         for (reason in listOf(AZAHAR_OLD_ANDROID, AZAHAR_NOT_ALLOWED, AZAHAR_NOT_READ, AZAHAR_NOT_OPENED, AZAHAR_NOT_WRITTEN)) {
-            assertTrue(reason, Regex("try again|come back|press Update settings|on a PC can").containsMatchIn(reason))
+            assertTrue(reason, Regex("try again|come back|press Update settings|on a PC can", RegexOption.IGNORE_CASE).containsMatchIn(reason))
         }
     }
 
