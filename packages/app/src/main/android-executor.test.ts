@@ -155,7 +155,7 @@ describe("applyAndroid", () => {
     const ini = "/sdcard/Azahar/config/config.ini";
     const { deps, ran, receipts } = fakeDeps({
       ...thorDevice(),
-      azahar: `${ini}:layout_option = 2\n`,
+      azahar: `${ini}:layout_option = 2\n${ini}:secondary_display_layout = 4\n`,
     });
     const result = await applyAndroid(deps, {
       serial: "R5CT",

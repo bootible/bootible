@@ -28,6 +28,7 @@ import {
 import {
   ANDROID_VENDORS,
   type AndroidFacts,
+  type AzaharConfigFile,
   COCOON_MARKER_FILE,
   COCOON_THEME_DIR,
   OBTAINIUM_MARKER_DIR,
@@ -410,14 +411,30 @@ function vendorSteps(config: AndroidConfig, facts: AndroidFacts | null): Android
   return steps;
 }
 
-/** Azahar's "Single Screen" landscape layout: the game fills the main screen and
- *  the second screen shows the other one ("Opposite Screen", its default). */
+/** Azahar's "Single Screen" landscape layout: the game fills the main screen. */
 const AZAHAR_SINGLE_SCREEN = "1";
+/** Azahar's "Opposite Screen" for the second display: it shows whichever screen
+ *  the main one doesn't. It is Azahar's default (SecondaryDisplayLayout in its
+ *  src/common/settings.h), but a person may have changed it, so it is set too. */
+const AZAHAR_OPPOSITE_SCREEN = "4";
 
-/** Rewrite the layout line of an Azahar settings file. The path goes inside
- *  single quotes, so the caller leaves out a path that has one. */
-function azaharLayoutCommand(path: string, value: string): string {
-  return `sed -i 's/^layout_option *=.*/layout_option = ${value}/' '${path}'`;
+/** Rewrite one line of an Azahar settings file. The path goes inside single
+ *  quotes, so the caller leaves out a path that has one. */
+function azaharSetCommand(path: string, key: string, value: string): string {
+  return `sed -i 's/^${key} *=.*/${key} = ${value}/' '${path}'`;
+}
+
+/** The commands that take a settings file to `layout` and `second`, for the
+ *  lines of it that are not as bootible sets them. */
+function azaharCommands(file: AzaharConfigFile, layout: string, second: string): string[] {
+  return [
+    ...(file.layout === AZAHAR_SINGLE_SCREEN
+      ? []
+      : [azaharSetCommand(file.path, "layout_option", layout)]),
+    ...(file.second === AZAHAR_OPPOSITE_SCREEN
+      ? []
+      : [azaharSetCommand(file.path, "secondary_display_layout", second)]),
+  ];
 }
 
 /** Azahar keeps its layout in a settings file in the folder the person chose the
@@ -435,7 +452,10 @@ function azaharStep(
       reason: `Open ${name} once and choose its folder, then run setup again`,
     };
   }
-  const change = files?.filter((f) => f.layout !== AZAHAR_SINGLE_SCREEN) ?? [];
+  const change =
+    files?.filter(
+      (f) => f.layout !== AZAHAR_SINGLE_SCREEN || f.second !== AZAHAR_OPPOSITE_SCREEN,
+    ) ?? [];
   if (files && !change.length) return { status: "done", reason: "Already set" };
   return {
     status: "todo",
@@ -443,9 +463,9 @@ function azaharStep(
     // Azahar writes its settings back when it closes, so it is stopped first.
     commands: [
       `am force-stop ${pkg}`,
-      ...change.map((f) => azaharLayoutCommand(f.path, AZAHAR_SINGLE_SCREEN)),
+      ...change.flatMap((f) => azaharCommands(f, AZAHAR_SINGLE_SCREEN, AZAHAR_OPPOSITE_SCREEN)),
     ],
-    undo: [`am force-stop ${pkg}`, ...change.map((f) => azaharLayoutCommand(f.path, f.layout))],
+    undo: [`am force-stop ${pkg}`, ...change.flatMap((f) => azaharCommands(f, f.layout, f.second))],
   };
 }
 
