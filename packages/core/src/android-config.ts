@@ -94,6 +94,49 @@ export const DUAL_SCREEN_APPS: readonly string[] = [
   "cemu",
 ];
 
+/** The dual-screen emulators bootible sets a layout in (dualScreenSteps in
+ *  android-plan.ts; the Android app does the same on the device). */
+export const DUAL_SCREEN_SET: readonly string[] = ["azahar"];
+
+/** The dual-screen emulators that use the second screen with nothing set. */
+export const DUAL_SCREEN_SELF: readonly string[] = ["watermelonds"];
+
+/** "A", "A and B", "A, B and C". */
+function listed(names: string[]): string {
+  if (names.length < 2) return names.join("");
+  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
+
+/**
+ * What "Set up dual-screen layouts" does, in a sentence for each kind of
+ * emulator: the ones bootible sets, the ones that need nothing, and the ones it
+ * does not set yet. `apps` are the catalog's, for their names; an emulator the
+ * catalog lacks is left out. The PC app and the Android app both show this.
+ */
+export function dualScreenHelp(apps: readonly { id: string; name: string }[]): string {
+  // "Azahar (3DS)" reads as "Azahar" in a sentence.
+  const names = (ids: readonly string[]): string[] =>
+    apps.filter((a) => ids.includes(a.id)).map((a) => a.name.replace(/ \(.*\)$/, ""));
+  const set = names(DUAL_SCREEN_SET);
+  const self = names(DUAL_SCREEN_SELF);
+  const left = names(
+    DUAL_SCREEN_APPS.filter(
+      (id) => !DUAL_SCREEN_SET.includes(id) && !DUAL_SCREEN_SELF.includes(id),
+    ),
+  );
+  return [
+    set.length
+      ? `Sets ${listed(set)} to show the game on the top screen and the touch screen on the bottom.`
+      : "",
+    self.length
+      ? `${listed(self)} ${self.length > 1 ? "use" : "uses"} both screens without being set.`
+      : "",
+    left.length ? `bootible doesn't set ${listed(left)} yet.` : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
 /** Apps that need the child-process limit lifted (DroidDeck's README: on Android
  *  12 and later its Steam session is killed otherwise). */
 export const CHILD_PROCESS_APPS: readonly string[] = ["droiddeck"];

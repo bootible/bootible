@@ -7,9 +7,11 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.bootible.android.Graph
+import dev.bootible.android.core.AZAHAR_APP
 import dev.bootible.android.core.AndroidChoices
 import dev.bootible.android.core.ApkChoice
 import dev.bootible.android.core.AppStatus
+import dev.bootible.android.core.AzaharLayout
 import dev.bootible.android.core.Backgrounds
 import dev.bootible.android.core.BackgroundsFix
 import dev.bootible.android.core.CatalogApp
@@ -35,6 +37,7 @@ import dev.bootible.android.core.Options
 import dev.bootible.android.core.ProfileSave
 import dev.bootible.android.core.Saved
 import dev.bootible.android.core.savedUi
+import dev.bootible.android.core.setAzaharLayout
 import dev.bootible.android.core.suggestNames
 import dev.bootible.android.core.asCatalogApp
 import dev.bootible.android.core.collectFiles
@@ -349,15 +352,47 @@ class SetupModel(private val graph: Graph) : ViewModel() {
     var settingsHeld by mutableStateOf(false)
         private set
 
+    /** The last run chose Azahar with the dual-screen layouts on, so its layout is one of the run's settings. */
+    var azaharWanted by mutableStateOf(false)
+        private set
+
+    /** How setting Azahar's layout went in the last run; null when it wasn't tried. */
+    var azaharLayout by mutableStateOf<AzaharLayout?>(null)
+        private set
+
+    /** One of the run's settings is being made. */
+    val settingsWorking: Boolean
+        get() = backgrounds == Backgrounds.Working || azaharLayout == AzaharLayout.Working
+
     /** A finished run has settings this device makes itself, so its last step is offered. */
-    val settingsStep: Boolean get() = phase == Phase.Done && pictures != null
+    val settingsStep: Boolean get() = phase == Phase.Done && (pictures != null || azaharWanted)
 
     /** Make the run's settings: only ever from its own button, as often as it takes. */
     fun updateSettings() {
-        val choices = pictures ?: return
-        if (phase != Phase.Done || backgrounds == Backgrounds.Working) return
+        if (!settingsStep || settingsWorking) return
+        val choices = pictures
         settingsHeld = false
-        viewModelScope.launch { setBackgrounds(choices) }
+        viewModelScope.launch { makeSettings(choices) }
+    }
+
+    /** The settings this device makes itself: Cocoon's backgrounds, then Azahar's layout. */
+    private suspend fun makeSettings(pictures: AndroidChoices?) {
+        if (pictures != null) setBackgrounds(pictures)
+        if (azaharWanted) setAzahar()
+    }
+
+    private suspend fun setAzahar() {
+        val pkg = catalog.app(AZAHAR_APP)?.android?.packageFor(facts.abis) ?: return
+        azaharLayout = AzaharLayout.Working
+        azaharLayout = try {
+            // Looking through the folders and writing is kept off the screen's thread.
+            withContext(Dispatchers.Default) { setAzaharLayout(graph.azahar, pkg) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Something bootible didn't expect: said, and left for another try.
+            AzaharLayout.Skipped("bootible couldn't finish this: ${e.message ?: e.javaClass.simpleName}. Try again.")
+        }
     }
 
     /** Why the device's own settings didn't open, when they didn't. */
@@ -426,12 +461,16 @@ class SetupModel(private val graph: Graph) : ViewModel() {
     /** The Settings screen where the person lets bootible write in Cocoon's folder. */
     fun filesAccessIntent() = graph.filesAccess()
 
-    /** Back from Settings: when the backgrounds only waited on file access, set them now. */
+    /** Back from Settings: what only waited on file access is done now. */
     fun refreshFilesAccess() {
-        val choices = loaded?.choices ?: return
-        val waiting = (backgrounds as? Backgrounds.Skipped)?.fix == BackgroundsFix.AllowFiles
-        if (phase == Phase.Running || !waiting || graph.cocoon.allowed() != true) return
-        viewModelScope.launch { setBackgrounds(choices) }
+        if (phase == Phase.Running || graph.cocoon.allowed() != true) return
+        val pictures = loaded?.choices?.takeIf { (backgrounds as? Backgrounds.Skipped)?.fix == BackgroundsFix.AllowFiles }
+        val azahar = (azaharLayout as? AzaharLayout.Skipped)?.fix == BackgroundsFix.AllowFiles
+        if (pictures == null && !azahar) return
+        viewModelScope.launch {
+            if (pictures != null) setBackgrounds(pictures)
+            if (azahar) setAzahar()
+        }
     }
 
     /** The loaded profile's choices, when this device can set its Cocoon pictures itself. */
@@ -921,6 +960,8 @@ class SetupModel(private val graph: Graph) : ViewModel() {
         handedLinks = emptyList()
         forObtainium = emptyList()
         backgrounds = null
+        azaharLayout = null
+        azaharWanted = false
         settingsHeld = false
         listStoreApps((catalog.apps + ownStore).filter { it.id in storePending })
         phase = Phase.Done
@@ -952,8 +993,10 @@ class SetupModel(private val graph: Graph) : ViewModel() {
         val pictures = this.pictures
         val hold = forObtainium.isNotEmpty()
         backgrounds = null
+        azaharLayout = null
+        azaharWanted = options.dualScreenPresets && chosenApps.any { it.id == AZAHAR_APP }
         settingsHeld = false
-        if (jobs.isEmpty() && pictures == null) {
+        if (jobs.isEmpty() && pictures == null && !azaharWanted) {
             phase = Phase.Done
             return
         }
@@ -966,8 +1009,8 @@ class SetupModel(private val graph: Graph) : ViewModel() {
                     if (phase == Phase.Running) statuses[id] = status
                 }
             }
-            if (pictures != null) {
-                if (hold) settingsHeld = true else setBackgrounds(pictures)
+            if (pictures != null || azaharWanted) {
+                if (hold) settingsHeld = true else makeSettings(pictures)
             }
             phase = Phase.Done
         }
@@ -982,8 +1025,9 @@ class SetupModel(private val graph: Graph) : ViewModel() {
             if (statuses[app.id]?.finished != true) statuses[app.id] = AppStatus.Skipped("Stopped before it finished")
         }
         if (backgrounds == Backgrounds.Working) backgrounds = null
+        if (azaharLayout == AzaharLayout.Working) azaharLayout = null
         // Stopped before the settings were made: they are still there to start.
-        if (backgrounds == null && pictures != null) settingsHeld = true
+        if (backgrounds == null && azaharLayout == null && (pictures != null || azaharWanted)) settingsHeld = true
         phase = Phase.Done
     }
 

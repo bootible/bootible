@@ -192,7 +192,7 @@ Gavin, 23 Dec 2026: let the person change these by hand from the pages. Each set
 - **Open AYN settings** for the controller style, performance mode and fan mode, on AYN handhelds only. It opens the main screen of AYN's settings app; AYN gives no way to open one setting.
 - **Open auto-rotate settings**.
 
-The dual-screen layouts have no screen to open: only the PC app sets them. bootible does not read back what the person changed by hand, so a run still lists these as left for a PC.
+The dual-screen layouts have no screen to open. This app sets them itself, as the next section says. bootible does not read back what the person changed by hand, so a run still lists the settings above as left for a PC.
 
 ### Settings are a run's last step
 
@@ -202,6 +202,17 @@ Gavin, 23 Dec 2026: with Obtainium installing the followed apps in its own time,
 - When nothing was left to Obtainium, the settings are made straight after the apps, as before.
 - Either way the button stays, so a step that was skipped can be run again once its reason is put right. Each skip says its reason and, where there is one, has the button that fixes it (**Allow file access**, **Scan to get your files**). An error bootible didn't expect is a skip with what went wrong, never a crash or a silent stop.
 - A run stopped before its settings were made still offers them.
+
+### Dual-screen layouts are set on the device
+
+Gavin, 23 Dec 2026: the setting promised a layout in five emulators and bootible sets one in Azahar only. Two changes:
+
+- The words under **Set up dual-screen layouts** say what happens, emulator by emulator: Azahar is set to show the game on the top screen and the touch screen on the bottom, WatermelonDS uses both screens without being set, and the rest are not set yet. The sentence is built in one place (`dualScreenHelp` in core's `android-config.ts`), shown by the PC app, and carried to this app in the catalogue (`settings.dualScreenHelp`), so the two cannot drift apart. `DUAL_SCREEN_SET` and `DUAL_SCREEN_SELF` are the lists behind it, and `dualScreenSteps` in the PC's plan reads the same lists.
+- Azahar's layout is one of the settings of **Update settings** (`core/Azahar.kt`, `platform/Azahar.kt`). It needs the same file access as Cocoon's backgrounds. bootible looks for `config/config.ini` in the folders of the device's storage, up to two folders down, and one folder down on a card: the places the PC app looks. A file is Azahar's when it has a `secondary_display_layout` line, which no other Citra fork writes. Each one whose `layout_option` is not `1` (Single Screen) is rewritten with only that line changed, after Azahar is ended in the background so it cannot write the old value back.
+- It is skipped with its reason, never failed: Android 10 or older (the PC app can set it), file access not allowed (**Allow file access** is beside it), storage that could not be read, no settings file yet (Azahar not installed or not opened), or a file that could not be written.
+- A run has the Settings step when Azahar is ticked and the layouts setting is on, with or without Cocoon pictures. The step is no longer listed as left for a PC.
+
+Not checked on a real device: Azahar was not installed on the Thor when this was built, so where it keeps its file there was not confirmed.
 
 Saving from the pages:
 

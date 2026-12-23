@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.bootible.android.core.ApkChoice
 import dev.bootible.android.core.AppStatus
+import dev.bootible.android.core.AzaharLayout
 import dev.bootible.android.core.Backgrounds
 import dev.bootible.android.core.BackgroundsFix
 import dev.bootible.android.core.CatalogApp
@@ -698,7 +699,8 @@ const val SETTINGS_READY = "Your saved settings for this device are ready to mak
 
 /**
  * A run's last step: the settings this device makes itself (Cocoon's
- * backgrounds). They start from Update settings, and how they went is said
+ * backgrounds and Azahar's dual-screen layout). They start from Update
+ * settings, and how they went is said
  * beside it with the way to put right what stopped them, so the button can be
  * pressed again. Nothing here when the run has no such settings.
  */
@@ -706,10 +708,11 @@ const val SETTINGS_READY = "Your saved settings for this device are ready to mak
 fun SettingsStepPanel(model: SetupModel) {
     if (!model.settingsStep) {
         BackgroundsPanel(model)
+        AzaharPanel(model)
         return
     }
     val t = LocalTokens.current
-    val working = model.backgrounds == Backgrounds.Working
+    val working = model.settingsWorking
     Column(Modifier.fillMaxWidth().padding(top = 8.dp).testTag("settings-step")) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -722,7 +725,7 @@ fun SettingsStepPanel(model: SetupModel) {
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.semantics { heading() },
                 )
-                if (model.backgrounds == null) {
+                if (model.backgrounds == null && model.azaharLayout == null) {
                     Text(
                         if (model.settingsHeld && model.forObtainium.isNotEmpty()) SETTINGS_AFTER_OBTAINIUM else SETTINGS_READY,
                         color = t.dim,
@@ -734,6 +737,37 @@ fun SettingsStepPanel(model: SetupModel) {
             SecondaryButton("Update settings", "settings-update", enabled = !working) { model.updateSettings() }
         }
         BackgroundsPanel(model)
+        AzaharPanel(model)
+    }
+}
+
+/** How setting Azahar's dual-screen layout went, with the way to put right what
+ *  stopped it. Nothing here when it wasn't tried. */
+@Composable
+fun AzaharPanel(model: SetupModel) {
+    val t = LocalTokens.current
+    val context = LocalContext.current
+    val state = model.azaharLayout ?: return
+    val (words, colour) = when (state) {
+        AzaharLayout.Working -> "Azahar's screens: looking for its settings" to t.dim
+        is AzaharLayout.Done -> state.detail to t.dim
+        is AzaharLayout.Skipped -> "Azahar's screens skipped. ${state.reason}" to t.warning
+    }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp)
+            .semantics { liveRegion = LiveRegionMode.Polite }
+            .testTag("azahar-layout"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(words, color = colour, fontSize = 13.sp, modifier = Modifier.weight(1f).testTag("azahar-layout-note"))
+        if ((state as? AzaharLayout.Skipped)?.fix == BackgroundsFix.AllowFiles) {
+            SecondaryButton("Allow file access", "azahar-allow") {
+                model.filesAccessIntent()?.let { intent -> runCatching { context.startActivity(intent) } }
+            }
+        }
     }
 }
 

@@ -4,7 +4,7 @@ import {
   AYN_FAN_MODES,
   AYN_PERFORMANCE_MODES,
   CHILD_PROCESS_APPS,
-  DUAL_SCREEN_APPS,
+  dualScreenHelp,
   parseRepoLink,
   STORE_APPS_LIMIT,
 } from "@bootible/core/browser";
@@ -146,7 +146,7 @@ function configure(): Partial<Capabilities> {
           rows: [
             {
               label: "Set up dual-screen layouts",
-              desc: `Game on the top screen, touch screen or GamePad on the bottom, in whichever of these you pick: ${names(DUAL_SCREEN_APPS)}.`,
+              desc: dualScreenHelp(androidApps()),
               checked: androidState.dualScreenPresets,
               onChange: (on) => {
                 androidState.dualScreenPresets = on;

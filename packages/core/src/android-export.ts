@@ -18,6 +18,7 @@ import {
   CHILD_PROCESS_APPS,
   DEFAULT_ANDROID_CONFIG,
   DUAL_SCREEN_APPS,
+  dualScreenHelp,
   normalizeAndroidConfig,
 } from "./android-config";
 import { ANDROID_VENDORS } from "./android-device";
@@ -103,6 +104,8 @@ export interface AndroidExport {
     performance: AndroidExportOption[];
     fan: AndroidExportOption[];
     autoRotate: AndroidExportOption[];
+    /** What "Set up dual-screen layouts" does, as the PC app says it. */
+    dualScreenHelp: string;
   };
 }
 
@@ -162,6 +165,7 @@ export function androidExport(registry: readonly DeviceEntry[]): AndroidExport {
       performance: options(AYN_PERFORMANCE_MODES),
       fan: options(AYN_FAN_MODES),
       autoRotate: options(AUTO_ROTATE_OPTIONS),
+      dualScreenHelp: dualScreenHelp(androidCatalog()),
     },
   };
 }
@@ -390,6 +394,8 @@ export function profilesFixture(): ProfileFixtureCase[] {
       needsPc: buildAndroidPlan(config, null, catalog)
         .filter((s) => s.kind !== "install" && s.kind !== "store" && s.status === "todo")
         .filter((s) => s.id !== "obtainium-apps")
+        // The app on the handheld sets the dual-screen layouts itself.
+        .filter((s) => !s.id.startsWith("dual-screen:"))
         .filter((s) => s.id !== "cocoon-backgrounds" || !picturesKept(config))
         .map((s) => s.label),
     };

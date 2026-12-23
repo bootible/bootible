@@ -9,6 +9,11 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToKey
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import dev.bootible.android.core.AZAHAR_ALREADY
+import dev.bootible.android.core.AZAHAR_NOT_ALLOWED
+import dev.bootible.android.core.AZAHAR_NOT_OPENED
+import dev.bootible.android.core.AZAHAR_NOT_READ
+import dev.bootible.android.core.AZAHAR_SET
 import dev.bootible.android.core.AccountToken
 import dev.bootible.android.core.BACKGROUNDS_NOT_ALLOWED
 import dev.bootible.android.core.BACKGROUNDS_NO_KEY
@@ -95,6 +100,101 @@ class SettingsStepTest {
         compose.onNodeWithTag("settings-update").assertIsEnabled()
     }
 
+    private fun chooseAzahar() {
+        compose.openPageOf(model, "azahar")
+        compose.onNodeWithTag("app-list").performScrollToKey("app:azahar")
+        compose.onNodeWithTag("app:azahar").performClick()
+        assertTrue("azahar" in model.selected)
+    }
+
+    @Test
+    fun azaharsScreensAreSetFromUpdateSettingsOnceItHasBeenOpened() {
+        chooseAzahar()
+        compose.onNodeWithTag("install").performClick()
+        waitFor("settings-step")
+        // Obtainium installs Azahar, so its screens wait for the button.
+        assertTrue(model.forObtainium.any { it.id == "azahar" })
+        compose.onNodeWithTag("settings-wait").assertTextContains(SETTINGS_AFTER_OBTAINIUM)
+        compose.onNodeWithTag("azahar-layout-note").assertDoesNotExist()
+
+        // Pressed before Azahar has been opened: said, and nothing is touched.
+        compose.onNodeWithTag("settings-update").performClick()
+        waitFor("azahar-layout-note", AZAHAR_NOT_OPENED)
+        compose.onNodeWithTag("settings-wait").assertDoesNotExist()
+        assertEquals(emptyList<String>(), world.stopped)
+        compose.onNodeWithTag("settings-update").assertIsEnabled()
+
+        // Azahar opened and given its folder: the same button now sets it.
+        world.azaharFiles = mapOf(INI to "layout_option = 2\nsecondary_display_layout = 0\n")
+        compose.onNodeWithTag("settings-update").performClick()
+        waitFor("azahar-layout-note", AZAHAR_SET)
+        assertEquals("layout_option = 1\nsecondary_display_layout = 0\n", world.azaharFiles?.get(INI))
+        // Azahar was ended first, so it can't write the old layout back.
+        assertEquals(listOf("org.azahar_emu.azahar"), world.stopped)
+
+        // Pressed again: already as wanted, and Azahar is left running.
+        compose.onNodeWithTag("settings-update").performClick()
+        waitFor("azahar-layout-note", AZAHAR_ALREADY)
+        assertEquals(1, world.stopped.size)
+    }
+
+    @Test
+    fun azaharsScreensAskForFileAccessAndCarryOnOnceItIsGiven() {
+        world.filesAllowed = false
+        world.azaharFiles = mapOf(INI to "layout_option = 0\nsecondary_display_layout = 0\n")
+        chooseAzahar()
+        compose.onNodeWithTag("install").performClick()
+        waitFor("settings-step")
+        compose.onNodeWithTag("settings-update").performClick()
+        waitFor("azahar-layout-note", AZAHAR_NOT_ALLOWED)
+        compose.onNodeWithTag("azahar-allow").assertExists()
+        assertEquals("layout_option = 0\nsecondary_display_layout = 0\n", world.azaharFiles?.get(INI))
+
+        // Back from Android's setting with it turned on.
+        world.filesAllowed = true
+        compose.runOnUiThread { model.refreshFilesAccess() }
+        waitFor("azahar-layout-note", AZAHAR_SET)
+        compose.onNodeWithTag("azahar-allow").assertDoesNotExist()
+        assertEquals("layout_option = 1\nsecondary_display_layout = 0\n", world.azaharFiles?.get(INI))
+    }
+
+    @Test
+    fun aStorageThatCannotBeReadIsSaidAndCanBeTriedAgain() {
+        world.azaharFiles = null
+        chooseAzahar()
+        compose.onNodeWithTag("install").performClick()
+        waitFor("settings-step")
+        compose.onNodeWithTag("settings-update").performClick()
+        waitFor("azahar-layout-note", AZAHAR_NOT_READ)
+        compose.onNodeWithTag("settings-update").assertIsEnabled()
+    }
+
+    @Test
+    fun azaharsScreensAreSetStraightAwayWhenBootibleInstalledIt() {
+        world.azaharFiles = mapOf(INI to "layout_option = 0\nsecondary_display_layout = 0\n")
+        chooseAzahar()
+        // Obtainium's setting off: bootible installs Azahar itself, so nothing is waited on.
+        compose.runOnUiThread { model.toggleObtainiumSeed() }
+        compose.onNodeWithTag("install").performClick()
+        waitFor("azahar-layout-note", AZAHAR_SET)
+        assertEquals(emptyList<String>(), model.forObtainium.map { it.id })
+        compose.onNodeWithTag("settings-wait").assertDoesNotExist()
+    }
+
+    @Test
+    fun withTheLayoutsSettingOffAzaharsScreensAreLeftAlone() {
+        world.azaharFiles = mapOf(INI to "layout_option = 0\nsecondary_display_layout = 0\n")
+        chooseAzahar()
+        compose.openPage(model, "options")
+        compose.onNodeWithTag("option-dual-screen").performClick()
+        compose.onNodeWithTag("install").performClick()
+        waitFor("back-to-apps")
+        compose.onNodeWithTag("settings-step").assertDoesNotExist()
+        compose.onNodeWithTag("azahar-layout").assertDoesNotExist()
+        assertEquals("layout_option = 0\nsecondary_display_layout = 0\n", world.azaharFiles?.get(INI))
+        assertEquals(emptyList<String>(), world.stopped)
+    }
+
     @Test
     fun aRunWithNoSettingsOfItsOwnHasNoSettingsStep() {
         compose.onNodeWithTag("install").performClick()
@@ -128,6 +228,8 @@ class SettingsStepTest {
     }
 
     private companion object {
+        const val INI = "/sdcard/Azahar/config/config.ini"
+
         /** Cocoon, followed by Obtainium, with a picture the account keeps. */
         val PICTURES_UI = Json.parseToJsonElement(
             """{

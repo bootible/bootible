@@ -19,6 +19,9 @@ export {
   cocoonPictureId,
   DEFAULT_ANDROID_CONFIG,
   DUAL_SCREEN_APPS,
+  DUAL_SCREEN_SELF,
+  DUAL_SCREEN_SET,
+  dualScreenHelp,
   normalizeAndroidConfig,
 } from "./android-config";
 export type { AdbDevice, AndroidFacts, ProbedSetting } from "./android-device";
