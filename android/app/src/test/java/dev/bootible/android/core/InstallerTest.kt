@@ -219,6 +219,36 @@ class InstallerTest {
     }
 
     @Test
+    fun aSoldAppInstallsFromTheApkTheAccountKeeps() = runTest {
+        val f = Fakes()
+        val address = accountApkAddress("jump")
+        val log = run(f, listOf(app("jump", Source.Byo("https://shop"))), brought = mapOf("jump" to address))
+        // It comes over the network, so its progress shows as a download's does.
+        assertEquals(
+            listOf(AppStatus.Checking, AppStatus.Downloading(0.5f), AppStatus.Installing),
+            log.map { it.second }.dropLast(1),
+        )
+        assertTrue(log.final("jump") is AppStatus.Installed)
+        assertEquals(listOf(address), f.downloads)
+    }
+
+    @Test
+    fun aKeptApkThatIsWrongOrOutOfReachIsASkip() = runTest {
+        val jump = app("jump", Source.Byo("https://shop"))
+        val brought = mapOf("jump" to accountApkAddress("jump"))
+
+        val other = Fakes().apply { download = { Download.Done(File.createTempFile("bootible", ".apk"), ArchiveInfo("org.other", 1, "1")) } }
+        assertEquals(
+            AppStatus.Skipped("The APK in your account is a different app (org.other), not pkg.jump"),
+            run(other, listOf(jump), brought = brought).final("jump"),
+        )
+        assertTrue(other.installedFiles.isEmpty())
+
+        val away = Fakes().apply { download = { Download.Unreachable(ACCOUNT_APK_UNREACHABLE) } }
+        assertEquals(AppStatus.Skipped(ACCOUNT_APK_UNREACHABLE), run(away, listOf(jump), brought = brought).final("jump"))
+    }
+
+    @Test
     fun aChosenFileNoNewerThanTheInstalledAppIsSkipped() = runTest {
         val f = Fakes()
         f.installed["pkg.jump"] = InstalledVersion(200, "2.0.0")

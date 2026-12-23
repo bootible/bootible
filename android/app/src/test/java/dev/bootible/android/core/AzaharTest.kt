@@ -39,10 +39,12 @@ class AzaharTest {
         }
     }
 
-    private fun ini(layout: String?) = buildString {
+    /** A settings file. `second`: what the second display shows; 4 is Opposite
+     *  Screen, Azahar's default. */
+    private fun ini(layout: String?, second: String = "4") = buildString {
         append("[Layout]\n")
         if (layout != null) append("layout_option = $layout\n")
-        append("secondary_display_layout = 0\nswap_screen = false\n")
+        append("secondary_display_layout = $second\nswap_screen = false\n")
     }
 
     @Test
@@ -73,6 +75,34 @@ class AzaharTest {
     }
 
     @Test
+    fun readsAndChangesOnlyTheSecondDisplayLine() {
+        assertEquals("1", azaharSecondScreenOf(ini("1", second = "1")))
+        assertEquals("", azaharSecondScreenOf("secondary_display_layout =\n"))
+        assertNull(azaharSecondScreenOf("layout_option = 1\n"))
+        assertEquals(ini("2"), withAzaharSecondScreen(ini("2", second = "0"), "4"))
+        // A file saved with Windows line ends keeps them.
+        assertEquals(
+            "a = 1\r\nsecondary_display_layout = 4\r\nb = 2\r\n",
+            withAzaharSecondScreen("a = 1\r\nsecondary_display_layout=1\r\nb = 2\r\n", "4"),
+        )
+    }
+
+    @Test
+    fun aSecondDisplayChangedFromTheDefaultIsPutBack() {
+        // Single Screen already, but the second display was set to show the top
+        // screen too (1), or nothing (0): the touch screen would not be on it.
+        for (second in listOf("0", "1", "2", "")) {
+            val files = Files(files = mutableMapOf("/sdcard/Azahar/config/config.ini" to ini("1", second)))
+            assertEquals("second display $second", AzaharLayout.Done(AZAHAR_SET), setAzaharLayout(files, PKG))
+            assertEquals(ini("1"), files.files?.values?.single())
+            assertEquals(listOf(PKG), files.stopped)
+            // Now it is as bootible sets it, and says so without writing again.
+            assertEquals(AzaharLayout.Done(AZAHAR_ALREADY), setAzaharLayout(files, PKG))
+            assertEquals(1, files.written.size)
+        }
+    }
+
+    @Test
     fun setsSingleScreenInEveryAzaharFileThatIsNotThereYet() {
         val files = Files(
             files = mutableMapOf(
@@ -98,7 +128,7 @@ class AzaharTest {
     fun aLayoutNeverSetIsSet() {
         val files = Files(files = mutableMapOf("/sdcard/Azahar/config/config.ini" to "layout_option =\nsecondary_display_layout = 0\n"))
         assertEquals(AzaharLayout.Done(AZAHAR_SET), setAzaharLayout(files, PKG))
-        assertEquals("layout_option = 1\nsecondary_display_layout = 0\n", files.files?.values?.single())
+        assertEquals("layout_option = 1\nsecondary_display_layout = 4\n", files.files?.values?.single())
     }
 
     @Test

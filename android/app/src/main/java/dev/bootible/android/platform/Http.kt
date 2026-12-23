@@ -3,6 +3,7 @@ package dev.bootible.android.platform
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import dev.bootible.android.core.ApkFiles
 import dev.bootible.android.core.ApkResolver
 import dev.bootible.android.core.ArchiveInfo
 import dev.bootible.android.core.CatalogApp
@@ -170,7 +171,9 @@ class ChosenFileNames(private val context: Context) : FileNames {
 
 /** Downloads into the app's cache and reads what the APK says it is. A file the
  *  person chose on the device is copied there the same way. */
-class HttpDownloader(private val context: Context) : Downloader {
+class HttpDownloader(private val context: Context) : Downloader, ApkFiles {
+    override fun fileFor(pkg: String): File = File(File(context.cacheDir, "apks").apply { mkdirs() }, "$pkg.apk")
+
     private fun copyChosen(address: String, file: File): Download =
         try {
             val input = context.contentResolver.openInputStream(Uri.parse(address))
@@ -178,7 +181,7 @@ class HttpDownloader(private val context: Context) : Downloader {
                 Download.Unreachable("Couldn't open the file you chose")
             } else {
                 input.use { from -> file.outputStream().use { to -> from.copyTo(to) } }
-                Download.Done(file, archiveInfo(file))
+                Download.Done(file, archive(file))
             }
         } catch (e: IOException) {
             file.delete()
@@ -190,8 +193,7 @@ class HttpDownloader(private val context: Context) : Downloader {
 
     override suspend fun download(url: String, pkg: String, onProgress: (Float?) -> Unit): Download =
         withContext(Dispatchers.IO) {
-            val dir = File(context.cacheDir, "apks").apply { mkdirs() }
-            val file = File(dir, "$pkg.apk")
+            val file = fileFor(pkg)
             if (url.startsWith(CHOSEN_FILE)) return@withContext copyChosen(url, file)
             val c = try {
                 open(url).also { it.connect() }
@@ -224,7 +226,7 @@ class HttpDownloader(private val context: Context) : Downloader {
                     file.delete()
                     return@withContext Download.Broken("The download stopped part way ($done of $total bytes)")
                 }
-                Download.Done(file, archiveInfo(file))
+                Download.Done(file, archive(file))
             } catch (e: IOException) {
                 file.delete()
                 Download.Unreachable("The connection dropped while downloading (${e.message ?: "no detail"})")
@@ -233,7 +235,7 @@ class HttpDownloader(private val context: Context) : Downloader {
             }
         }
 
-    private fun archiveInfo(file: File): ArchiveInfo? {
+    override fun archive(file: File): ArchiveInfo? {
         // The flags overload is API 33+; this one works on every version bootible runs on.
         val info = context.packageManager.getPackageArchiveInfo(file.path, 0) ?: return null
         val code = info.longVersionCode

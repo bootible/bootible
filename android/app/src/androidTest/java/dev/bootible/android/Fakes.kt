@@ -6,6 +6,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.bootible.android.core.AccountApi
+import dev.bootible.android.core.ACCOUNT_FILE
 import dev.bootible.android.core.AccountToken
 import dev.bootible.android.core.ArchiveInfo
 import dev.bootible.android.core.AzaharConfig
@@ -120,7 +121,7 @@ class FakeWorld(
             },
             downloader = { url, pkg, progress ->
                 val file = File(context.cacheDir, "fake-$pkg.apk")
-                if (url.startsWith("content://")) {
+                if (url.startsWith("content://") || url.startsWith(ACCOUNT_FILE)) {
                     val archive = files[url]
                     if (archive == null && url !in notApps) {
                         Download.Unreachable("Couldn't open the file you chose")

@@ -159,7 +159,7 @@ class DualScreenTest {
                 .fetchSemanticsNodes().isNotEmpty()
         }
         assertEquals(
-            "layout_option = 1\nsecondary_display_layout = 0\n",
+            "layout_option = 1\nsecondary_display_layout = 4\n",
             world.azaharFiles?.get("/sdcard/Azahar/config/config.ini"),
         )
         compose.onNodeWithTag("back-to-apps").assertExists()
