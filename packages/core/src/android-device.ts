@@ -37,18 +37,31 @@ export type ProbedSetting = (typeof PROBED_SETTINGS)[number];
  *  told apart from other Citra forks by a key only it writes. */
 const AZAHAR_CONFIG_GLOBS =
   "/sdcard/*/config/config.ini /sdcard/*/*/config/config.ini /storage/*-*/*/config/config.ini";
-const AZAHAR_PROBE = `grep -l '^secondary_display_layout' ${AZAHAR_CONFIG_GLOBS} 2>/dev/null | while read -r f; do grep -H -m1 '^layout_option' "$f"; done`;
+const AZAHAR_PROBE = `grep -l '^secondary_display_layout' ${AZAHAR_CONFIG_GLOBS} 2>/dev/null | while read -r f; do grep -H -m1 '^layout_option' "$f"; grep -H -m1 '^secondary_display_layout' "$f"; done`;
 
-/** One Azahar settings file and its landscape layout ("" when never set). */
+/** One Azahar settings file: its landscape layout, and what it shows on the
+ *  second display (each "" when never set). */
 export interface AzaharConfigFile {
   path: string;
   layout: string;
+  second: string;
 }
 
-/** `path:layout_option = N` lines from the Azahar probe. */
+/** `path:layout_option = N` and `path:secondary_display_layout = N` lines from
+ *  the Azahar probe. A file with no layout line has nothing to set, so it is
+ *  left out. */
 export function parseAzaharConfigs(out: string): AzaharConfigFile[] {
-  return [...out.matchAll(/^(\/.+):layout_option *= *(\S*)\s*$/gm)].flatMap((m) =>
-    m[1] ? [{ path: m[1], layout: m[2] ?? "" }] : [],
+  const files = new Map<string, { layout?: string; second: string }>();
+  const lines = out.matchAll(/^(\/.+):(layout_option|secondary_display_layout) *= *(\S*)\s*$/gm);
+  for (const [, path, key, value = ""] of lines) {
+    if (!path) continue;
+    const file = files.get(path) ?? { second: "" };
+    if (key === "layout_option") file.layout = value;
+    else file.second = value;
+    files.set(path, file);
+  }
+  return [...files].flatMap(([path, { layout, second }]) =>
+    layout === undefined ? [] : [{ path, layout, second }],
   );
 }
 

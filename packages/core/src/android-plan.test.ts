@@ -335,6 +335,8 @@ describe("buildAndroidPlan: dual-screen layouts", () => {
   const STOP = "am force-stop org.azahar_emu.azahar";
   const setLayout = (value: string) =>
     `sed -i 's/^layout_option *=.*/layout_option = ${value}/' '${INI}'`;
+  const setSecond = (value: string) =>
+    `sed -i 's/^secondary_display_layout *=.*/secondary_display_layout = ${value}/' '${INI}'`;
   const azahar = (over: Partial<AndroidFacts> = {}) =>
     byId(
       buildAndroidPlan(config({ apps: ["azahar"], dualScreenPresets: true }), facts(over)),
@@ -342,7 +344,7 @@ describe("buildAndroidPlan: dual-screen layouts", () => {
     );
 
   it("sets Azahar to Single Screen, stopping it first, with the old value to go back to", () => {
-    expect(azahar({ azaharConfigs: [{ path: INI, layout: "2" }] })).toMatchObject({
+    expect(azahar({ azaharConfigs: [{ path: INI, layout: "2", second: "4" }] })).toMatchObject({
       label: "Use both screens in Azahar",
       status: "todo",
       commands: [STOP, setLayout("1")],
@@ -350,15 +352,29 @@ describe("buildAndroidPlan: dual-screen layouts", () => {
     });
   });
 
+  it("puts the second display back on Opposite Screen when it was changed", () => {
+    // Single Screen already, but the second display shows the top screen too.
+    expect(azahar({ azaharConfigs: [{ path: INI, layout: "1", second: "1" }] })).toMatchObject({
+      status: "todo",
+      commands: [STOP, setSecond("4")],
+      undo: [STOP, setSecond("1")],
+    });
+    expect(azahar({ azaharConfigs: [{ path: INI, layout: "0", second: "" }] })).toMatchObject({
+      status: "todo",
+      commands: [STOP, setLayout("1"), setSecond("4")],
+      undo: [STOP, setLayout("0"), setSecond("")],
+    });
+  });
+
   it("puts back an unset layout as unset", () => {
-    expect(azahar({ azaharConfigs: [{ path: INI, layout: "" }] })?.undo).toEqual([
+    expect(azahar({ azaharConfigs: [{ path: INI, layout: "", second: "4" }] })?.undo).toEqual([
       STOP,
       setLayout(""),
     ]);
   });
 
-  it("is done when Azahar is already on Single Screen", () => {
-    expect(azahar({ azaharConfigs: [{ path: INI, layout: "1" }] })).toMatchObject({
+  it("is done when Azahar is already on Single Screen with the opposite screen on the second display", () => {
+    expect(azahar({ azaharConfigs: [{ path: INI, layout: "1", second: "4" }] })).toMatchObject({
       status: "done",
       reason: "Already set",
     });
@@ -380,7 +396,7 @@ describe("buildAndroidPlan: dual-screen layouts", () => {
 
   it("leaves out a settings file whose path can't be quoted safely", () => {
     const step = azahar({
-      azaharConfigs: [{ path: "/sdcard/it's/config/config.ini", layout: "2" }],
+      azaharConfigs: [{ path: "/sdcard/it's/config/config.ini", layout: "2", second: "4" }],
     });
     expect(step?.status).toBe("skip");
     expect(step?.commands).toBeUndefined();

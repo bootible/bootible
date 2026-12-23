@@ -141,16 +141,20 @@ describe("probe output parsing", () => {
     expect(read()).toBeUndefined();
   });
 
-  it("reads Azahar's settings files and their layout", () => {
+  it("reads Azahar's settings files, their layout and their second display", () => {
     const found = parseAndroidFacts("abc", {
       getprop: GETPROP,
       azahar: `/sdcard/Azahar/config/config.ini:layout_option = 1
+/sdcard/Azahar/config/config.ini:secondary_display_layout = 4
 /storage/4A07-84D5/My 3DS/config/config.ini:layout_option =
+/storage/4A07-84D5/My 3DS/config/config.ini:secondary_display_layout=1
+/sdcard/Old/config/config.ini:secondary_display_layout = 4
 `,
     });
+    // A file with no layout line has nothing to set, so it is not listed.
     expect(found.azaharConfigs).toEqual([
-      { path: "/sdcard/Azahar/config/config.ini", layout: "1" },
-      { path: "/storage/4A07-84D5/My 3DS/config/config.ini", layout: "" },
+      { path: "/sdcard/Azahar/config/config.ini", layout: "1", second: "4" },
+      { path: "/storage/4A07-84D5/My 3DS/config/config.ini", layout: "", second: "1" },
     ]);
     expect(parseAndroidFacts("abc", { getprop: GETPROP, azahar: "" }).azaharConfigs).toEqual([]);
     expect(parseAndroidFacts("abc", { getprop: GETPROP }).azaharConfigs).toBeUndefined();
