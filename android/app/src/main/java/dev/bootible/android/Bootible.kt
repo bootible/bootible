@@ -7,6 +7,7 @@ import android.util.Log
 import dev.bootible.android.core.AccountApi
 import dev.bootible.android.core.ApkResolver
 import dev.bootible.android.core.AppInstaller
+import dev.bootible.android.core.AzaharFiles
 import dev.bootible.android.core.Catalog
 import dev.bootible.android.core.CocoonFolder
 import dev.bootible.android.core.DeviceFacts
@@ -22,6 +23,7 @@ import dev.bootible.android.core.StoreOpener
 import dev.bootible.android.core.TokenStore
 import dev.bootible.android.core.parseCatalog
 import dev.bootible.android.platform.ChosenFileNames
+import dev.bootible.android.platform.DeviceAzaharFiles
 import dev.bootible.android.platform.DeviceCocoonFolder
 import dev.bootible.android.platform.HttpAccountApi
 import dev.bootible.android.platform.HttpApkResolver
@@ -62,6 +64,8 @@ class Graph(
      *  there (null where Android has none). */
     val cocoon: CocoonFolder,
     val filesAccess: () -> Intent?,
+    /** Azahar's settings files, for its dual-screen layout. */
+    val azahar: AzaharFiles,
     /** What is copied, as text: null when nothing is, or Android won't say (it
      *  tells only the app the person is in). */
     val copied: () -> String?,
@@ -127,6 +131,7 @@ object Bootible {
             fileNames = ChosenFileNames(context),
             cocoon = cocoon,
             filesAccess = cocoon::settingsIntent,
+            azahar = DeviceAzaharFiles(context),
             copied = {
                 val clip = context.getSystemService(ClipboardManager::class.java)?.primaryClip
                 clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()

@@ -8,6 +8,8 @@ import androidx.test.platform.app.InstrumentationRegistry
 import dev.bootible.android.core.AccountApi
 import dev.bootible.android.core.AccountToken
 import dev.bootible.android.core.ArchiveInfo
+import dev.bootible.android.core.AzaharConfig
+import dev.bootible.android.core.AzaharFiles
 import dev.bootible.android.core.CocoonFolder
 import dev.bootible.android.core.DeviceFacts
 import dev.bootible.android.core.Fetched
@@ -50,6 +52,12 @@ class FakeWorld(
     /** What is copied: null is nothing. */
     @Volatile
     var copied: String? = null
+
+    /** Azahar's settings files on the device by path (null: the storage can't be
+     *  read), and the apps bootible ended before writing. */
+    @Volatile
+    var azaharFiles: Map<String, String>? = emptyMap()
+    val stopped = mutableListOf<String>()
 
     /** The device's own settings screens it has, and the ones bootible opened. */
     var settingsScreens: Set<SettingsScreen> = SettingsScreen.entries.toSet()
@@ -199,6 +207,20 @@ class FakeWorld(
                 }
             },
             filesAccess = { null },
+            azahar = object : AzaharFiles {
+                override fun allowed() = filesAllowed
+
+                override fun configs() = azaharFiles?.map { (path, text) -> AzaharConfig(path, text) }
+
+                override fun write(path: String, text: String): Boolean {
+                    azaharFiles = azaharFiles.orEmpty() + (path to text)
+                    return true
+                }
+
+                override fun stop(pkg: String) {
+                    stopped += pkg
+                }
+            },
             copied = { copied },
             tokens = object : TokenStore {
                 override fun load() = kept

@@ -13,6 +13,9 @@
          on "All files access" for bootible, which the app asks for only when a
          saved profile has pictures. -->
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
+    <!-- Azahar writes its settings back when it closes, so it is ended before
+         bootible changes its dual-screen layout. -->
+    <uses-permission android:name="android.permission.KILL_BACKGROUND_PROCESSES" />
 
     <!-- A controller is enough: a touch screen is not required. -->
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />

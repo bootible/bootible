@@ -100,7 +100,6 @@
       "Set the Nintendo button layout",
       "Set the performance mode",
       "Set the fan mode",
-      "Use both screens in Azahar",
       "Add your backgrounds to Cocoon",
       "Point ES-DE at the emulators EmuDeck installed"
     ]
@@ -192,8 +191,7 @@
     "needsPc": [
       "Turn off the child-process limit",
       "Turn off auto-rotate",
-      "Set the Xbox button layout",
-      "Use both screens in Azahar"
+      "Set the Xbox button layout"
     ]
   },
   {

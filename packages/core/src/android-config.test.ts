@@ -4,6 +4,9 @@ import {
   cocoonPictureId,
   DEFAULT_ANDROID_CONFIG,
   DUAL_SCREEN_APPS,
+  DUAL_SCREEN_SELF,
+  DUAL_SCREEN_SET,
+  dualScreenHelp,
   normalizeAndroidConfig,
 } from "./android-config";
 import { androidCatalog, catalogApp } from "./catalog";
@@ -49,6 +52,42 @@ describe("android config", () => {
       expect(app?.category, id).toBe("Emulator");
       expect(app?.android, id).toBeDefined();
     }
+  });
+
+  it("sorts every dual-screen emulator into set, needs nothing, or not yet", () => {
+    for (const id of [...DUAL_SCREEN_SET, ...DUAL_SCREEN_SELF]) {
+      expect(DUAL_SCREEN_APPS, id).toContain(id);
+    }
+    expect(DUAL_SCREEN_SET.filter((id) => DUAL_SCREEN_SELF.includes(id))).toEqual([]);
+  });
+
+  it("says what the dual-screen setting does for each emulator, and promises no more", () => {
+    const apps = androidCatalog();
+    const help = dualScreenHelp(apps);
+    expect(help).toBe(
+      "Sets Azahar to show the game on the top screen and the touch screen on the bottom. " +
+        "WatermelonDS uses both screens without being set. " +
+        "bootible doesn't set Cemu, Azahar RF and melonDS yet.",
+    );
+    // Every dual-screen emulator is named once, by its name without the brackets.
+    for (const id of DUAL_SCREEN_APPS) {
+      const name = catalogApp(id)?.name.replace(/ \(.*\)$/, "") ?? "";
+      expect(help.split(new RegExp(`\\b${name}\\b(?! RF)`)).length, id).toBe(2);
+    }
+  });
+
+  it("leaves out a sentence that has no emulator, and one the catalog lacks", () => {
+    expect(dualScreenHelp([])).toBe("");
+    expect(dualScreenHelp([{ id: "azahar", name: "Azahar (3DS)" }])).toBe(
+      "Sets Azahar to show the game on the top screen and the touch screen on the bottom.",
+    );
+    expect(
+      dualScreenHelp([
+        { id: "melonds", name: "melonDS (Nintendo DS)" },
+        { id: "cemu", name: "Cemu (Wii U)" },
+      ]),
+    ).toBe("bootible doesn't set melonDS and Cemu yet.");
+    expect(dualScreenHelp([{ id: "chrome", name: "Chrome" }])).toBe("");
   });
 
   it("turns auto-rotate off unless a saved choice says otherwise", () => {

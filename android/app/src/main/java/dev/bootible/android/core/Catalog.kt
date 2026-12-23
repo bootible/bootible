@@ -178,6 +178,8 @@ data class DeviceSettings(
     val performance: List<SettingOption> = emptyList(),
     val fan: List<SettingOption> = emptyList(),
     val autoRotate: List<SettingOption> = emptyList(),
+    /** What "Set up dual-screen layouts" does, as the PC app says it. */
+    val dualScreenHelp: String = "",
 )
 
 const val CATALOG_SCHEMA = 2

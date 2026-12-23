@@ -263,11 +263,7 @@ fun readChoices(ui: JsonObject, catalog: Catalog): AndroidChoices {
     )
 }
 
-/** The emulators whose screens the PC app sets today (dualScreenSteps in core's
- *  android-plan.ts skips the rest). */
-private val PC_DUAL_SCREEN = setOf("azahar")
 private val PICTURE_ENDINGS = setOf("png", "jpg", "jpeg", "bmp")
-private val IN_BRACKETS = Regex(" \\(.*\\)$")
 
 private fun isPicture(path: String): Boolean {
     val name = path.split('\\', '/').lastOrNull { it.isNotEmpty() } ?: path
@@ -288,6 +284,7 @@ fun setsBackgroundsHere(choices: AndroidChoices, catalog: Catalog): Boolean =
  * The parts of a profile this app cannot do, by the names the PC app gives its
  * steps and in its order (buildAndroidPlan in core's android-plan.ts). Android
  * lets an installed app change none of these; the PC does them over the cable.
+ * The dual-screen layouts are not among them: this app sets those itself.
  */
 fun needsPc(choices: AndroidChoices, catalog: Catalog): List<String> = buildList {
     if (choices.liftChildProcessLimit || choices.apps.any { it in catalog.childProcessApps }) {
@@ -303,13 +300,7 @@ fun needsPc(choices: AndroidChoices, catalog: Catalog): List<String> = buildList
     if (choices.fan != UNCHANGED && !(choices.performance == "high" && choices.fan == "quiet")) {
         add("Set the fan mode")
     }
-    if (choices.dualScreenPresets) {
-        for (app in catalog.apps) {
-            if (app.id in choices.apps && app.id in PC_DUAL_SCREEN) {
-                add("Use both screens in ${app.name.replace(IN_BRACKETS, "")}")
-            }
-        }
-    }
+    // The dual-screen layouts are set here: see setAzaharLayout.
     // Pictures the account keeps are set here; any it does not keep are on the PC only.
     if (hasPictures(choices, catalog) && !choices.picturesKept) add("Add your backgrounds to Cocoon")
     if ("emudeck" in choices.apps && "esde" in choices.apps) {

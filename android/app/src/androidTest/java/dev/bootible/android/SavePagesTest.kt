@@ -21,6 +21,7 @@ import dev.bootible.android.core.Saved
 import dev.bootible.android.core.SavedProfile
 import dev.bootible.android.core.readChoices
 import dev.bootible.android.ui.MainActivity
+import dev.bootible.android.ui.DUAL_SCREEN_HERE
 import dev.bootible.android.ui.SAVE_FAILED
 import dev.bootible.android.ui.SAVE_GONE
 import dev.bootible.android.ui.SET_FROM_PC
@@ -74,14 +75,25 @@ class SavePagesTest {
     fun theOptionsPageHoldsTheDualScreenAndAndroidSettings() {
         open("options")
         compose.onNodeWithTag("step-title").assertTextContains("Dual screen and Android options")
-        compose.onNodeWithTag("set-from-pc").assertTextContains(SET_FROM_PC)
         // bootible's own defaults: the layouts on, the limit left alone.
         compose.onNodeWithTag("option-dual-screen").assertIsOn()
+        // What the layouts setting does is said as the PC app says it, and that it is done here.
+        compose.onNodeWithTag("option-dual-screen")
+            .assertTextContains(model.catalog.settings.dualScreenHelp, substring = true)
+        compose.onNodeWithTag("option-dual-screen").assertTextContains(DUAL_SCREEN_HERE, substring = true)
+        assertTrue(model.catalog.settings.dualScreenHelp.startsWith("Sets Azahar to show the game on the top screen"))
+        // The PC's note sits with the setting that is the PC's.
+        compose.onNodeWithTag("options-list").performScrollToKey("pc-note")
+        compose.onNodeWithTag("set-from-pc").assertTextContains(SET_FROM_PC)
+        compose.onNodeWithTag("options-list").performScrollToKey("child")
         compose.onNodeWithTag("option-child-process").assertIsOff()
-        compose.onNodeWithTag("option-dual-screen").performClick()
         compose.onNodeWithTag("option-child-process").performClick()
+        compose.onNodeWithTag("options-list").performScrollToKey("dual")
+        compose.onNodeWithTag("option-dual-screen").performClick()
         compose.onNodeWithTag("option-dual-screen").assertIsOff()
+        compose.onNodeWithTag("options-list").performScrollToKey("child")
         compose.onNodeWithTag("option-child-process").assertIsOn()
+        compose.onNodeWithTag("options-list").performScrollToKey("dual")
         assertEquals(Options(dualScreenPresets = false, liftChildProcessLimit = true), model.options)
         // Turning the page keeps them.
         open("device")
@@ -96,6 +108,7 @@ class SavePagesTest {
         compose.onNodeWithTag("app-list").performScrollToKey("app:$app")
         if (app !in model.selected) compose.onNodeWithTag("app:$app").performClick()
         open("options")
+        compose.onNodeWithTag("options-list").performScrollToKey("child")
         compose.onNodeWithTag("option-child-process").assertIsOn()
         compose.onNodeWithTag("option-child-process")
             .assertTextContains("is ticked and needs this, so it is on.", substring = true)

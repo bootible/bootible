@@ -9,7 +9,7 @@ import type {
   SetupStepEvent,
   StoreLookup,
 } from "@bootible/core";
-import { DEFAULT_ANDROID_CONFIG } from "@bootible/core/browser";
+import { DEFAULT_ANDROID_CONFIG, dualScreenHelp } from "@bootible/core/browser";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { currentAdapter } from "../../lib/device-adapter";
 import { session } from "../../lib/session";
@@ -180,6 +180,16 @@ describe("Android configure: the shared sections, not its own page (findings 26,
     expect(main("configure").querySelectorAll(".profile-bar")).toHaveLength(1);
     // No device connection, plan or apply on configure: those are the last step.
     expect(main("configure").textContent).not.toMatch(/Set it up|Dry run|Find devices|ADB/);
+  });
+
+  it("says what the dual-screen setting really does, for the emulators it lists", async () => {
+    await enterConfigure();
+    const text = section("configure", "options")?.textContent ?? "";
+    expect(text).toContain("Set up dual-screen layouts");
+    // The list here has one dual-screen emulator, and bootible sets no layout in it.
+    expect(dualScreenHelp(apps)).toBe("bootible doesn't set melonDS yet.");
+    expect(text).toContain(dualScreenHelp(apps));
+    expect(text).not.toMatch(/whichever of these you pick|GamePad on the bottom/);
   });
 
   it("has the controller, performance and fan settings by AYN's own names, then auto-rotate", async () => {

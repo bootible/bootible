@@ -45,6 +45,9 @@ const val SET_FROM_PC =
     "Android lets no app change these for you. They are kept in your saved profile: the bootible app on a PC " +
         "sets them over the USB cable, or you can open the setting from here and change it yourself."
 
+/** Said after what the dual-screen setting does: this device sets it itself. */
+const val DUAL_SCREEN_HERE = "This device sets it when you press Update settings after a run."
+
 /** Where the child-process limit is in Developer options, by Android version (14 gave it its own switch). */
 fun childProcessHint(sdk: Int): String =
     if (sdk >= 34) {
@@ -121,10 +124,8 @@ private fun SectionLabel(text: String) {
 @Composable
 internal fun ColumnScope.OptionsStep(model: SetupModel, first: FocusRequester) {
     val options = model.options
-    val dual = model.catalog.apps.filter { it.dualScreen }.map { it.name }
     val needing = model.catalog.apps.filter { it.id in model.catalog.childProcessApps }.map { it.name }
     val neededBy = model.childProcessNeededBy
-    PcNote()
     SettingsProblem(model)
     LazyColumn(
         modifier = Modifier
@@ -141,10 +142,12 @@ internal fun ColumnScope.OptionsStep(model: SetupModel, first: FocusRequester) {
                 options.dualScreenPresets,
                 "option-dual-screen",
                 Modifier.focusRequester(first),
-                desc = "Game on the top screen, touch screen or GamePad on the bottom, in whichever of these you pick: ${listed(dual)}.",
+                desc = "${model.catalog.settings.dualScreenHelp} $DUAL_SCREEN_HERE",
             ) { model.change(options.copy(dualScreenPresets = !options.dualScreenPresets)) }
         }
         item(key = "android-title") { SectionLabel("Android") }
+        // Only the setting below is the PC's: the layouts above are set on this device.
+        item(key = "pc-note") { PcNote() }
         item(key = "child") {
             SettingBox(
                 "Let games run many processes",

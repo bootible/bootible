@@ -15,6 +15,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToKey
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import dev.bootible.android.core.AZAHAR_SET
 import dev.bootible.android.core.Fetched
 import dev.bootible.android.core.InstalledVersion
 import dev.bootible.android.core.LinkAnswer
@@ -24,6 +25,7 @@ import dev.bootible.android.core.SettingsScreen
 import dev.bootible.android.core.SignInRow
 import dev.bootible.android.core.Step
 import dev.bootible.android.ui.MainActivity
+import dev.bootible.android.ui.SETTINGS_AFTER_OBTAINIUM
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import org.junit.Assert.assertEquals
@@ -136,6 +138,31 @@ class DualScreenTest {
         compose.openPage(model, "save")
         compose.onNodeWithTag("step-title").assertTextContains("Save your choices")
         compose.onNodeWithTag("save-sign-in").assertExists()
+    }
+
+    @Test
+    fun theSettingsStepIsOnTheScreenWithTheControls() {
+        waitForCompanion()
+        world.azaharFiles = mapOf("/sdcard/Azahar/config/config.ini" to "layout_option = 2\nsecondary_display_layout = 0\n")
+        page("azahar")
+        compose.onNodeWithTag("app-list").performScrollToKey("app:azahar")
+        compose.onNodeWithTag("app:azahar").performClick()
+        compose.onNodeWithTag("install").performClick()
+        compose.waitUntil(15_000) { compose.onAllNodes(hasTestTag("settings-step")).fetchSemanticsNodes().isNotEmpty() }
+        // The step and its button are here, once; the second screen keeps the list.
+        compose.onNodeWithTag("settings-wait").assertTextContains(SETTINGS_AFTER_OBTAINIUM)
+        assertEquals(0, compose.onAllNodes(hasTestTag("settings-update") and onCompanion).fetchSemanticsNodes().size)
+        compose.onNodeWithTag("list-on-companion").assertExists()
+        compose.onNodeWithTag("settings-update").performClick()
+        compose.waitUntil(15_000) {
+            compose.onAllNodes(hasTestTag("azahar-layout-note") and hasText(AZAHAR_SET, substring = true))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        assertEquals(
+            "layout_option = 1\nsecondary_display_layout = 0\n",
+            world.azaharFiles?.get("/sdcard/Azahar/config/config.ini"),
+        )
+        compose.onNodeWithTag("back-to-apps").assertExists()
     }
 
     @Test

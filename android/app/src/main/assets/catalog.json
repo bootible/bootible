@@ -1477,6 +1477,7 @@
         "id": "on",
         "label": "On"
       }
-    ]
+    ],
+    "dualScreenHelp": "Sets Azahar to show the game on the top screen and the touch screen on the bottom. WatermelonDS uses both screens without being set. bootible doesn't set Cemu, Azahar RF and melonDS yet."
   }
 }

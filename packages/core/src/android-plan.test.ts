@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { type AndroidConfig, DEFAULT_ANDROID_CONFIG } from "./android-config";
+import {
+  type AndroidConfig,
+  DEFAULT_ANDROID_CONFIG,
+  DUAL_SCREEN_APPS,
+  DUAL_SCREEN_SELF,
+  DUAL_SCREEN_SET,
+} from "./android-config";
 import type { AndroidFacts } from "./android-device";
 import { buildAndroidPlan, playStoreApps, playStoreCommand } from "./android-plan";
 
@@ -398,6 +404,29 @@ describe("buildAndroidPlan: dual-screen layouts", () => {
       status: "skip",
       reason: "Not worked out on a real device yet",
     });
+  });
+
+  it("does for each dual-screen emulator what the setting's own words say", () => {
+    const steps = buildAndroidPlan(
+      config({ apps: [...DUAL_SCREEN_APPS], dualScreenPresets: true }),
+      null,
+    );
+    for (const id of DUAL_SCREEN_APPS) {
+      const step = byId(steps, `dual-screen:${id}`);
+      if (DUAL_SCREEN_SET.includes(id)) {
+        expect(step?.status, id).toBe("todo");
+      } else if (DUAL_SCREEN_SELF.includes(id)) {
+        expect(step, id).toMatchObject({
+          status: "skip",
+          reason: "Uses the second screen without being set",
+        });
+      } else {
+        expect(step, id).toMatchObject({
+          status: "skip",
+          reason: "Not worked out on a real device yet",
+        });
+      }
+    }
   });
 
   it("adds no steps when dual-screen layouts are off", () => {

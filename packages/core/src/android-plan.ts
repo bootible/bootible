@@ -19,7 +19,12 @@ import type {
   AynFanMode,
   AynPerformanceMode,
 } from "./android-config";
-import { CHILD_PROCESS_APPS, DUAL_SCREEN_APPS } from "./android-config";
+import {
+  CHILD_PROCESS_APPS,
+  DUAL_SCREEN_APPS,
+  DUAL_SCREEN_SELF,
+  DUAL_SCREEN_SET,
+} from "./android-config";
 import {
   ANDROID_VENDORS,
   type AndroidFacts,
@@ -445,9 +450,10 @@ function azaharStep(
 }
 
 /** Why bootible leaves an emulator's screens alone. */
-const DUAL_SCREEN_LEFT: Readonly<Record<string, string>> = {
-  watermelonds: "Uses the second screen without being set",
-};
+const dualScreenLeft = (id: string): string =>
+  DUAL_SCREEN_SELF.includes(id)
+    ? "Uses the second screen without being set"
+    : "Not worked out on a real device yet";
 
 function dualScreenSteps(
   config: AndroidConfig,
@@ -465,14 +471,14 @@ function dualScreenSteps(
         label: `Use both screens in ${name}`,
         kind: "settings" as const,
       };
-      if (app.id === "azahar" && app.android) {
+      if (DUAL_SCREEN_SET.includes(app.id) && app.android) {
         const pkg = androidPackageFor(app.android, facts?.abis ?? []);
         return { ...step, ...azaharStep(name, pkg, facts) };
       }
       return {
         ...step,
         status: "skip" as const,
-        reason: DUAL_SCREEN_LEFT[app.id] ?? "Not worked out on a real device yet",
+        reason: dualScreenLeft(app.id),
       };
     });
 }

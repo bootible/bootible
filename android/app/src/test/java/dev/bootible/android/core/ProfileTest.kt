@@ -167,7 +167,7 @@ class ProfileTest {
     fun saysHowMuchOfAProfileThisDeviceDoes() {
         val everything = readChoices(cases.first().ui as JsonObject, catalog)
         val pc = needsPc(everything, catalog)
-        assertEquals("13 apps. 8 settings need the bootible app on a PC.", profileLine(everything, pc))
+        assertEquals("13 apps. 7 settings need the bootible app on a PC.", profileLine(everything, pc))
         val one = everything.copy(apps = listOf("obtainium"), storeApps = emptyList())
         assertEquals("1 app. 1 setting needs the bootible app on a PC.", profileLine(one, listOf("Set the fan mode")))
         assertEquals("1 app.", profileLine(one, emptyList()))

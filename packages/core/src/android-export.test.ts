@@ -62,6 +62,22 @@ describe("androidExport", () => {
     expect(out.settings.autoRotate.map((o) => o.id)).toEqual(["unchanged", "off", "on"]);
   });
 
+  it("says what the dual-screen setting does, in the PC app's words", () => {
+    expect(out.settings.dualScreenHelp).toBe(
+      "Sets Azahar to show the game on the top screen and the touch screen on the bottom. " +
+        "WatermelonDS uses both screens without being set. " +
+        "bootible doesn't set Cemu, Azahar RF and melonDS yet.",
+    );
+  });
+
+  it("leaves the dual-screen layouts off what only a PC does: the handheld sets them", () => {
+    const azahar = profilesFixture().filter((p) => p.apps.includes("azahar"));
+    expect(azahar.length).toBeGreaterThan(0);
+    for (const p of profilesFixture()) {
+      expect(p.needsPc.filter((label) => label.startsWith("Use both screens"))).toEqual([]);
+    }
+  });
+
   it("is what the Android app has committed (run `npm run export:android`)", () => {
     const committed = readFileSync(`${root}${ANDROID_EXPORT_PATH}`, "utf8").replace(/\r\n/g, "\n");
     expect(committed).toBe(androidExportText(registry));
@@ -102,7 +118,6 @@ describe("profilesFixture", () => {
       "Set the Nintendo button layout",
       "Set the performance mode",
       "Set the fan mode",
-      "Use both screens in Azahar",
       "Add your backgrounds to Cocoon",
       "Point ES-DE at the emulators EmuDeck installed",
     ]);
