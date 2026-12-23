@@ -83,11 +83,11 @@ All under `api.bootible.dev`, authed by the better-auth session except `/api/aut
 | PUT | `/api/keys` | store/replace wrapped DEK material |
 | GET | `/api/profiles` | list `{id,name,version,updated_at,deleted}` |
 | GET | `/api/profiles/:id` | full `{name,device_id,base_id,ui,secrets_enc,version,updated_at}` |
-| PUT | `/api/profiles/:id` | upsert (body carries client `version`+`updated_at`) |
+| PUT | `/api/profiles/:id` | save (body carries client `version`+`updated_at`). With `expect_version` (the version the app last saw, `null` for none) it lands only if the account's copy is still that one; otherwise `409 {error:"changed", version}` and nothing changes. Without it, an upsert |
 | DELETE | `/api/profiles/:id` | tombstone |
 | DELETE | `/api/account` | wipe profiles + keys + account |
 
-The server is a **dumb versioned store** — it does not merge. Merge/conflict logic is client-side (below), keeping the Worker simple.
+The server is a **versioned store** — it does not merge. Merge/conflict logic is client-side (below), keeping the Worker simple. Its one rule is the `expect_version` check: of two saves that started from the same copy, one lands.
 
 ### Sync engine (Electron main)
 
@@ -97,6 +97,7 @@ A `CloudClient` module + IPCs (`cloud:status|signIn|signOut|setupKey|unlock|sync
 - **Open (signed in)** → `GET /profiles`, then per profile reconcile against the local copy and a stored **`lastSyncedVersion`**:
   - cloud-only → add; locally-newer → keep + upload; cloud-newer & local unchanged → replace.
   - **both changed since lastSynced → keep both** (`"<name> (conflict — <device>)"`).
+- **Two computers at once** → every push names the version the sync listed (`expect_version`). The one the account refuses (`409`) is reported as failed and is not marked as synced, so the next sync sees both changed and keeps both. Without this, two saves of the same version number both landed and each computer believed it was in sync with different contents.
 - **Delete** → tombstone locally + `DELETE`; apply incoming tombstones on pull.
 - A handheld signed in by phone never reads `secrets_enc`. Its Sunshine passwords are opened on the phone and sent locked for the handheld's one-time key ([design-web-signin.md](../design-web-signin.md), second slice); the server holds that bundle for at most 10 minutes and cannot open it.
 - A sync only runs with the DEK unlocked. A profile whose `secrets_enc` that DEK can't open is not pulled: it is reported as failed, nothing is written, and it is tried again at the next sync. Pulling it without its secrets would replace the passwords this computer has with none, and the next push would do the same to the account.

@@ -12,6 +12,7 @@ import {
   listProfiles,
   type ProfileRow,
   putKeys,
+  saveProfileIfUnchanged,
   tombstoneProfile,
   upsertProfile,
 } from "./db";
@@ -88,6 +89,42 @@ describe("profiles data-access", () => {
 
   it("returns null for a missing profile", async () => {
     expect(await getProfile(db, "acct", "nope")).toBeNull();
+  });
+});
+
+describe("a save that names the copy it started from", () => {
+  it("lands when the account's copy is still that one", async () => {
+    await upsertProfile(db, "acct", profile({ version: 1 }));
+    const next = profile({ name: "Renamed", version: 2, updated_at: 1500 });
+    expect(await saveProfileIfUnchanged(db, "acct", next, 1)).toBe(true);
+    expect(await getProfile(db, "acct", "p1")).toEqual(next);
+  });
+
+  it("lets only one of two saves from the same copy land", async () => {
+    await upsertProfile(db, "acct", profile({ version: 1 }));
+    const fromPc = profile({ name: "From the PC", version: 2 });
+    const fromLaptop = profile({ name: "From the laptop", version: 2 });
+    expect(await saveProfileIfUnchanged(db, "acct", fromPc, 1)).toBe(true);
+    expect(await saveProfileIfUnchanged(db, "acct", fromLaptop, 1)).toBe(false);
+    expect(await getProfile(db, "acct", "p1")).toEqual(fromPc);
+  });
+
+  it("adds a profile the account does not have, and only once", async () => {
+    expect(await saveProfileIfUnchanged(db, "acct", profile({ name: "First" }), null)).toBe(true);
+    expect(await saveProfileIfUnchanged(db, "acct", profile({ name: "Second" }), null)).toBe(false);
+    expect((await getProfile(db, "acct", "p1"))?.name).toBe("First");
+  });
+
+  it("does not add a profile it expected to find", async () => {
+    expect(await saveProfileIfUnchanged(db, "acct", profile(), 3)).toBe(false);
+    expect(await getProfile(db, "acct", "p1")).toBeNull();
+  });
+
+  it("is judged against this account's copy, never another's", async () => {
+    await upsertProfile(db, "alice", profile({ version: 1 }));
+    expect(await saveProfileIfUnchanged(db, "bob", profile({ name: "Bob's" }), 1)).toBe(false);
+    expect(await saveProfileIfUnchanged(db, "bob", profile({ name: "Bob's" }), null)).toBe(true);
+    expect((await getProfile(db, "alice", "p1"))?.name).toBe("My ROG");
   });
 });
 

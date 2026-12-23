@@ -40,6 +40,28 @@ describe("CloudApi", () => {
     expect(calls[0]?.headers?.authorization).toBe("Bearer tok");
   });
 
+  it("says which copy a save started from, and fails with 409 when it is refused", async () => {
+    const payload = {
+      id: "p1",
+      name: "n",
+      device_id: null,
+      base_id: null,
+      ui_json: "{}",
+      secrets_enc: null,
+      version: 2,
+      updated_at: 1,
+      deleted: 0,
+    };
+    const { fetchImpl, calls } = mock(() => ({ status: 409 }));
+    const api = new CloudApi({ baseUrl: base, fetchImpl });
+    await expect(api.putProfile(payload, 1)).rejects.toMatchObject({ status: 409 });
+    expect(JSON.parse(String(calls[0]?.body))).toEqual({ ...payload, expect_version: 1 });
+    await expect(api.putProfile(payload, null)).rejects.toMatchObject({ status: 409 });
+    expect(JSON.parse(String(calls[1]?.body))).toMatchObject({ expect_version: null });
+    await expect(api.putProfile(payload)).rejects.toMatchObject({ status: 409 });
+    expect(JSON.parse(String(calls[2]?.body))).toEqual(payload);
+  });
+
   it("PUTs a profile as JSON to its id path", async () => {
     const { fetchImpl, calls } = mock(() => ({ status: 200 }));
     const api = new CloudApi({ baseUrl: base, fetchImpl });

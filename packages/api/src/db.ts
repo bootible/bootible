@@ -140,6 +140,49 @@ export async function changeProfileFromDevice(
   return done.meta.changes === 1;
 }
 
+/**
+ * Save a profile from the app on a computer only if the account's copy is still
+ * the one that app last saw: at `expectVersion`, or not there at all when that
+ * is null. Each is one statement, so of two saves that started from the same
+ * copy only one lands; the other app is told, and keeps both sets of changes.
+ */
+export async function saveProfileIfUnchanged(
+  db: D1Like,
+  accountId: string,
+  p: ProfileRow,
+  expectVersion: number | null,
+): Promise<boolean> {
+  const values = [
+    p.name,
+    p.device_id,
+    p.base_id,
+    p.ui_json,
+    p.secrets_enc,
+    p.version,
+    p.updated_at,
+    p.deleted,
+  ];
+  const done =
+    expectVersion === null
+      ? await db
+          .prepare(
+            `INSERT INTO profile (name, device_id, base_id, ui_json, secrets_enc, version, updated_at, deleted, account_id, id)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             ON CONFLICT(account_id, id) DO NOTHING`,
+          )
+          .bind(...values, accountId, p.id)
+          .run()
+      : await db
+          .prepare(
+            `UPDATE profile SET name = ?, device_id = ?, base_id = ?, ui_json = ?, secrets_enc = ?,
+               version = ?, updated_at = ?, deleted = ?
+             WHERE account_id = ? AND id = ? AND version = ?`,
+          )
+          .bind(...values, accountId, p.id, expectVersion)
+          .run();
+  return done.meta.changes === 1;
+}
+
 /** Mark a profile deleted (tombstone) so the delete propagates to other devices. */
 export async function tombstoneProfile(
   db: D1Like,

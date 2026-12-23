@@ -16,6 +16,7 @@ import {
   type ProfileRow,
   putKeys,
   replaceKeys,
+  saveProfileIfUnchanged,
   tombstoneProfile,
   upsertProfile,
 } from "./db";
@@ -762,6 +763,18 @@ app.put("/api/profiles/:id", async (c) => {
     deleted: b.deleted ? 1 : 0,
   };
   if (!row.name) return c.json({ error: "name-required" }, 400);
+  // The app says which copy it last saw (`expect_version`, null for none). The
+  // save lands only if that is still the account's copy, so two computers that
+  // changed the same profile cannot both land and each believe it is in sync.
+  // An app from before this sends no `expect_version` and saves as it always did.
+  if ("expect_version" in b) {
+    const expect = typeof b.expect_version === "number" ? b.expect_version : null;
+    if (await saveProfileIfUnchanged(c.env.DATABASE, acct, row, expect)) {
+      return c.json({ ok: true });
+    }
+    const stored = await getProfile(c.env.DATABASE, acct, row.id);
+    return c.json({ error: "changed", version: stored?.version ?? null }, 409);
+  }
   await upsertProfile(c.env.DATABASE, acct, row);
   return c.json({ ok: true });
 });
