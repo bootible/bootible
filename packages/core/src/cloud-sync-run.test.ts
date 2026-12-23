@@ -6,7 +6,9 @@ import {
   type LocalProfile,
   type LocalStore,
   runSync,
+  SECRETS_UNREADABLE,
   type SyncApi,
+  syncNotRun,
 } from "./cloud-sync-run";
 
 const FAST: KdfParams = { memorySize: 1024, iterations: 1, parallelism: 1 };
@@ -68,8 +70,13 @@ const localProfile = (o: Partial<LocalProfile> & { id: string }): LocalProfile =
   updatedAt: 100,
   deleted: false,
   lastSyncedVersion: null,
+  owner: null,
   ...o,
 });
+
+/** The account the syncs below run as, and another one on the same computer. */
+const ME = "account-b";
+const THEM = "account-a";
 
 const payload = (o: Partial<ProfilePayload> & { id: string }): ProfilePayload => ({
   name: "N",
@@ -91,7 +98,7 @@ describe("runSync", () => {
     // flaked when random output happened to contain it.
     const secret = "PLAINTEXT!secret@value";
     const { store, m } = fakeStore([localProfile({ id: "a", secrets: { pw: secret } })]);
-    const rep = await runSync(api, dek, store);
+    const rep = await runSync(api, dek, store, ME);
     expect(rep.pushed).toContain("a");
     expect(remote.get("a")?.secrets_enc).toBeTruthy();
     expect(remote.get("a")?.secrets_enc).not.toContain(secret); // encrypted, not plaintext
@@ -102,7 +109,7 @@ describe("runSync", () => {
     const enc = await encryptSecrets(dek, { token: "abc" });
     const { api } = fakeApi([payload({ id: "b", secrets_enc: enc, version: 2 })]);
     const { store, m } = fakeStore([]);
-    const rep = await runSync(api, dek, store);
+    const rep = await runSync(api, dek, store, ME);
     expect(rep.pulled).toContain("b");
     expect(m.get("b")?.secrets).toEqual({ token: "abc" });
     expect(m.get("b")?.lastSyncedVersion).toBe(2);
@@ -122,7 +129,7 @@ describe("runSync", () => {
         lastSyncedVersion: 1,
       }),
     ]);
-    const rep = await runSync(api, dek, store);
+    const rep = await runSync(api, dek, store, ME);
     expect(rep.conflicted).toContain("a");
     // remote edits preserved locally as a conflict copy
     const copy = m.get(conflictId("a"));
@@ -138,7 +145,7 @@ describe("runSync", () => {
     const { store } = fakeStore([
       localProfile({ id: "a", deleted: true, version: 2, lastSyncedVersion: 1 }),
     ]);
-    const rep = await runSync(api, dek, store);
+    const rep = await runSync(api, dek, store, ME);
     expect(rep.pushed).toContain("a");
     expect(remote.get("a")?.deleted).toBe(1);
   });
@@ -146,7 +153,133 @@ describe("runSync", () => {
   it("does nothing when already in sync", async () => {
     const { api } = fakeApi([payload({ id: "a", version: 5 })]);
     const { store } = fakeStore([localProfile({ id: "a", version: 5, lastSyncedVersion: 5 })]);
-    const rep = await runSync(api, dek, store);
-    expect(rep).toEqual({ pulled: [], pushed: [], conflicted: [], failed: [] });
+    const rep = await runSync(api, dek, store, ME);
+    expect(rep).toEqual({ pulled: [], pushed: [], conflicted: [], failed: [], skipped: [] });
+  });
+});
+
+describe("runSync: one computer, more than one account", () => {
+  it("sends nothing that was saved under another account", async () => {
+    // A saved a profile with passwords and signed out. B signs in to an empty
+    // account on the same computer and unlocks sync.
+    const { api, store: remote } = fakeApi();
+    const theirs = localProfile({
+      id: "Deck",
+      secrets: { wifiPass: "A's password" },
+      version: 3,
+      lastSyncedVersion: 3,
+      owner: THEM,
+    });
+    const { store, m } = fakeStore([theirs]);
+    const rep = await runSync(api, dek, store, ME);
+    expect(remote.size).toBe(0);
+    expect(rep).toEqual({ pulled: [], pushed: [], conflicted: [], failed: [], skipped: ["Deck"] });
+    expect(m.get("Deck")).toEqual(theirs);
+  });
+
+  it("sends nothing of theirs that was changed and never synced since", async () => {
+    const { api, store: remote } = fakeApi();
+    const { store } = fakeStore([
+      localProfile({ id: "Deck", version: 4, lastSyncedVersion: 3, owner: THEM }),
+    ]);
+    const rep = await runSync(api, dek, store, ME);
+    expect(remote.size).toBe(0);
+    expect(rep.pushed).toEqual([]);
+  });
+
+  it("does not copy this account's profile over theirs of the same id", async () => {
+    const enc = await encryptSecrets(dek, { wifiPass: "B's password" });
+    const { api, store: remote } = fakeApi([payload({ id: "Deck", secrets_enc: enc, version: 7 })]);
+    const theirs = localProfile({ id: "Deck", secrets: { wifiPass: "A's password" }, owner: THEM });
+    const { store, m } = fakeStore([theirs]);
+    const rep = await runSync(api, dek, store, ME);
+    expect(rep.pulled).toEqual([]);
+    expect(rep.skipped).toEqual(["Deck"]);
+    expect(m.get("Deck")).toEqual(theirs);
+    expect(remote.get("Deck")?.version).toBe(7);
+  });
+
+  it("still syncs this account's own, and marks what it pulls as this account's", async () => {
+    const { api, store: remote } = fakeApi([payload({ id: "cloud", version: 2 })]);
+    const { store, m } = fakeStore([
+      localProfile({ id: "mine", version: 2, lastSyncedVersion: 1, owner: ME }),
+      localProfile({ id: "theirs", owner: THEM }),
+    ]);
+    const rep = await runSync(api, dek, store, ME);
+    expect(rep.pushed).toEqual(["mine"]);
+    expect(rep.pulled).toEqual(["cloud"]);
+    expect(rep.skipped).toEqual(["theirs"]);
+    expect(remote.has("theirs")).toBe(false);
+    expect(m.get("cloud")?.owner).toBe(ME);
+  });
+
+  it("takes a profile saved signed out that has never been synced", async () => {
+    const { api, store: remote } = fakeApi();
+    const { store } = fakeStore([localProfile({ id: "new", owner: null })]);
+    const rep = await runSync(api, dek, store, ME);
+    expect(rep.pushed).toEqual(["new"]);
+    expect(remote.has("new")).toBe(true);
+  });
+
+  it("leaves a copy an older app synced with some account, when this account has no such profile", async () => {
+    // Before copies were stamped: synced once, so it is somebody's, and this
+    // account does not have it.
+    const { api, store: remote } = fakeApi();
+    const { store } = fakeStore([
+      localProfile({ id: "old", version: 3, lastSyncedVersion: 3, owner: null }),
+    ]);
+    const rep = await runSync(api, dek, store, ME);
+    expect(remote.size).toBe(0);
+    expect(rep.skipped).toEqual(["old"]);
+  });
+
+  it("keeps syncing a copy an older app synced with this account", async () => {
+    const { api, store: remote } = fakeApi([payload({ id: "old", version: 3 })]);
+    const { store } = fakeStore([
+      localProfile({ id: "old", version: 4, lastSyncedVersion: 3, owner: null }),
+    ]);
+    const rep = await runSync(api, dek, store, ME);
+    expect(rep.pushed).toEqual(["old"]);
+    expect(remote.get("old")?.version).toBe(4);
+  });
+});
+
+describe("runSync: passwords that can't be opened", () => {
+  it("keeps the passwords and the synced version this computer has", async () => {
+    const otherKey = (await createKeyMaterial("another passphrase", FAST)).dek;
+    const enc = await encryptSecrets(otherKey, { wifiPass: "from the account" });
+    const { api } = fakeApi([payload({ id: "a", secrets_enc: enc, version: 2 })]);
+    const mine = localProfile({
+      id: "a",
+      secrets: { wifiPass: "kept here" },
+      version: 1,
+      lastSyncedVersion: 1,
+      owner: ME,
+    });
+    const { store, m } = fakeStore([mine]);
+    const rep = await runSync(api, dek, store, ME);
+    expect(rep.pulled).toEqual([]);
+    expect(rep.failed).toEqual([{ id: "a", error: SECRETS_UNREADABLE }]);
+    // Nothing was written, so the next sync tries the pull again.
+    expect(m.get("a")).toEqual(mine);
+    expect(m.get("a")?.lastSyncedVersion).toBe(1);
+  });
+
+  it("does not bring in a new profile with its passwords missing", async () => {
+    const otherKey = (await createKeyMaterial("another passphrase", FAST)).dek;
+    const enc = await encryptSecrets(otherKey, { wifiPass: "from the account" });
+    const { api } = fakeApi([payload({ id: "b", secrets_enc: enc })]);
+    const { store, m } = fakeStore([]);
+    const rep = await runSync(api, dek, store, ME);
+    expect(rep.failed).toEqual([{ id: "b", error: SECRETS_UNREADABLE }]);
+    expect(m.has("b")).toBe(false);
+  });
+});
+
+describe("syncNotRun", () => {
+  it("is a report that says the sync is not done", () => {
+    const rep = syncNotRun("Couldn't reach your bootible account");
+    expect(rep.failed).toHaveLength(1);
+    expect(rep.pushed).toEqual([]);
   });
 });

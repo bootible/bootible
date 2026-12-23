@@ -193,7 +193,7 @@ export {
 export type { LocalState, RemoteState, SyncAction } from "./cloud-sync";
 export { reconcile } from "./cloud-sync";
 export type { LocalProfile, LocalStore, SyncApi, SyncReport } from "./cloud-sync-run";
-export { conflictId, runSync } from "./cloud-sync-run";
+export { conflictId, runSync, SECRETS_UNREADABLE, syncNotRun } from "./cloud-sync-run";
 export type {
   Artifact,
   ArtifactSchemas,

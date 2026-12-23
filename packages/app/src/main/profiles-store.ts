@@ -3,6 +3,10 @@
  * cloud sync). Files live under userData/profiles, keyed by a stable id, with
  * DPAPI-encrypted secrets and cloud-sync metadata (version / lastSyncedVersion /
  * updatedAt / deleted). The renderer works by display name; sync works by id.
+ *
+ * One folder holds the profiles of everyone who signs in to bootible under this
+ * computer login, so each copy is stamped with the account it belongs to
+ * (`owner`), and a sync only ever takes the signed-in account's own.
  */
 import {
   existsSync,
@@ -13,7 +17,7 @@ import {
   unlinkSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import {
   CURRENT_PROFILE_VERSION,
   deviceFamilyOf,
@@ -42,8 +46,12 @@ function dir(): string {
 function safeName(id: string): string {
   return id.replace(/[^a-zA-Z0-9 _-]/g, "_").trim() || "profile";
 }
-function fileFor(id: string): string {
-  return join(dir(), `${safeName(id)}.json`);
+
+/** The account signed in to bootible here, once the service has said whose the
+ *  session is. cloud.ts keeps it current; null when signed out or not yet known. */
+let account: string | null = null;
+export function setProfileAccount(id: string | null): void {
+  account = id;
 }
 
 function encSecrets(secrets: Record<string, string>): string {
@@ -59,19 +67,45 @@ function decSecrets(secretsEnc: string): Record<string, string> {
   }
 }
 
-function readAll(): StoredProfile[] {
+interface Entry {
+  file: string;
+  profile: StoredProfile;
+}
+
+function readEntries(): Entry[] {
   if (!existsSync(dir())) return [];
   return readdirSync(dir())
     .filter((f) => f.endsWith(".json"))
-    .map((f) => {
+    .flatMap((f) => {
+      const file = join(dir(), f);
       try {
         // Migrate/validate via core; unrecoverable entries drop out (null).
-        return migrateProfile(JSON.parse(readFileSync(join(dir(), f), "utf8")), Date.now());
+        const profile = migrateProfile(JSON.parse(readFileSync(file, "utf8")), Date.now());
+        return profile ? [{ file, profile }] : [];
       } catch {
-        return null;
+        return [];
       }
-    })
-    .filter((p): p is StoredProfile => p !== null);
+    });
+}
+const readAll = (): StoredProfile[] => readEntries().map((e) => e.profile);
+
+/**
+ * The file a profile is kept in. One already on disk keeps its file. A new one
+ * takes the plain form of its id, unless a file of that name is there already:
+ * "Deck.1" and "Deck_1" both come out as Deck_1, and Windows reads "deck" and
+ * "Deck" as one name. It then takes the next free name, so one profile is never
+ * written over another.
+ */
+function fileFor(id: string): string {
+  const entries = readEntries();
+  const own = entries.find((e) => e.profile.id === id);
+  if (own) return own.file;
+  const taken = new Set(entries.map((e) => basename(e.file).toLowerCase()));
+  for (let n = 1; ; n++) {
+    const name = `${safeName(id)}${n === 1 ? "" : `-${n}`}.json`;
+    const file = join(dir(), name);
+    if (!taken.has(name.toLowerCase()) && !existsSync(file)) return file;
+  }
 }
 
 /** How many earlier copies of one profile are kept beside it. */
@@ -82,9 +116,8 @@ const PREVIOUS_COPIES = 5;
  * account, put the file as it stands in profiles/previous. A profile saved over
  * by mistake is then still on this computer. Never stops the save itself.
  */
-function keepPrevious(next: StoredProfile): void {
+function keepPrevious(next: StoredProfile, current: string): void {
   try {
-    const current = fileFor(next.id);
     if (!existsSync(current)) return;
     const text = readFileSync(current, "utf8");
     const before = JSON.parse(text) as Partial<StoredProfile>;
@@ -95,7 +128,7 @@ function keepPrevious(next: StoredProfile): void {
     if (same) return;
     const previous = join(dir(), "previous");
     mkdirSync(previous, { recursive: true });
-    const prefix = `${safeName(next.id)}.v`;
+    const prefix = `${basename(current, ".json")}.v`;
     writeFileSync(
       join(previous, `${prefix}${before.version ?? 0}.${Date.now()}.json`),
       text,
@@ -118,8 +151,9 @@ function write(s: WritableProfile): void {
     schemaVersion: CURRENT_PROFILE_VERSION,
     deviceFamily: deviceFamilyOf(s.deviceModel),
   };
-  keepPrevious(full);
-  writeFileSync(fileFor(full.id), JSON.stringify(full, null, 2), "utf8");
+  const file = fileFor(full.id);
+  keepPrevious(full, file);
+  writeFileSync(file, JSON.stringify(full, null, 2), "utf8");
 }
 
 const byName = (name: string) => readAll().find((p) => p.name === name) ?? null;
@@ -153,6 +187,9 @@ export function saveProfile(p: Profile): ProfileSaveResult {
 
 function store(p: Profile): ProfileSaveResult {
   const prev = byName(p.name);
+  // A profile stays with the account it already belongs to. A new one belongs
+  // to whoever is signed in when it is saved, and to nobody when signed out.
+  const owner = prev?.owner ?? account ?? undefined;
   write({
     id: prev?.id ?? p.name,
     name: p.name,
@@ -166,6 +203,7 @@ function store(p: Profile): ProfileSaveResult {
     lastSyncedVersion: prev?.lastSyncedVersion ?? null,
     updatedAt: Date.now(),
     deleted: false,
+    ...(owner ? { owner } : {}),
   });
   return { ok: true, name: p.name };
 }
@@ -192,7 +230,9 @@ export function deleteProfile(name: string): { ok: boolean } {
 }
 
 // ── Cloud-sync LocalStore (keyed by stable id; secrets decrypted in memory) ──
-export function makeLocalStore(): LocalStore {
+/** The profiles on this computer, for a sync with `syncAccount`. Every copy the
+ *  sync writes or marks as synced is stamped as that account's. */
+export function makeLocalStore(syncAccount: string): LocalStore {
   return {
     async list(): Promise<LocalProfile[]> {
       return readAll().map((s) => ({
@@ -206,6 +246,7 @@ export function makeLocalStore(): LocalStore {
         updatedAt: s.updatedAt,
         deleted: s.deleted,
         lastSyncedVersion: s.lastSyncedVersion,
+        owner: s.owner ?? null,
       }));
     },
     async put(p: LocalProfile): Promise<void> {
@@ -224,11 +265,12 @@ export function makeLocalStore(): LocalStore {
         lastSyncedVersion: p.lastSyncedVersion,
         updatedAt: p.updatedAt,
         deleted: p.deleted,
+        owner: syncAccount,
       });
     },
     async markSynced(id: string, version: number): Promise<void> {
       const s = byId(id);
-      if (s) write({ ...s, lastSyncedVersion: version });
+      if (s) write({ ...s, lastSyncedVersion: version, owner: syncAccount });
     },
   };
 }

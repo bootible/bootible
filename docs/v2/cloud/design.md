@@ -99,7 +99,9 @@ A `CloudClient` module + IPCs (`cloud:status|signIn|signOut|setupKey|unlock|sync
   - **both changed since lastSynced → keep both** (`"<name> (conflict — <device>)"`).
 - **Delete** → tombstone locally + `DELETE`; apply incoming tombstones on pull.
 - A handheld signed in by phone never reads `secrets_enc`. Its Sunshine passwords are opened on the phone and sent locked for the handheld's one-time key ([design-web-signin.md](../design-web-signin.md), second slice); the server holds that bundle for at most 10 minutes and cannot open it.
-- Profiles whose `secrets_enc` can't be decrypted (DEK not unlocked here) appear with secrets gated behind "unlock"; non-secret build still works.
+- A sync only runs with the DEK unlocked. A profile whose `secrets_enc` that DEK can't open is not pulled: it is reported as failed, nothing is written, and it is tried again at the next sync. Pulling it without its secrets would replace the passwords this computer has with none, and the next push would do the same to the account.
+- One computer login can be used by more than one account, and the profile files are in one folder. Each file carries `owner`, the account it belongs to: the one signed in when it was first saved, or the first one to sync it. A sync takes part only in the signed-in account's own profiles; the rest are listed as `skipped`, are never sent, and a profile of the same id in the account is not copied over them. A file with no `owner` that has never been synced goes to the first account that syncs it. One with no `owner` that has been synced (written before files were stamped) is the account's only if the account has that id.
+- Two profile ids can make one file name (`Deck.1` and `Deck_1`, or names that differ only in case on Windows). A profile keeps the file it has; a new one takes the next free name (`Deck_1-2.json`), so one never replaces another.
 
 ### Cross-cutting concerns
 

@@ -301,6 +301,7 @@ const api = {
       pushed: string[];
       conflicted: string[];
       failed: { id: string; error: string }[];
+      skipped: string[];
     } | null> => ipcRenderer.invoke(CHANNELS.cloudSyncNow),
   },
 };
