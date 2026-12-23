@@ -62,6 +62,17 @@ const NOT_SIGNED_IN = "Not signed in";
 const SYNC_UNFINISHED = (): string =>
   `${HERE_ONLY()}. The sync didn't finish; it is tried again next time.`;
 
+const saveToDisk = async (
+  profile: Parameters<NonNullable<typeof window.bootible>["saveProfile"]>[0],
+) => window.bootible?.saveProfile?.(profile);
+
+/** Said after a save on a computer that had nowhere safe to keep the passwords. */
+const PASSWORDS_NOT_KEPT =
+  "This computer has no keyring to keep them safe. Sign in to your bootible account and unlock sync, then save again.";
+/** Said after loading a profile whose passwords this computer can't open now. */
+const PASSWORDS_MISSING =
+  "Its passwords are not on this computer. Sign in to your bootible account and unlock sync to get them, or type them in again.";
+
 /** Where saved profiles are kept in step, from the real account state: signed
  *  out, signed in with sync locked (or unreachable), or syncing. */
 async function syncStatus(): Promise<string> {
@@ -101,9 +112,9 @@ function profileSection(mode: "load" | "save") {
     const shown: { bar: ProfileBarElement | null; sync: string } = { bar: null, sync: "" };
 
     const save = async (name: string): Promise<void> => {
-      let result: { ok: boolean; name: string; error?: string } | undefined;
+      let result: Awaited<ReturnType<typeof saveToDisk>>;
       try {
-        result = await window.bootible?.saveProfile?.(binding.capture(name));
+        result = await saveToDisk(binding.capture(name));
       } catch {
         result = undefined;
       }
@@ -116,8 +127,10 @@ function profileSection(mode: "load" | "save") {
         return;
       }
       state.loadedName = result.name;
-      state.statusKind = "success";
-      state.status = `Saved “${result.name}” to this computer.`;
+      state.statusKind = result.passwordsNotKept ? "info" : "success";
+      state.status = result.passwordsNotKept
+        ? `Saved “${result.name}” to this computer, without its passwords. ${PASSWORDS_NOT_KEPT}`
+        : `Saved “${result.name}” to this computer.`;
       state.baseline = profileSnapshot(binding);
       await mount();
       shown.sync = await syncAfterSave();
@@ -146,8 +159,10 @@ function profileSection(mode: "load" | "save") {
             const notes = [binding.apply(profile), await binding.afterApply?.()].filter(Boolean);
             const note = notes.join("; ");
             state.loadedName = name;
-            state.statusKind = "success";
-            state.status = note ? `Loaded “${name}” (${note}).` : `Loaded “${name}”.`;
+            state.statusKind = profile.secretsMissing ? "info" : "success";
+            state.status =
+              (note ? `Loaded “${name}” (${note}).` : `Loaded “${name}”.`) +
+              (profile.secretsMissing ? ` ${PASSWORDS_MISSING}` : "");
             state.baseline = profileSnapshot(binding);
             ctx.rerender();
           })();

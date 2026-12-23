@@ -27,6 +27,10 @@ export interface ProfileSummary {
 export interface Profile extends ProfileSummary {
   ui: Record<string, unknown>;
   secrets?: Record<string, string>;
+  /** On a loaded profile: its passwords are not available on this computer
+   *  right now (never kept here, or locked with a sync key that is not open),
+   *  so `secrets` is empty without meaning the profile has none. */
+  secretsMissing?: boolean;
 }
 
 export const CURRENT_PROFILE_VERSION = 1;
@@ -44,6 +48,10 @@ export interface PersistedProfile {
   ui: Record<string, unknown>;
   /** Opaque to core — the Electron store encrypts/decrypts it. */
   secretsEnc: string;
+  /** This copy was saved with passwords that could not be kept on this
+   *  computer, so what `secretsEnc` holds is not the whole truth: the account's
+   *  copy of the passwords must not be replaced from it. */
+  secretsUnkept?: boolean;
   // Cloud-sync metadata.
   version: number;
   lastSyncedVersion: number | null;
@@ -151,5 +159,6 @@ export function migrateProfile(raw: unknown, now: number): PersistedProfile | nu
     updatedAt,
     deleted: j.deleted === true,
     ...(str(j.owner) ? { owner: str(j.owner) } : {}),
+    ...(j.secretsUnkept === true ? { secretsUnkept: true } : {}),
   };
 }

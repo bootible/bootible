@@ -22,6 +22,10 @@ export interface LocalProfile {
   lastSyncedVersion: number | null;
   /** The account this copy belongs to, or null when it has none yet. */
   owner: string | null;
+  /** This computer can't say what the profile's passwords are (they were never
+   *  kept here, or can't be opened), so `secrets` is empty without meaning the
+   *  profile has none. The account's passwords are then left as they are. */
+  secretsUnknown?: boolean;
 }
 
 /** The local profile store the orchestrator drives (implemented by the app). */
@@ -160,7 +164,13 @@ export async function runSync(
       await api.deleteProfile(p.id);
     } else {
       const payload = toPayload(p);
-      payload.secrets_enc = p.secrets == null ? null : await encryptSecrets(dek, p.secrets);
+      // A computer that doesn't hold the passwords sends its choices and
+      // leaves the account's passwords exactly as they are.
+      payload.secrets_enc = p.secretsUnknown
+        ? ((await api.getProfile(p.id))?.secrets_enc ?? null)
+        : p.secrets == null
+          ? null
+          : await encryptSecrets(dek, p.secrets);
       // Lands only if the account's copy is still the one this sync listed. If
       // another computer saved in between, this one is not marked as synced:
       // the next sync sees both sets of changes and keeps both.
@@ -176,7 +186,16 @@ export async function runSync(
 
   for (const act of reconcile(localStates, remoteStates)) {
     try {
-      if (act.type === "noop") continue;
+      if (act.type === "noop") {
+        // In step, but this computer is missing the passwords and the sync key
+        // is open: take them from the account now.
+        const local = localById.get(act.id);
+        if (local?.secretsUnknown && !local.deleted && listedVersion.has(act.id)) {
+          await pullInto(act.id, act.id, false);
+          report.pulled.push(act.id);
+        }
+        continue;
+      }
       if (act.type === "pull") {
         await pullInto(act.id, act.id, false);
         report.pulled.push(act.id);

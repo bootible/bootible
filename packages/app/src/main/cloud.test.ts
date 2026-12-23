@@ -3,7 +3,7 @@
  * folder on disk and a reversible "encryption", and the service by a fake that
  * knows two accounts. Each "launch" loads the module afresh over the same folder.
  */
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -17,6 +17,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const electron = vi.hoisted(() => ({
   dir: "",
   handlers: new Map<string, (...args: unknown[]) => unknown>(),
+  /** Whether this computer has a secret store of its own (a keyring). */
+  vault: true,
 }));
 
 vi.mock("electron", () => ({
@@ -26,7 +28,8 @@ vi.mock("electron", () => ({
       electron.handlers.set(channel, fn),
   },
   safeStorage: {
-    isEncryptionAvailable: () => true,
+    isEncryptionAvailable: () => electron.vault,
+    getSelectedStorageBackend: () => "gnome_libsecret",
     encryptString: (s: string) => Buffer.from(`enc:${s}`),
     decryptString: (b: Buffer) => b.toString().replace(/^enc:/, ""),
   },
@@ -155,6 +158,7 @@ beforeEach(() => {
   service.keys.clear();
   service.profiles.clear();
   service.profilesDown = false;
+  electron.vault = true;
   vi.stubGlobal("fetch", fakeFetch);
 });
 
@@ -317,7 +321,7 @@ describe("profiles on a computer two people sign in on", () => {
   it("never sends one account's profiles and passwords to the other", async () => {
     await launch();
     await signInUnlocked("sam");
-    (await profileStore()).saveProfile(deck("sam"));
+    await (await profileStore()).saveProfile(deck("sam"));
     expect((await syncNow())?.pushed).toEqual(["Deck"]);
     expect(service.profiles.get("sam")?.has("Deck")).toBe(true);
 
@@ -328,7 +332,7 @@ describe("profiles on a computer two people sign in on", () => {
     expect(report).toMatchObject({ pushed: [], pulled: [], failed: [], skipped: ["Deck"] });
     expect([...(service.profiles.get("alex")?.keys() ?? [])]).toEqual([]);
     // Sam's profile is still here, as Sam left it.
-    expect((await profileStore()).loadProfile("Deck")).toMatchObject(deck("sam"));
+    expect(await (await profileStore()).loadProfile("Deck")).toMatchObject(deck("sam"));
   });
 
   it("keeps a profile with the account that saved it, synced or not", async () => {
@@ -336,7 +340,7 @@ describe("profiles on a computer two people sign in on", () => {
     await signIn("sam");
     // The app asks who is signed in as it opens; sync is still locked.
     await call(CHANNELS.cloudStatus);
-    (await profileStore()).saveProfile(deck("sam"));
+    await (await profileStore()).saveProfile(deck("sam"));
     expect(await syncNow()).toBeNull();
 
     await call(CHANNELS.cloudSignOut);
@@ -348,7 +352,7 @@ describe("profiles on a computer two people sign in on", () => {
   it("does not copy the other account's profile of the same name over this one", async () => {
     await launch();
     await signInUnlocked("sam");
-    (await profileStore()).saveProfile(deck("sam"));
+    await (await profileStore()).saveProfile(deck("sam"));
     await syncNow();
     await call(CHANNELS.cloudSignOut);
 
@@ -374,12 +378,12 @@ describe("profiles on a computer two people sign in on", () => {
       ]),
     );
     expect(await syncNow()).toMatchObject({ pulled: [], skipped: ["Deck"] });
-    expect((await profileStore()).loadProfile("Deck")?.ui).toEqual({ pick: "sam" });
+    expect((await (await profileStore()).loadProfile("Deck"))?.ui).toEqual({ pick: "sam" });
   });
 
   it("syncs a profile saved signed out with the first account to sync it", async () => {
     await launch();
-    (await profileStore()).saveProfile(deck("nobody"));
+    await (await profileStore()).saveProfile(deck("nobody"));
     await signInUnlocked("sam");
     expect((await syncNow())?.pushed).toEqual(["Deck"]);
     await call(CHANNELS.cloudSignOut);
@@ -388,11 +392,63 @@ describe("profiles on a computer two people sign in on", () => {
   });
 });
 
+describe("a computer with no keyring", () => {
+  const deck = {
+    name: "Deck",
+    ui: { pick: "a" },
+    secrets: { wifiPass: "the wifi password" },
+  };
+  const profileFile = () => readFileSync(join(electron.dir, "profiles", "Deck.json"), "utf8");
+
+  it("keeps a profile's passwords once sync is unlocked, and sends them to the account", async () => {
+    electron.vault = false;
+    await launch();
+    await signInUnlocked("sam");
+    // The sync key itself is never written here: there is nothing safe to lock it with.
+    expect(existsSync(keyFile())).toBe(false);
+
+    expect(await (await profileStore()).saveProfile(deck)).toEqual({ ok: true, name: "Deck" });
+    expect(profileFile()).not.toContain("the wifi password");
+    expect((await (await profileStore()).loadProfile("Deck"))?.secrets).toEqual(deck.secrets);
+    expect((await syncNow())?.pushed).toEqual(["Deck"]);
+    expect(service.profiles.get("sam")?.get("Deck")?.secrets_enc).toBeTruthy();
+  });
+
+  it("does not keep them while sync is locked, and does not empty the account's", async () => {
+    await launch();
+    await signInUnlocked("sam");
+    await (await profileStore()).saveProfile(deck);
+    await syncNow();
+    const inAccount = service.profiles.get("sam")?.get("Deck")?.secrets_enc;
+    expect(inAccount).toBeTruthy();
+
+    // The same profile on a computer with no keyring: saved with sync locked,
+    // then synced after unlocking.
+    electron.vault = false;
+    rmSync(join(electron.dir, "profiles"), { recursive: true, force: true });
+    await launch();
+    // Without a keyring the sign-in is not remembered either, so it is done again.
+    await signIn("sam");
+    await call(CHANNELS.cloudStatus);
+    const saved = await (await profileStore()).saveProfile({ ...deck, ui: { pick: "changed" } });
+    expect(saved).toEqual({ ok: true, name: "Deck", passwordsNotKept: true });
+    expect(profileFile()).not.toContain("the wifi password");
+
+    const unlocked = await call<{ ok: boolean }>(CHANNELS.cloudUnlock, "passphrase of sam");
+    expect(unlocked.ok).toBe(true);
+    await syncNow();
+    expect(service.profiles.get("sam")?.get("Deck")?.secrets_enc).toBe(inAccount);
+    // A second sync brings the passwords down, now that they can be kept.
+    await syncNow();
+    expect((await (await profileStore()).loadProfile("Deck"))?.secrets).toEqual(deck.secrets);
+  });
+});
+
 describe("a sync that could not be done", () => {
   it("is reported as not finished, not as nothing to sync", async () => {
     await launch();
     await signInUnlocked("sam");
-    (await profileStore()).saveProfile({ name: "Deck", ui: {}, secrets: {} });
+    await (await profileStore()).saveProfile({ name: "Deck", ui: {}, secrets: {} });
     service.profilesDown = true;
     const report = await syncNow();
     // Sync is still unlocked, which on its own reads as "Synced" on screen.

@@ -322,6 +322,58 @@ describe("runSync: two computers save the same profile at once", () => {
   });
 });
 
+describe("runSync: a computer that does not hold the passwords", () => {
+  it("sends its changed choices and leaves the account's passwords as they are", async () => {
+    const enc = await encryptSecrets(dek, { wifiPass: "kept in the account" });
+    const { api, store: remote } = fakeApi([
+      payload({ id: "a", ui_json: '{"pick":"old"}', secrets_enc: enc, version: 1 }),
+    ]);
+    const { store } = fakeStore([
+      localProfile({
+        id: "a",
+        ui: { pick: "new" },
+        secrets: {},
+        secretsUnknown: true,
+        version: 2,
+        lastSyncedVersion: 1,
+        owner: ME,
+      }),
+    ]);
+    const rep = await runSync(api, dek, store, ME);
+    expect(rep.pushed).toEqual(["a"]);
+    expect(remote.get("a")?.ui_json).toBe('{"pick":"new"}');
+    expect(remote.get("a")?.secrets_enc).toBe(enc);
+  });
+
+  it("takes the passwords from the account once it can keep them", async () => {
+    const enc = await encryptSecrets(dek, { wifiPass: "kept in the account" });
+    const { api, store: remote } = fakeApi([payload({ id: "a", secrets_enc: enc, version: 2 })]);
+    const { store, m } = fakeStore([
+      localProfile({
+        id: "a",
+        secrets: {},
+        secretsUnknown: true,
+        version: 2,
+        lastSyncedVersion: 2,
+        owner: ME,
+      }),
+    ]);
+    const rep = await runSync(api, dek, store, ME);
+    expect(rep.pulled).toEqual(["a"]);
+    expect(m.get("a")?.secrets).toEqual({ wifiPass: "kept in the account" });
+    expect(remote.get("a")?.secrets_enc).toBe(enc);
+  });
+
+  it("sends no passwords for a new profile it could not keep them for", async () => {
+    const { api, store: remote } = fakeApi();
+    const { store } = fakeStore([
+      localProfile({ id: "new", secrets: {}, secretsUnknown: true, owner: ME }),
+    ]);
+    await runSync(api, dek, store, ME);
+    expect(remote.get("new")?.secrets_enc).toBeNull();
+  });
+});
+
 describe("syncNotRun", () => {
   it("is a report that says the sync is not done", () => {
     const rep = syncNotRun("Couldn't reach your bootible account");

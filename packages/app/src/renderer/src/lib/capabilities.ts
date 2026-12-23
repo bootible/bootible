@@ -154,7 +154,7 @@ export interface ProfileState {
   /** The profile currently loaded, "" for none (drives Update vs Save new). */
   loadedName: string;
   status: string;
-  statusKind: "success" | "error";
+  statusKind: "success" | "error" | "info";
   /** The choices as last loaded or saved, to tell when they have changed.
    *  Null until a profile has been loaded or saved. */
   baseline: string | null;
