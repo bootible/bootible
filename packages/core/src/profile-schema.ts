@@ -49,6 +49,11 @@ export interface PersistedProfile {
   lastSyncedVersion: number | null;
   updatedAt: number;
   deleted: boolean;
+  /** The bootible account this copy belongs to: the one signed in when it was
+   *  saved, or the one it was last synced with. Left out for a profile saved
+   *  signed out that has never been synced. A profile is only ever synced with
+   *  its own account. */
+  owner?: string;
 }
 
 /**
@@ -145,5 +150,6 @@ export function migrateProfile(raw: unknown, now: number): PersistedProfile | nu
     lastSyncedVersion: typeof j.lastSyncedVersion === "number" ? j.lastSyncedVersion : null,
     updatedAt,
     deleted: j.deleted === true,
+    ...(str(j.owner) ? { owner: str(j.owner) } : {}),
   };
 }

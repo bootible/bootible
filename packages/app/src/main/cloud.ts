@@ -19,6 +19,7 @@ import {
   rewrapWithPassphrase,
   runSync,
   type SyncReport,
+  syncNotRun,
   unlockWithPassphrase,
   unlockWithRecovery,
 } from "@bootible/core";
@@ -35,7 +36,7 @@ import {
   signInRefused,
 } from "./cloud-errors";
 import { hostOs, thisComputer } from "./errors";
-import { makeLocalStore } from "./profiles-store";
+import { makeLocalStore, setProfileAccount } from "./profiles-store";
 import { decodeSessions, encodeSessions, type SavedSessions, withSession } from "./session-store";
 import {
   decodeSavedKey,
@@ -163,9 +164,21 @@ function loadSavedKey(): SavedKey | null {
 }
 
 function removeSavedKey(): void {
-  const f = dekFile();
-  if (existsSync(f)) rmSync(f);
   savedKey = null;
+  try {
+    rmSync(dekFile(), { force: true });
+  } catch {
+    // A file that can't be deleted (in use, or no permission) is not used
+    // either way, and must never stop the app from opening. It is tried again
+    // the next time the app starts.
+  }
+}
+
+/** Whose session this is, as far as it is known. The profile store hears too, so
+ *  a profile saved from now on is stamped as this account's. */
+function setAccount(id: string | null): void {
+  accountId = id;
+  setProfileAccount(id);
 }
 
 /** Drop the key from memory and from this PC. */
@@ -177,7 +190,7 @@ function forgetKey(): void {
 /** A new sign-in: whose token this is, and whether the saved key is theirs, are
  *  not known yet. The saved key stays on disk until that has been checked. */
 function onSignedIn(): void {
-  accountId = null;
+  setAccount(null);
   dek = null;
 }
 
@@ -185,7 +198,7 @@ function onSignedIn(): void {
  *  it is only ever used again for the account it belongs to. */
 function endSession(): void {
   token = null;
-  accountId = null;
+  setAccount(null);
   dek = null;
   saveToken(null);
 }
@@ -250,9 +263,9 @@ async function readSession(timeoutMs: number): Promise<Session> {
     endSession();
     return { state: "gone" };
   }
-  accountId = s.user.id;
+  setAccount(s.user.id);
   if (savedKey && savedKey.accountId !== accountId) forgetKey();
-  return { state: "ok", id: accountId, email: s.user.email };
+  return { state: "ok", id: s.user.id, email: s.user.email };
 }
 
 /** The signed-in account's id, asking the service when it is not known yet.
@@ -466,7 +479,9 @@ async function verifySecondFactor(
   }
 }
 
-/** Run a full profile sync when signed in + unlocked. Best-effort (offline-safe). */
+/** Run a full profile sync when signed in + unlocked. Null when there is nothing
+ *  to sync with (signed out, or sync is locked); a sync that could not start or
+ *  finish says so in its report. */
 async function doSync(): Promise<SyncReport | null> {
   if (!token) return null;
   try {
@@ -474,9 +489,16 @@ async function doSync(): Promise<SyncReport | null> {
     // be reached earlier) is checked now, before anything is encrypted with it.
     if (!dek && savedKey) await useSavedKey(await api().getKeys());
     if (!token || !dek) return null;
-    return await runSync(api(), dek, makeLocalStore());
-  } catch {
-    return null;
+    // Profiles are only ever synced with the account they belong to, so whose
+    // session this is has to be known before anything is sent.
+    const account = await whoAmI();
+    if (!token) return null;
+    if (!account) return syncNotRun("Couldn't reach your bootible account");
+    return await runSync(api(), dek, makeLocalStore(account), account);
+  } catch (e) {
+    // Not null: null means there was nothing to sync with, and the screen then
+    // reads the key's state, which can say "Synced" when nothing was sent.
+    return syncNotRun(e instanceof Error ? e.message : String(e));
   }
 }
 

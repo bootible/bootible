@@ -20,6 +20,8 @@ export interface LocalProfile {
   updatedAt: number;
   deleted: boolean;
   lastSyncedVersion: number | null;
+  /** The account this copy belongs to, or null when it has none yet. */
+  owner: string | null;
 }
 
 /** The local profile store the orchestrator drives (implemented by the app). */
@@ -27,7 +29,8 @@ export interface LocalStore {
   list(): Promise<LocalProfile[]>;
   /** Insert/replace a profile (applies pulls + conflict copies). */
   put(p: LocalProfile): Promise<void>;
-  /** Record the version that is now in sync with the cloud. */
+  /** Record the version that is now in sync with the cloud. The store stamps
+   *  the profile with the account it syncs with, as put does. */
   markSynced(id: string, version: number): Promise<void>;
 }
 
@@ -42,6 +45,30 @@ export interface SyncReport {
   pushed: string[];
   conflicted: string[];
   failed: { id: string; error: string }[];
+  /** Profiles on this computer that belong to another account: left as they
+   *  are, and never sent to this one. */
+  skipped: string[];
+}
+
+/** What a sync that could not start reports: nothing moved, and it is not done. */
+export function syncNotRun(error: string): SyncReport {
+  return { pulled: [], pushed: [], conflicted: [], failed: [{ id: "", error }], skipped: [] };
+}
+
+/** Thrown when a profile's passwords from the account can't be opened. */
+export const SECRETS_UNREADABLE =
+  "The passwords saved with this profile couldn't be opened with this sync key";
+
+/**
+ * Whether a profile on this computer is `account`'s to sync. A copy stamped with
+ * an account belongs to that account alone. One with no stamp belongs to whoever
+ * syncs it first when it has never been synced; when it has, it was synced by a
+ * version of the app that kept no stamp, and it is this account's only if this
+ * account has it.
+ */
+function belongsTo(p: LocalProfile, account: string, remoteIds: ReadonlySet<string>): boolean {
+  if (p.owner) return p.owner === account;
+  return p.lastSyncedVersion === null || remoteIds.has(p.id);
 }
 
 /** Local id for the imported copy of a remotely-diverged profile. */
@@ -49,16 +76,27 @@ export function conflictId(id: string): string {
   return `${id}__conflict`;
 }
 
+/**
+ * Sync this computer's profiles with `account`, the account `api` and `dek`
+ * belong to. Profiles that belong to another account take no part: they are not
+ * sent, and a profile of the same id in this account is not copied over them.
+ */
 export async function runSync(
   api: SyncApi,
   dek: Uint8Array,
   store: LocalStore,
+  account: string,
 ): Promise<SyncReport> {
-  const report: SyncReport = { pulled: [], pushed: [], conflicted: [], failed: [] };
+  const report: SyncReport = { pulled: [], pushed: [], conflicted: [], failed: [], skipped: [] };
 
-  const localList = await store.list();
+  const everyLocal = await store.list();
+  const everyRemote = await api.listProfiles();
+  const remoteIds = new Set(everyRemote.map((r) => r.id));
+  const localList = everyLocal.filter((p) => belongsTo(p, account, remoteIds));
+  const foreign = new Set(everyLocal.filter((p) => !localList.includes(p)).map((p) => p.id));
+  report.skipped.push(...[...foreign].sort());
   const localById = new Map(localList.map((p) => [p.id, p]));
-  const remoteList = await api.listProfiles();
+  const remoteList = everyRemote.filter((r) => !foreign.has(r.id));
 
   const localStates: LocalState[] = localList.map((p) => ({
     id: p.id,
@@ -90,7 +128,11 @@ export async function runSync(
     let secrets: unknown = null;
     if (payload.secrets_enc) {
       const dec = await decryptSecrets(dek, payload.secrets_enc);
-      secrets = dec.ok ? dec.value : null; // null => "unlock to use" if dek can't open it
+      // Storing the profile without them would replace the passwords this
+      // computer has with none, and the next push would do the same to the
+      // account. Nothing is written, so the pull is tried again next time.
+      if (!dec.ok) throw new Error(SECRETS_UNREADABLE);
+      secrets = dec.value;
     }
     await store.put({
       id: localId,
@@ -103,6 +145,7 @@ export async function runSync(
       updatedAt: payload.updated_at,
       deleted: asConflict ? false : payload.deleted === 1,
       lastSyncedVersion: asConflict ? null : payload.version,
+      owner: account,
     });
   };
 

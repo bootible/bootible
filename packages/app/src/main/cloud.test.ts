@@ -3,10 +3,15 @@
  * folder on disk and a reversible "encryption", and the service by a fake that
  * knows two accounts. Each "launch" loads the module afresh over the same folder.
  */
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { CHANNELS, type KeyMaterialDTO } from "@bootible/core";
+import {
+  CHANNELS,
+  type KeyMaterialDTO,
+  type ProfilePayload,
+  type SyncReport,
+} from "@bootible/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const electron = vi.hoisted(() => ({
@@ -43,6 +48,10 @@ const service = {
   reachable: true,
   sessions: new Map<string, string>(),
   keys: new Map<string, KeyMaterialDTO>(),
+  /** Each account's profiles, by id. */
+  profiles: new Map<string, Map<string, ProfilePayload>>(),
+  /** The profile list answers with a server fault while this is set. */
+  profilesDown: false,
   /** The token the next email sign-in hands out. */
   nextToken: "",
   /** What the app said it was on its last request. */
@@ -80,6 +89,20 @@ async function fakeFetch(input: RequestInfo | URL, init?: RequestInit): Promise<
     const key = service.keys.get(account);
     return key ? json(200, key) : json(404, {});
   }
+  if (url.pathname.startsWith("/api/profiles")) {
+    if (!account) return json(401, {});
+    if (service.profilesDown) return json(503, {});
+    const mine = service.profiles.get(account) ?? new Map<string, ProfilePayload>();
+    service.profiles.set(account, mine);
+    if (url.pathname === "/api/profiles") return json(200, { profiles: [...mine.values()] });
+    const id = decodeURIComponent(url.pathname.slice("/api/profiles/".length));
+    if (init?.method === "PUT") {
+      mine.set(id, JSON.parse(String(init.body)) as ProfilePayload);
+      return json(200, {});
+    }
+    const found = mine.get(id);
+    return found ? json(200, found) : json(404, {});
+  }
   return json(404, {});
 }
 
@@ -87,6 +110,15 @@ const call = <T>(channel: string, ...args: unknown[]): Promise<T> =>
   Promise.resolve(electron.handlers.get(channel)?.({}, ...args) as T);
 const keyStatus = () => call<KeyStatus>(CHANNELS.cloudKeyStatus);
 const keyFile = () => join(electron.dir, "cloud-dek.bin");
+const syncNow = () => call<SyncReport | null>(CHANNELS.cloudSyncNow);
+/** The profile store of this launch: the one the handlers sync. */
+const profileStore = () => import("./profiles-store");
+/** Sign in, and set the account's sync passphrase, which unlocks sync. */
+async function signInUnlocked(account: string): Promise<void> {
+  await signIn(account);
+  const r = await call<{ ok: boolean }>(CHANNELS.cloudSetupKey, `passphrase of ${account}`);
+  expect(r.ok).toBe(true);
+}
 
 /** Start the app's cloud client over the same folder, as a new launch would. */
 async function launch(): Promise<void> {
@@ -121,6 +153,8 @@ beforeEach(() => {
   service.reachable = true;
   service.sessions.clear();
   service.keys.clear();
+  service.profiles.clear();
+  service.profilesDown = false;
   vi.stubGlobal("fetch", fakeFetch);
 });
 
@@ -269,6 +303,122 @@ describe("the sync key saved on this PC", () => {
     process.env.BOOTIBLE_API_BASE = "https://api.staging.example.test";
     await launch();
     expect(existsSync(keyFile())).toBe(false);
+  });
+});
+
+describe("profiles on a computer two people sign in on", () => {
+  const deck = (pick: string) => ({
+    name: "Deck",
+    deviceModel: "steam-deck-oled",
+    ui: { pick },
+    secrets: { wifiPass: `${pick}'s wifi password` },
+  });
+
+  it("never sends one account's profiles and passwords to the other", async () => {
+    await launch();
+    await signInUnlocked("sam");
+    (await profileStore()).saveProfile(deck("sam"));
+    expect((await syncNow())?.pushed).toEqual(["Deck"]);
+    expect(service.profiles.get("sam")?.has("Deck")).toBe(true);
+
+    // Sam signs out. Alex signs in to an empty account and unlocks sync.
+    await call(CHANNELS.cloudSignOut);
+    await signInUnlocked("alex");
+    const report = await syncNow();
+    expect(report).toMatchObject({ pushed: [], pulled: [], failed: [], skipped: ["Deck"] });
+    expect([...(service.profiles.get("alex")?.keys() ?? [])]).toEqual([]);
+    // Sam's profile is still here, as Sam left it.
+    expect((await profileStore()).loadProfile("Deck")).toMatchObject(deck("sam"));
+  });
+
+  it("keeps a profile with the account that saved it, synced or not", async () => {
+    await launch();
+    await signIn("sam");
+    // The app asks who is signed in as it opens; sync is still locked.
+    await call(CHANNELS.cloudStatus);
+    (await profileStore()).saveProfile(deck("sam"));
+    expect(await syncNow()).toBeNull();
+
+    await call(CHANNELS.cloudSignOut);
+    await signInUnlocked("alex");
+    expect(await syncNow()).toMatchObject({ pushed: [], skipped: ["Deck"] });
+    expect(service.profiles.get("alex")?.size ?? 0).toBe(0);
+  });
+
+  it("does not copy the other account's profile of the same name over this one", async () => {
+    await launch();
+    await signInUnlocked("sam");
+    (await profileStore()).saveProfile(deck("sam"));
+    await syncNow();
+    await call(CHANNELS.cloudSignOut);
+
+    await signInUnlocked("alex");
+    // Alex has a profile called Deck too, saved on another computer.
+    service.profiles.set(
+      "alex",
+      new Map([
+        [
+          "Deck",
+          {
+            id: "Deck",
+            name: "Deck",
+            device_id: null,
+            base_id: null,
+            ui_json: JSON.stringify({ pick: "alex" }),
+            secrets_enc: null,
+            version: 9,
+            updated_at: 1,
+            deleted: 0,
+          },
+        ],
+      ]),
+    );
+    expect(await syncNow()).toMatchObject({ pulled: [], skipped: ["Deck"] });
+    expect((await profileStore()).loadProfile("Deck")?.ui).toEqual({ pick: "sam" });
+  });
+
+  it("syncs a profile saved signed out with the first account to sync it", async () => {
+    await launch();
+    (await profileStore()).saveProfile(deck("nobody"));
+    await signInUnlocked("sam");
+    expect((await syncNow())?.pushed).toEqual(["Deck"]);
+    await call(CHANNELS.cloudSignOut);
+    await signInUnlocked("alex");
+    expect(await syncNow()).toMatchObject({ pushed: [], skipped: ["Deck"] });
+  });
+});
+
+describe("a sync that could not be done", () => {
+  it("is reported as not finished, not as nothing to sync", async () => {
+    await launch();
+    await signInUnlocked("sam");
+    (await profileStore()).saveProfile({ name: "Deck", ui: {}, secrets: {} });
+    service.profilesDown = true;
+    const report = await syncNow();
+    // Sync is still unlocked, which on its own reads as "Synced" on screen.
+    expect(await keyStatus()).toMatchObject({ signedIn: true, unlocked: true });
+    expect(report?.failed).toHaveLength(1);
+    expect(report?.pushed).toEqual([]);
+    expect(service.profiles.get("sam")?.size ?? 0).toBe(0);
+  });
+
+  it("is nothing to sync when signed out or locked", async () => {
+    await launch();
+    expect(await syncNow()).toBeNull();
+    await signIn("sam");
+    expect(await syncNow()).toBeNull();
+  });
+});
+
+describe("a saved key that can't be removed", () => {
+  it("does not stop the app from opening", async () => {
+    // A folder where the key file goes: it can't be read as a key, and removing
+    // it as a file is refused, as a locked or protected file is.
+    mkdirSync(keyFile());
+    await launch();
+    expect(await call<{ signedIn: boolean }>(CHANNELS.cloudStatus)).toEqual({ signedIn: false });
+    await signIn("sam");
+    expect(await keyStatus()).toMatchObject({ signedIn: true, unlocked: false });
   });
 });
 
