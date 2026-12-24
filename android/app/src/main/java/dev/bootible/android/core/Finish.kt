@@ -49,3 +49,16 @@ fun finishWord(steps: List<FinishState>, step: FinishStep): String = when {
  *  the person's own projects to hand over, the list has been given. */
 fun obtainiumStepDone(leftForIt: Int, installed: Int, opened: Boolean): Boolean =
     if (leftForIt == 0) opened else installed >= leftForIt
+
+/** What to do with Obtainium's list. `listed`: the apps in it. `toInstall`: the
+ *  ones left for Obtainium to install, which is fewer when the list also has
+ *  apps that are already on the device (Obtainium itself is one). */
+fun obtainiumNote(listed: Int, toInstall: Int): String {
+    val more = listed - toInstall
+    val list = if (toInstall in 1 until listed) {
+        "Give Obtainium its list of $listed apps: the $toInstall left for it to install, and $more more for it to keep up to date."
+    } else {
+        "Give Obtainium its list of $listed apps."
+    }
+    return "$list Tap Continue there, then install each one from its list: Obtainium installs them and keeps them up to date."
+}

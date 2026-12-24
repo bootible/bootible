@@ -67,6 +67,7 @@ import dev.bootible.android.core.Step
 import dev.bootible.android.core.finishTitle
 import dev.bootible.android.core.finishWord
 import dev.bootible.android.core.nextFinishStep
+import dev.bootible.android.core.obtainiumNote
 import dev.bootible.android.core.nextStepHasButton
 import dev.bootible.android.core.runLine
 
@@ -818,6 +819,9 @@ fun BackgroundsPanel(model: SetupModel) {
             BackgroundsFix.ScanForFiles -> SecondaryButton("Scan to get your files", "backgrounds-scan") {
                 model.scanForFiles()
             }
+            BackgroundsFix.OpenCocoon -> SecondaryButton("Open Cocoon", "backgrounds-open-cocoon") {
+                model.openCocoon()
+            }
             null -> Unit
         }
     }
@@ -940,7 +944,7 @@ fun ObtainiumHandover(model: SetupModel, buttonModifier: Modifier = Modifier) {
         Column(Modifier.weight(1f)) {
             Text(
                 if (model.obtainiumOpened) "Tap Continue in Obtainium, then install each app from its list."
-                else "Give Obtainium its list of $n apps. Tap Continue there, then install each one from its list: Obtainium installs them and keeps them up to date.",
+                else obtainiumNote(n, forIt),
                 color = t.dim,
                 fontSize = 13.sp,
                 modifier = Modifier.testTag("obtainium-note"),

@@ -12,6 +12,7 @@ import dev.bootible.android.core.AndroidChoices
 import dev.bootible.android.core.ApkChoice
 import dev.bootible.android.core.AppStatus
 import dev.bootible.android.core.AzaharLayout
+import dev.bootible.android.core.BACKGROUNDS_OPEN_COCOON_YOURSELF
 import dev.bootible.android.core.Backgrounds
 import dev.bootible.android.core.BackgroundsFix
 import dev.bootible.android.core.CatalogApp
@@ -22,6 +23,7 @@ import dev.bootible.android.core.Fetched
 import dev.bootible.android.core.FinishState
 import dev.bootible.android.core.FinishStep
 import dev.bootible.android.core.InstallResult
+import dev.bootible.android.core.KeptProfile
 import dev.bootible.android.core.ObtainiumApp
 import dev.bootible.android.core.Options
 import dev.bootible.android.core.Page
@@ -515,13 +517,25 @@ class SetupModel(private val graph: Graph) : ViewModel() {
     /** Back from Settings: what only waited on file access is done now. */
     fun refreshFilesAccess() {
         if (phase == Phase.Running || graph.cocoon.allowed() != true) return
-        val pictures = loaded?.choices?.takeIf { (backgrounds as? Backgrounds.Skipped)?.fix == BackgroundsFix.AllowFiles }
+        val fix = (backgrounds as? Backgrounds.Skipped)?.fix
+        // Back from Cocoon too: once it has made its folder, the pictures can go in.
+        val ready = fix == BackgroundsFix.AllowFiles || (fix == BackgroundsFix.OpenCocoon && graph.cocoon.themesExist())
+        val pictures = loaded?.choices?.takeIf { ready }
         val azahar = (azaharLayout as? AzaharLayout.Skipped)?.fix == BackgroundsFix.AllowFiles
         if (pictures == null && !azahar) return
         viewModelScope.launch {
             if (pictures != null) setBackgrounds(pictures)
             if (azahar) setAzahar()
         }
+    }
+
+    /** Cocoon's package on this device; null when this catalog has no Cocoon. */
+    private val cocoonPackage: String? get() = catalog.app("cocoon")?.android?.packageFor(facts.abis)
+
+    /** Open Cocoon for the person to finish its setup: only ever from its own button. */
+    fun openCocoon() {
+        val pkg = cocoonPackage ?: return
+        if (!graph.openApp(pkg)) backgrounds = Backgrounds.Skipped(BACKGROUNDS_OPEN_COCOON_YOURSELF)
     }
 
     /** The loaded profile's choices, when this device can set its Cocoon pictures itself. */
@@ -537,10 +551,11 @@ class SetupModel(private val graph: Graph) : ViewModel() {
     private suspend fun setBackgrounds(choices: AndroidChoices) {
         val token = graph.tokens.load() ?: return
         backgrounds = Backgrounds.Working
+        val cocoonInstalled = cocoonPackage?.let { graph.installed.versionOf(it) != null } == true
         // Opening the pictures and writing them is kept off the screen's thread.
         val outcome = try {
             withContext(Dispatchers.Default) {
-                setCocoonBackgrounds(choices.cocoonTopFile, choices.cocoonBottomFile, token, graph.account, graph.cocoon)
+                setCocoonBackgrounds(choices.cocoonTopFile, choices.cocoonBottomFile, token, graph.account, graph.cocoon, cocoonInstalled)
             }
         } catch (e: CancellationException) {
             throw e
@@ -624,6 +639,7 @@ class SetupModel(private val graph: Graph) : ViewModel() {
     /** Make a profile's choices the ones on the pages. */
     private fun use(row: ProfileRow, choices: AndroidChoices) {
         loaded = row
+        keepLoaded()
         ownStore = choices.storeApps.map { it.asCatalogApp() }
         links = choices.obtainiumLinks
         linkNote = null
@@ -634,9 +650,16 @@ class SetupModel(private val graph: Graph) : ViewModel() {
         saveState = SaveState.Idle
     }
 
+    /** Keep the profile in use on the device, so it is still the one in use
+     *  after Android closes bootible. */
+    private fun keepLoaded() {
+        graph.loadedProfile.save(loaded?.let { row -> row.saved?.let { KeptProfile(it, row.updatedAt) } })
+    }
+
     /** Stop using the loaded profile. The ticks stay; what was only in the profile goes. */
     fun dropProfile() {
         loaded = null
+        keepLoaded()
         ownStore = emptyList()
         links = emptyList()
         linkNote = null
@@ -740,6 +763,7 @@ class SetupModel(private val graph: Graph) : ViewModel() {
     /** The profile in use is this one now, and the list of saved profiles has it first. */
     private fun showSaved(row: ProfileRow) {
         loaded = row
+        keepLoaded()
         (profiles as? ProfilesState.Listed)?.let { listed ->
             profiles = ProfilesState.Listed(listOf(row) + listed.rows.filterNot { it.id == row.id })
         }
@@ -1135,6 +1159,24 @@ class SetupModel(private val graph: Graph) : ViewModel() {
             store = storeApps.size,
             obtainium = forObtainium.size,
         )
+    }
+
+    init {
+        // The profile in use when bootible was last open is in use again, with
+        // what was left of its Play Store list (its own apps are known only now).
+        val kept = graph.loadedProfile.load()
+        if (kept != null && graph.tokens.load() == null) {
+            graph.loadedProfile.save(null)
+        } else if (kept != null) {
+            val row = row(kept.profile, kept.updatedAt)
+            val choices = row.choices?.takeIf { row.usable }
+            if (choices != null) {
+                val left = graph.pendingStoreApps.load()
+                use(row, choices)
+                val chosen = chosenApps.map { it.id }.toSet()
+                keepPending(left.filter { id -> id in chosen && known(id)?.let { isStoreApp(it) && !has(it) } == true }.toSet())
+            }
+        }
     }
 
     /** `store` and `obtainium`: the chosen apps the Play Store and Obtainium

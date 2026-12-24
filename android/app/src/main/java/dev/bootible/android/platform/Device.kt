@@ -19,7 +19,9 @@ import dev.bootible.android.core.InstallPrompt
 import dev.bootible.android.core.InstallResult
 import dev.bootible.android.core.InstalledApps
 import dev.bootible.android.core.InstalledVersion
+import dev.bootible.android.core.KeptProfile
 import dev.bootible.android.core.KnownDownloads
+import dev.bootible.android.core.LoadedProfileStore
 import dev.bootible.android.core.ObtainiumOpener
 import dev.bootible.android.core.PendingStoreApps
 import dev.bootible.android.core.SettingsOpener
@@ -27,6 +29,8 @@ import dev.bootible.android.core.SettingsScreen
 import dev.bootible.android.core.SigningCheck
 import dev.bootible.android.core.Signers
 import dev.bootible.android.core.StoreOpener
+import dev.bootible.android.core.keptProfileText
+import dev.bootible.android.core.parseKeptProfile
 import dev.bootible.android.core.vendorOf
 import java.io.File
 import java.security.MessageDigest
@@ -153,6 +157,35 @@ class SavedStoreApps(context: Context) : PendingStoreApps {
 
     private companion object {
         const val KEY = "play-store-apps"
+    }
+}
+
+/** The profile in use, in bootible's own preferences. */
+class SavedLoadedProfile(context: Context) : LoadedProfileStore {
+    private val prefs = context.getSharedPreferences("setup", Context.MODE_PRIVATE)
+
+    override fun load(): KeptProfile? = prefs.getString(KEY, null)?.let(::parseKeptProfile)
+
+    override fun save(kept: KeptProfile?) {
+        val edit = prefs.edit()
+        if (kept == null) edit.remove(KEY) else edit.putString(KEY, keptProfileText(kept))
+        edit.apply()
+    }
+
+    private companion object {
+        const val KEY = "loaded-profile"
+    }
+}
+
+/** Bring an installed app to the front, as tapping its icon does. False when
+ *  it has nothing to open. */
+fun launchApp(context: Context, pkg: String): Boolean {
+    val intent = context.packageManager.getLaunchIntentForPackage(pkg) ?: return false
+    return try {
+        context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        true
+    } catch (ignored: ActivityNotFoundException) {
+        false
     }
 }
 
