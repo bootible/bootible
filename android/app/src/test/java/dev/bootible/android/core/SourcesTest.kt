@@ -165,6 +165,16 @@ class SourcesTest {
     }
 
     @Test
+    fun anAssetCarriesWhatTellsItFromALaterUpload() {
+        val json = """[{"tag_name":"nightly","assets":[
+          {"id":7,"name":"a.apk","browser_download_url":"https://x/a","updated_at":"2026-12-01T00:00:00Z"}
+        ]}]"""
+        val asset = parseGithubReleases(json).single().assets.single()
+        assertEquals("7 2026-12-01T00:00:00Z", asset.stamp)
+        assertEquals("7 2026-12-01T00:00:00Z", pickGithubAsset(parseGithubReleases(json), """\.apk$""")?.stamp)
+    }
+
+    @Test
     fun readsDownloadLinksFromTheExpandedAssetsPage() {
         val html = """<a href="/o/r/releases/download/v1/app%201.apk">x</a><a href="/o/r/archive/v1.zip">src</a>"""
         assertEquals(

@@ -28,6 +28,8 @@ class InstallerTest {
         var installResult: InstallResult = InstallResult.Success
         val installedFiles = mutableListOf<String>()
         val downloads = mutableListOf<String>()
+        /** The downloads read so far: the version code by app and exact file. */
+        val read = mutableMapOf<Pair<String, String>, Long>()
 
         fun runner() = InstallRunner(
             installed = { installed[it] },
@@ -41,6 +43,13 @@ class InstallerTest {
                 installedFiles += pkg
                 if (installResult == InstallResult.Success) installed[pkg] = InstalledVersion(200, "2.0.0")
                 installResult
+            },
+            known = object : KnownDownloads {
+                override fun codeOf(pkg: String, file: String) = read[pkg to file]
+
+                override fun remember(pkg: String, file: String, code: Long) {
+                    read[pkg to file] = code
+                }
             },
         )
     }
@@ -90,6 +99,65 @@ class InstallerTest {
         assertTrue(status is AppStatus.Skipped)
         assertEquals(1, f.downloads.size)
         assertTrue(f.installedFiles.isEmpty())
+    }
+
+    /** A release whose name can't be compared with the installed version. */
+    private fun named(tag: String, stamp: String?): (String) -> Resolution =
+        { Resolution.Found("https://x/$it.apk", versionName = tag, stamp = stamp) }
+
+    @Test
+    fun aDownloadAlreadyReadIsNotFetchedAgainToBeSkipped() = runTest {
+        val f = Fakes()
+        f.resolution = named("nightly", "7 2026-12-01")
+        f.installed["pkg.a"] = InstalledVersion(200, "2.0.0")
+        // The first run has to download it to learn what it is.
+        assertTrue(run(f, listOf(app("a", github))).final("a") is AppStatus.Skipped)
+        assertEquals(1, f.downloads.size)
+        // The second knows.
+        val again = run(f, listOf(app("a", github)))
+        assertEquals(AppStatus.Skipped("Already installed (version 2.0.0), the same or newer"), again.final("a"))
+        assertEquals(1, f.downloads.size)
+        assertEquals(listOf<AppStatus>(AppStatus.Checking), again.map { it.second }.dropLast(1))
+    }
+
+    @Test
+    fun anInstalledDownloadIsNotFetchedAgainOnTheNextRun() = runTest {
+        val f = Fakes()
+        f.resolution = named("nightly", "7 2026-12-01")
+        assertTrue(run(f, listOf(app("a", github))).final("a") is AppStatus.Installed)
+        assertTrue(run(f, listOf(app("a", github))).final("a") is AppStatus.Skipped)
+        assertEquals(1, f.downloads.size)
+    }
+
+    @Test
+    fun aLaterUploadUnderTheSameNameIsDownloaded() = runTest {
+        val f = Fakes()
+        f.resolution = named("nightly", "7 2026-12-01")
+        f.installed["pkg.a"] = InstalledVersion(200, "2.0.0")
+        run(f, listOf(app("a", github)))
+        f.resolution = named("nightly", "8 2026-12-02")
+        run(f, listOf(app("a", github)))
+        assertEquals(2, f.downloads.size)
+    }
+
+    @Test
+    fun aDownloadTheSourceCannotTellApartIsAlwaysRead() = runTest {
+        val f = Fakes()
+        f.resolution = named("nightly", null)
+        f.installed["pkg.a"] = InstalledVersion(200, "2.0.0")
+        run(f, listOf(app("a", github)))
+        run(f, listOf(app("a", github)))
+        assertEquals(2, f.downloads.size)
+    }
+
+    @Test
+    fun anAppRemovedSinceIsInstalledAgain() = runTest {
+        val f = Fakes()
+        f.resolution = named("nightly", "7 2026-12-01")
+        run(f, listOf(app("a", github)))
+        f.installed.remove("pkg.a")
+        assertTrue(run(f, listOf(app("a", github))).final("a") is AppStatus.Installed)
+        assertEquals(2, f.downloads.size)
     }
 
     @Test
