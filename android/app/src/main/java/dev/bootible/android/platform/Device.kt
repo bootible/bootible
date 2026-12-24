@@ -15,6 +15,7 @@ import android.view.Display
 import dev.bootible.android.core.AppInstaller
 import dev.bootible.android.core.Catalog
 import dev.bootible.android.core.DeviceFacts
+import dev.bootible.android.core.InstallPrompt
 import dev.bootible.android.core.InstallResult
 import dev.bootible.android.core.InstalledApps
 import dev.bootible.android.core.InstalledVersion
@@ -158,11 +159,48 @@ class SavedStoreApps(context: Context) : PendingStoreApps {
 object InstallResults {
     private val waiting = ConcurrentHashMap<Int, CompletableDeferred<Intent>>()
 
+    /** The session Android is asking the person about, with its confirm screen. */
+    @Volatile
+    private var asking: Pair<Int, Intent>? = null
+
     fun register(sessionId: Int): CompletableDeferred<Intent> =
         CompletableDeferred<Intent>().also { waiting[sessionId] = it }
 
     fun complete(sessionId: Int, intent: Intent) {
+        if (asking?.first == sessionId) asking = null
         waiting.remove(sessionId)?.complete(intent)
+    }
+
+    /** Android is asking about a session bootible is waiting on. */
+    fun asked(sessionId: Int, confirm: Intent) {
+        if (waiting.containsKey(sessionId)) asking = sessionId to confirm
+    }
+
+    fun asking(): Pair<Int, Intent>? = asking
+}
+
+/** Android's prompt for the session being installed: shown again, or given up. */
+class SessionPrompt(private val context: Context) : InstallPrompt {
+    override fun waiting(): Boolean = InstallResults.asking() != null
+
+    override fun askAgain() {
+        val (_, confirm) = InstallResults.asking() ?: return
+        try {
+            context.startActivity(Intent(confirm).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (ignored: ActivityNotFoundException) {
+            // No prompt to show: Skip this app is still there.
+        }
+    }
+
+    override fun skip() {
+        val (sessionId, _) = InstallResults.asking() ?: return
+        val cancelled = Intent().putExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE_ABORTED)
+        InstallResults.complete(sessionId, cancelled)
+        try {
+            context.packageManager.packageInstaller.abandonSession(sessionId)
+        } catch (ignored: SecurityException) {
+            // Already gone.
+        }
     }
 }
 
@@ -182,6 +220,7 @@ class InstallResultReceiver : BroadcastReceiver() {
                 InstallResults.complete(sessionId, intent)
                 return
             }
+            InstallResults.asked(sessionId, confirm)
             context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             return
         }
@@ -231,7 +270,14 @@ class SessionInstaller(private val context: Context, private val alwaysConfirm: 
             if (e is kotlinx.coroutines.CancellationException) throw e
             return InstallResult.Skip("bootible couldn't hand the app to Android (${e.message ?: e.javaClass.simpleName})")
         }
-        return statusToResult(result.await())
+        return try {
+            statusToResult(result.await())
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            // Stopped while Android was still asking: leave no session behind.
+            InstallResults.complete(sessionId, Intent())
+            installer.abandonSessionQuietly(sessionId)
+            throw e
+        }
     }
 
     private fun PackageInstaller.abandonSessionQuietly(id: Int) {

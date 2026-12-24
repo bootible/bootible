@@ -14,6 +14,7 @@ import dev.bootible.android.core.CocoonFolder
 import dev.bootible.android.core.DeviceFacts
 import dev.bootible.android.core.Downloader
 import dev.bootible.android.core.FileNames
+import dev.bootible.android.core.InstallPrompt
 import dev.bootible.android.core.InstallRunner
 import dev.bootible.android.core.InstalledApps
 import dev.bootible.android.core.ObtainiumOpener
@@ -37,6 +38,7 @@ import dev.bootible.android.platform.PackageSigning
 import dev.bootible.android.platform.PlayStoreOpener
 import dev.bootible.android.platform.SavedStoreApps
 import dev.bootible.android.platform.SessionInstaller
+import dev.bootible.android.platform.SessionPrompt
 import dev.bootible.android.platform.SystemInstallPermission
 import dev.bootible.android.platform.SystemSettingsOpener
 import dev.bootible.android.platform.readDeviceFacts
@@ -49,6 +51,8 @@ class Graph(
     val resolver: ApkResolver,
     val downloader: Downloader,
     val installer: AppInstaller,
+    /** Android's install prompt, for when it is closed with no answer. */
+    val prompt: InstallPrompt,
     val store: StoreOpener,
     val obtainium: ObtainiumOpener,
     /** The device's own settings screens, for what bootible can't change itself. */
@@ -124,6 +128,7 @@ object Bootible {
             // An app sold by its maker can come from the person's account.
             downloader = AccountDownloader(downloader, account, tokens::load, downloader),
             installer = SessionInstaller(context),
+            prompt = SessionPrompt(context),
             store = PlayStoreOpener(context),
             obtainium = ObtainiumLinkOpener(context),
             settings = SystemSettingsOpener(context),

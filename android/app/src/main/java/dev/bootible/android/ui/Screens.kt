@@ -946,12 +946,32 @@ private fun ColumnScope.ProgressScreen(model: SetupModel, compact: Boolean) {
     } else {
         StatusList(model, Modifier.weight(1f).padding(top = 12.dp).testTag("status-list"))
     }
+    val closedFor = model.promptClosedFor.takeIf { running }
+    if (closedFor != null) {
+        Text(
+            "Android's install prompt for $closedFor was closed with no answer.",
+            color = t.ink,
+            fontSize = 13.sp,
+            modifier = Modifier
+                .padding(top = 12.dp)
+                .testTag("prompt-closed")
+                .semantics { liveRegion = LiveRegionMode.Polite },
+        )
+    }
     Row(
         Modifier.fillMaxWidth().padding(top = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (running) {
+            if (closedFor != null) {
+                val ask = remember { FocusRequester() }
+                PrimaryButton("Ask again", "prompt-ask-again", modifier = Modifier.focusRequester(ask)) {
+                    model.askAgain()
+                }
+                SecondaryButton("Skip this app", "prompt-skip") { model.skipPrompt() }
+                LaunchedEffect(Unit) { runCatching { ask.requestFocus() } }
+            }
             SecondaryButton("Stop", "stop") { model.stop() }
         } else {
             val first = remember { FocusRequester() }

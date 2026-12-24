@@ -15,6 +15,7 @@ import dev.bootible.android.core.CocoonFolder
 import dev.bootible.android.core.DeviceFacts
 import dev.bootible.android.core.Fetched
 import dev.bootible.android.core.Download
+import dev.bootible.android.core.InstallPrompt
 import dev.bootible.android.core.InstallResult
 import dev.bootible.android.core.InstalledVersion
 import dev.bootible.android.core.KeptFile
@@ -35,6 +36,7 @@ import dev.bootible.android.platform.InstallPermission
 import dev.bootible.android.ui.SetupModel
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import org.junit.rules.ExternalResource
 
@@ -96,6 +98,20 @@ class FakeWorld(
     val notApps = mutableSetOf<String>()
     /** The addresses of the files that were installed from. */
     val installedFrom = mutableListOf<String>()
+    /** Every install waits on Android's prompt until it has an answer, as a
+     *  prompt the person closed without answering does. */
+    @Volatile
+    var promptStaysOpen = false
+    @Volatile
+    private var openPrompt: CompletableDeferred<InstallResult>? = null
+    /** How often bootible showed the prompt again. */
+    @Volatile
+    var askedAgain = 0
+
+    /** The person says yes to Android's prompt. */
+    fun answerPrompt() {
+        openPrompt?.complete(InstallResult.Success)
+    }
     /** Everywhere the account is signed in. */
     @Volatile
     var signIns: Fetched<List<SignInRow>> = Fetched.Ok(emptyList())
@@ -136,9 +152,32 @@ class FakeWorld(
             },
             installer = { file, pkg ->
                 installedFrom += file.readText()
-                delay(150)
-                installed[pkg] = InstalledVersion(1, "1.0.0")
-                InstallResult.Success
+                val answer = if (promptStaysOpen) {
+                    val asked = CompletableDeferred<InstallResult>().also { openPrompt = it }
+                    try {
+                        asked.await()
+                    } finally {
+                        openPrompt = null
+                    }
+                } else {
+                    InstallResult.Success
+                }
+                if (answer == InstallResult.Success) {
+                    delay(150)
+                    installed[pkg] = InstalledVersion(1, "1.0.0")
+                }
+                answer
+            },
+            prompt = object : InstallPrompt {
+                override fun waiting() = openPrompt != null
+
+                override fun askAgain() {
+                    askedAgain++
+                }
+
+                override fun skip() {
+                    openPrompt?.complete(InstallResult.Skip("Not installed: the install was cancelled"))
+                }
             },
             store = { pkg ->
                 if (hasPlayStore) opened += pkg
