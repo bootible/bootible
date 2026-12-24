@@ -99,6 +99,30 @@ class AccountApksTest {
     }
 
     @Test
+    fun tellsAKeptApkFromOneSentLaterWithoutFetchingIt() = runTest {
+        val server = Server()
+        val stamp = downloader(server, Files()).stampOf(address)
+        assertEquals(stamp, downloader(server, Files()).stampOf(address))
+        assertTrue(stamp!!.startsWith("${plain.size} "))
+        // The key is not written into what is remembered.
+        assertFalse(stamp.contains(key))
+        assertTrue(server.chunksAsked.isEmpty())
+
+        val otherKey = downloader(server, Files(), signedIn("ab".repeat(32))).stampOf(address)
+        assertFalse(stamp == otherKey)
+        val otherSize = downloader(Server(kept = Fetched.Ok(listOf(KeptFile(id, 9)))), Files()).stampOf(address)
+        assertFalse(stamp == otherSize)
+    }
+
+    @Test
+    fun cannotTellAKeptApkApartWhenItCannotBeAskedAbout() = runTest {
+        assertEquals(null, downloader(Server(), Files(), account = null).stampOf(address))
+        assertEquals(null, downloader(Server(kept = Fetched.Failed), Files()).stampOf(address))
+        assertEquals(null, downloader(Server(kept = Fetched.Ok(emptyList())), Files()).stampOf(address))
+        assertEquals(null, downloader(Server(), Files()).stampOf("https://example.invalid/app.apk"))
+    }
+
+    @Test
     fun handsEveryOtherAddressToTheWeb() = runTest {
         val server = Server()
         val got = downloader(server, Files()).download("https://example.invalid/app.apk", pkg) { }

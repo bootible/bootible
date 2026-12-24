@@ -240,6 +240,16 @@ class SourcesTest {
     }
 
     @Test
+    fun aServersHeadersTellAFileFromALaterOne() {
+        assertEquals("\"abc123\"", headStamp(" \"abc123\" ", "Tue, 01 Dec 2026 00:00:00 GMT", 10))
+        assertEquals("Tue, 01 Dec 2026 00:00:00 GMT 10", headStamp(null, "Tue, 01 Dec 2026 00:00:00 GMT", 10))
+        assertEquals("Tue, 01 Dec 2026 00:00:00 GMT", headStamp("", "Tue, 01 Dec 2026 00:00:00 GMT", -1))
+        // A size alone is the same for many files, so it tells nothing.
+        assertEquals(null, headStamp(null, null, 10))
+        assertEquals(null, headStamp(null, " ", null))
+    }
+
+    @Test
     fun returnsNothingForAnUnknownPage() {
         assertEquals(emptyList<String>(), vendorApkCandidates("https://example.org/", "x"))
     }

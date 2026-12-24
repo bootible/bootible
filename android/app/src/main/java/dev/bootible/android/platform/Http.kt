@@ -14,6 +14,7 @@ import dev.bootible.android.core.GithubRelease
 import dev.bootible.android.core.Resolution
 import dev.bootible.android.core.Source
 import dev.bootible.android.core.fdroidBuild
+import dev.bootible.android.core.headStamp
 import dev.bootible.android.core.parseGithubAssetLinks
 import dev.bootible.android.core.parseGithubFeedTags
 import dev.bootible.android.core.parseGithubReleases
@@ -138,20 +139,26 @@ class HttpApkResolver(
         val page = fetch(pageUrl)
         val html = page.text ?: return Resolution.Unavailable("$pageUrl answered ${page.status}")
         for (url in vendorApkCandidates(pageUrl, html, pkg, abis)) {
-            if (reachable(url)) return Resolution.Found(url)
+            head(url)?.let { return it }
         }
         return Resolution.Unavailable("No download found on $pageUrl")
     }
 
-    private fun fixed(url: String): Resolution =
-        if (reachable(url)) Resolution.Found(url) else Resolution.Unavailable("$url isn't answering")
+    private fun fixed(url: String): Resolution = head(url) ?: Resolution.Unavailable("$url isn't answering")
 
-    private fun reachable(url: String): Boolean {
+    /** The file at `url` when the server answers for it, with what its headers
+     *  tell it from a later one there. Null when it isn't answering. */
+    private fun head(url: String): Resolution.Found? {
         val head = open(url, method = "HEAD")
         return try {
-            head.responseCode in 200..299
+            if (head.responseCode !in 200..299) {
+                null
+            } else {
+                val stamp = headStamp(head.getHeaderField("ETag"), head.getHeaderField("Last-Modified"), head.contentLengthLong)
+                Resolution.Found(url, stamp = stamp)
+            }
         } catch (ignored: IOException) {
-            false
+            null
         } finally {
             head.disconnect()
         }

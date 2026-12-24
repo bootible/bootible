@@ -29,6 +29,17 @@ data class GithubRelease(
 
 data class AssetHit(val tag: String, val name: String, val url: String, val stamp: String? = null)
 
+/**
+ * What a server's headers tell one file at an address from a later one there:
+ * its ETag, else when it last changed with its size. Null when the server says
+ * neither, so the file is read every time.
+ */
+fun headStamp(etag: String?, lastModified: String?, length: Long?): String? {
+    etag?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
+    val changed = lastModified?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    return listOfNotNull(changed, length?.takeIf { it >= 0 }?.toString()).joinToString(" ")
+}
+
 /** The build taken when no build fits the device: the one most handhelds run. */
 const val DEFAULT_ABI = "arm64-v8a"
 

@@ -2,6 +2,7 @@ package dev.bootible.android.core
 
 import java.io.File
 import java.io.IOException
+import java.security.MessageDigest
 
 /**
  * The APKs a person keeps in their bootible account (EmuDeck, ES-DE: sold by
@@ -53,6 +54,22 @@ class AccountDownloader(
     private val account: () -> AccountToken?,
     private val files: ApkFiles,
 ) : Downloader {
+    /**
+     * A kept file's key comes from its contents (packages/core/src/account-files.ts),
+     * so a file sent again under the same id has the same key only when it is the
+     * same file. The stamp is a digest of the key: the key itself is not kept.
+     * Null when this device can't tell: signed out, no key, or no answer.
+     */
+    override suspend fun stampOf(address: String): String? {
+        if (!address.startsWith(ACCOUNT_FILE)) return web.stampOf(address)
+        val id = address.removePrefix(ACCOUNT_FILE)
+        val token = account() ?: return null
+        val key = token.files[id]?.key ?: return null
+        val held = (api.files(token.token) as? Fetched.Ok)?.value?.firstOrNull { it.id == id } ?: return null
+        val mark = MessageDigest.getInstance("SHA-256").digest("bootible-kept-file|$key".toByteArray())
+        return "${held.size} " + mark.take(8).joinToString("") { "%02x".format(it) }
+    }
+
     override suspend fun download(url: String, pkg: String, onProgress: (Float?) -> Unit): Download {
         if (!url.startsWith(ACCOUNT_FILE)) return web.download(url, pkg, onProgress)
         val id = url.removePrefix(ACCOUNT_FILE)
