@@ -9,6 +9,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
@@ -360,6 +361,15 @@ class MainScreenTest {
         compose.onNodeWithTag("obtainium-handover").assertDoesNotExist()
         // With the setting off bootible installs Shizuku itself.
         compose.onNodeWithTag("status-word:shizuku").assertTextContains("Installed")
+    }
+
+    @Test
+    fun theNotesAboveThePlayStoreAppsScrollWithThem() {
+        choose("chrome")
+        compose.onNodeWithTag("install").performClick()
+        waitForText("progress-title", "Finish in the Play Store")
+        compose.onNode(hasTestTag("store-note") and hasAnyAncestor(hasTestTag("store-list"))).assertExists()
+        compose.onNode(hasTestTag("store-count") and hasAnyAncestor(hasTestTag("store-list"))).assertDoesNotExist()
     }
 
     @Test

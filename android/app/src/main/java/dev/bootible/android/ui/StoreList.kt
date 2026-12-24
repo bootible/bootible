@@ -81,17 +81,6 @@ fun ColumnScope.StoreScreen(model: SetupModel, compact: Boolean) {
         modifier = Modifier.testTag("progress-title"),
     )
     StoreCount(model, "store-count")
-    ObtainiumHandover(model)
-    SettingsStepPanel(model)
-    if (left.isNotEmpty()) {
-        Text(
-            "Sign in to the Play Store on this device first. Install opens the app's page: tap Install there, " +
-                "then come back here. Do them in any order, and skip any you don't want.",
-            color = t.dim,
-            fontSize = 13.sp,
-            modifier = Modifier.padding(top = 8.dp).testTag("store-note"),
-        )
-    }
     model.storeProblem?.let {
         Text(
             it,
@@ -119,6 +108,24 @@ fun ColumnScope.StoreScreen(model: SetupModel, compact: Boolean) {
             modifier = Modifier.weight(1f).fillMaxWidth().padding(top = 12.dp).testTag("store-list"),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
+            // The notes scroll away with the rows: fixed above them they took most
+            // of a small screen and left the list a strip to scroll in.
+            item(key = "notes") {
+                Column(Modifier.fillMaxWidth()) {
+                    ObtainiumHandover(model)
+                    SettingsStepPanel(model)
+                    if (left.isNotEmpty()) {
+                        Text(
+                            "Sign in to the Play Store on this device first. Install opens the app's page: " +
+                                "tap Install there, then come back here. Do them in any order, and skip any " +
+                                "you don't want.",
+                            color = t.dim,
+                            fontSize = 13.sp,
+                            modifier = Modifier.padding(top = 8.dp).testTag("store-note"),
+                        )
+                    }
+                }
+            }
             if (byBootible > 0) {
                 item(key = "by-bootible") { ByBootibleRow(byBootible) }
             }
@@ -153,7 +160,8 @@ fun ColumnScope.StoreScreen(model: SetupModel, compact: Boolean) {
         // A row exists only once the list is laid out and it is on screen.
         snapshotFlow { rows.layoutInfo.totalItemsCount }.first { it > 0 }
         if (rows.layoutInfo.visibleItemsInfo.none { it.key == "store:$nextId" }) {
-            val above = if (byBootible > 0) 1 else 0
+            // The notes, then the line for what bootible installed.
+            val above = if (byBootible > 0) 2 else 1
             rows.scrollToItem(above + model.storeApps.indexOfFirst { it.id == nextId })
         }
         runCatching { next.requestFocus() }
