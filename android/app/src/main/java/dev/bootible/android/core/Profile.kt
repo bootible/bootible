@@ -73,6 +73,39 @@ fun parseSavedProfile(text: String): SavedProfile? {
     return SavedProfile(body.id, body.name, body.deviceId, body.version, ui ?: JsonObject(emptyMap()))
 }
 
+/** The profile in use and when it last changed, kept on the device so it is
+ *  still the one in use after Android closes bootible. */
+data class KeptProfile(val profile: SavedProfile, val updatedAt: Long)
+
+/** Where the device keeps the profile in use. */
+interface LoadedProfileStore {
+    fun load(): KeptProfile?
+
+    /** Null forgets it. */
+    fun save(kept: KeptProfile?)
+}
+
+@Serializable
+private data class KeptBody(
+    val id: String,
+    val name: String,
+    @SerialName("device_id") val deviceId: String? = null,
+    val version: Int = 1,
+    val ui: JsonObject = JsonObject(emptyMap()),
+    @SerialName("updated_at") val updatedAt: Long = 0,
+)
+
+/** A kept profile as the device writes it down. */
+fun keptProfileText(kept: KeptProfile): String = profileJson.encodeToString(
+    KeptBody.serializer(),
+    KeptBody(kept.profile.id, kept.profile.name, kept.profile.deviceId, kept.profile.version, kept.profile.ui, kept.updatedAt),
+)
+
+/** Null when the text is not a kept profile. */
+fun parseKeptProfile(text: String): KeptProfile? =
+    runCatching { profileJson.decodeFromString(KeptBody.serializer(), text) }.getOrNull()
+        ?.let { KeptProfile(SavedProfile(it.id, it.name, it.deviceId, it.version, it.ui), it.updatedAt) }
+
 /** Whether this app can use a profile, from the device it was made for. */
 sealed interface ProfileFit {
     /** Made for this device, or for this kind when the device is not one bootible knows. */

@@ -156,6 +156,14 @@ class CocoonTest {
     }
 
     @Test
+    fun offersToOpenCocoonWhenItIsInstalledAndNotSetUp() = runTest {
+        assertEquals(
+            Backgrounds.Skipped(BACKGROUNDS_SET_UP_COCOON, BackgroundsFix.OpenCocoon),
+            setCocoonBackgrounds(top, bottom, both, Server(), Folder(themes = false), cocoonInstalled = true),
+        )
+    }
+
+    @Test
     fun offersAScanWhenThePhoneNeverSentAPicturesKey() = runTest {
         val scan = Backgrounds.Skipped(BACKGROUNDS_NO_KEY, BackgroundsFix.ScanForFiles)
         assertEquals(scan, setCocoonBackgrounds(top, bottom, AccountToken("tok"), Server(), Folder()))

@@ -18,6 +18,7 @@ import dev.bootible.android.core.InstallPrompt
 import dev.bootible.android.core.InstallRunner
 import dev.bootible.android.core.InstalledApps
 import dev.bootible.android.core.KnownDownloads
+import dev.bootible.android.core.LoadedProfileStore
 import dev.bootible.android.core.ObtainiumOpener
 import dev.bootible.android.core.PendingStoreApps
 import dev.bootible.android.core.SelfUpdater
@@ -38,11 +39,13 @@ import dev.bootible.android.platform.PackageManagerApps
 import dev.bootible.android.platform.PackageSigning
 import dev.bootible.android.platform.PlayStoreOpener
 import dev.bootible.android.platform.SavedKnownDownloads
+import dev.bootible.android.platform.SavedLoadedProfile
 import dev.bootible.android.platform.SavedStoreApps
 import dev.bootible.android.platform.SessionInstaller
 import dev.bootible.android.platform.SessionPrompt
 import dev.bootible.android.platform.SystemInstallPermission
 import dev.bootible.android.platform.SystemSettingsOpener
+import dev.bootible.android.platform.launchApp
 import dev.bootible.android.platform.readDeviceFacts
 
 /** Everything the screens need from the device and the network, in one place so
@@ -61,6 +64,10 @@ class Graph(
     val settings: SettingsOpener,
     val permission: InstallPermission,
     val pendingStoreApps: PendingStoreApps,
+    /** The profile in use, kept for the next time bootible starts. */
+    val loadedProfile: LoadedProfileStore,
+    /** Bring an installed app to the front, by its package. False when it can't be. */
+    val openApp: (String) -> Boolean,
     val deviceFacts: () -> DeviceFacts,
     /** The bootible account server, and where this device keeps its sign-in. */
     val account: AccountApi,
@@ -138,6 +145,8 @@ object Bootible {
             settings = SystemSettingsOpener(context),
             permission = SystemInstallPermission(context),
             pendingStoreApps = SavedStoreApps(context),
+            loadedProfile = SavedLoadedProfile(context),
+            openApp = { pkg -> launchApp(context, pkg) },
             deviceFacts = { readDeviceFacts(context, catalog, installed) },
             account = account,
             tokens = tokens,

@@ -33,7 +33,7 @@ interface CocoonFolder {
 }
 
 /** What the person can do about a skipped step. */
-enum class BackgroundsFix { AllowFiles, ScanForFiles }
+enum class BackgroundsFix { AllowFiles, ScanForFiles, OpenCocoon }
 
 /** How setting the backgrounds went. */
 sealed interface Backgrounds {
@@ -59,6 +59,10 @@ const val BACKGROUNDS_NOT_ALLOWED =
 const val BACKGROUNDS_NO_COCOON =
     "Cocoon isn't set up on this device yet. If Obtainium is still installing it, wait for that. " +
         "Then open Cocoon once and finish its setup, and try again."
+const val BACKGROUNDS_SET_UP_COCOON =
+    "Cocoon hasn't been set up on this device yet. Open Cocoon and finish its setup, then come back here."
+const val BACKGROUNDS_OPEN_COCOON_YOURSELF =
+    "Cocoon couldn't be opened from here. Open it from the home screen and finish its setup, then try again."
 const val BACKGROUNDS_NO_KEY =
     "Your phone hasn't sent this device your saved pictures. Scan to get your files, then say yes on your phone."
 const val BACKGROUNDS_NOT_KEPT =
@@ -129,6 +133,8 @@ private suspend fun readFile(api: AccountApi, token: String, file: KeptFile, key
 /**
  * Set Cocoon's backgrounds from the account's kept pictures. `topId` and
  * `bottomId` are the pictures' ids in the account; "" for a screen with none.
+ * `cocoonInstalled`: Cocoon is on the device, so a missing folder means it has
+ * only to be opened and set up.
  */
 suspend fun setCocoonBackgrounds(
     topId: String,
@@ -136,13 +142,20 @@ suspend fun setCocoonBackgrounds(
     account: AccountToken,
     api: AccountApi,
     folder: CocoonFolder,
+    cocoonInstalled: Boolean = false,
 ): Backgrounds {
     when (folder.allowed()) {
         null -> return Backgrounds.Skipped(BACKGROUNDS_OLD_ANDROID)
         false -> return Backgrounds.Skipped(BACKGROUNDS_NOT_ALLOWED, BackgroundsFix.AllowFiles)
         true -> Unit
     }
-    if (!folder.themesExist()) return Backgrounds.Skipped(BACKGROUNDS_NO_COCOON)
+    if (!folder.themesExist()) {
+        return if (cocoonInstalled) {
+            Backgrounds.Skipped(BACKGROUNDS_SET_UP_COCOON, BackgroundsFix.OpenCocoon)
+        } else {
+            Backgrounds.Skipped(BACKGROUNDS_NO_COCOON)
+        }
+    }
     val marker = cocoonMarker(topId, bottomId)
     if (folder.marker() == marker) return Backgrounds.Done(BACKGROUNDS_ALREADY)
 

@@ -261,4 +261,20 @@ class ProfileTest {
             suggestNames(null, "AYN Thor", listOf("AYN Thor", "AYN Thor (2)"), "23 Dec").first(),
         )
     }
+
+    @Test
+    fun aKeptProfileReadsBackAsItWasWritten() {
+        val ui = Json.parseToJsonElement("""{"apps": ["obtainium"], "somethingNewer": {"a": 1}}""") as JsonObject
+        val kept = KeptProfile(SavedProfile("p-1", "Thor main", "ayn-thor", 7, ui), 1_700_000_000_000)
+        assertEquals(kept, parseKeptProfile(keptProfileText(kept)))
+        val noDevice = KeptProfile(SavedProfile("p-2", "No device", null, 1, JsonObject(emptyMap())), 0)
+        assertEquals(noDevice, parseKeptProfile(keptProfileText(noDevice)))
+    }
+
+    @Test
+    fun textThatIsNotAKeptProfileIsNone() {
+        assertNull(parseKeptProfile(""))
+        assertNull(parseKeptProfile("not json"))
+        assertNull(parseKeptProfile("""{"name": "no id"}"""))
+    }
 }

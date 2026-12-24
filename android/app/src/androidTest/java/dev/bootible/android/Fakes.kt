@@ -19,8 +19,10 @@ import dev.bootible.android.core.InstallPrompt
 import dev.bootible.android.core.InstallResult
 import dev.bootible.android.core.InstalledVersion
 import dev.bootible.android.core.KeptFile
+import dev.bootible.android.core.KeptProfile
 import dev.bootible.android.core.LinkAnswer
 import dev.bootible.android.core.LinkStart
+import dev.bootible.android.core.LoadedProfileStore
 import dev.bootible.android.core.PendingStoreApps
 import dev.bootible.android.core.ProfileSave
 import dev.bootible.android.core.ProfileSummary
@@ -67,6 +69,11 @@ class FakeWorld(
     val settingsOpened = mutableListOf<SettingsScreen>()
     /** The Play Store list kept from before bootible started. */
     var pending = emptySet<String>()
+    /** The profile in use when bootible was last open, and what it keeps now. */
+    @Volatile
+    var loadedProfile: KeptProfile? = null
+    /** The apps bootible brought to the front, by package. */
+    val appsOpened = mutableListOf<String>()
 
     /** The account server: what it says to a start, and to each ask after it. */
     @Volatile
@@ -195,6 +202,13 @@ class FakeWorld(
                     pending = ids
                 }
             },
+            loadedProfile = object : LoadedProfileStore {
+                override fun load() = loadedProfile
+                override fun save(kept: KeptProfile?) {
+                    loadedProfile = kept
+                }
+            },
+            openApp = { pkg -> appsOpened.add(pkg) },
             deviceFacts = { facts },
             account = object : AccountApi {
                 override suspend fun startLink(device: String): StartAnswer {

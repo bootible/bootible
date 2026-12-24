@@ -66,6 +66,19 @@ class FinishTest {
     }
 
     @Test
+    fun theNoteSaysWhyTheListIsLongerThanWhatIsLeftToInstall() {
+        val note = obtainiumNote(listed = 26, toInstall = 25)
+        assertTrue(note.startsWith("Give Obtainium its list of 26 apps: the 25 left for it to install, and 1 more for it to keep up to date."))
+        assertTrue(note.endsWith("Obtainium installs them and keeps them up to date."))
+    }
+
+    @Test
+    fun theNoteGivesOneNumberWhenThereIsOnlyOne() {
+        assertTrue(obtainiumNote(listed = 3, toInstall = 3).startsWith("Give Obtainium its list of 3 apps. Tap Continue there"))
+        assertTrue(obtainiumNote(listed = 2, toInstall = 0).startsWith("Give Obtainium its list of 2 apps. Tap Continue there"))
+    }
+
+    @Test
     fun withOnlyTheirOwnProjectsObtainiumIsDoneOnceGivenTheList() {
         assertFalse(obtainiumStepDone(leftForIt = 0, installed = 0, opened = false))
         assertTrue(obtainiumStepDone(leftForIt = 0, installed = 0, opened = true))
