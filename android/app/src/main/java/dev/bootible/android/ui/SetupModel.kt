@@ -153,6 +153,9 @@ data class Leftover(val key: String, val name: String, val reason: String)
 /** How often to look for a Play Store app that has finished installing. */
 private const val STORE_CHECK_EVERY_MS = 2_000L
 
+/** Android's answer reaches bootible a moment after its install prompt goes. */
+private const val PROMPT_ANSWER_MS = 1_500L
+
 /** The screens' state: which apps are chosen, and how each install is going. */
 class SetupModel(private val graph: Graph) : ViewModel() {
     val catalog = graph.catalog
@@ -198,6 +201,13 @@ class SetupModel(private val graph: Graph) : ViewModel() {
         private set
     var storeProblem by mutableStateOf<String?>(null)
         private set
+
+    /** The app whose install prompt Android took away with no answer (a tap
+     *  beside it, Back): bootible would wait on it for good, so it offers the
+     *  prompt again or to skip the app. Null when there is none. */
+    var promptClosedFor by mutableStateOf<String?>(null)
+        private set
+    private var promptWatch: Job? = null
 
     /** Obtainium's one setting: it is handed the chosen apps it can follow. */
     var seedObtainium by mutableStateOf(true)
@@ -947,11 +957,32 @@ class SetupModel(private val graph: Graph) : ViewModel() {
                 delay(STORE_CHECK_EVERY_MS)
             }
         }
+        promptWatch?.cancel()
+        promptWatch = viewModelScope.launch {
+            delay(PROMPT_ANSWER_MS)
+            if (!graph.prompt.waiting()) return@launch
+            // Only for an app of a run: bootible's own update is offered again from its bar.
+            val app = runOrder.firstOrNull { statuses[it.id] == AppStatus.Installing }
+            if (phase == Phase.Running && app != null) promptClosedFor = app.name
+        }
     }
 
     fun paused() {
         storeWatch?.cancel()
         storeWatch = null
+        promptWatch?.cancel()
+        promptWatch = null
+        promptClosedFor = null
+    }
+
+    /** Show Android's install prompt again. It covers bootible, which takes the
+     *  offer away until bootible is back in front. */
+    fun askAgain() = graph.prompt.askAgain()
+
+    /** Leave the app whose prompt was closed, and carry on with the rest. */
+    fun skipPrompt() {
+        promptClosedFor = null
+        graph.prompt.skip()
     }
 
     /** Open one app's Play Store page: only ever from its own Install button. */
@@ -1028,6 +1059,7 @@ class SetupModel(private val graph: Graph) : ViewModel() {
                 graph.runner().run(jobs, facts.abis, brought = brought) { id, status ->
                     // A late progress report after Stop must not undo the skip.
                     if (phase == Phase.Running) statuses[id] = status
+                    if (status.finished) promptClosedFor = null
                 }
             }
             if (pictures != null || azaharWanted) {
@@ -1042,6 +1074,7 @@ class SetupModel(private val graph: Graph) : ViewModel() {
         if (phase != Phase.Running) return
         job?.cancel()
         job = null
+        promptClosedFor = null
         for (app in runOrder) {
             if (statuses[app.id]?.finished != true) statuses[app.id] = AppStatus.Skipped("Stopped before it finished")
         }

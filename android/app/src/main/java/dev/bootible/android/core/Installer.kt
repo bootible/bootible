@@ -80,6 +80,22 @@ fun interface AppInstaller {
     suspend fun install(file: File, pkg: String): InstallResult
 }
 
+/**
+ * Android's own prompt for the app being installed. Closing it without an
+ * answer (a tap beside it, Back) tells bootible nothing, so the install would
+ * wait for good: the person is offered the prompt again, or to skip the app.
+ */
+interface InstallPrompt {
+    /** Android asked the person and has had no answer. */
+    fun waiting(): Boolean
+
+    /** Show Android's prompt again. */
+    fun askAgain()
+
+    /** Give up on this app: its install ends as one the person cancelled. */
+    fun skip()
+}
+
 fun interface FileNames {
     /** The name a file the person chose shows under, when the app holding it says. */
     fun nameOf(address: String): String?

@@ -9,6 +9,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
@@ -18,6 +19,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.pressKey
+import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.bootible.android.core.InstalledVersion
@@ -233,6 +235,63 @@ class MainScreenTest {
         compose.onNodeWithTag("summary").assertTextContains("1 installed · 1 skipped · 0 failed", substring = true)
     }
 
+    /** Android's install prompt covers bootible, then goes away. */
+    private fun promptCoversBootible() = compose.activityRule.scenario.moveToState(Lifecycle.State.STARTED)
+
+    private fun promptGoes() = compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+
+    @Test
+    fun anInstallPromptClosedWithNoAnswerIsOfferedAgainOrSkipped() {
+        world.promptStaysOpen = true
+        compose.onNodeWithTag("install").performClick()
+        waitForText("status-word:obtainium", "Installing")
+        compose.onNodeWithTag("prompt-closed").assertDoesNotExist()
+
+        promptCoversBootible()
+        promptGoes()
+        waitForText("prompt-closed", "Obtainium")
+        compose.onNodeWithTag("stop").assertExists()
+
+        compose.onNodeWithTag("prompt-ask-again").performClick()
+        compose.waitForIdle()
+        assertEquals(1, world.askedAgain)
+
+        compose.onNodeWithTag("prompt-skip").performClick()
+        waitForText("summary", "0 to go")
+        compose.onNodeWithTag("status-word:obtainium").assertTextContains("Skipped")
+        compose.onNode(hasText("Not installed: the install was cancelled", substring = true)).assertExists()
+        compose.onNodeWithTag("prompt-closed").assertDoesNotExist()
+    }
+
+    @Test
+    fun anAnsweredInstallPromptOffersNothing() {
+        world.promptStaysOpen = true
+        compose.onNodeWithTag("install").performClick()
+        waitForText("status-word:obtainium", "Installing")
+
+        promptCoversBootible()
+        world.answerPrompt()
+        promptGoes()
+        waitForText("summary", "0 to go")
+        compose.onNodeWithTag("status-word:obtainium").assertTextContains("Installed")
+        compose.onNodeWithTag("prompt-closed").assertDoesNotExist()
+    }
+
+    @Test
+    fun stoppingWhileAPromptIsClosedTakesTheOfferAway() {
+        world.promptStaysOpen = true
+        compose.onNodeWithTag("install").performClick()
+        waitForText("status-word:obtainium", "Installing")
+        promptCoversBootible()
+        promptGoes()
+        waitForText("prompt-closed", "Obtainium")
+
+        compose.onNodeWithTag("stop").performClick()
+        compose.onNodeWithTag("progress-title").assertTextContains("Finished")
+        compose.onNodeWithTag("prompt-closed").assertDoesNotExist()
+        compose.onNodeWithTag("status-word:obtainium").assertTextContains("Skipped")
+    }
+
     private fun choose(id: String) {
         page(id)
         compose.onNodeWithTag("app-list").performScrollToKey("app:$id")
@@ -302,6 +361,15 @@ class MainScreenTest {
         compose.onNodeWithTag("obtainium-handover").assertDoesNotExist()
         // With the setting off bootible installs Shizuku itself.
         compose.onNodeWithTag("status-word:shizuku").assertTextContains("Installed")
+    }
+
+    @Test
+    fun theNotesAboveThePlayStoreAppsScrollWithThem() {
+        choose("chrome")
+        compose.onNodeWithTag("install").performClick()
+        waitForText("progress-title", "Finish in the Play Store")
+        compose.onNode(hasTestTag("store-note") and hasAnyAncestor(hasTestTag("store-list"))).assertExists()
+        compose.onNode(hasTestTag("store-count") and hasAnyAncestor(hasTestTag("store-list"))).assertDoesNotExist()
     }
 
     @Test
