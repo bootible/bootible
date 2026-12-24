@@ -39,19 +39,26 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.bootible.android.core.AppStatus
 import dev.bootible.android.core.CatalogApp
+import dev.bootible.android.core.FinishStep
+import dev.bootible.android.core.finishTitle
+import dev.bootible.android.core.nextFinishStep
+import dev.bootible.android.core.nextStepHasButton
 import kotlinx.coroutines.flow.first
 
 private val StoreRowShape = RoundedCornerShape(12.dp)
 
 /** What the screen is called: the job while there is one, then the result. */
-fun storeTitle(model: SetupModel): String =
-    if (model.storeLeft.isEmpty()) "Finished" else "Finish in the Play Store"
+fun storeTitle(model: SetupModel): String = finishTitle(model.finishSteps)
+
+/** How many of the Play Store's apps are on the device. */
+fun storeCount(model: SetupModel): String =
+    "${model.storeApps.size - model.storeLeft.size} of ${model.storeApps.size} installed"
 
 @Composable
 fun StoreCount(model: SetupModel, tag: String) {
     val t = LocalTokens.current
     Text(
-        "${model.storeApps.size - model.storeLeft.size} of ${model.storeApps.size} installed",
+        storeCount(model),
         color = t.ink,
         fontFamily = Mono,
         fontSize = 13.sp,
@@ -80,7 +87,8 @@ fun ColumnScope.StoreScreen(model: SetupModel, compact: Boolean) {
         fontWeight = FontWeight.ExtraBold,
         modifier = Modifier.testTag("progress-title"),
     )
-    StoreCount(model, "store-count")
+    // With more than one step the count sits with the Play Store's own step.
+    if (model.finishSteps.size < 2) StoreCount(model, "store-count")
     model.storeProblem?.let {
         Text(
             it,
@@ -95,6 +103,11 @@ fun ColumnScope.StoreScreen(model: SetupModel, compact: Boolean) {
 
     val next = remember { FocusRequester() }
     val done = remember { FocusRequester() }
+    // The step to do now, when it is one with a button of its own above the apps.
+    val stepButton = remember { FocusRequester() }
+    val nextStep = nextFinishStep(model.finishSteps)
+    val stepFirst = nextStepHasButton(model.finishSteps)
+    fun buttonOf(step: FinishStep) = if (nextStep == step) Modifier.focusRequester(stepButton) else Modifier
     var hasFocus by remember { mutableStateOf(false) }
     val rows = rememberLazyListState()
     val byBootible = model.counts().installed
@@ -112,8 +125,9 @@ fun ColumnScope.StoreScreen(model: SetupModel, compact: Boolean) {
             // of a small screen and left the list a strip to scroll in.
             item(key = "notes") {
                 Column(Modifier.fillMaxWidth()) {
-                    ObtainiumHandover(model)
-                    SettingsStepPanel(model)
+                    ObtainiumHandover(model, buttonOf(FinishStep.Obtainium))
+                    SettingsStepPanel(model, buttonOf(FinishStep.Settings))
+                    FinishStepHead(model, FinishStep.PlayStore, storeCount(model), countTag = "store-count")
                     if (left.isNotEmpty()) {
                         Text(
                             "Sign in to the Play Store on this device first. Install opens the app's page: " +
@@ -149,10 +163,18 @@ fun ColumnScope.StoreScreen(model: SetupModel, compact: Boolean) {
         }
         Row(Modifier.fillMaxWidth().padding(top = 12.dp)) {
             Spacer(Modifier.weight(1f))
-            PrimaryButton("Done", "store-done", modifier = Modifier.focusRequester(done)) { model.backToChoosing() }
+            ActionButton("Done", "store-done", main = !stepFirst, Modifier.focusRequester(done)) {
+                model.backToChoosing()
+            }
         }
     }
     suspend fun focusNext() {
+        if (stepFirst) {
+            snapshotFlow { rows.layoutInfo.totalItemsCount }.first { it > 0 }
+            rows.scrollToItem(0)
+            runCatching { stepButton.requestFocus() }
+            return
+        }
         if (nextId == null) {
             runCatching { done.requestFocus() }
             return
@@ -169,7 +191,8 @@ fun ColumnScope.StoreScreen(model: SetupModel, compact: Boolean) {
     // A finger leaves nothing focused. The first press on the controller always goes
     // to the next app, wherever Compose put the focus itself (it picks Done).
     val controller = LocalInputModeManager.current.inputMode == InputMode.Keyboard
-    LaunchedEffect(controller) { if (controller) focusNext() }
+    // And again when a step is done: the focus moves on to the next one.
+    LaunchedEffect(controller, nextStep) { if (controller) focusNext() }
     // An app that has just been ticked loses its button, and the focus with it.
     LaunchedEffect(hasFocus, nextId) { if (controller && !hasFocus) focusNext() }
 }

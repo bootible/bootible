@@ -58,11 +58,16 @@ import dev.bootible.android.core.Backgrounds
 import dev.bootible.android.core.BackgroundsFix
 import dev.bootible.android.core.CatalogApp
 import dev.bootible.android.core.CatalogGroup
+import dev.bootible.android.core.FinishStep
 import dev.bootible.android.core.Page
 import dev.bootible.android.core.Phase
 import dev.bootible.android.core.SelfUpdate
 import dev.bootible.android.core.Source
 import dev.bootible.android.core.Step
+import dev.bootible.android.core.finishTitle
+import dev.bootible.android.core.finishWord
+import dev.bootible.android.core.nextFinishStep
+import dev.bootible.android.core.nextStepHasButton
 import dev.bootible.android.core.runLine
 
 /** How many frames a page keeps asking for its starting focus: about two seconds. */
@@ -710,7 +715,7 @@ const val SETTINGS_READY = "Your saved settings for this device are ready to mak
  * pressed again. Nothing here when the run has no such settings.
  */
 @Composable
-fun SettingsStepPanel(model: SetupModel) {
+fun SettingsStepPanel(model: SetupModel, buttonModifier: Modifier = Modifier) {
     if (!model.settingsStep) {
         BackgroundsPanel(model)
         AzaharPanel(model)
@@ -719,17 +724,21 @@ fun SettingsStepPanel(model: SetupModel) {
     val t = LocalTokens.current
     val working = model.settingsWorking
     Column(Modifier.fillMaxWidth().padding(top = 8.dp).testTag("settings-step")) {
+        FinishStepHead(model, FinishStep.Settings)
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Column(Modifier.weight(1f)) {
-                Text(
-                    "Settings",
-                    color = t.ink,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.semantics { heading() },
-                )
+                // One step alone has no numbered head, so it names itself here.
+                if (model.finishSteps.size < 2) {
+                    Text(
+                        "Settings",
+                        color = t.ink,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.semantics { heading() },
+                    )
+                }
                 if (model.backgrounds == null && model.azaharLayout == null) {
                     Text(
                         if (model.settingsHeld && model.forObtainium.isNotEmpty()) SETTINGS_AFTER_OBTAINIUM else SETTINGS_READY,
@@ -739,7 +748,10 @@ fun SettingsStepPanel(model: SetupModel) {
                     )
                 }
             }
-            SecondaryButton("Update settings", "settings-update", enabled = !working) { model.updateSettings() }
+            val main = nextFinishStep(model.finishSteps) == FinishStep.Settings
+            ActionButton("Update settings", "settings-update", main, buttonModifier, enabled = !working) {
+                model.updateSettings()
+            }
         }
         BackgroundsPanel(model)
         AzaharPanel(model)
@@ -811,10 +823,87 @@ fun BackgroundsPanel(model: SetupModel) {
     }
 }
 
+/**
+ * The head of one of a finished run's steps: its number, its name and, in a
+ * word, whether it is done, next or still to do. `count`: how far along it is,
+ * under `countTag`.
+ * Nothing when the run leaves one step or none: one step needs no numbering.
+ */
+@Composable
+fun FinishStepHead(
+    model: SetupModel,
+    step: FinishStep,
+    count: String? = null,
+    countTag: String = "finish-count:${step.name}",
+) {
+    val steps = model.finishSteps
+    val at = steps.indexOfFirst { it.step == step }
+    if (steps.size < 2 || at < 0) return
+    val t = LocalTokens.current
+    val word = finishWord(steps, step)
+    Row(
+        Modifier.fillMaxWidth().padding(top = 12.dp).testTag("finish-step:${step.name}"),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("${at + 1}", color = t.dim, fontFamily = Mono, fontSize = 13.sp)
+        Spacer(Modifier.width(8.dp))
+        Text(
+            step.title,
+            color = t.ink,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.semantics { heading() },
+        )
+        if (count != null) {
+            Spacer(Modifier.width(12.dp))
+            Text(
+                count,
+                color = t.dim,
+                fontFamily = Mono,
+                fontSize = 13.sp,
+                modifier = Modifier
+                    .semantics { liveRegion = LiveRegionMode.Polite }
+                    .testTag(countTag),
+            )
+        }
+        Spacer(Modifier.weight(1f))
+        Text(
+            word,
+            color = when {
+                steps[at].done -> t.success
+                word == "To do" -> t.muted
+                else -> t.ink
+            },
+            fontFamily = Mono,
+            fontSize = 13.sp,
+            modifier = Modifier
+                .semantics { liveRegion = LiveRegionMode.Polite }
+                .testTag("finish-word:${step.name}"),
+        )
+    }
+}
+
+/** The screen's main button when `main`, an ordinary one otherwise: the step of
+ *  a finished run to do next takes the main place from the screen's own button. */
+@Composable
+fun ActionButton(
+    text: String,
+    tag: String,
+    main: Boolean,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    if (main) {
+        PrimaryButton(text, tag, enabled, modifier, onClick)
+    } else {
+        SecondaryButton(text, tag, modifier, enabled, onClick)
+    }
+}
+
 /** After a run: the chosen apps Obtainium installs and keeps up to date, and the
  *  button that hands it the list. Nothing opens by itself. */
 @Composable
-fun ObtainiumHandover(model: SetupModel) {
+fun ObtainiumHandover(model: SetupModel, buttonModifier: Modifier = Modifier) {
     val t = LocalTokens.current
     val n = model.obtainiumCount
     if (n == 0) {
@@ -833,6 +922,12 @@ fun ObtainiumHandover(model: SetupModel) {
         }
         return
     }
+    val forIt = model.forObtainium.size
+    FinishStepHead(
+        model,
+        FinishStep.Obtainium,
+        count = if (forIt > 0) "${model.obtainiumInstalled} of $forIt installed" else null,
+    )
     Row(
         Modifier
             .fillMaxWidth()
@@ -854,7 +949,8 @@ fun ObtainiumHandover(model: SetupModel) {
                 Text(it, color = t.warning, fontSize = 13.sp, modifier = Modifier.testTag("obtainium-problem"))
             }
         }
-        SecondaryButton("Give Obtainium the list", "obtainium-give") { model.giveToObtainium() }
+        val main = nextFinishStep(model.finishSteps) == FinishStep.Obtainium
+        ActionButton("Give Obtainium the list", "obtainium-give", main, buttonModifier) { model.giveToObtainium() }
     }
 }
 
@@ -921,15 +1017,21 @@ private fun ColumnScope.ProgressScreen(model: SetupModel, compact: Boolean) {
     val t = LocalTokens.current
     val running = model.phase == Phase.Running
     Text(
-        if (running) "Installing your apps" else "Finished",
+        if (running) "Installing your apps" else finishTitle(model.finishSteps),
         color = t.ink,
         fontSize = 22.sp,
         fontWeight = FontWeight.ExtraBold,
         modifier = Modifier.testTag("progress-title"),
     )
     Summary(model)
-    ObtainiumHandover(model)
-    SettingsStepPanel(model)
+    // The step to do next, when it has a button of its own: that button is the
+    // main one, and where the controller starts.
+    val stepButton = remember { FocusRequester() }
+    val nextStep = nextFinishStep(model.finishSteps)
+    val stepFirst = nextStepHasButton(model.finishSteps)
+    fun buttonOf(step: FinishStep) = if (nextStep == step) Modifier.focusRequester(stepButton) else Modifier
+    ObtainiumHandover(model, buttonOf(FinishStep.Obtainium))
+    SettingsStepPanel(model, buttonOf(FinishStep.Settings))
     if (compact) {
         val current = model.runOrder.firstOrNull { model.statuses[it.id]?.finished == false && model.statuses[it.id] != AppStatus.Waiting }
         Column(Modifier.weight(1f).padding(top = 16.dp)) {
@@ -976,10 +1078,10 @@ private fun ColumnScope.ProgressScreen(model: SetupModel, compact: Boolean) {
         } else {
             val first = remember { FocusRequester() }
             Spacer(Modifier.weight(1f))
-            PrimaryButton("Back to apps", "back-to-apps", modifier = Modifier.focusRequester(first)) {
+            ActionButton("Back to apps", "back-to-apps", main = !stepFirst, Modifier.focusRequester(first)) {
                 model.backToChoosing()
             }
-            LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+            LaunchedEffect(nextStep) { runCatching { (if (stepFirst) stepButton else first).requestFocus() } }
         }
     }
 }

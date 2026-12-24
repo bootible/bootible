@@ -19,6 +19,8 @@ import dev.bootible.android.core.CatalogGroup
 import dev.bootible.android.core.DeviceSpec
 import dev.bootible.android.core.Download
 import dev.bootible.android.core.Fetched
+import dev.bootible.android.core.FinishState
+import dev.bootible.android.core.FinishStep
 import dev.bootible.android.core.InstallResult
 import dev.bootible.android.core.ObtainiumApp
 import dev.bootible.android.core.Options
@@ -46,6 +48,7 @@ import dev.bootible.android.core.leftToObtainium
 import dev.bootible.android.core.needsPc
 import dev.bootible.android.core.obtainiumHandover
 import dev.bootible.android.core.obtainiumLink
+import dev.bootible.android.core.obtainiumStepDone
 import dev.bootible.android.core.parseRepoLink
 import dev.bootible.android.core.planJobs
 import dev.bootible.android.core.profileFit
@@ -222,6 +225,10 @@ class SetupModel(private val graph: Graph) : ViewModel() {
     var forObtainium by mutableStateOf(emptyList<CatalogApp>())
         private set
 
+    /** How many of the apps left for Obtainium are on the device now. */
+    var obtainiumInstalled by mutableStateOf(0)
+        private set
+
     /** The hand-over link has been opened in Obtainium, where Continue adds the apps. */
     var obtainiumOpened by mutableStateOf(false)
         private set
@@ -389,6 +396,26 @@ class SetupModel(private val graph: Graph) : ViewModel() {
 
     /** A finished run has settings this device makes itself, so its last step is offered. */
     val settingsStep: Boolean get() = phase == Phase.Done && (pictures != null || azaharWanted)
+
+    /** The run's settings are all made. */
+    private val settingsDone: Boolean
+        get() = (pictures == null || backgrounds is Backgrounds.Done) &&
+            (!azaharWanted || azaharLayout is AzaharLayout.Done)
+
+    /** What the finished run leaves to the person, in the order to do it:
+     *  Obtainium's apps, the settings that wait on them, then the Play Store's. */
+    val finishSteps: List<FinishState>
+        get() {
+            if (phase != Phase.Done) return emptyList()
+            return buildList {
+                if (obtainiumCount > 0) {
+                    val done = obtainiumStepDone(forObtainium.size, obtainiumInstalled, obtainiumOpened)
+                    add(FinishState(FinishStep.Obtainium, done))
+                }
+                if (settingsStep) add(FinishState(FinishStep.Settings, settingsDone))
+                if (storeApps.isNotEmpty()) add(FinishState(FinishStep.PlayStore, storeLeft.isEmpty()))
+            }
+        }
 
     /** Make the run's settings: only ever from its own button, as often as it takes. */
     fun updateSettings() {
@@ -942,6 +969,11 @@ class SetupModel(private val graph: Graph) : ViewModel() {
         graph.pendingStoreApps.save(ids)
     }
 
+    /** Count the apps left for Obtainium that are installed now. */
+    private fun refreshObtainium() {
+        obtainiumInstalled = forObtainium.count(::has)
+    }
+
     /** Take what is installed now off what is left. */
     private fun refreshStore() {
         keepPending(storePending.filter { id -> known(id)?.let { !has(it) } == true }.toSet())
@@ -954,6 +986,7 @@ class SetupModel(private val graph: Graph) : ViewModel() {
         storeWatch = viewModelScope.launch {
             while (true) {
                 refreshStore()
+                refreshObtainium()
                 delay(STORE_CHECK_EVERY_MS)
             }
         }
@@ -1037,6 +1070,7 @@ class SetupModel(private val graph: Graph) : ViewModel() {
         handedLinks = links
         obtainiumOpened = false
         obtainiumProblem = null
+        refreshObtainium()
         listStoreApps(chosenApps.filter(::isStoreApp))
         keepPending(storeApps.filterNot(::has).map { it.id }.toSet())
         // A loaded profile whose pictures the account keeps has its backgrounds set
