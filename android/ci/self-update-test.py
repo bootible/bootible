@@ -90,7 +90,25 @@ def version_code():
 
 
 def screen():
-    """The screen's nodes as (text, content-desc, resource-id, package, centre)."""
+    """The screen's nodes as (text, content-desc, resource-id, package, centre).
+
+    The emulator can put its own "isn't responding" dialog (its launcher, its
+    system UI) over bootible. That says nothing about bootible, so Wait is tapped
+    and the screen is read again. One that names bootible is left where it is.
+    """
+    nodes = dump()
+    stuck = next((n for n in nodes if n[3] == "android" and "isn't responding" in n[0]), None)
+    if stuck and "bootible" not in stuck[0].lower():
+        wait = next((n for n in nodes if n[3] == "android" and n[0] == "Wait" and n[4]), None)
+        if wait:
+            print(f"emulator: {stuck[0]}; tapping Wait", flush=True)
+            adb("shell", "input", "tap", str(wait[4][0]), str(wait[4][1]), check=False)
+            time.sleep(1)
+            nodes = dump()
+    return nodes
+
+
+def dump():
     adb("shell", "uiautomator", "dump", "/sdcard/ui.xml", check=False)
     raw = adb("exec-out", "cat", "/sdcard/ui.xml", check=False)
     try:

@@ -346,6 +346,59 @@ class MainScreenTest {
     }
 
     @Test
+    fun whatARunLeavesIsNumberedAndSaysWhichStepIsNext() {
+        choose("shizuku")
+        choose("chrome")
+        compose.onNodeWithTag("install").performClick()
+        waitForText("progress-title", "2 steps left")
+        compose.onNodeWithTag("finish-word:Obtainium").assertTextContains("Do this next")
+        compose.onNodeWithTag("finish-count:Obtainium").assertTextContains("0 of 1 installed")
+        compose.onNodeWithTag("finish-word:PlayStore").assertTextContains("To do")
+        compose.onNodeWithTag("store-count").assertTextContains("0 of 1 installed")
+
+        // Obtainium installs its app: its step is done and the Play Store's is next.
+        world.installed["moe.shizuku.privileged.api"] = InstalledVersion(1, "1.0")
+        waitForText("finish-word:Obtainium", "Done")
+        compose.onNodeWithTag("progress-title").assertTextContains("Finish in the Play Store")
+        compose.onNodeWithTag("finish-word:PlayStore").assertTextContains("Do this next")
+
+        installedFromPlay("com.android.chrome")
+        waitForText("progress-title", "Finished")
+        compose.onNodeWithTag("finish-word:PlayStore").assertTextContains("Done")
+    }
+
+    @Test
+    fun theControllerStartsOnTheStepToDoNext() {
+        choose("shizuku")
+        choose("chrome")
+        compose.onNodeWithTag("install").performClick()
+        waitForText("progress-title", "2 steps left")
+        leaveTouchMode()
+        waitForFocus("obtainium-give")
+        // Its apps installed, the focus moves on to the Play Store's first app.
+        world.installed["moe.shizuku.privileged.api"] = InstalledVersion(1, "1.0")
+        waitForFocus("store-install:chrome")
+    }
+
+    @Test
+    fun oneStepAloneIsNotNumbered() {
+        choose("chrome")
+        compose.onNodeWithTag("install").performClick()
+        waitForText("progress-title", "Finish in the Play Store")
+        compose.onNodeWithTag("finish-step:PlayStore").assertDoesNotExist()
+    }
+
+    @Test
+    fun obtainiumAloneIsNamedInTheTitle() {
+        choose("shizuku")
+        compose.onNodeWithTag("install").performClick()
+        waitForText("progress-title", "Finish in Obtainium")
+        compose.onNodeWithTag("finish-step:Obtainium").assertDoesNotExist()
+        world.installed["moe.shizuku.privileged.api"] = InstalledVersion(1, "1.0")
+        waitForText("progress-title", "Finished")
+    }
+
+    @Test
     fun obtainiumIsHandedNothingWithItsSettingOffOrOnlyItself() {
         // Only Obtainium chosen: there is nothing to hand it.
         compose.onNodeWithTag("install").performClick()

@@ -205,6 +205,19 @@ Gavin, 23 Dec 2026: with Obtainium installing the followed apps in its own time,
 - Either way the button stays, so a step that was skipped can be run again once its reason is put right. Each skip says its reason and, where there is one, has the button that fixes it (**Allow file access**, **Scan to get your files**). An error bootible didn't expect is a skip with what went wrong, never a crash or a silent stop.
 - A run stopped before its settings were made still offers them.
 
+### What a run leaves is numbered
+
+Gavin, 24 Dec 2026: a finished run left him on "Finish in the Play Store" with **Give Obtainium the list** as a note above the apps. He didn't take it for a step, so Obtainium got no list and its apps were never installed. Android lets bootible do none of what is left by itself, so the finished run says what is left and in what order (`core/Finish.kt`):
+
+1. **Obtainium**: give it the list, then install each app there. Done when every app left for it is on the device; the step counts them ("3 of 25 installed"). With only the person's own projects to hand over, done once the list is given.
+2. **Settings**: **Update settings**. Done when each setting was made. A skipped one keeps the step open, with its reason.
+3. **Play Store**: the apps to install from their pages. Done when none is left.
+
+- Settings come before the Play Store because they wait on Obtainium's apps only, and a Play Store app the person doesn't own would otherwise hold them back for good.
+- A step is there only when the run has it. Two or more are numbered, each with **Done**, **Do this next** or **To do** in words.
+- The title says how many steps are left ("2 steps left"), names the one that is left ("Finish in Obtainium", "Update your settings", "Finish in the Play Store"), then says "Finished".
+- The step to do next has the screen's main button and the controller's focus, while it is Obtainium or the settings. **Done** and **Back to apps** are ordinary buttons until then. Nothing is locked: any step's button works at any time.
+
 ### Dual-screen layouts are set on the device
 
 Gavin, 23 Dec 2026: the setting promised a layout in five emulators and bootible sets one in Azahar only. Two changes:
