@@ -87,7 +87,7 @@ class HttpApkResolver(
         if (api?.text != null) {
             val hit = pickGithubAsset(parseGithubReleases(api.text), source.assetPattern, source.prerelease, abis)
                 ?: return Resolution.Unavailable("No release of ${source.repo} has a build for this device")
-            return Resolution.Found(hit.url, versionName = hit.tag)
+            return Resolution.Found(hit.url, versionName = hit.tag, stamp = hit.stamp)
         }
         // The API refused (60 calls an hour per address): read the latest
         // release's page instead.

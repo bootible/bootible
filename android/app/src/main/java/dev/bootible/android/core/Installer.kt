@@ -45,8 +45,18 @@ fun interface InstalledApps {
 /** Where an app's APK is, as far as bootible could tell. */
 sealed interface Resolution {
     /** `versionName` / `versionCode`: what the source says the build is, when it
-     *  says (a release tag, F-Droid's version code). */
-    data class Found(val url: String, val versionName: String? = null, val versionCode: Long? = null) : Resolution
+     *  says (a release tag, F-Droid's version code). `stamp`: what tells this
+     *  exact file from a later one at the same address, when the source says. */
+    data class Found(
+        val url: String,
+        val versionName: String? = null,
+        val versionCode: Long? = null,
+        val stamp: String? = null,
+    ) : Resolution {
+        /** The exact file, for remembering what it held; null when the source
+         *  can't tell it from a later upload. */
+        val file: String? get() = stamp?.let { "$url $it" }
+    }
 
     /** Couldn't find or couldn't check: a skip with the reason. */
     data class Unavailable(val reason: String) : Resolution
@@ -78,6 +88,25 @@ sealed interface InstallResult {
 
 fun interface AppInstaller {
     suspend fun install(file: File, pkg: String): InstallResult
+}
+
+/**
+ * The version code of each download bootible has read, by the exact file
+ * (Resolution.Found.file). A release name such as "v0.9-rc1" can't be compared
+ * with the installed version, so the APK is downloaded to read its version code;
+ * remembered, the same file is not downloaded again only to be skipped.
+ */
+interface KnownDownloads {
+    fun codeOf(pkg: String, file: String): Long?
+
+    fun remember(pkg: String, file: String, code: Long)
+
+    /** Remembers nothing. */
+    object None : KnownDownloads {
+        override fun codeOf(pkg: String, file: String): Long? = null
+
+        override fun remember(pkg: String, file: String, code: Long) = Unit
+    }
 }
 
 /**
@@ -204,6 +233,7 @@ class InstallRunner(
     private val resolver: ApkResolver,
     private val downloader: Downloader,
     private val installer: AppInstaller,
+    private val known: KnownDownloads = KnownDownloads.None,
 ) {
     /**
      * Install each job in turn, reporting every change of status. Every app ends
@@ -253,7 +283,7 @@ class InstallRunner(
             is Source.Byo -> {
                 if (chosenFile == null) return AppStatus.Skipped("Sold by its maker: get it from ${source.page}")
                 report(AppStatus.Checking)
-                install(job, have, chosenFile, chosen = true, report)
+                install(job, have, chosenFile, chosen = true, remember = null, report)
             }
             else -> download(job, have, abis, report)
         }
@@ -273,21 +303,28 @@ class InstallRunner(
         if (have != null && installedCoversRelease(have, found)) {
             return AppStatus.Skipped("Already installed (${installedLabel(have)}), the same or newer")
         }
+        // The same file as one read before: its version code is known without it.
+        val read = found.file?.let { known.codeOf(job.pkg, it) }
+        if (have != null && read != null && have.code >= read) {
+            return AppStatus.Skipped("Already installed (${installedLabel(have)}), the same or newer")
+        }
         report(AppStatus.Downloading(null))
-        return install(job, have, found.url, chosen = false, report)
+        return install(job, have, found.url, chosen = false, remember = found.file, report)
     }
 
     /**
      * Fetch the APK from `address` and install it. `chosen`: it is a file the
      * person brought (chosen on the device, or kept in their account), so a
      * wrong one is theirs to bring again (a skip with the reason), where a wrong
-     * download is a failure.
+     * download is a failure. `remember`: the exact file this is, to keep its
+     * version code under (null: not kept).
      */
     private suspend fun install(
         job: InstallJob,
         have: InstalledVersion?,
         address: String,
         chosen: Boolean,
+        remember: String?,
         report: (AppStatus) -> Unit,
     ): AppStatus {
         // A kept file comes over the network, so it shows its progress as a download does.
@@ -312,6 +349,7 @@ class InstallRunner(
                     d.file.delete()
                     return wrong("The $what is a different app (${archive.packageName}), not ${job.pkg}")
                 }
+                remember?.let { known.remember(job.pkg, it, archive.versionCode) }
                 if (have != null && have.code >= archive.versionCode) {
                     d.file.delete()
                     return AppStatus.Skipped("Already installed (${installedLabel(have)}), the same or newer")

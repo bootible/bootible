@@ -19,6 +19,7 @@ import dev.bootible.android.core.InstallPrompt
 import dev.bootible.android.core.InstallResult
 import dev.bootible.android.core.InstalledApps
 import dev.bootible.android.core.InstalledVersion
+import dev.bootible.android.core.KnownDownloads
 import dev.bootible.android.core.ObtainiumOpener
 import dev.bootible.android.core.PendingStoreApps
 import dev.bootible.android.core.SettingsOpener
@@ -152,6 +153,22 @@ class SavedStoreApps(context: Context) : PendingStoreApps {
 
     private companion object {
         const val KEY = "play-store-apps"
+    }
+}
+
+/** The version code of each download bootible has read, in its own preferences:
+ *  one entry per app, for the file it last read. */
+class SavedKnownDownloads(context: Context) : KnownDownloads {
+    private val prefs = context.getSharedPreferences("downloads", Context.MODE_PRIVATE)
+
+    override fun codeOf(pkg: String, file: String): Long? {
+        val kept = prefs.getString(pkg, null) ?: return null
+        val code = kept.substringBefore(' ').toLongOrNull() ?: return null
+        return code.takeIf { kept.substringAfter(' ', "") == file }
+    }
+
+    override fun remember(pkg: String, file: String, code: Long) {
+        prefs.edit().putString(pkg, "$code $file").apply()
     }
 }
 

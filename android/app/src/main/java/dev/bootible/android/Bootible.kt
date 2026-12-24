@@ -17,6 +17,7 @@ import dev.bootible.android.core.FileNames
 import dev.bootible.android.core.InstallPrompt
 import dev.bootible.android.core.InstallRunner
 import dev.bootible.android.core.InstalledApps
+import dev.bootible.android.core.KnownDownloads
 import dev.bootible.android.core.ObtainiumOpener
 import dev.bootible.android.core.PendingStoreApps
 import dev.bootible.android.core.SelfUpdater
@@ -36,6 +37,7 @@ import dev.bootible.android.platform.ObtainiumLinkOpener
 import dev.bootible.android.platform.PackageManagerApps
 import dev.bootible.android.platform.PackageSigning
 import dev.bootible.android.platform.PlayStoreOpener
+import dev.bootible.android.platform.SavedKnownDownloads
 import dev.bootible.android.platform.SavedStoreApps
 import dev.bootible.android.platform.SessionInstaller
 import dev.bootible.android.platform.SessionPrompt
@@ -77,8 +79,10 @@ class Graph(
     /** bootible's own updates; null where it doesn't update itself (a build made
      *  on a PC, and the tests). */
     val selfUpdater: SelfUpdater? = null,
+    /** The downloads bootible has already read, so a run doesn't fetch them again. */
+    val knownDownloads: KnownDownloads = KnownDownloads.None,
 ) {
-    fun runner(): InstallRunner = InstallRunner(installed, resolver, downloader, installer)
+    fun runner(): InstallRunner = InstallRunner(installed, resolver, downloader, installer, knownDownloads)
 }
 
 object Bootible {
@@ -146,6 +150,7 @@ object Bootible {
                 clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()
             },
             selfUpdater = selfUpdater,
+            knownDownloads = SavedKnownDownloads(context),
         )
     }
 }

@@ -16,7 +16,9 @@ import kotlinx.serialization.json.longOrNull
  * The network half is platform/HttpApkResolver.kt.
  */
 
-data class GithubAsset(val name: String, val url: String)
+/** `stamp`: what tells this exact file from one uploaded later under the same
+ *  name, when GitHub says (its API does; a release's web page doesn't). */
+data class GithubAsset(val name: String, val url: String, val stamp: String? = null)
 
 data class GithubRelease(
     val tag: String,
@@ -25,7 +27,7 @@ data class GithubRelease(
     val assets: List<GithubAsset>,
 )
 
-data class AssetHit(val tag: String, val name: String, val url: String)
+data class AssetHit(val tag: String, val name: String, val url: String, val stamp: String? = null)
 
 /** The build taken when no build fits the device: the one most handhelds run. */
 const val DEFAULT_ABI = "arm64-v8a"
@@ -55,7 +57,7 @@ fun pickGithubAsset(
         val re = Regex(p)
         for (r in usable) {
             val asset = r.assets.firstOrNull { re.containsMatchIn(it.name) }
-            if (asset != null) return AssetHit(r.tag, asset.name, asset.url)
+            if (asset != null) return AssetHit(r.tag, asset.name, asset.url, asset.stamp)
         }
     }
     return null
@@ -79,7 +81,9 @@ private fun parseGithubRelease(o: JsonObject): GithubRelease? {
         val obj = a as? JsonObject ?: return@mapNotNull null
         val name = obj.string("name") ?: return@mapNotNull null
         val url = obj.string("browser_download_url") ?: return@mapNotNull null
-        GithubAsset(name, url)
+        val id = (obj["id"] as? JsonPrimitive)?.longOrNull
+        val stamp = listOfNotNull(id?.toString(), obj.string("updated_at")).joinToString(" ")
+        GithubAsset(name, url, stamp.ifEmpty { null })
     }
     return GithubRelease(
         tag = tag,
