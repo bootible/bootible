@@ -30,14 +30,20 @@ class InstallerTest {
         val downloads = mutableListOf<String>()
         /** The downloads read so far: the version code by app and exact file. */
         val read = mutableMapOf<Pair<String, String>, Long>()
+        /** What tells the file at an address from a later one there; none by default. */
+        val stamps = mutableMapOf<String, String>()
 
         fun runner() = InstallRunner(
             installed = { installed[it] },
             resolver = { _, pkg, _ -> resolution(pkg) },
-            downloader = { url, pkg, progress ->
-                downloads += url
-                progress(0.5f)
-                download(pkg)
+            downloader = object : Downloader {
+                override suspend fun download(url: String, pkg: String, onProgress: (Float?) -> Unit): Download {
+                    downloads += url
+                    onProgress(0.5f)
+                    return this@Fakes.download(pkg)
+                }
+
+                override suspend fun stampOf(address: String): String? = stamps[address]
             },
             installer = { _, pkg ->
                 installedFiles += pkg
@@ -298,6 +304,41 @@ class InstallerTest {
         )
         assertTrue(log.final("jump") is AppStatus.Installed)
         assertEquals(listOf(address), f.downloads)
+    }
+
+    @Test
+    fun aKeptApkAlreadyReadIsNotFetchedAgain() = runTest {
+        val f = Fakes()
+        val jump = app("jump", Source.Byo("https://shop"))
+        val address = accountApkAddress("jump")
+        f.stamps[address] = "4096 0a1b2c3d4e5f6071"
+        assertTrue(run(f, listOf(jump), brought = mapOf("jump" to address)).final("jump") is AppStatus.Installed)
+        val again = run(f, listOf(jump), brought = mapOf("jump" to address))
+        assertEquals(AppStatus.Skipped("Already installed (version 2.0.0), the same or newer"), again.final("jump"))
+        assertEquals(listOf<AppStatus>(AppStatus.Checking), again.map { it.second }.dropLast(1))
+        assertEquals(1, f.downloads.size)
+    }
+
+    @Test
+    fun aKeptApkSentAgainIsFetched() = runTest {
+        val f = Fakes()
+        val jump = app("jump", Source.Byo("https://shop"))
+        val address = accountApkAddress("jump")
+        f.stamps[address] = "4096 0a1b2c3d4e5f6071"
+        run(f, listOf(jump), brought = mapOf("jump" to address))
+        f.stamps[address] = "5120 ffeeddccbbaa9988"
+        run(f, listOf(jump), brought = mapOf("jump" to address))
+        assertEquals(2, f.downloads.size)
+    }
+
+    @Test
+    fun aFileOnTheDeviceIsReadEveryTime() = runTest {
+        val f = Fakes()
+        val jump = app("jump", Source.Byo("https://shop"))
+        val brought = mapOf("jump" to "content://files/jump.apk")
+        run(f, listOf(jump), brought = brought)
+        run(f, listOf(jump), brought = brought)
+        assertEquals(2, f.downloads.size)
     }
 
     @Test

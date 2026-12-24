@@ -78,6 +78,10 @@ sealed interface Download {
 
 fun interface Downloader {
     suspend fun download(url: String, pkg: String, onProgress: (Float?) -> Unit): Download
+
+    /** What tells the file at `address` from a later one there, without fetching
+     *  it. Null when that can't be told, which is so for a file on the device. */
+    suspend fun stampOf(address: String): String? = null
 }
 
 sealed interface InstallResult {
@@ -283,7 +287,8 @@ class InstallRunner(
             is Source.Byo -> {
                 if (chosenFile == null) return AppStatus.Skipped("Sold by its maker: get it from ${source.page}")
                 report(AppStatus.Checking)
-                install(job, have, chosenFile, chosen = true, remember = null, report)
+                val file = downloader.stampOf(chosenFile)?.let { "$chosenFile $it" }
+                alreadyRead(job, have, file) ?: install(job, have, chosenFile, chosen = true, remember = file, report)
             }
             else -> download(job, have, abis, report)
         }
@@ -303,13 +308,20 @@ class InstallRunner(
         if (have != null && installedCoversRelease(have, found)) {
             return AppStatus.Skipped("Already installed (${installedLabel(have)}), the same or newer")
         }
-        // The same file as one read before: its version code is known without it.
-        val read = found.file?.let { known.codeOf(job.pkg, it) }
-        if (have != null && read != null && have.code >= read) {
-            return AppStatus.Skipped("Already installed (${installedLabel(have)}), the same or newer")
-        }
+        alreadyRead(job, have, found.file)?.let { return it }
         report(AppStatus.Downloading(null))
         return install(job, have, found.url, chosen = false, remember = found.file, report)
+    }
+
+    /** The skip for the same file as one read before, when what is installed is
+     *  no older: its version code is known without fetching it. Null otherwise. */
+    private fun alreadyRead(job: InstallJob, have: InstalledVersion?, file: String?): AppStatus? {
+        val read = file?.let { known.codeOf(job.pkg, it) }
+        return if (have != null && read != null && have.code >= read) {
+            AppStatus.Skipped("Already installed (${installedLabel(have)}), the same or newer")
+        } else {
+            null
+        }
     }
 
     /**
