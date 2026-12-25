@@ -653,3 +653,51 @@ describe("applyAndroid: ES-DE and EmuDeck's builds", () => {
     expect(ran).toEqual([]);
   });
 });
+
+describe("a token for Obtainium", () => {
+  const TOKEN = "ghp_exampletoken";
+  const tokened = () =>
+    config({
+      apps: ["obtainium", "watermelonds"],
+      obtainium: { seed: true, links: [], githubToken: TOKEN },
+    });
+  const withObtainium = (): FakeDevice => ({
+    ...thorDevice(),
+    packages: ["com.odin.settings", "dev.imranr.obtainium"],
+  });
+
+  it("goes to the device in the list, and is not in the plan shown", async () => {
+    const { deps, ran } = fakeDeps(withObtainium());
+    const plan = await planFor(deps, "R5CT", tokened());
+    const step = plan.steps.find((s) => s.id === "obtainium-apps");
+    expect(step?.status).toBe("todo");
+    expect(JSON.stringify(plan)).not.toContain(TOKEN);
+    expect(step?.commands?.[0]).toContain("(hidden)");
+
+    await applyAndroid(deps, { serial: "R5CT", dryRun: false, config: tokened() });
+    expect(ran.find((cmd) => cmd.startsWith("am start"))).toContain(TOKEN);
+  });
+
+  it("is not in what a preview run says it would do", async () => {
+    const { deps, events } = fakeDeps(withObtainium());
+    await applyAndroid(deps, { serial: "R5CT", dryRun: true, config: tokened() });
+    const said = events.find((e) => e.id === "obtainium-apps");
+    expect(said?.status).toBe("would-run");
+    expect(said?.detail).toContain("(hidden)");
+    expect(JSON.stringify(events)).not.toContain(TOKEN);
+  });
+
+  it("is not in what a failed hand-over reports, though Android repeats the link", async () => {
+    const { deps, events } = fakeDeps(withObtainium());
+    const adb = deps.adb;
+    deps.adb = async (args) =>
+      String(args[3]).startsWith("am start")
+        ? { code: 1, stdout: "", stderr: `Error: Activity not started ${args[3]}` }
+        : adb(args);
+    const result = await applyAndroid(deps, { serial: "R5CT", dryRun: false, config: tokened() });
+    const said = events.find((e) => e.id === "obtainium-apps" && e.status === "failed");
+    expect(result.failed).toBe(1);
+    expect(said?.detail).toContain("Activity not started");
+    expect(JSON.stringify(events)).not.toContain(TOKEN);
+  });
+});

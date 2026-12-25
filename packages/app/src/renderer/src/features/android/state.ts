@@ -1,4 +1,4 @@
-import type { AndroidAppOption, AndroidConfig, Profile } from "@bootible/core";
+import type { AndroidAppOption, AndroidConfig, ObtainiumSeed, Profile } from "@bootible/core";
 import { DEFAULT_ANDROID_CONFIG, normalizeAndroidConfig } from "@bootible/core/browser";
 import type { ProfileBinding, ProfileState } from "../../lib/capabilities";
 import { session } from "../../lib/session";
@@ -33,20 +33,32 @@ export function setAndroidApp(id: string, on: boolean): void {
   androidState.apps = [...set];
 }
 
-/** Snapshot every choice into a Profile. Nothing here is a secret. */
+/** Snapshot every choice into a Profile. Obtainium's tokens are passwords: they
+ *  ride in `secrets` (locked by main, end to end in the account), never in ui. */
 function capture(name: string): Profile {
+  const { githubToken, gitlabToken, ...obtainium } = androidState.obtainium;
   return {
     name,
     deviceModel: session.deviceId || undefined,
-    ui: JSON.parse(JSON.stringify(androidState)) as Record<string, unknown>,
-    secrets: {},
+    ui: JSON.parse(JSON.stringify({ ...androidState, obtainium })) as Record<string, unknown>,
+    secrets: {
+      ...(githubToken ? { obtainiumGithubToken: githubToken } : {}),
+      ...(gitlabToken ? { obtainiumGitlabToken: gitlabToken } : {}),
+    },
   };
 }
 
 /** Restore a saved profile. Anything it holds that this version no longer
  *  offers on screen (the AYN performance and fan modes) is kept as saved. */
 function apply(profile: Profile): undefined {
-  Object.assign(androidState, normalizeAndroidConfig(profile.ui as Partial<AndroidConfig>));
+  const ui = profile.ui as Partial<AndroidConfig>;
+  // A token comes from the profile's secrets alone, whatever its choices hold.
+  const obtainium = {
+    ...ui.obtainium,
+    githubToken: profile.secrets?.obtainiumGithubToken,
+    gitlabToken: profile.secrets?.obtainiumGitlabToken,
+  } as ObtainiumSeed;
+  Object.assign(androidState, normalizeAndroidConfig({ ...ui, obtainium }));
   return undefined;
 }
 

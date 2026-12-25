@@ -23,6 +23,105 @@ export const OBTAINIUM_SEED_LABEL = "Manage all GitHub and GitLab apps with Obta
 export const OBTAINIUM_SEED_DESC =
   "Gives Obtainium the list of every app you pick that comes from GitHub or GitLab. Obtainium installs them and keeps them up to date, so bootible installs only Obtainium and the rest. You tap Continue once on the device, then install each app from Obtainium's list.";
 
+/** What lets Obtainium reach GitHub and GitLab. All of it is optional. */
+export interface ObtainiumAccess {
+  /** A GitHub access token. Without one GitHub answers 60 requests an hour for
+   *  a whole home network, which a long list of apps uses up. */
+  githubToken?: string;
+  /** A GitLab access token. */
+  gitlabToken?: string;
+  /** The host of a proxy Obtainium sends its GitHub requests through
+   *  (gh-proxy.com, say). Obtainium leaves the token out of those. */
+  githubProxy?: string;
+}
+
+export const OBTAINIUM_GITHUB_TOKEN_LABEL = "GitHub token for Obtainium (optional)";
+export const OBTAINIUM_GITHUB_TOKEN_HELP =
+  "GitHub answers 60 requests an hour without a token, which a long list of apps uses up. With one it answers 5,000. Make it on GitHub with no permissions ticked: it only reads public releases.";
+export const OBTAINIUM_GITLAB_TOKEN_LABEL = "GitLab token for Obtainium (optional)";
+export const OBTAINIUM_GITLAB_TOKEN_HELP = "Only for GitLab projects that ask for one.";
+export const OBTAINIUM_GITHUB_PROXY_LABEL = "GitHub proxy for Obtainium (optional)";
+export const OBTAINIUM_GITHUB_PROXY_HELP =
+  "Only where GitHub can't be reached directly. The proxy's address, for example gh-proxy.com. Obtainium does not send your GitHub token through a proxy.";
+export const OBTAINIUM_GITHUB_PROXY_INVALID =
+  "Not a proxy address, so left out. Type only its name, for example gh-proxy.com";
+
+/** What a token can be: one run of printable characters, no spaces. */
+const TOKEN = /^[!-~]{1,255}$/;
+const PROXY_HOST = /^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?(?::\d{1,5})?$/;
+
+function tokenFrom(value: unknown): string {
+  const text = typeof value === "string" ? value.trim() : "";
+  return TOKEN.test(text) ? text : "";
+}
+
+/** The proxy a typed line names, with or without https:// and a closing slash.
+ *  "" for anything that is not a host. */
+export function obtainiumProxyHost(value: unknown): string {
+  if (typeof value !== "string") return "";
+  const host = value
+    .trim()
+    .toLowerCase()
+    .replace(/^https?:\/\//, "")
+    .replace(/\/+$/, "");
+  return PROXY_HOST.test(host) ? host : "";
+}
+
+/** The access these name, without what is empty or can't be used. */
+export function obtainiumAccess(given: ObtainiumAccess | undefined): ObtainiumAccess {
+  const githubToken = tokenFrom(given?.githubToken);
+  const gitlabToken = tokenFrom(given?.gitlabToken);
+  const githubProxy = obtainiumProxyHost(given?.githubProxy);
+  return {
+    ...(githubToken ? { githubToken } : {}),
+    ...(gitlabToken ? { gitlabToken } : {}),
+    ...(githubProxy ? { githubProxy } : {}),
+  };
+}
+
+/** The tokens a setup holds. They are passwords: nothing shown or written down
+ *  may hold one (see hideSecrets). */
+export function obtainiumSecrets(given: ObtainiumAccess | undefined): string[] {
+  const access = obtainiumAccess(given);
+  return [access.githubToken, access.gitlabToken].filter((token) => token !== undefined);
+}
+
+/** Text with each of these secrets taken out, as typed and as a link writes it. */
+export function hideSecrets(text: string, secrets: readonly string[]): string {
+  let shown = text;
+  for (const secret of secrets) {
+    for (const form of new Set([secret, encodeURIComponent(secret)])) {
+      shown = shown.split(form).join("(hidden)");
+    }
+  }
+  return shown;
+}
+
+/** Obtainium's own names for the access an app at this address is followed
+ *  with. A token goes only to the site it is for. */
+function accessSettings(url: string, access: ObtainiumAccess): Record<string, string> {
+  const host = new URL(url).host;
+  if (host === "github.com") {
+    return {
+      ...(access.githubToken ? { "github-creds": access.githubToken } : {}),
+      ...(access.githubProxy ? { GHReqPrefix: access.githubProxy } : {}),
+    };
+  }
+  if (host === "gitlab.com" && access.gitlabToken) return { "gitlab-creds": access.gitlabToken };
+  return {};
+}
+
+/** An app as Obtainium is given it, with the access for its site. Obtainium's
+ *  link takes these only per app, not as its own settings. */
+function withAccess(app: ObtainiumApp, access: ObtainiumAccess): ObtainiumApp {
+  const extra = accessSettings(app.url, access);
+  if (Object.keys(extra).length === 0) return app;
+  const settings: Record<string, unknown> = app.additionalSettings
+    ? JSON.parse(app.additionalSettings)
+    : {};
+  return { ...app, additionalSettings: JSON.stringify({ ...settings, ...extra }) };
+}
+
 /** What stands for the device's processor type in a follow, until it is known. */
 const ABI_SLOT = "{abi}";
 
@@ -143,8 +242,8 @@ function forDevice(followed: ObtainiumFollowed, abis: readonly string[]): Obtain
 }
 
 /** The list for Obtainium: every chosen app it can follow, then the person's own
- *  links that are not among them. `abis`: the device's processor types,
- *  preferred first. */
+ *  links that are not among them, each with the access for its site. `abis`:
+ *  the device's processor types, preferred first. */
 export function obtainiumApps(
   config: AndroidConfig,
   catalog: readonly CatalogApp[],
@@ -169,7 +268,8 @@ export function obtainiumApps(
       name: link.name,
     });
   }
-  return apps;
+  const access = obtainiumAccess(config.obtainium);
+  return apps.map((app) => withAccess(app, access));
 }
 
 /** True when Obtainium installs the chosen apps it can follow, so bootible
@@ -192,7 +292,8 @@ export function obtainiumLink(apps: readonly ObtainiumApp[]): string {
 
 /** A short mark for a list, to tell whether the device was already given it. */
 export function obtainiumStamp(apps: readonly ObtainiumApp[]): string {
-  // FNV-1a, 32 bits: no secret here, only "is it the same list".
+  // FNV-1a, 32 bits: only "is it the same list". A token in the list changes
+  // the mark and cannot be read back out of it.
   let hash = 0x811c9dc5;
   for (const char of JSON.stringify(apps)) {
     hash ^= char.codePointAt(0) ?? 0;
