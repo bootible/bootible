@@ -636,8 +636,10 @@ class SetupModel(private val graph: Graph) : ViewModel() {
         page = Page.Apps
     }
 
-    /** Make a profile's choices the ones on the pages. */
+    /** Make a profile's choices the ones on the pages. What a run left for the
+     *  Play Store stays left: the profile's own apps are known only from here. */
     private fun use(row: ProfileRow, choices: AndroidChoices) {
+        val left = graph.pendingStoreApps.load()
         loaded = row
         keepLoaded()
         ownStore = choices.storeApps.map { it.asCatalogApp() }
@@ -647,6 +649,8 @@ class SetupModel(private val graph: Graph) : ViewModel() {
         options = choices.options
         backgrounds = null
         choose(choices.apps.toSet())
+        val chosen = chosenApps.map { it.id }.toSet()
+        keepPending(left.filter { id -> id in chosen && known(id)?.let { isStoreApp(it) && !has(it) } == true }.toSet())
         saveState = SaveState.Idle
     }
 
@@ -1162,20 +1166,14 @@ class SetupModel(private val graph: Graph) : ViewModel() {
     }
 
     init {
-        // The profile in use when bootible was last open is in use again, with
-        // what was left of its Play Store list (its own apps are known only now).
+        // The profile in use when bootible was last open is in use again.
         val kept = graph.loadedProfile.load()
         if (kept != null && graph.tokens.load() == null) {
             graph.loadedProfile.save(null)
         } else if (kept != null) {
             val row = row(kept.profile, kept.updatedAt)
             val choices = row.choices?.takeIf { row.usable }
-            if (choices != null) {
-                val left = graph.pendingStoreApps.load()
-                use(row, choices)
-                val chosen = chosenApps.map { it.id }.toSet()
-                keepPending(left.filter { id -> id in chosen && known(id)?.let { isStoreApp(it) && !has(it) } == true }.toSet())
-            }
+            if (choices != null) use(row, choices)
         }
     }
 
