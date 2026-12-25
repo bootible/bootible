@@ -658,7 +658,8 @@ function obtainiumStep(
     {
       ...step,
       status: "todo",
-      reason: "Tap Continue in Obtainium on your device, then install each app from its list",
+      reason:
+        "Tap Continue in Obtainium on your device, then install each app from its list. Android asks once to let Obtainium install apps: allow it",
       commands: [
         `am start -a android.intent.action.VIEW -d '${obtainiumLink(apps)}' -p ${OBTAINIUM_PACKAGE}`,
         `mkdir -p ${OBTAINIUM_MARKER_DIR}`,

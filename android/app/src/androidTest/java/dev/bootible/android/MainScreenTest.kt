@@ -343,6 +343,7 @@ class MainScreenTest {
         assertTrue(link, link.startsWith("obtainium://apps/"))
         assertTrue(link, link.contains("dev.imranr.obtainium") && link.contains("moe.shizuku.privileged.api"))
         compose.onNodeWithTag("obtainium-note").assertTextContains("Tap Continue in Obtainium", substring = true)
+        compose.onNodeWithTag("obtainium-note").assertTextContains("let Obtainium install apps", substring = true)
     }
 
     @Test

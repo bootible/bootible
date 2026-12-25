@@ -48,6 +48,8 @@ export interface UsbSetupOptions {
   device(): { id: string; name: string };
   /** A setup started or ended, so a host can lock what must not change. */
   onRunningChange?(running: boolean): void;
+  /** Open a run's log file, when the person asks. */
+  openLog?(path: string): void;
 }
 
 export interface UsbSetupHandle {
@@ -239,6 +241,10 @@ export function UsbSetupFlow(o: UsbSetupOptions): UsbSetupHandle {
   const undoBtn = el("button", "btn-ghost", "Put those back");
   undoBtn.type = "button";
   undoBtn.dataset.action = "undo";
+  const logBtn = withIcon(el("button", "btn-ghost", "Open the log file"), "external-link");
+  logBtn.type = "button";
+  logBtn.dataset.action = "open-log";
+  let logPath = "";
 
   // ── and the apps only the Play Store has ──
   const store = PlayStoreList({
@@ -764,6 +770,8 @@ export function UsbSetupFlow(o: UsbSetupOptions): UsbSetupHandle {
       );
       complete.actions.append(undoBtn);
     }
+    logPath = result.logPath ?? "";
+    if (logPath && o.openLog) complete.actions.append(logBtn);
     complete.show({
       title,
       nextSteps: next,
@@ -846,6 +854,9 @@ export function UsbSetupFlow(o: UsbSetupOptions): UsbSetupHandle {
   dryBtn.addEventListener("click", () => void start("dry-run"));
   previewBtn.addEventListener("click", () => void check(true, null));
   undoBtn.addEventListener("click", () => void start("undo"));
+  logBtn.addEventListener("click", () => {
+    if (logPath) o.openLog?.(logPath);
+  });
 
   renderPlan();
   renderLink();

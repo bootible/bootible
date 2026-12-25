@@ -329,6 +329,7 @@ function media(): MediaMethod[] {
         api: () => window.bootible?.android,
         config: () => structuredClone(androidState),
         device: () => ({ id: session.deviceId, name: session.deviceName }),
+        openLog: (path) => void window.bootible?.openPath(path),
       },
     },
   ];

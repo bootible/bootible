@@ -125,11 +125,13 @@ function mount(setup: Setup = {}) {
     }),
   } satisfies UsbSetupApi;
   const onRunningChange = vi.fn();
+  const openLog = vi.fn();
   const flow = UsbSetupFlow({
     api: () => api,
     config: () => current.config,
     device: () => ({ id: "ayn-thor", name: "AYN Thor" }),
     onRunningChange,
+    openLog,
   });
   document.body.append(flow.root);
   const q = <T extends HTMLElement>(selector: string) => flow.root.querySelector<T>(selector) as T;
@@ -139,6 +141,7 @@ function mount(setup: Setup = {}) {
     api,
     current,
     onRunningChange,
+    openLog,
     q,
     button,
     connect: () => q(".usb-connect-state").textContent ?? "",
@@ -638,6 +641,29 @@ describe("UsbSetupFlow: it ends in the shared completion panel (finding 40)", ()
     expect(panel.querySelector(".media-complete-title")?.textContent).toBe(
       "Setup finished, 1 step failed",
     );
+  });
+
+  it("offers the log of a run that kept one, and opens it", async () => {
+    const m = await entered();
+    m.button("setup").click();
+    await flush();
+    m.finish(done({ logPath: "C:\\logs\\android-setup.log" }));
+    await flush();
+    const open = m
+      .complete()
+      .querySelector<HTMLButtonElement>("[data-action=open-log]") as HTMLButtonElement;
+    expect(open.textContent).toBe("Open the log file");
+    open.click();
+    expect(m.openLog).toHaveBeenCalledWith("C:\\logs\\android-setup.log");
+  });
+
+  it("offers no log for a run that kept none", async () => {
+    const m = await entered();
+    m.button("setup").click();
+    await flush();
+    m.finish(done());
+    await flush();
+    expect(m.complete().querySelector("[data-action=open-log]")).toBeNull();
   });
 
   it("offers to put changed settings back, and runs the undo", async () => {
