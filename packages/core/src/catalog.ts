@@ -106,6 +106,8 @@ export interface ObtainiumFollow {
   source: string;
   /** Which APK of a release to take, as a pattern, when there are several. */
   apk?: string;
+  /** The project ships builds as pre-releases, so Obtainium takes those too. */
+  prerelease?: boolean;
 }
 
 /** The package bootible installs and looks for on a device with these processor
@@ -1101,6 +1103,28 @@ export const CATALOG: readonly CatalogApp[] = [
       "igawa6/peanuts-native",
       "^PeanutsNative-[\\d.]+\\.apk$",
     ),
+  },
+  {
+    id: "banana-native",
+    name: "Banana Native (Switch games without emulation)",
+    category: "Emulator",
+    desc: "Runs your own Switch and Switch 2 game dumps on the device's own processor (preview builds)",
+    // The project left GitHub for Eden's Forgejo site, where a new team took it
+    // over under a new signing key and package. That team has shipped previews
+    // only, so the newest release is taken, previews included.
+    android: {
+      package: "dev.bananative.app",
+      source: {
+        kind: "vendor",
+        page: "https://git.eden-emu.dev/api/v1/repos/Wick3dPhant0m/BananaNative/releases?limit=10",
+      },
+      obtainium: {
+        url: "https://git.eden-emu.dev/Wick3dPhant0m/BananaNative",
+        source: "Codeberg",
+        apk: "^banana-native-[\\w.-]+\\.apk$",
+        prerelease: true,
+      },
+    },
   },
   {
     id: "pokedaisy",

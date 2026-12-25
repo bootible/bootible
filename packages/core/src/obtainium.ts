@@ -100,7 +100,10 @@ function tracked(
   if (follow) {
     return {
       url: follow.url,
-      settings: follow.apk ? { apkFilterRegEx: follow.apk } : {},
+      settings: {
+        ...(follow.prerelease ? { includePrereleases: true } : {}),
+        ...(follow.apk ? { apkFilterRegEx: follow.apk } : {}),
+      },
       overrideSource: follow.source,
     };
   }

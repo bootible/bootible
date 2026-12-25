@@ -1173,6 +1173,32 @@
           }
         },
         {
+          "id": "banana-native",
+          "name": "Banana Native (Switch games without emulation)",
+          "desc": "Runs your own Switch and Switch 2 game dumps on the device's own processor (preview builds)",
+          "recommended": false,
+          "dualScreen": false,
+          "android": {
+            "package": "dev.bananative.app",
+            "source": {
+              "kind": "vendor",
+              "page": "https://git.eden-emu.dev/api/v1/repos/Wick3dPhant0m/BananaNative/releases?limit=10"
+            },
+            "obtainium": {
+              "url": "https://git.eden-emu.dev/Wick3dPhant0m/BananaNative",
+              "source": "Codeberg",
+              "apk": "^banana-native-[\\w.-]+\\.apk$",
+              "prerelease": true
+            }
+          },
+          "obtainium": {
+            "url": "https://git.eden-emu.dev/Wick3dPhant0m/BananaNative",
+            "author": "Wick3dPhant0m",
+            "additionalSettings": "{\"includePrereleases\":true,\"apkFilterRegEx\":\"^banana-native-[\\\\w.-]+\\\\.apk$\"}",
+            "overrideSource": "Codeberg"
+          }
+        },
+        {
           "id": "pokedaisy",
           "name": "PokeDaisy (Pokemon, dual screen)",
           "desc": "Plays your Pokemon games with a live companion on the second screen",
@@ -1402,6 +1428,7 @@
     "buildbot.libretro.com",
     "www.ppsspp.org",
     "stable.eden-emu.dev",
+    "git.eden-emu.dev",
     "decompbuddy.com",
     "product-details.mozilla.org",
     "updates.signal.org",
