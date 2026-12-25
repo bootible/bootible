@@ -35,7 +35,6 @@ import {
 } from "@bootible/core";
 import { app, type WebContents } from "electron";
 import { adbFiles, platformToolsUrl, unzipCommands } from "./adb-tools";
-import { resultLine, stepLine } from "./android-run-log";
 import {
   type AdbResult,
   applyAndroid,
@@ -47,6 +46,7 @@ import {
   storeAppsInstalled,
   undoAndroid,
 } from "./android-executor";
+import { resultLine, stepLine } from "./android-run-log";
 import { resolveApk } from "./apk-resolve";
 import { accountApks, accountPictures } from "./cloud";
 import { explain, hostOs, thisComputer } from "./errors";
