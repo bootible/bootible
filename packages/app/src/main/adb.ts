@@ -6,6 +6,7 @@
 import { type ChildProcess, execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
+  appendFileSync,
   chmodSync,
   createWriteStream,
   existsSync,
@@ -14,7 +15,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { ReadableStream as WebReadableStream } from "node:stream/web";
@@ -34,6 +35,7 @@ import {
 } from "@bootible/core";
 import { app, type WebContents } from "electron";
 import { adbFiles, platformToolsUrl, unzipCommands } from "./adb-tools";
+import { resultLine, stepLine } from "./android-run-log";
 import {
   type AdbResult,
   applyAndroid,
@@ -259,7 +261,38 @@ async function asJob(
   }
 }
 
-function deps(sender?: WebContents): ExecutorDeps {
+/** Run work that can change a device with its steps written to a kept file,
+ *  and name that file in the result. A log that can't be written never stops
+ *  the run. */
+async function logged(
+  kind: "setup" | "undo",
+  serial: string,
+  work: (log: (line: string) => void) => Promise<AndroidApplyResult>,
+): Promise<AndroidApplyResult> {
+  const started = new Date().toISOString().slice(0, 19).replace(/:/g, "-");
+  const path = join(app.getPath("logs"), `android-${kind}-${started}.log`);
+  let kept = true;
+  const log = (line: string): void => {
+    if (!kept) return;
+    try {
+      mkdirSync(dirname(path), { recursive: true });
+      appendFileSync(path, `${new Date().toISOString()} ${line}\n`);
+    } catch {
+      kept = false;
+    }
+  };
+  log(`bootible ${app.getVersion()}: ${kind} on ${serial}`);
+  try {
+    const result = await work(log);
+    log(resultLine(result));
+    return kept ? { ...result, logPath: path } : result;
+  } catch (error) {
+    log(`Stopped by an error: ${(error as Error).message}`);
+    throw error;
+  }
+}
+
+function deps(sender?: WebContents, log?: (line: string) => void): ExecutorDeps {
   return {
     cancelled: () => stopRequested,
     adb,
@@ -270,6 +303,7 @@ function deps(sender?: WebContents): ExecutorDeps {
     readReceipt,
     writeReceipt,
     emit: (event) => {
+      log?.(stepLine(event));
       if (sender && !sender.isDestroyed()) sender.send(CHANNELS.androidStep, event);
     },
   };
@@ -299,11 +333,13 @@ export async function androidApply(
       config: await accountPictures.resolve(await accountApks.resolve(req.config, false)),
     });
   }
-  return asJob("Setting up your Android device", async () =>
-    applyAndroid(deps(sender), {
-      ...req,
-      config: await accountPictures.resolve(await accountApks.resolve(req.config, true)),
-    }),
+  return asJob("Setting up your Android device", () =>
+    logged("setup", req.serial, async (log) =>
+      applyAndroid(deps(sender, log), {
+        ...req,
+        config: await accountPictures.resolve(await accountApks.resolve(req.config, true)),
+      }),
+    ),
   );
 }
 
@@ -340,6 +376,6 @@ export async function androidUndo(
   serial: string,
 ): Promise<AndroidApplyResult> {
   return asJob("Putting your Android device's settings back", () =>
-    undoAndroid(deps(sender), serial),
+    logged("undo", serial, (log) => undoAndroid(deps(sender, log), serial)),
   );
 }

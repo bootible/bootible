@@ -423,6 +423,9 @@ export interface AndroidApplyResult {
   blocked?: string;
   /** System settings changed and not yet put back, with how to undo them. */
   changed: string[];
+  /** The file this run's steps were written to, for a run that could change
+   *  the device. */
+  logPath?: string;
 }
 
 /** Which of the catalog's Play Store apps are on a device, by app id, or why

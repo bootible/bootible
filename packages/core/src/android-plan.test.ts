@@ -643,7 +643,8 @@ describe("buildAndroidPlan: Obtainium's list", () => {
       label: "Give Obtainium your 2 apps to install and keep up to date",
       kind: "settings",
       status: "todo",
-      reason: "Tap Continue in Obtainium on your device, then install each app from its list",
+      reason:
+        "Tap Continue in Obtainium on your device, then install each app from its list. Android asks once to let Obtainium install apps: allow it",
     });
     const [open, folder, mark] = step?.commands ?? [];
     expect(open).toMatch(

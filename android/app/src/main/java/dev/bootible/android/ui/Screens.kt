@@ -943,7 +943,10 @@ fun ObtainiumHandover(model: SetupModel, buttonModifier: Modifier = Modifier) {
     ) {
         Column(Modifier.weight(1f)) {
             Text(
-                if (model.obtainiumOpened) "Tap Continue in Obtainium, then install each app from its list."
+                if (model.obtainiumOpened) {
+                    "Tap Continue in Obtainium, then install each app from its list. " +
+                        "Android asks once to let Obtainium install apps: allow it."
+                }
                 else obtainiumNote(n, forIt),
                 color = t.dim,
                 fontSize = 13.sp,
