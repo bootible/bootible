@@ -1009,7 +1009,9 @@ describe("a token for Obtainium's own settings", () => {
   it("is typed into the open box on the device when its button is pressed", async () => {
     const m = await entered(tokened({ githubToken: "ghp_exampletoken" }));
     expect(section(m).hidden).toBe(false);
-    expect(section(m).textContent).toContain('tap "GitHub access token"');
+    expect(section(m).textContent).toContain(
+      'open Obtainium on your AYN Thor, then Settings, then Source-specific, and tap "GitHub access token"',
+    );
     expect(section(m).textContent).not.toContain("ghp_exampletoken");
     expect(section(m).querySelector("[data-action=type-gitlabToken]")).toBeNull();
     const type = m.button("type-githubToken");

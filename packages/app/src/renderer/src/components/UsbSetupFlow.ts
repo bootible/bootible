@@ -385,7 +385,7 @@ export function UsbSetupFlow(o: UsbSetupOptions): UsbSetupHandle {
     tokensShown = shown;
     tokensSaid.textContent = "";
     const names = offered.map(({ site }) => `"${site} access token"`).join(" or ");
-    tokensNote.textContent = `Optional. The apps bootible gave Obtainium already use your token. To use it for apps you add in Obtainium yourself, open Obtainium's settings on your ${expected().name}, open Source-specific, and tap ${names} so its box is ready for typing. Then press the button here: bootible types the token in over the cable. Save it on your ${expected().name}.`;
+    tokensNote.textContent = `Optional. The apps bootible gave Obtainium already use your token. To use it for apps you add in Obtainium yourself, open Obtainium on your ${expected().name}, then Settings, then Source-specific, and tap ${names} so its box is ready for typing. Then press the button here: bootible types the token in over the cable. Save it on your ${expected().name}.`;
     tokenActions.replaceChildren(
       ...offered.map(({ key, site }) => {
         const button = el("button", "btn-ghost", `Type my ${site} token`);
