@@ -40,6 +40,7 @@ import {
   androidStoreCheck,
   androidStoreLookup,
   androidStoreOpen,
+  androidType,
   androidUndo,
   installAdb,
   listAndroidDevices,
@@ -308,6 +309,9 @@ export function registerIpc(): void {
   );
   ipcMain.handle(CHANNELS.androidStoreOpen, (_event, serial: string, appId: string) =>
     androidStoreOpen(serial, appId),
+  );
+  ipcMain.handle(CHANNELS.androidType, (_event, serial: string, text: string) =>
+    androidType(serial, text),
   );
   ipcMain.handle(CHANNELS.androidStoreCheck, (_event, serial: string, own: unknown) =>
     androidStoreCheck(serial, own),

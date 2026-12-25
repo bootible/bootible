@@ -83,8 +83,10 @@ export {
   OBTAINIUM_GITHUB_TOKEN_LABEL,
   OBTAINIUM_GITLAB_TOKEN_HELP,
   OBTAINIUM_GITLAB_TOKEN_LABEL,
+  OBTAINIUM_PACKAGE,
   OBTAINIUM_SEED_DESC,
   OBTAINIUM_SEED_LABEL,
+  obtainiumAccess,
   obtainiumProxyHost,
   parseRepoLink,
 } from "./obtainium";

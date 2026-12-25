@@ -12,7 +12,13 @@ import type {
   StoreCheckResult,
   UserError,
 } from "@bootible/core";
-import { PLAY_STORE_PACKAGE, playStoreApps, storeAppPackage } from "@bootible/core/browser";
+import {
+  OBTAINIUM_PACKAGE,
+  obtainiumAccess,
+  PLAY_STORE_PACKAGE,
+  playStoreApps,
+  storeAppPackage,
+} from "@bootible/core/browser";
 import { el } from "../lib/dom";
 import { onLinux, onMac, thisComputer } from "../lib/host";
 import { withIcon } from "../lib/icons";
@@ -35,6 +41,7 @@ export interface UsbSetupApi {
   cancel(): Promise<OpResult>;
   openAccount(serial: string): Promise<OpResult>;
   openStore(serial: string, appId: string): Promise<OpResult>;
+  typeText(serial: string, text: string): Promise<OpResult>;
   checkStore(serial: string, own?: readonly string[]): Promise<StoreCheckResult>;
   onStep(cb: (event: SetupStepEvent) => void): () => void;
 }
@@ -282,7 +289,26 @@ export function UsbSetupFlow(o: UsbSetupOptions): UsbSetupHandle {
     },
   });
 
-  root.append(connectStep, planStep, goStep, complete.root, store.root);
+  // ── and Obtainium's own settings, for a token ──
+  // The apps bootible hands Obtainium carry the token. Obtainium's settings are
+  // the only place that also covers apps the person adds there, and nothing
+  // sent to Obtainium can set them, so bootible types it in as a keyboard would.
+  const tokens = el("section", "media-step obtainium-tokens");
+  tokens.hidden = true;
+  const tokensTitle = el("h2", "media-step-label", "Put your token in Obtainium's settings");
+  const tokensNote = el("p", "store-note");
+  const tokenActions = el("div", "media-actions");
+  const tokensSaid = el("p", "store-count");
+  tokensSaid.setAttribute("role", "status");
+  tokensSaid.setAttribute("aria-live", "polite");
+  tokens.append(tokensTitle, tokensNote, tokenActions, tokensSaid);
+  const TOKEN_FIELDS = [
+    { key: "githubToken", site: "GitHub" },
+    { key: "gitlabToken", site: "GitLab" },
+  ] as const;
+  let tokensShown = "";
+
+  root.append(connectStep, planStep, goStep, complete.root, store.root, tokens);
 
   const expected = (): { id: string; name: string } => {
     const device = o.device();
@@ -344,8 +370,48 @@ export function UsbSetupFlow(o: UsbSetupOptions): UsbSetupHandle {
     else store.hide();
   }
 
+  /** The buttons that type a token, while the picked device is connected, has
+   *  Obtainium (or is getting it) and a token is set. */
+  function syncTokens(): void {
+    const access = obtainiumAccess(o.config().obtainium);
+    const offered = TOKEN_FIELDS.filter(({ key }) => access[key]);
+    const hasObtainium =
+      o.config().apps.includes("obtainium") ||
+      (plan?.facts?.packages.includes(OBTAINIUM_PACKAGE) ?? false);
+    const due = run === null && serial !== null && recognised() && hasObtainium;
+    tokens.hidden = !due || offered.length === 0;
+    const shown = tokens.hidden ? "" : offered.map(({ key }) => key).join();
+    if (shown === tokensShown) return;
+    tokensShown = shown;
+    tokensSaid.textContent = "";
+    const names = offered.map(({ site }) => `"${site} access token"`).join(" or ");
+    tokensNote.textContent = `Optional. The apps bootible gave Obtainium already use your token. To use it for apps you add in Obtainium yourself, open Obtainium on your ${expected().name}, then Settings, then Source-specific, and tap ${names} so its box is ready for typing. Then press the button here: bootible types the token in over the cable. Save it on your ${expected().name}.`;
+    tokenActions.replaceChildren(
+      ...offered.map(({ key, site }) => {
+        const button = el("button", "btn-ghost", `Type my ${site} token`);
+        button.type = "button";
+        button.dataset.action = `type-${key}`;
+        button.addEventListener("click", () => {
+          void (async () => {
+            const api = o.api();
+            const token = obtainiumAccess(o.config().obtainium)[key];
+            if (!api || !serial || !token) return;
+            button.disabled = true;
+            const typed = await api.typeText(serial, token);
+            button.disabled = false;
+            tokensSaid.textContent = typed.ok
+              ? `Typed. Check the box on your ${expected().name} and save it there.`
+              : (typed.error?.message ?? "Couldn't type on the device.");
+          })();
+        });
+        return button;
+      }),
+    );
+  }
+
   function sync(): void {
     syncStore();
+    syncTokens();
     const busy = run !== null;
     const reason = blocked();
     setupBtn.disabled = busy || reason !== "";

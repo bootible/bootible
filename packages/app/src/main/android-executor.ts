@@ -310,6 +310,40 @@ export async function applyAndroid(
   return result;
 }
 
+/** What Android's `input text` types as it is given, and a shell leaves alone:
+ *  letters, digits, underscores, dots and dashes. */
+const TYPEABLE = /^[\w.-]{1,255}$/;
+
+/** Type text into whatever box is open on the device, as a keyboard would. For
+ *  a token the person wants in an app's own settings, so what went wrong is said
+ *  without the text or the command that held it. */
+export async function typeOnDevice(
+  deps: Pick<ExecutorDeps, "adb">,
+  serial: string,
+  text: string,
+): Promise<OpResult> {
+  if (!TYPEABLE.test(text)) {
+    return {
+      ok: false,
+      error: {
+        message:
+          "bootible can only type letters, digits, dashes, dots and underscores this way. Type this one on the device.",
+      },
+    };
+  }
+  const r = await deps.adb(["-s", serial, "shell", `input text '${text}'`]);
+  if (r.code !== 0) {
+    return {
+      ok: false,
+      error: {
+        message:
+          "Couldn't type on the device. Check it is unlocked and still plugged in, then press the button again.",
+      },
+    };
+  }
+  return { ok: true };
+}
+
 const playOnly = () => androidCatalog().filter((a) => a.android?.source.kind === "play");
 
 /** Open one app's Play Store page on the device. For an app the catalog gets

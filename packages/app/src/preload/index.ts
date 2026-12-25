@@ -148,6 +148,9 @@ const api = {
     /** Open one app's Play Store page on the device. */
     openStore: (serial: string, appId: string): Promise<OpResult> =>
       ipcRenderer.invoke(CHANNELS.androidStoreOpen, serial, appId),
+    /** Type text into the box that is open on the device, as a keyboard would. */
+    typeText: (serial: string, text: string): Promise<OpResult> =>
+      ipcRenderer.invoke(CHANNELS.androidType, serial, text),
     /** Which of the Play Store apps are on the device now: the catalog's, and
      *  the person's own packages named in `own`. */
     checkStore: (serial: string, own?: readonly string[]): Promise<StoreCheckResult> =>

@@ -116,6 +116,7 @@ function mount(setup: Setup = {}) {
     cancel: vi.fn(async () => ({ ok: true })),
     openAccount: vi.fn(async (): Promise<OpResult> => ({ ok: true })),
     openStore: vi.fn(async (): Promise<OpResult> => ({ ok: true })),
+    typeText: vi.fn(async (): Promise<OpResult> => ({ ok: true })),
     checkStore: vi.fn(async (): Promise<StoreCheckResult> => ({ ok: true, installed: [] })),
     onStep: vi.fn((cb: (event: SetupStepEvent) => void) => {
       onStep = cb;
@@ -985,5 +986,63 @@ describe("UsbSetupFlow: a device with no Google account is asked to sign in firs
       },
     });
     expect(prompt(m)).toBeNull();
+  });
+});
+
+describe("a token for Obtainium's own settings", () => {
+  const tokened = (obtainium: Partial<AndroidConfig["obtainium"]>) => ({
+    current: {
+      config: {
+        ...config(),
+        apps: ["obtainium", "retroarch"],
+        obtainium: { seed: true, links: [], ...obtainium },
+      },
+    },
+  });
+  const section = (m: Awaited<ReturnType<typeof entered>>) => m.q<HTMLElement>(".obtainium-tokens");
+
+  it("is not offered when no token is set", async () => {
+    const m = await entered(tokened({}));
+    expect(section(m).hidden).toBe(true);
+  });
+
+  it("is typed into the open box on the device when its button is pressed", async () => {
+    const m = await entered(tokened({ githubToken: "ghp_exampletoken" }));
+    expect(section(m).hidden).toBe(false);
+    expect(section(m).textContent).toContain(
+      'open Obtainium on your AYN Thor, then Settings, then Source-specific, and tap "GitHub access token"',
+    );
+    expect(section(m).textContent).not.toContain("ghp_exampletoken");
+    expect(section(m).querySelector("[data-action=type-gitlabToken]")).toBeNull();
+    const type = m.button("type-githubToken");
+    expect(type.textContent).toBe("Type my GitHub token");
+    type.click();
+    await flush();
+    expect(m.api.typeText).toHaveBeenCalledWith("THOR1", "ghp_exampletoken");
+    expect(section(m).querySelector("[role=status]")?.textContent).toBe(
+      "Typed. Check the box on your AYN Thor and save it there.",
+    );
+  });
+
+  it("has a button for each token, and says when typing failed", async () => {
+    const m = await entered(tokened({ githubToken: "ghp_one", gitlabToken: "glpat-two" }));
+    m.api.typeText.mockResolvedValueOnce({
+      ok: false,
+      error: { message: "Couldn't type on the device." },
+    });
+    m.button("type-gitlabToken").click();
+    await flush();
+    expect(m.api.typeText).toHaveBeenCalledWith("THOR1", "glpat-two");
+    expect(section(m).querySelector("[role=status]")?.textContent).toBe(
+      "Couldn't type on the device.",
+    );
+  });
+
+  it("is not offered with no device connected", async () => {
+    const m = await entered({
+      ...tokened({ githubToken: "ghp_exampletoken" }),
+      scan: { state: "ok", devices: [] },
+    });
+    expect(section(m).hidden).toBe(true);
   });
 });
