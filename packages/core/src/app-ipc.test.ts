@@ -4,8 +4,8 @@ import { CHANNELS } from "./app-ipc";
 describe("CHANNELS", () => {
   const values = Object.values(CHANNELS);
 
-  it("declares 94 IPC channels", () => {
-    expect(values).toHaveLength(94);
+  it("declares 95 IPC channels", () => {
+    expect(values).toHaveLength(95);
   });
 
   it("has no duplicate channel strings", () => {

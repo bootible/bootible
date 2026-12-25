@@ -10,6 +10,7 @@ import {
   planFor,
   type ReceiptEntry,
   storeAppsInstalled,
+  typeOnDevice,
   undoAndroid,
 } from "./android-executor";
 
@@ -699,5 +700,35 @@ describe("a token for Obtainium", () => {
     expect(result.failed).toBe(1);
     expect(said?.detail).toContain("Activity not started");
     expect(JSON.stringify(events)).not.toContain(TOKEN);
+  });
+});
+
+describe("typeOnDevice", () => {
+  it("types a token into the box that is open on the device", async () => {
+    const { deps, ran } = fakeDeps(thorDevice());
+    expect(await typeOnDevice(deps, "R5CT", "github_pat_11AB-cd.EF")).toEqual({ ok: true });
+    expect(ran).toEqual(["input text 'github_pat_11AB-cd.EF'"]);
+  });
+
+  it("types nothing a shell or the keyboard would read as something else", async () => {
+    const { deps, ran } = fakeDeps(thorDevice());
+    for (const text of ["two words", "it's", "a%sb", "$(reboot)", "a;b", ""]) {
+      const typed = await typeOnDevice(deps, "R5CT", text);
+      expect(typed.ok).toBe(false);
+      expect(typed.error?.message).toContain("Type this one on the device");
+    }
+    expect(ran).toEqual([]);
+  });
+
+  it("says it failed without the token or the command", async () => {
+    const { deps } = fakeDeps(thorDevice());
+    deps.adb = async (args) => ({
+      code: 1,
+      stdout: "",
+      stderr: `Command failed: ${args.join(" ")}`,
+    });
+    const typed = await typeOnDevice(deps, "R5CT", "ghp_exampletoken");
+    expect(typed.ok).toBe(false);
+    expect(JSON.stringify(typed)).not.toContain("ghp_exampletoken");
   });
 });

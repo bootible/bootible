@@ -135,6 +135,8 @@ export interface BootibleApi {
     openAccount(serial: string): Promise<OpResult>;
     /** Open one app's Play Store page on the device. */
     openStore(serial: string, appId: string): Promise<OpResult>;
+    /** Type text into the box that is open on the device, as a keyboard would. */
+    typeText(serial: string, text: string): Promise<OpResult>;
     /** Which of the Play Store apps are on the device now, by app id: the
      *  catalog's, and the person's own packages named in `own`. */
     checkStore(serial: string, own?: readonly string[]): Promise<StoreCheckResult>;

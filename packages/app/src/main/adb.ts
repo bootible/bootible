@@ -44,6 +44,7 @@ import {
   planFor,
   type ReceiptEntry,
   storeAppsInstalled,
+  typeOnDevice,
   undoAndroid,
 } from "./android-executor";
 import { resultLine, stepLine } from "./android-run-log";
@@ -351,6 +352,12 @@ export function androidAccountOpen(serial: string): Promise<OpResult> {
 /** Open one app's Play Store page on the device, when the person asks. */
 export function androidStoreOpen(serial: string, appId: string): Promise<OpResult> {
   return openStorePage({ adb }, serial, appId);
+}
+
+/** Type text into the box open on the device, when the person asks. It is a
+ *  token, so it goes straight to adb: no step, and nothing in a log. */
+export function androidType(serial: string, text: string): Promise<OpResult> {
+  return typeOnDevice({ adb }, String(serial), String(text));
 }
 
 /** Which of the Play Store apps are on the device now. */
