@@ -216,6 +216,16 @@ fun vendorApkCandidates(
                 pickGithubAsset(listOf(release), """^Eden-Android-v[\d.]+-standard\.apk$""")?.url,
             )
         }
+        // A Forgejo site's release list: GitHub-shaped, newest first. Banana Native
+        // is the project read from it, and its team has shipped previews only, so
+        // the newest release counts whether or not it is a preview.
+        "git.eden-emu.dev" -> listOfNotNull(
+            pickGithubAsset(
+                runCatching { parseGithubReleases(html) }.getOrDefault(emptyList()),
+                """^banana-native-[\w.-]+\.apk$""",
+                allowPrerelease = true,
+            )?.url,
+        )
         else -> emptyList()
     }
 }

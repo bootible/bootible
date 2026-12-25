@@ -240,6 +240,18 @@ class SourcesTest {
     }
 
     @Test
+    fun takesBananaNativesNewestReleaseFromEdensSiteAPreviewIncluded() {
+        val page = "https://git.eden-emu.dev/api/v1/repos/Wick3dPhant0m/BananaNative/releases?limit=10"
+        val list = """[{"tag_name":"r0.4.0-preview","prerelease":true,"assets":[
+          {"name":"banana-native-0.4.0-preview.apk","browser_download_url":"https://b/preview"}]},
+          {"tag_name":"v0.3.54","prerelease":false,"assets":[
+          {"name":"banana-native-v0.3.54.apk","browser_download_url":"https://b/old"}]}]"""
+        assertEquals(listOf("https://b/preview"), vendorApkCandidates(page, list))
+        assertEquals(emptyList<String>(), vendorApkCandidates(page, "<html>"))
+        assertEquals(emptyList<String>(), vendorApkCandidates(page, "{}"))
+    }
+
+    @Test
     fun aServersHeadersTellAFileFromALaterOne() {
         assertEquals("\"abc123\"", headStamp(" \"abc123\" ", "Tue, 01 Dec 2026 00:00:00 GMT", 10))
         assertEquals("Tue, 01 Dec 2026 00:00:00 GMT 10", headStamp(null, "Tue, 01 Dec 2026 00:00:00 GMT", 10))

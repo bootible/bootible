@@ -154,6 +154,27 @@ describe("vendorApkCandidates", () => {
       vendorApkCandidates("https://stable.eden-emu.dev/latest/release.json", "<html>"),
     ).toEqual([]);
   });
+  it("takes Banana Native's newest release from Eden's site, a preview included", () => {
+    const page =
+      "https://git.eden-emu.dev/api/v1/repos/Wick3dPhant0m/BananaNative/releases?limit=10";
+    const list = JSON.stringify([
+      {
+        tag_name: "r0.4.0-preview",
+        prerelease: true,
+        assets: [
+          { name: "banana-native-0.4.0-preview.apk", browser_download_url: "https://b/preview" },
+        ],
+      },
+      {
+        tag_name: "v0.3.54",
+        prerelease: false,
+        assets: [{ name: "banana-native-v0.3.54.apk", browser_download_url: "https://b/old" }],
+      },
+    ]);
+    expect(vendorApkCandidates(page, list)).toEqual(["https://b/preview"]);
+    expect(vendorApkCandidates(page, "<html>")).toEqual([]);
+    expect(vendorApkCandidates(page, "{}")).toEqual([]);
+  });
   it("takes the Android build Decomp Buddy's page links, past the desktop ones", () => {
     const apk =
       "https://github.com/TanookiStudios/decomp-buddy/releases/download/v0.30.4/Decomp.Buddy-Android-0.1.0.apk";

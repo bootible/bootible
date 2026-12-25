@@ -102,6 +102,22 @@ describe("obtainiumApps", () => {
     ]);
   });
 
+  it("follows Banana Native's previews on Eden's site", () => {
+    expect(list(["banana-native"])).toEqual([
+      {
+        id: "dev.bananative.app",
+        url: "https://git.eden-emu.dev/Wick3dPhant0m/BananaNative",
+        author: "Wick3dPhant0m",
+        name: "Banana Native (Switch games without emulation)",
+        additionalSettings: JSON.stringify({
+          includePrereleases: true,
+          apkFilterRegEx: "^banana-native-[\\w.-]+\\.apk$",
+        }),
+        overrideSource: "Codeberg",
+      },
+    ]);
+  });
+
   it("follows RPCSX and Azahar RF on GitHub", () => {
     expect(list(["rpcsx", "azahar-rf"]).map((a) => [a.id, a.url])).toEqual([
       ["net.rpcsx", "https://github.com/RPCSX/rpcsx-ui-android"],

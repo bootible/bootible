@@ -96,6 +96,7 @@ export const VENDOR_PAGE_HOSTS: readonly string[] = [
   "buildbot.libretro.com",
   "www.ppsspp.org",
   "stable.eden-emu.dev",
+  "git.eden-emu.dev",
   "decompbuddy.com",
   "product-details.mozilla.org",
   "updates.signal.org",
@@ -204,6 +205,24 @@ export function vendorApkCandidates(
       return [];
     }
     const hit = pickGithubAsset([release], "^Eden-Android-v[\\d.]+-standard\\.apk$");
+    return hit ? [hit.url] : [];
+  }
+  if (host === "git.eden-emu.dev") {
+    // A Forgejo site's release list: GitHub-shaped, newest first. Banana Native
+    // is the project read from it, and its team has shipped previews only, so
+    // the newest release counts whether or not it is a preview.
+    let releases: unknown;
+    try {
+      releases = JSON.parse(html);
+    } catch {
+      return [];
+    }
+    if (!Array.isArray(releases)) return [];
+    const hit = pickGithubAsset(
+      releases as GithubRelease[],
+      "^banana-native-[\\w.-]+\\.apk$",
+      true,
+    );
     return hit ? [hit.url] : [];
   }
   return [];
