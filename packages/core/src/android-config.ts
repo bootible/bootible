@@ -8,7 +8,7 @@
  * "@bootible/core/browser".
  */
 import { androidCatalog, recommendedOnAndroid } from "./catalog";
-import { parseRepoLink } from "./obtainium";
+import { type ObtainiumAccess, obtainiumAccess, parseRepoLink } from "./obtainium";
 import { normalizeStoreApps, type StoreApp } from "./play-store";
 
 /** A Thor Settings choice; "unchanged" leaves the device's own setting alone. */
@@ -43,8 +43,10 @@ export function cocoonPictureId(sha256: string): string {
 
 const COCOON_PICTURE_ID = /^cocoon-[0-9a-f]{32}$/;
 
-/** What Obtainium, the app that keeps apps up to date, is given. */
-export interface ObtainiumSeed {
+/** What Obtainium, the app that keeps apps up to date, is given. Its tokens
+ *  are passwords: a profile keeps them with its other secrets, never among its
+ *  choices, so they are here only while a setup is being made or run. */
+export interface ObtainiumSeed extends ObtainiumAccess {
   /** Hand Obtainium the chosen apps it can follow, so they stay up to date. */
   seed: boolean;
   /** More projects for Obtainium to follow and install: GitHub or GitLab project
@@ -251,6 +253,7 @@ export function normalizeAndroidConfig(partial: Partial<AndroidConfig> | undefin
     obtainium: {
       seed: typeof seed.seed === "boolean" ? seed.seed : d.obtainium.seed,
       links: [...new Set(links)],
+      ...obtainiumAccess(seed),
     },
     storeApps: normalizeStoreApps(p.storeApps),
     apkFiles,

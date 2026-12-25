@@ -814,3 +814,68 @@ describe("home copy is true for each device", () => {
     expect(`${home?.flow} ${home?.firstStep}`).not.toMatch(/windows|wipe/i);
   });
 });
+
+describe("Android configure: Obtainium's tokens and proxy", () => {
+  const type = (setting: string, value: string): HTMLInputElement => {
+    const input = document.querySelector<HTMLInputElement>(
+      `#apps-body [data-setting="${setting}"] input`,
+    ) as HTMLInputElement;
+    input.value = value;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    return input;
+  };
+
+  it("are typed under Obtainium's row, and the tokens are kept with the profile's passwords", async () => {
+    session.pickerKind = "apps";
+    await enterApps();
+    const github = type("obtainium-githubToken", " ghp_example ");
+    expect(github.type).toBe("password");
+    expect(
+      github.closest(".picker-under")?.querySelector('[data-setting="obtainium-list"]'),
+    ).not.toBeNull();
+    type("obtainium-gitlabToken", "glpat-example");
+    const proxy = type("obtainium-githubProxy", "https://gh-proxy.com/");
+    expect(androidState.obtainium).toMatchObject({
+      githubToken: "ghp_example",
+      gitlabToken: "glpat-example",
+      githubProxy: "gh-proxy.com",
+    });
+
+    const profile = androidProfile.capture("Thor");
+    expect(profile.secrets).toEqual({
+      obtainiumGithubToken: "ghp_example",
+      obtainiumGitlabToken: "glpat-example",
+    });
+    expect(JSON.stringify(profile.ui)).not.toContain("example");
+    expect(profile.ui).toMatchObject({ obtainium: { githubProxy: "gh-proxy.com" } });
+
+    type("obtainium-githubProxy", "not a proxy");
+    expect(proxy.getAttribute("aria-invalid")).toBe("true");
+    expect(androidState.obtainium.githubProxy).toBeUndefined();
+    type("obtainium-githubToken", "");
+    expect(androidProfile.capture("Thor").secrets).toEqual({
+      obtainiumGitlabToken: "glpat-example",
+    });
+  });
+
+  it("come back from a loaded profile's passwords, and never from its choices", () => {
+    androidProfile.apply({
+      name: "Thor",
+      ui: { obtainium: { seed: true, links: [], githubToken: "from-choices" } },
+      secrets: { obtainiumGitlabToken: "glpat-example" },
+    });
+    expect(androidState.obtainium.githubToken).toBeUndefined();
+    expect(androidState.obtainium.gitlabToken).toBe("glpat-example");
+
+    androidProfile.apply({ name: "Bare", ui: {}, secrets: {} });
+    expect(androidState.obtainium.gitlabToken).toBeUndefined();
+  });
+
+  it("are not offered where bootible can't set a device up itself", async () => {
+    Reflect.deleteProperty(api.android, "apply");
+    session.pickerKind = "apps";
+    await enterApps();
+    expect(document.querySelector('#apps-body [data-setting="obtainium-list"]')).not.toBeNull();
+    expect(document.querySelector('#apps-body [data-setting^="obtainium-g"]')).toBeNull();
+  });
+});

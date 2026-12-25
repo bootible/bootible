@@ -3,15 +3,26 @@ import {
   CATEGORY_META,
   CATEGORY_ORDER,
   CHILD_PROCESS_APPS,
+  OBTAINIUM_GITHUB_PROXY_HELP,
+  OBTAINIUM_GITHUB_PROXY_INVALID,
+  OBTAINIUM_GITHUB_PROXY_LABEL,
+  OBTAINIUM_GITHUB_TOKEN_HELP,
+  OBTAINIUM_GITHUB_TOKEN_LABEL,
+  OBTAINIUM_GITLAB_TOKEN_HELP,
+  OBTAINIUM_GITLAB_TOKEN_LABEL,
   OBTAINIUM_SEED_DESC,
   OBTAINIUM_SEED_LABEL,
+  obtainiumProxyHost,
 } from "@bootible/core/browser";
+import { Field } from "../../components/Field";
 import { FilePick } from "../../components/FilePick";
 import { GroupedPicker, type PickerItem } from "../../components/GroupedPicker";
+import { PasswordField } from "../../components/PasswordField";
 import { ToggleRow } from "../../components/ToggleRow";
 import { countSelectedInView } from "../../lib/app-selection";
 import type { PickerKind } from "../../lib/capabilities";
 import type { PickerBinding } from "../../lib/device-adapter";
+import { el } from "../../lib/dom";
 import { thisComputer } from "../../lib/host";
 import { APP_LOGOS, LOGO_SCALE, logoEl, logoTone } from "../../lib/logos";
 import { androidApps, androidState, loadAndroidApps, setAndroidApp } from "./state";
@@ -117,10 +128,76 @@ function obtainiumList(changed: () => void): HTMLElement {
   });
 }
 
+/** One of Obtainium's tokens: kept with the profile's passwords, and given to
+ *  Obtainium with its list. It never goes on a stick, so there is no warning. */
+function obtainiumToken(
+  key: "githubToken" | "gitlabToken",
+  label: string,
+  help: string,
+  changed: () => void,
+): HTMLElement {
+  const field = PasswordField({
+    label,
+    help,
+    value: androidState.obtainium[key] ?? "",
+    plaintextWarning: false,
+    onChange: (value) => {
+      androidState.obtainium[key] = value.trim() || undefined;
+      changed();
+    },
+  });
+  field.dataset.setting = `obtainium-${key}`;
+  return field;
+}
+
+/** The proxy Obtainium reaches GitHub through, for where GitHub is blocked. */
+function obtainiumProxy(changed: () => void): HTMLElement {
+  const input = el("input", "form-control");
+  input.type = "text";
+  input.autocomplete = "off";
+  input.spellcheck = false;
+  input.placeholder = "gh-proxy.com";
+  input.value = androidState.obtainium.githubProxy ?? "";
+  const field = Field({
+    label: OBTAINIUM_GITHUB_PROXY_LABEL,
+    control: input,
+    help: OBTAINIUM_GITHUB_PROXY_HELP,
+  });
+  input.addEventListener("input", () => {
+    const host = obtainiumProxyHost(input.value);
+    field.setError(input.value.trim() && !host ? OBTAINIUM_GITHUB_PROXY_INVALID : null);
+    androidState.obtainium.githubProxy = host || undefined;
+    changed();
+  });
+  field.root.dataset.setting = "obtainium-githubProxy";
+  return field.root;
+}
+
+/** What lets Obtainium reach GitHub and GitLab. Only where bootible hands
+ *  Obtainium its list itself: the website keeps no passwords. */
+function obtainiumAccess(changed: () => void): HTMLElement[] {
+  if (!window.bootible?.android?.apply) return [];
+  return [
+    obtainiumToken(
+      "githubToken",
+      OBTAINIUM_GITHUB_TOKEN_LABEL,
+      OBTAINIUM_GITHUB_TOKEN_HELP,
+      changed,
+    ),
+    obtainiumToken(
+      "gitlabToken",
+      OBTAINIUM_GITLAB_TOKEN_LABEL,
+      OBTAINIUM_GITLAB_TOKEN_HELP,
+      changed,
+    ),
+    obtainiumProxy(changed),
+  ];
+}
+
 /** What sits under an app's row while it is ticked. */
 function under(app: AndroidAppOption, changed: () => void): HTMLElement[] | undefined {
   if (app.source === "byo") return [apkPick(app, changed)];
-  if (app.id === OBTAINIUM) return [obtainiumList(changed)];
+  if (app.id === OBTAINIUM) return [obtainiumList(changed), ...obtainiumAccess(changed)];
   return undefined;
 }
 

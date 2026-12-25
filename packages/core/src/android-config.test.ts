@@ -217,3 +217,27 @@ describe("normalizeAndroidConfig: an app that adds to another", () => {
     expect(normalizeAndroidConfig({ apps: ["esde-companion", "cocoon"] }).apps).toEqual(["cocoon"]);
   });
 });
+
+describe("Obtainium's tokens and proxy in a config", () => {
+  it("are left out unless they are set, so a saved profile reads as it did", () => {
+    expect(Object.keys(normalizeAndroidConfig({}).obtainium)).toEqual(["seed", "links"]);
+  });
+
+  it("are kept when they can be used and dropped when they can't", () => {
+    const { obtainium } = normalizeAndroidConfig({
+      obtainium: {
+        seed: true,
+        links: [],
+        githubToken: " ghp_example ",
+        gitlabToken: "",
+        githubProxy: "https://gh-proxy.com/",
+      },
+    });
+    expect(obtainium).toEqual({
+      seed: true,
+      links: [],
+      githubToken: "ghp_example",
+      githubProxy: "gh-proxy.com",
+    });
+  });
+});

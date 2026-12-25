@@ -1,7 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { type AndroidConfig, DEFAULT_ANDROID_CONFIG } from "./android-config";
 import { androidCatalog } from "./catalog";
-import { obtainiumApps, obtainiumLink, obtainiumStamp, parseRepoLink } from "./obtainium";
+import {
+  hideSecrets,
+  obtainiumAccess,
+  obtainiumApps,
+  obtainiumLink,
+  obtainiumProxyHost,
+  obtainiumSecrets,
+  obtainiumStamp,
+  parseRepoLink,
+} from "./obtainium";
 
 function config(apps: string[], links: string[] = []): AndroidConfig {
   return {
@@ -175,5 +184,80 @@ describe("obtainiumStamp", () => {
     expect(obtainiumStamp(list(["obtainium", "watermelonds"], ["github.com/o/p"]))).not.toBe(
       obtainiumStamp(one),
     );
+  });
+});
+
+describe("Obtainium's tokens and proxy", () => {
+  const withAccess = (access: Partial<AndroidConfig["obtainium"]>) =>
+    obtainiumApps(
+      {
+        ...config(["obtainium", "watermelonds", "pokedaisy", "eden"], ["github.com/o/p"]),
+        obtainium: { seed: true, links: ["github.com/o/p"], ...access },
+      },
+      androidCatalog(),
+      ["arm64-v8a"],
+    );
+  const settings = (apps: ReturnType<typeof withAccess>, host: string) =>
+    apps
+      .filter((app) => new URL(app.url).host === host)
+      .map((app) => JSON.parse(app.additionalSettings ?? "{}"));
+
+  it("gives each app the token for its own site and no other", () => {
+    const apps = withAccess({ githubToken: "ghp_example", gitlabToken: "glpat-example" });
+    const github = settings(apps, "github.com");
+    expect(github.length).toBeGreaterThan(1);
+    for (const one of github) {
+      expect(one["github-creds"]).toBe("ghp_example");
+      expect(one["gitlab-creds"]).toBeUndefined();
+    }
+    // A catalog app keeps how it is followed; a pasted link gains only the token.
+    expect(github.some((one) => typeof one.apkFilterRegEx === "string")).toBe(true);
+    expect(github.at(-1)).toEqual({ "github-creds": "ghp_example" });
+    expect(settings(apps, "gitlab.com")).toEqual([{ "gitlab-creds": "glpat-example" }]);
+    // Eden is on its makers' own site: neither token is for it.
+    const eden = JSON.stringify(settings(apps, "git.eden-emu.dev"));
+    expect(eden).not.toContain("example");
+  });
+
+  it("sends GitHub apps through a proxy when one is named", () => {
+    const apps = withAccess({ githubProxy: "gh-proxy.com" });
+    for (const one of settings(apps, "github.com")) expect(one.GHReqPrefix).toBe("gh-proxy.com");
+    expect(JSON.stringify(settings(apps, "gitlab.com"))).not.toContain("gh-proxy.com");
+  });
+
+  it("leaves the list as it was when there is nothing to add", () => {
+    expect(withAccess({})).toEqual(withAccess({ githubToken: "  ", githubProxy: "not a host" }));
+    expect(JSON.stringify(withAccess({}))).not.toMatch(/creds|GHReqPrefix/);
+  });
+
+  it("changes the mark, so a list already given is given again with its token", () => {
+    expect(obtainiumStamp(withAccess({ githubToken: "ghp_example" }))).not.toBe(
+      obtainiumStamp(withAccess({})),
+    );
+  });
+
+  it("keeps only what can be a token or a proxy", () => {
+    expect(
+      obtainiumAccess({
+        githubToken: " ghp_example ",
+        gitlabToken: "two words",
+        githubProxy: "HTTPS://GH-Proxy.com/",
+      }),
+    ).toEqual({ githubToken: "ghp_example", githubProxy: "gh-proxy.com" });
+    expect(obtainiumAccess(undefined)).toEqual({});
+    expect(obtainiumProxyHost("proxy.example:8443")).toBe("proxy.example:8443");
+    expect(obtainiumProxyHost("gh-proxy.com/path")).toBe("");
+    expect(obtainiumProxyHost(7)).toBe("");
+  });
+
+  it("takes a token out of text, as typed and as the link writes it", () => {
+    const secrets = obtainiumSecrets({ githubToken: "ghp+ex/ample", gitlabToken: "glpat-example" });
+    expect(secrets).toEqual(["ghp+ex/ample", "glpat-example"]);
+    const link = obtainiumLink(withAccess({ githubToken: "ghp+ex/ample" }));
+    expect(link).toContain("ghp%2Bex%2Fample");
+    const shown = hideSecrets(`am start -d '${link}' failed for ghp+ex/ample`, secrets);
+    expect(shown).not.toMatch(/ghp|ample/);
+    expect(shown).toContain("(hidden)");
+    expect(hideSecrets("nothing to hide", [])).toBe("nothing to hide");
   });
 });

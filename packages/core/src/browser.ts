@@ -75,7 +75,19 @@ export {
   parseLinkBundle,
   sealForLink,
 } from "./link-secrets";
-export { OBTAINIUM_SEED_DESC, OBTAINIUM_SEED_LABEL, parseRepoLink } from "./obtainium";
+export {
+  OBTAINIUM_GITHUB_PROXY_HELP,
+  OBTAINIUM_GITHUB_PROXY_INVALID,
+  OBTAINIUM_GITHUB_PROXY_LABEL,
+  OBTAINIUM_GITHUB_TOKEN_HELP,
+  OBTAINIUM_GITHUB_TOKEN_LABEL,
+  OBTAINIUM_GITLAB_TOKEN_HELP,
+  OBTAINIUM_GITLAB_TOKEN_LABEL,
+  OBTAINIUM_SEED_DESC,
+  OBTAINIUM_SEED_LABEL,
+  obtainiumProxyHost,
+  parseRepoLink,
+} from "./obtainium";
 export type { PlanHeading, PlanSection } from "./plan-description";
 export { describeDeckPlan, describeWindowsPlan, planLines } from "./plan-description";
 export { PLATFORMS, platformForOs, ROADMAP_DEVICES } from "./platforms";

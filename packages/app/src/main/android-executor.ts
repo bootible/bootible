@@ -23,9 +23,11 @@ import {
   buildAndroidPlan,
   type DeviceEntry,
   GOOGLE_SIGN_IN_COMMAND,
+  hideSecrets,
   identifyAndroidDevice,
   normalizeAndroidConfig,
   type OpResult,
+  obtainiumSecrets,
   parseAndroidFacts,
   parsePackages,
   playStoreCommand,
@@ -96,8 +98,28 @@ async function withUrls(
   );
 }
 
-/** The plan for a device (serial) or, with none, a preview of every step. */
+/** The plan for a device (serial) or, with none, a preview of every step. It is
+ *  shown on screen, so a token in a command is taken out of it. */
 export async function planFor(
+  deps: ExecutorDeps,
+  serial: string | null,
+  config: Partial<AndroidConfig>,
+): Promise<AndroidPlanResult> {
+  const plan = await planToRun(deps, serial, config);
+  const secrets = obtainiumSecrets(config.obtainium);
+  if (secrets.length === 0) return plan;
+  return {
+    ...plan,
+    steps: plan.steps.map((step) =>
+      step.commands
+        ? { ...step, commands: step.commands.map((cmd) => hideSecrets(cmd, secrets)) }
+        : step,
+    ),
+  };
+}
+
+/** The plan as it is run. Its commands hold any token as it is. */
+async function planToRun(
   deps: ExecutorDeps,
   serial: string | null,
   config: Partial<AndroidConfig>,
@@ -188,11 +210,23 @@ async function install(
   return reason ? { skip: reason } : out || `exit ${r.code}`;
 }
 
-/** Apply (or dry-run) a setup on a device. */
+/** Apply (or dry-run) a setup on a device. What a step says goes to the screen
+ *  and the run's log, so a token is taken out of it: a failed command names
+ *  itself, and Android repeats the link it was sent. */
 export async function applyAndroid(
-  deps: ExecutorDeps,
+  given: ExecutorDeps,
   req: AndroidApplyRequest,
 ): Promise<AndroidApplyResult> {
+  const secrets = obtainiumSecrets(req.config.obtainium);
+  const deps: ExecutorDeps = {
+    ...given,
+    emit: (event) =>
+      given.emit(
+        event.detail === undefined
+          ? event
+          : { ...event, detail: hideSecrets(event.detail, secrets) },
+      ),
+  };
   const result: AndroidApplyResult = {
     ok: 0,
     failed: 0,
@@ -200,7 +234,7 @@ export async function applyAndroid(
     dryRun: req.dryRun,
     changed: [],
   };
-  const plan = await planFor(deps, req.serial, req.config);
+  const plan = await planToRun(deps, req.serial, req.config);
   if (!plan.facts?.model) {
     return { ...result, blocked: "Couldn't read the device. Is USB debugging allowed on it?" };
   }
