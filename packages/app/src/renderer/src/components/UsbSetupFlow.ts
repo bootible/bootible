@@ -22,6 +22,7 @@ import {
 import { el } from "../lib/dom";
 import { onLinux, onMac, thisComputer } from "../lib/host";
 import { withIcon } from "../lib/icons";
+import { markObtainiumTokenDone, obtainiumTokenDone } from "../lib/session";
 import { ChoiceCards } from "./ChoiceCards";
 import { CompletionPanel } from "./CompletionPanel";
 import { ErrorNote } from "./ErrorNote";
@@ -371,7 +372,9 @@ export function UsbSetupFlow(o: UsbSetupOptions): UsbSetupHandle {
   }
 
   /** The buttons that type a token, while the picked device is connected, has
-   *  Obtainium (or is getting it) and a token is set. */
+   *  Obtainium (or is getting it) and a token is set. Obtainium's settings can't
+   *  be read from outside it, so a box counts as done once bootible has typed
+   *  into it on this device, or the person says it already holds the token. */
   function syncTokens(): void {
     const access = obtainiumAccess(o.config().obtainium);
     const offered = TOKEN_FIELDS.filter(({ key }) => access[key]);
@@ -380,15 +383,32 @@ export function UsbSetupFlow(o: UsbSetupOptions): UsbSetupHandle {
       (plan?.facts?.packages.includes(OBTAINIUM_PACKAGE) ?? false);
     const due = run === null && serial !== null && recognised() && hasObtainium;
     tokens.hidden = !due || offered.length === 0;
-    const shown = tokens.hidden ? "" : offered.map(({ key }) => key).join();
+    const device = plan?.facts?.deviceId ?? "";
+    const done = (key: string): boolean => obtainiumTokenDone(device, key);
+    const shown = tokens.hidden
+      ? ""
+      : offered.map(({ key }) => `${key}${done(key) ? " done" : ""}`).join();
     if (shown === tokensShown) return;
     tokensShown = shown;
     tokensSaid.textContent = "";
-    const names = offered.map(({ site }) => `"${site} access token"`).join(" or ");
-    tokensNote.textContent = `Optional. The apps bootible gave Obtainium already use your token. To use it for apps you add in Obtainium yourself, open Obtainium on your ${expected().name}, then Settings, then Source-specific, and tap ${names} so its box is ready for typing. Then press the button here: bootible types the token in over the cable. Save it on your ${expected().name}.`;
+    const left = offered.filter(({ key }) => !done(key));
+    const names = left.map(({ site }) => `"${site} access token"`).join(" or ");
+    tokensNote.textContent = left.length
+      ? `Optional. The apps bootible gave Obtainium already use your token. To use it for apps you add in Obtainium yourself, open Obtainium on your ${expected().name}, then Settings, then Source-specific, and tap ${names} so its box is ready for typing. Then press the button here: bootible types the token in over the cable. Save it on your ${expected().name}.`
+      : `Done on this ${expected().name}: your ${offered.map(({ site }) => site).join(" and ")} token. bootible can't read Obtainium's settings to check, so it goes by what was done here. To type one again, tap its box in Obtainium's settings first, then press its button.`;
+    /** Mark a box done and put the keyboard on its button, as drawn afresh. */
+    const mark = (key: string): void => {
+      markObtainiumTokenDone(device, key);
+      syncTokens();
+      tokenActions.querySelector<HTMLButtonElement>(`[data-action="type-${key}"]`)?.focus();
+    };
     tokenActions.replaceChildren(
-      ...offered.map(({ key, site }) => {
-        const button = el("button", "btn-ghost", `Type my ${site} token`);
+      ...offered.flatMap(({ key, site }) => {
+        const button = el(
+          "button",
+          "btn-ghost",
+          done(key) ? `Type my ${site} token again` : `Type my ${site} token`,
+        );
         button.type = "button";
         button.dataset.action = `type-${key}`;
         button.addEventListener("click", () => {
@@ -399,12 +419,18 @@ export function UsbSetupFlow(o: UsbSetupOptions): UsbSetupHandle {
             button.disabled = true;
             const typed = await api.typeText(serial, token);
             button.disabled = false;
+            if (typed.ok) mark(key);
             tokensSaid.textContent = typed.ok
               ? `Typed. Check the box on your ${expected().name} and save it there.`
               : (typed.error?.message ?? "Couldn't type on the device.");
           })();
         });
-        return button;
+        if (done(key)) return [button];
+        const have = el("button", "btn-ghost", `My ${site} token is already there`);
+        have.type = "button";
+        have.dataset.action = `have-${key}`;
+        have.addEventListener("click", () => mark(key));
+        return [button, have];
       }),
     );
   }

@@ -409,13 +409,17 @@ describe("buildAndroidPlan: dual-screen layouts", () => {
 
   it("says why the other emulators are left alone", () => {
     const steps = buildAndroidPlan(
-      config({ apps: ["watermelonds", "cemu"], dualScreenPresets: true }),
+      config({ apps: ["watermelonds", "azahar-rf", "cemu"], dualScreenPresets: true }),
       facts(),
     );
-    expect(byId(steps, "dual-screen:watermelonds")).toMatchObject({
-      status: "skip",
-      reason: "Uses the second screen without being set",
-    });
+    // Nothing to set is nothing left to do: it is not a step that was passed over.
+    for (const id of ["watermelonds", "azahar-rf"]) {
+      expect(byId(steps, `dual-screen:${id}`), id).toMatchObject({
+        status: "done",
+        reason: "Uses both screens without being set",
+      });
+      expect(byId(steps, `dual-screen:${id}`)?.commands, id).toBeUndefined();
+    }
     expect(byId(steps, "dual-screen:cemu")).toMatchObject({
       status: "skip",
       reason: "Not worked out on a real device yet",
@@ -433,8 +437,8 @@ describe("buildAndroidPlan: dual-screen layouts", () => {
         expect(step?.status, id).toBe("todo");
       } else if (DUAL_SCREEN_SELF.includes(id)) {
         expect(step, id).toMatchObject({
-          status: "skip",
-          reason: "Uses the second screen without being set",
+          status: "done",
+          reason: "Uses both screens without being set",
         });
       } else {
         expect(step, id).toMatchObject({
@@ -801,11 +805,30 @@ describe("buildAndroidPlan: ES-DE and EmuDeck's builds", () => {
     });
   });
 
-  it("leaves a rules file of the person's own alone", () => {
-    expect(rules(both, { esde: esde({ rules: { kind: "own" } }) })).toMatchObject({
+  it("leaves a rules file of the person's own alone, and says which builds it lacks", () => {
+    const own = (names: string[]) => esde({ rules: { kind: "own", names } });
+    expect(rules(both, { esde: own([]) })).toMatchObject({
       status: "skip",
-      reason: "ES-DE has a rules file of your own there. bootible leaves it alone.",
+      reason:
+        "ES-DE has a rules file of your own there, without EmuDeck's RetroArch and Cemu. bootible leaves your file alone.",
     });
+    expect(rules(both, { esde: own(["RETROARCH"]) })).toMatchObject({
+      status: "skip",
+      reason:
+        "ES-DE has a rules file of your own there, without EmuDeck's Cemu. bootible leaves your file alone.",
+    });
+    expect(rules(both, { esde: own(["RETROARCH"]) })?.commands).toBeUndefined();
+  });
+
+  it("is done when the person's own rules file already names every build", () => {
+    const step = rules(both, {
+      esde: esde({ rules: { kind: "own", names: ["CEMU", "RETROARCH"] } }),
+    });
+    expect(step).toMatchObject({
+      status: "done",
+      reason: "Your own rules file already names them",
+    });
+    expect(step?.commands).toBeUndefined();
   });
 
   it("is done when its file already names the same builds, and rewrites it when they change", () => {
@@ -855,6 +878,15 @@ describe("buildAndroidPlan: the person's own Play Store apps", () => {
     expect(byId(own(null), "app:store:com.chucklefish.stardewvalley")).toMatchObject({
       status: "todo",
     });
+  });
+
+  it("is not listed when bootible lists the app itself and it is not ticked there", () => {
+    const steps = buildAndroidPlan(
+      config({ apps: [], storeApps: [{ package: "com.authy.authy", name: "Twilio Authy" }] }),
+      facts(),
+    );
+    expect(steps.filter((s) => s.app?.package === "com.authy.authy")).toEqual([]);
+    expect(playStoreApps(steps)).toEqual([]);
   });
 
   it("is left to the catalog's own step when a chosen app is the same one", () => {

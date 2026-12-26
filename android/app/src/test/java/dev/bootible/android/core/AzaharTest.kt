@@ -173,7 +173,7 @@ class AzaharTest {
         val help = catalog.settings.dualScreenHelp
         assertTrue(help, help.startsWith("Sets Azahar to show the game on the top screen and the touch screen on the bottom."))
         // It promises a layout for Azahar only: the rest are said to be left.
-        assertTrue(help, help.contains("WatermelonDS uses both screens without being set."))
+        assertTrue(help, help.contains("Azahar RF and WatermelonDS use both screens without being set."))
         assertTrue(help, Regex("bootible doesn't set .*Cemu.* yet\\.").containsMatchIn(help))
     }
 

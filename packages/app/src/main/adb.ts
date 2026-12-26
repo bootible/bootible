@@ -26,6 +26,8 @@ import {
   type AndroidApplyResult,
   type AndroidConfig,
   type AndroidPlanResult,
+  androidCatalog,
+  androidPackages,
   CHANNELS,
   lookUpStoreApp,
   type OpResult,
@@ -372,10 +374,15 @@ const STORE_LINE_LIMIT = 300;
 /** Find the Play Store app a typed line names (a link, a package or a name), on
  *  the Play Store's public pages. Nothing but the line is sent. */
 export function androidStoreLookup(line: string): Promise<StoreLookup> {
-  return lookUpStoreApp(String(line).slice(0, STORE_LINE_LIMIT), async (url) => {
-    const res = await fetch(url, { headers: { "User-Agent": "bootible" } });
-    return { status: res.status, text: await res.text() };
-  });
+  const catalog = androidCatalog();
+  return lookUpStoreApp(
+    String(line).slice(0, STORE_LINE_LIMIT),
+    async (url) => {
+      const res = await fetch(url, { headers: { "User-Agent": "bootible" } });
+      return { status: res.status, text: await res.text() };
+    },
+    (pkg) => catalog.find((app) => androidPackages([app]).has(pkg))?.id,
+  );
 }
 
 export async function androidUndo(

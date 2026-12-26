@@ -515,6 +515,22 @@ describe("Android configure: Play Store apps of the person's own", () => {
     };
   };
 
+  it("sends the person to bootible's own list for an app that is on it", async () => {
+    withLookup({ chrome: { ok: false, reason: "listed", id: "chrome" } });
+    await enterConfigure();
+    const { box, find, rows, error } = parts();
+    box.value = "chrome";
+    find.click();
+    await tick();
+    await tick();
+    expect(androidState.storeApps).toEqual([]);
+    expect(rows()).toHaveLength(0);
+    expect(error()).toBe(
+      "Chrome is already in bootible's own list, under Browser. Tick it there instead.",
+    );
+    expect(box.value).toBe("chrome");
+  });
+
   it("is left out where apps can't be looked up", async () => {
     await enterConfigure();
     expect(section("configure", "lookups")).toBeNull();

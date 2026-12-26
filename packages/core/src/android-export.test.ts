@@ -65,8 +65,8 @@ describe("androidExport", () => {
   it("says what the dual-screen setting does, in the PC app's words", () => {
     expect(out.settings.dualScreenHelp).toBe(
       "Sets Azahar to show the game on the top screen and the touch screen on the bottom. " +
-        "WatermelonDS uses both screens without being set. " +
-        "bootible doesn't set Cemu, Azahar RF and melonDS yet.",
+        "Azahar RF and WatermelonDS use both screens without being set. " +
+        "bootible doesn't set Cemu and melonDS yet.",
     );
   });
 

@@ -534,7 +534,13 @@ body:is([data-view="configure"], [data-view="apps"], [data-view="access"], [data
   min-height: var(--control-md);
 }
 
-.store-install {
+.store-actions {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.store-install,
+.store-skip {
   min-height: var(--control-sm);
   padding: 0 var(--space-3);
   font-size: var(--text-sm);

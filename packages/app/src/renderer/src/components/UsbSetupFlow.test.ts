@@ -15,7 +15,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { type UsbSetupApi, UsbSetupFlow } from "./UsbSetupFlow";
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
-afterEach(() => document.body.replaceChildren());
+afterEach(() => {
+  document.body.replaceChildren();
+  // What one test marked as done on a device must not reach the next.
+  localStorage.clear();
+});
 
 const thor: AdbDevice = { serial: "THOR1", state: "device", model: "AYN Thor", wireless: false };
 const phone: AdbDevice = { serial: "PIX8", state: "device", model: "Pixel 8", wireless: false };
@@ -820,6 +824,54 @@ describe("UsbSetupFlow: the apps only the Play Store has", () => {
     }
   });
 
+  it("Skip leaves an app out, and the last one skipped ends the list", async () => {
+    const m = await finished();
+    const skip = (id: string) => m.q<HTMLButtonElement>(`[data-store-app="${id}"] .store-skip`);
+    const row = (id: string) => m.q<HTMLElement>(`[data-store-app="${id}"]`);
+    expect(skip("chrome").textContent).toBe("Skip Chrome");
+    expect(list(m).textContent).toContain("Press Skip on any you don't want.");
+
+    skip("chrome").focus();
+    skip("chrome").click();
+    expect(row("chrome").dataset.skipped).toBe("true");
+    expect(row("chrome").querySelector(".step-word")?.textContent).toBe("Skipped");
+    expect(skip("chrome").hidden).toBe(true);
+    // It can still be installed after all.
+    expect(install(m, "chrome").hidden).toBe(false);
+    expect(count(m)).toBe("0 of 2 installed, 1 skipped");
+    // The keyboard goes to the next app still to deal with.
+    expect(document.activeElement).toBe(install(m, "discord"));
+    expect(m.api.openStore).not.toHaveBeenCalled();
+
+    skip("discord").click();
+    expect(count(m)).toBe("0 installed, 2 skipped. You can unplug your AYN Thor.");
+    expect(list(m).hidden).toBe(false);
+  });
+
+  it("an app skipped and then installed counts as installed", async () => {
+    const m = await finished();
+    vi.useFakeTimers();
+    try {
+      m.q<HTMLButtonElement>('[data-store-app="chrome"] .store-skip').click();
+      m.q<HTMLButtonElement>('[data-store-app="discord"] .store-skip').click();
+      // Install on a skipped app takes the skip back and opens its page.
+      install(m, "discord").click();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(m.api.openStore).toHaveBeenCalledWith("THOR1", "discord");
+      expect(m.q<HTMLElement>('[data-store-app="discord"]').dataset.skipped).toBe("false");
+      expect(count(m)).toBe("0 of 2 installed, 1 skipped");
+      m.api.checkStore.mockResolvedValue({ ok: true, installed: ["discord"] });
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(count(m)).toBe("1 installed, 1 skipped. You can unplug your AYN Thor.");
+      // Nothing is waiting, so the device isn't asked again.
+      const asked = m.api.checkStore.mock.calls.length;
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(m.api.checkStore).toHaveBeenCalledTimes(asked);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("a page that wouldn't open, or a device that doesn't answer, says so and keeps the list", async () => {
     const m = await finished();
     vi.useFakeTimers();
@@ -1036,6 +1088,47 @@ describe("a token for Obtainium's own settings", () => {
     expect(section(m).querySelector("[role=status]")?.textContent).toBe(
       "Couldn't type on the device.",
     );
+  });
+
+  it("remembers a token it typed on this device, and stops asking for it", async () => {
+    const m = await entered(tokened({ githubToken: "ghp_exampletoken" }));
+    const type = m.button("type-githubToken");
+    type.focus();
+    type.click();
+    await flush();
+    const again = m.button("type-githubToken");
+    expect(again.textContent).toBe("Type my GitHub token again");
+    expect(document.activeElement).toBe(again);
+    expect(section(m).querySelector("[data-action=have-githubToken]")).toBeNull();
+    expect(section(m).querySelector(".store-note")?.textContent).toBe(
+      "Done on this AYN Thor: your GitHub token. bootible can't read Obtainium's settings to check, so it goes by what was done here. To type one again, tap its box in Obtainium's settings first, then press its button.",
+    );
+    expect(section(m).querySelector("[role=status]")?.textContent).toBe(
+      "Typed. Check the box on your AYN Thor and save it there.",
+    );
+    // Nothing of the token is kept, only that it was done.
+    expect(JSON.stringify({ ...localStorage })).not.toContain("exampletoken");
+
+    // The next time this device is set up, it is still done.
+    document.body.replaceChildren();
+    const later = await entered(tokened({ githubToken: "ghp_exampletoken" }));
+    expect(later.button("type-githubToken").textContent).toBe("Type my GitHub token again");
+  });
+
+  it("takes the person's word that a token is already there, without typing", async () => {
+    const m = await entered(tokened({ githubToken: "ghp_one", gitlabToken: "glpat-two" }));
+    const have = m.button("have-gitlabToken");
+    expect(have.textContent).toBe("My GitLab token is already there");
+    have.focus();
+    have.click();
+    expect(m.api.typeText).not.toHaveBeenCalled();
+    expect(section(m).querySelector("[data-action=have-gitlabToken]")).toBeNull();
+    expect(m.button("type-gitlabToken").textContent).toBe("Type my GitLab token again");
+    expect(document.activeElement).toBe(m.button("type-gitlabToken"));
+    // The other one is still to do, so how to do it is still said.
+    expect(m.button("type-githubToken").textContent).toBe("Type my GitHub token");
+    expect(m.button("have-githubToken").textContent).toBe("My GitHub token is already there");
+    expect(section(m).textContent).toContain("then Settings, then Source-specific");
   });
 
   it("is not offered with no device connected", async () => {

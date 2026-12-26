@@ -133,13 +133,17 @@ export type StoreLookup =
   | { ok: true; app: StoreApp }
   /** `missing`: the Play Store has no such app. `unreachable`: it could not be
    *  asked, so nothing is known about the app. */
-  | { ok: false; reason: "missing" | "unreachable" };
+  | { ok: false; reason: "missing" | "unreachable" }
+  /** bootible lists this app itself, under this id: it is picked there. */
+  | { ok: false; reason: "listed"; id: string };
 
 /** Find the app a line names: by its link or package, or else the first app the
- *  Play Store's own search gives for the words. */
+ *  Play Store's own search gives for the words. `listed` gives the id bootible
+ *  lists a package under, when it lists it. */
 export async function lookUpStoreApp(
   line: string,
   get: (url: string) => Promise<FetchedPage>,
+  listed: (pkg: string) => string | undefined = () => undefined,
 ): Promise<StoreLookup> {
   const text = line.trim();
   if (!text) return { ok: false, reason: "missing" };
@@ -157,6 +161,8 @@ export async function lookUpStoreApp(
     pkg = parsePlaySearch(search.text)[0] ?? null;
     if (!pkg) return { ok: false, reason: "missing" };
   }
+  const id = listed(pkg);
+  if (id !== undefined) return { ok: false, reason: "listed", id };
   const details = await page(playDetailsUrl(pkg));
   if (!details) return { ok: false, reason: "unreachable" };
   if (details.status === 404) return { ok: false, reason: "missing" };

@@ -62,11 +62,21 @@ const RULES_FILE = "custom_systems/es_find_rules.xml";
 /** The line that marks a rules file as bootible's, followed by what it holds. */
 const MARK = "<!-- bootible:";
 
+/** For a rules file bootible did not write: `own`, then a `names=` line for each
+ *  EmuDeck build the file names. */
+const OWN_PROBE = [
+  "echo own",
+  ...ESDE_FORKS.map(
+    (f) => `grep -q -F '${f.fork.split("/")[0]}/' "$d/${RULES_FILE}" && echo names=${f.emulator}`,
+  ),
+  "true",
+].join("; ");
+
 /** Read-only: ES-DE's folder, the marking line of a rules file already there
- *  (or `own` for one bootible did not write), and each EmuDeck build's activity
+ *  (or what one bootible did not write names), and each EmuDeck build's activity
  *  as the device resolves it. */
 export const ESDE_PROBE = [
-  `ls -d ${ESDE_DIR_GLOBS} 2>/dev/null | head -n 1 | while read -r d; do echo "dir=$d"; if [ -f "$d/${RULES_FILE}" ]; then grep -m1 -F '${MARK}' "$d/${RULES_FILE}" || echo own; fi; done`,
+  `ls -d ${ESDE_DIR_GLOBS} 2>/dev/null | head -n 1 | while read -r d; do echo "dir=$d"; if [ -f "$d/${RULES_FILE}" ]; then grep -m1 -F '${MARK}' "$d/${RULES_FILE}" || { ${OWN_PROBE}; }; fi; done`,
   ...ESDE_FORKS.map((f) => `cmd package resolve-activity --brief -n ${f.fork} 2>/dev/null`),
   "true",
 ].join("; ");
@@ -75,9 +85,9 @@ export const ESDE_PROBE = [
 export interface EsdeFacts {
   /** ES-DE's folder ("" when it has not been set up). */
   dir: string;
-  /** The rules file there: none, one of the person's own, or what bootible's
-   *  holds. */
-  rules: { kind: "none" } | { kind: "own" } | { kind: "bootible"; holds: string };
+  /** The rules file there: none, one of the person's own (with the ES-DE
+   *  emulator names whose EmuDeck build it names), or what bootible's holds. */
+  rules: { kind: "none" } | { kind: "own"; names: string[] } | { kind: "bootible"; holds: string };
   /** The ES-DE emulator names whose EmuDeck build is on the device. */
   forks: string[];
 }
@@ -95,7 +105,12 @@ export function parseEsde(out: string): EsdeFacts {
   const rules: EsdeFacts["rules"] = marked
     ? { kind: "bootible", holds: marked.slice(MARK.length).replace(/-->$/, "").trim() }
     : lines.includes("own")
-      ? { kind: "own" }
+      ? {
+          kind: "own",
+          names: ESDE_FORKS.filter((f) => lines.includes(`names=${f.emulator}`)).map(
+            (f) => f.emulator,
+          ),
+        }
       : { kind: "none" };
   // The device prints a resolved activity as `package/class`, the class in full
   // or cut short to `.Name`: the package is what tells them apart.
