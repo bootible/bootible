@@ -39,6 +39,13 @@ async function addStoreApp(line: string): Promise<string | null> {
   }
   const found = await api.lookUpStoreApp(line);
   if (!found.ok) {
+    if (found.reason === "listed") {
+      const { id } = found;
+      const listed = androidApps().find((app) => app.id === id);
+      return listed
+        ? `${listed.name} is already in bootible's own list, under ${listed.category}. Tick it there instead.`
+        : `"${line}" is already in bootible's own list. Tick it there instead.`;
+    }
     return found.reason === "missing"
       ? `The Play Store has no app for "${line}". Check the spelling, or paste the app's Play Store link.`
       : `Couldn't reach the Play Store to look up "${line}". Check your internet connection, then press Find apps again.`;

@@ -37,13 +37,15 @@ interface Row {
   mark: HTMLElement;
   reason: HTMLElement;
   button: HTMLButtonElement;
+  skip: HTMLButtonElement;
 }
 
 /**
  * The apps only the Play Store has, at the end of a setup. Google lets nothing
  * else install them, so each has an Install button that opens its page on the
  * device, where the person taps Install; it is ticked here once it is there.
- * Nothing opens by itself, the order is the person's, and any can be left out.
+ * Nothing opens by itself, the order is the person's, and Skip leaves one out:
+ * the list is finished when each app is installed or skipped.
  */
 export function PlayStoreList(o: PlayStoreListOptions): PlayStoreListHandle {
   const root = el("section", "media-step store-apps");
@@ -60,12 +62,17 @@ export function PlayStoreList(o: PlayStoreListOptions): PlayStoreListHandle {
   root.append(title, note, count, problem, list);
 
   const rows = new Map<string, Row>();
+  /** The apps the person has skipped, kept while the list is off screen. */
+  const skipped = new Set<string>();
   let timer: ReturnType<typeof setTimeout> | undefined;
   let checkUntil = 0;
   /** Bumped when the list is hidden, so an answer for an earlier one is dropped. */
   let showing = 0;
 
-  const waiting = (): boolean => [...rows.values()].some((r) => r.opened && !r.app.installed);
+  /** Skipped, and still not on the device: installed counts as installed. */
+  const left = (row: Row): boolean => skipped.has(row.app.id) && !row.app.installed;
+  const waiting = (): boolean =>
+    [...rows.values()].some((r) => r.opened && !r.app.installed && !left(r));
 
   const fail = (error: UserError | null): void => {
     problem.replaceChildren(...(error ? [ErrorNote(error)] : []));
@@ -73,30 +80,40 @@ export function PlayStoreList(o: PlayStoreListOptions): PlayStoreListHandle {
 
   const paintCount = (): void => {
     const done = [...rows.values()].filter((r) => r.app.installed).length;
+    const out = [...rows.values()].filter(left).length;
     const text =
       done === rows.size
         ? `All ${rows.size} installed. You can unplug your ${o.device()}.`
-        : `${done} of ${rows.size} installed`;
+        : done + out === rows.size
+          ? `${done} installed, ${out} skipped. You can unplug your ${o.device()}.`
+          : out
+            ? `${done} of ${rows.size} installed, ${out} skipped`
+            : `${done} of ${rows.size} installed`;
     // Only when it changes, so a screen reader isn't told the same thing again.
     if (count.textContent !== text) count.textContent = text;
   };
 
   const paint = (row: Row): void => {
     const { installed } = row.app;
+    const out = left(row);
     row.item.dataset.tone = installed ? "ok" : "pending";
     row.item.dataset.installed = String(installed);
+    row.item.dataset.skipped = String(out);
     row.mark.replaceChildren(
       icon(installed ? "check" : "minus"),
-      el("span", "step-word", installed ? "Installed" : "Not installed"),
+      el("span", "step-word", installed ? "Installed" : out ? "Skipped" : "Not installed"),
     );
     row.reason.textContent =
-      row.opened && !installed ? `Open on your ${o.device()}: tap Install there.` : "";
+      row.opened && !installed && !out ? `Open on your ${o.device()}: tap Install there.` : "";
     row.reason.hidden = row.reason.textContent === "";
-    const focused = document.activeElement === row.button;
+    const lostFocus =
+      (document.activeElement === row.button && installed) ||
+      (document.activeElement === row.skip && (installed || out));
     row.button.hidden = installed;
-    // Its button has gone: put the keyboard on the next app still to install.
-    if (focused && installed) {
-      const next = [...rows.values()].find((r) => !r.app.installed);
+    row.skip.hidden = installed || out;
+    // Its button has gone: put the keyboard on the next app still to deal with.
+    if (lostFocus) {
+      const next = [...rows.values()].find((r) => !r.app.installed && !left(r));
       (next?.button ?? title).focus();
     }
   };
@@ -148,9 +165,12 @@ export function PlayStoreList(o: PlayStoreListOptions): PlayStoreListHandle {
     }
     if (mine !== showing) return;
     if (result.ok) {
+      // Asking for it after all takes the skip back.
+      skipped.delete(row.app.id);
       row.opened = true;
       checkUntil = Date.now() + CHECK_FOR_MS;
       paint(row);
+      paintCount();
     } else {
       fail(result.error ?? CHECK_FAILED);
     }
@@ -167,9 +187,20 @@ export function PlayStoreList(o: PlayStoreListOptions): PlayStoreListHandle {
     const button = el("button", "btn-ghost store-install", "Install");
     button.type = "button";
     button.append(el("span", "visually-hidden", ` ${app.name}`));
-    const row: Row = { app, opened: false, item, mark, reason, button };
+    const skip = el("button", "btn-ghost store-skip", "Skip");
+    skip.type = "button";
+    skip.append(el("span", "visually-hidden", ` ${app.name}`));
+    const actions = el("div", "store-actions");
+    actions.append(button, skip);
+    const row: Row = { app, opened: false, item, mark, reason, button, skip };
     button.addEventListener("click", () => void open(row));
-    item.append(mark, text, button);
+    skip.addEventListener("click", () => {
+      skipped.add(app.id);
+      paint(row);
+      paintCount();
+      checkSoon();
+    });
+    item.append(mark, text, actions);
     return row;
   };
 
@@ -192,7 +223,7 @@ export function PlayStoreList(o: PlayStoreListOptions): PlayStoreListHandle {
         row.app = app;
         paint(row);
       }
-      note.textContent = `Sign in to the Play Store on your ${o.device()} first, and keep it unlocked. Install opens the app's page there: tap Install on that page, and the app is ticked here once it is on. Do them in any order, and skip any you don't want.`;
+      note.textContent = `Sign in to the Play Store on your ${o.device()} first, and keep it unlocked. Install opens the app's page there: tap Install on that page, and the app is ticked here once it is on. Do them in any order. Press Skip on any you don't want.`;
       paintCount();
       root.hidden = false;
     },

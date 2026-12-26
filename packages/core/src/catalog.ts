@@ -120,6 +120,22 @@ export function androidPackageFor(android: AndroidInstall, abis: readonly string
   return android.package;
 }
 
+/** Every package these apps can be on a device under: the one bootible installs,
+ *  the one for each processor type, and the Play Store's copy. */
+export function androidPackages(apps: readonly CatalogApp[]): Set<string> {
+  return new Set(
+    apps.flatMap(({ android }) =>
+      android
+        ? [
+            android.package,
+            ...Object.values(android.abiPackages ?? {}),
+            ...(android.playPackage ? [android.playPackage] : []),
+          ]
+        : [],
+    ),
+  );
+}
+
 /** Where an Android APK comes from (sources checked live 2026-11; see
  *  docs/v2/research-ayn-thor.md). */
 export type AndroidSource =

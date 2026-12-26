@@ -66,8 +66,8 @@ describe("android config", () => {
     const help = dualScreenHelp(apps);
     expect(help).toBe(
       "Sets Azahar to show the game on the top screen and the touch screen on the bottom. " +
-        "WatermelonDS uses both screens without being set. " +
-        "bootible doesn't set Cemu, Azahar RF and melonDS yet.",
+        "Azahar RF and WatermelonDS use both screens without being set. " +
+        "bootible doesn't set Cemu and melonDS yet.",
     );
     // Every dual-screen emulator is named once, by its name without the brackets.
     for (const id of DUAL_SCREEN_APPS) {
@@ -205,6 +205,25 @@ describe("normalizeAndroidConfig: the person's own Play Store apps", () => {
         ],
       }).storeApps,
     ).toEqual([{ package: "com.chucklefish.stardewvalley", name: "Stardew Valley" }]);
+  });
+
+  it("drops one that bootible lists itself, so the tick in that list is the only say", () => {
+    const authy = { package: "com.authy.authy", name: "Twilio Authy Authenticator" };
+    const stardew = { package: "com.chucklefish.stardewvalley", name: "Stardew Valley" };
+    // Unticked in bootible's list: it must not come back through this one.
+    expect(normalizeAndroidConfig({ apps: [], storeApps: [authy, stardew] }).storeApps).toEqual([
+      stardew,
+    ]);
+    // Ticked: the app's own step covers it.
+    const ticked = normalizeAndroidConfig({ apps: ["authy"], storeApps: [authy] });
+    expect(ticked.apps).toEqual(["authy"]);
+    expect(ticked.storeApps).toEqual([]);
+    // The Play Store's copy of an app bootible installs from elsewhere counts too.
+    expect(
+      normalizeAndroidConfig({
+        storeApps: [{ package: "org.telegram.messenger", name: "Telegram" }],
+      }).storeApps,
+    ).toEqual([]);
   });
 });
 

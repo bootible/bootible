@@ -159,6 +159,7 @@ export type {
 export {
   androidCatalog,
   androidCategory,
+  androidPackages,
   CATALOG,
   CATEGORY_META,
   CATEGORY_ORDER,

@@ -7,7 +7,7 @@
  * Pure data, no Node imports: the renderer value-imports it via
  * "@bootible/core/browser".
  */
-import { androidCatalog, recommendedOnAndroid } from "./catalog";
+import { androidCatalog, androidPackages, recommendedOnAndroid } from "./catalog";
 import { type ObtainiumAccess, obtainiumAccess, parseRepoLink } from "./obtainium";
 import { normalizeStoreApps, type StoreApp } from "./play-store";
 
@@ -100,11 +100,13 @@ export const DUAL_SCREEN_APPS: readonly string[] = [
  *  android-plan.ts; the Android app does the same on the device). */
 export const DUAL_SCREEN_SET: readonly string[] = ["azahar"];
 
-/** The dual-screen emulators that use the second screen with nothing set. */
-export const DUAL_SCREEN_SELF: readonly string[] = ["watermelonds"];
+/** The dual-screen emulators that use the second screen with nothing set (each
+ *  seen on a Thor: the DS touch screen and the 3DS lower screen were on the
+ *  bottom display with the emulator's settings as installed). */
+export const DUAL_SCREEN_SELF: readonly string[] = ["watermelonds", "azahar-rf"];
 
 /** "A", "A and B", "A, B and C". */
-function listed(names: string[]): string {
+export function listed(names: string[]): string {
   if (names.length < 2) return names.join("");
   return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 }
@@ -197,6 +199,7 @@ export function normalizeAndroidConfig(partial: Partial<AndroidConfig> | undefin
   const p = partial ?? {};
   const catalog = androidCatalog();
   const known = new Set(catalog.map((a) => a.id));
+  const listedPackages = androidPackages(catalog);
   const listed = Array.isArray(p.apps)
     ? [...new Set(p.apps.filter((id) => known.has(id)))]
     : d.apps;
@@ -255,7 +258,9 @@ export function normalizeAndroidConfig(partial: Partial<AndroidConfig> | undefin
       links: [...new Set(links)],
       ...obtainiumAccess(seed),
     },
-    storeApps: normalizeStoreApps(p.storeApps),
+    // An app bootible lists is picked in that list and nowhere else: a second
+    // copy here would bring it back after it was unticked there.
+    storeApps: normalizeStoreApps(p.storeApps).filter((app) => !listedPackages.has(app.package)),
     apkFiles,
   };
 }

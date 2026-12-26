@@ -11,6 +11,7 @@
 
 const PLATFORM_KEY = "bootible.platform";
 const SKIP_ACCOUNT_KEY = "bootible.skipAccount";
+const TOKENS_DONE_KEY = "bootible.obtainiumTokensDone";
 
 /** Storage that may be missing or refuse writes; nothing here is worth a crash. */
 function read(storage: () => Storage, key: string): string {
@@ -73,4 +74,24 @@ export function accountSkipped(): boolean {
 /** Record (or forget) the "Continue without an account" choice. */
 export function setAccountSkipped(skipped: boolean): void {
   write(() => localStorage, SKIP_ACCOUNT_KEY, skipped ? "1" : "");
+}
+
+/** The Obtainium token boxes dealt with on each device, as "device/box" lines.
+ *  Only that it was done is kept: nothing of a token. */
+function tokensDone(): string[] {
+  return read(() => localStorage, TOKENS_DONE_KEY)
+    .split("\n")
+    .filter(Boolean);
+}
+
+/** Whether this token box has been dealt with on this device (typed by bootible,
+ *  or said by the person to hold it already). */
+export function obtainiumTokenDone(device: string, box: string): boolean {
+  return tokensDone().includes(`${device}/${box}`);
+}
+
+/** Remember that this token box has been dealt with on this device. */
+export function markObtainiumTokenDone(device: string, box: string): void {
+  if (obtainiumTokenDone(device, box)) return;
+  write(() => localStorage, TOKENS_DONE_KEY, [...tokensDone(), `${device}/${box}`].join("\n"));
 }

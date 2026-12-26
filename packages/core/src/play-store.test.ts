@@ -101,6 +101,24 @@ describe("lookUpStoreApp", () => {
     expect(asked[0]).not.toContain("search");
   });
 
+  it("says so when the app is one bootible lists itself, and looks no further", async () => {
+    const { asked, get } = pages({
+      "search?q=authy": { status: 200, text: searchPage("com.authy.authy") },
+    });
+    const listed = (pkg: string) => (pkg === "com.authy.authy" ? "authy" : undefined);
+    expect(await lookUpStoreApp("authy", get, listed)).toEqual({
+      ok: false,
+      reason: "listed",
+      id: "authy",
+    });
+    expect(asked.some((url) => url.includes("details?id="))).toBe(false);
+    expect(await lookUpStoreApp("com.authy.authy", get, listed)).toEqual({
+      ok: false,
+      reason: "listed",
+      id: "authy",
+    });
+  });
+
   it("finds an app by name: the first the Play Store's search gives", async () => {
     const { asked, get } = pages({
       "search?q=stardew%20valley": { status: 200, text: searchPage(STARDEW, "com.other.app") },

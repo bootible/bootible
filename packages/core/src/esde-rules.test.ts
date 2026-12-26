@@ -44,7 +44,12 @@ describe("parseEsde", () => {
   });
 
   it("tells bootible's rules file from one of the person's own", () => {
-    expect(parseEsde("dir=/sdcard/ES-DE\nown\n").rules).toEqual({ kind: "own" });
+    expect(parseEsde("dir=/sdcard/ES-DE\nown\n").rules).toEqual({ kind: "own", names: [] });
+    // The EmuDeck builds the person's own file names, in bootible's order.
+    expect(parseEsde("dir=/sdcard/ES-DE\nown\nnames=CEMU\nnames=RETROARCH\n").rules).toEqual({
+      kind: "own",
+      names: ["RETROARCH", "CEMU"],
+    });
     const [, mark] = esdeRulesLines(["RETROARCH", "DOLPHIN"]);
     expect(parseEsde(`dir=/sdcard/ES-DE\n${mark}\n`).rules).toEqual({
       kind: "bootible",

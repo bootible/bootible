@@ -24,6 +24,7 @@ import {
   DUAL_SCREEN_APPS,
   DUAL_SCREEN_SELF,
   DUAL_SCREEN_SET,
+  listed,
 } from "./android-config";
 import {
   ANDROID_VENDORS,
@@ -35,7 +36,13 @@ import {
   OBTAINIUM_MARKER_FILE,
   type ProbedSetting,
 } from "./android-device";
-import { type AndroidSource, androidCatalog, androidPackageFor, type CatalogApp } from "./catalog";
+import {
+  type AndroidSource,
+  androidCatalog,
+  androidPackageFor,
+  androidPackages,
+  type CatalogApp,
+} from "./catalog";
 import { ESDE_FORKS, esdeRulesHold, esdeRulesLines, esdeRulesPath } from "./esde-rules";
 import {
   OBTAINIUM_PACKAGE,
@@ -111,23 +118,17 @@ export function playStoreApps(steps: readonly AndroidStep[]): PlayStoreApp[] {
 }
 
 /** The person's own Play Store apps: theirs to install from the list at the end,
- *  like the Play Store apps bootible lists. One that a chosen app already covers
- *  is left to that app's step. */
+ *  like the Play Store apps bootible lists. An app bootible lists itself is left
+ *  to its own step there, which only the tick in that list brings. */
 function ownStoreSteps(
   config: AndroidConfig,
   facts: AndroidFacts | null,
   catalog: CatalogApp[],
 ): AndroidStep[] {
   const installed = new Set(facts?.packages ?? []);
-  const chosen = new Set(
-    config.apps.flatMap((id) => {
-      const android = catalog.find((a) => a.id === id)?.android;
-      if (!android) return [];
-      return [androidPackageFor(android, facts?.abis ?? []), android.playPackage ?? ""];
-    }),
-  );
+  const listedPackages = androidPackages(catalog);
   return config.storeApps.flatMap((own): AndroidStep[] => {
-    if (chosen.has(own.package)) return [];
+    if (listedPackages.has(own.package)) return [];
     const id = storeAppId(own.package);
     const base = {
       id: `app:${id}`,
@@ -469,12 +470,6 @@ function azaharStep(
   };
 }
 
-/** Why bootible leaves an emulator's screens alone. */
-const dualScreenLeft = (id: string): string =>
-  DUAL_SCREEN_SELF.includes(id)
-    ? "Uses the second screen without being set"
-    : "Not worked out on a real device yet";
-
 function dualScreenSteps(
   config: AndroidConfig,
   facts: AndroidFacts | null,
@@ -495,10 +490,18 @@ function dualScreenSteps(
         const pkg = androidPackageFor(app.android, facts?.abis ?? []);
         return { ...step, ...azaharStep(name, pkg, facts) };
       }
+      // Nothing to set is nothing left to do, not a step passed over.
+      if (DUAL_SCREEN_SELF.includes(app.id)) {
+        return {
+          ...step,
+          status: "done" as const,
+          reason: "Uses both screens without being set",
+        };
+      }
       return {
         ...step,
         status: "skip" as const,
-        reason: dualScreenLeft(app.id),
+        reason: "Not worked out on a real device yet",
       };
     });
 }
@@ -707,7 +710,16 @@ function esdeRulesStep(
     return skip("Go through EmuDeck on your device first, then run setup again");
   }
   if (esde.rules.kind === "own") {
-    return skip("ES-DE has a rules file of your own there. bootible leaves it alone.");
+    const named = esde.rules.names;
+    const lacking = ESDE_FORKS.filter(
+      (f) => esde.forks.includes(f.emulator) && !named.includes(f.emulator),
+    ).map((f) => f.name);
+    if (!lacking.length) {
+      return [{ ...step, status: "done", reason: "Your own rules file already names them" }];
+    }
+    return skip(
+      `ES-DE has a rules file of your own there, without EmuDeck's ${listed(lacking)}. bootible leaves your file alone.`,
+    );
   }
   if (esdeRulesHold(esde, esde.forks)) {
     return [{ ...step, status: "done", reason: "Already there" }];
