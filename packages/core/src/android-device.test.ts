@@ -170,6 +170,17 @@ describe("probe output parsing", () => {
     expect(read("")).toEqual({ themes: false, marker: "" });
     expect(read()).toBeUndefined();
   });
+
+  it("reads which backgrounds are in Pictures/wallpapers and bootible's mark for them", () => {
+    const read = (wallpapers?: string) =>
+      parseAndroidFacts("abc", { getprop: GETPROP, wallpapers }).wallpapers;
+    expect(read("top=1a2b3c bottom=-\ntop.png\nholiday.jpg\n")).toEqual({
+      marker: "top=1a2b3c bottom=-",
+      files: ["top.png", "holiday.jpg"],
+    });
+    expect(read("")).toEqual({ marker: "", files: [] });
+    expect(read()).toBeUndefined();
+  });
 });
 
 describe("parseAdbDevices", () => {

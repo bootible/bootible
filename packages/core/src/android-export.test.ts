@@ -118,6 +118,7 @@ describe("profilesFixture", () => {
       "Set the Nintendo button layout",
       "Set the performance mode",
       "Set the fan mode",
+      "Put your backgrounds in Pictures/wallpapers",
       "Add your backgrounds to Cocoon",
       "Point ES-DE at the emulators EmuDeck installed",
     ]);

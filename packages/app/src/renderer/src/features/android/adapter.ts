@@ -82,12 +82,11 @@ async function keepPicture(side: "top" | "bottom", path: string): Promise<string
   return onlyHereWords(kept.state);
 }
 
-/** The pictures Cocoon shows behind its two home screens. */
+/** The pictures for behind the two home screens. */
 function images(): Capabilities["images"] {
-  const picked = androidState.apps.includes("cocoon");
   return {
     title: "Personalise",
-    note: `Shown in Cocoon, the home app for two screens. bootible adds them as a theme called bootible, which you then pick in Cocoon.${picked ? "" : " Pick Cocoon in your apps to use these."}`,
+    note: "bootible puts them in Pictures/wallpapers on the device, as top and bottom. Choose them from there in your home app's background setting. With Cocoon, they are also added as a theme called bootible.",
     items: [
       {
         label: "Choose top screen background…",
