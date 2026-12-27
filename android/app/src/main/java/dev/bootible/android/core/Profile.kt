@@ -334,6 +334,11 @@ fun needsPc(choices: AndroidChoices, catalog: Catalog): List<String> = buildList
         add("Set the fan mode")
     }
     // The dual-screen layouts are set here: see setAzaharLayout.
+    // The PC copies the pictures into Pictures/wallpapers; this app does not yet.
+    val pictures = listOf(choices.cocoonTop, choices.cocoonBottom).filter { it.isNotEmpty() }
+    if (pictures.isNotEmpty() && pictures.all(::isPicture)) {
+        add("Put your backgrounds in Pictures/wallpapers")
+    }
     // Pictures the account keeps are set here; any it does not keep are on the PC only.
     if (hasPictures(choices, catalog) && !choices.picturesKept) add("Add your backgrounds to Cocoon")
     if ("emudeck" in choices.apps && "esde" in choices.apps) {

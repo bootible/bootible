@@ -36,6 +36,8 @@ interface FakeDevice {
   azahar?: string;
   /** What the Cocoon probe prints; no themes folder when unset. */
   cocoon?: string;
+  /** What the backgrounds folder probe prints; nothing there when unset. */
+  wallpapers?: string;
   /** What the Obtainium mark probe prints; no mark when unset. */
   obtainium?: string;
   /** What the ES-DE probe prints; no folder and no EmuDeck builds when unset. */
@@ -75,6 +77,7 @@ function fakeDeps(device: FakeDevice, over: Partial<ExecutorDeps> = {}) {
       if (cmd === "wm size") return ok("Physical size: 1080x1920");
       if (cmd === ANDROID_PROBES.azahar) return ok(device.azahar ?? "");
       if (cmd === ANDROID_PROBES.cocoon) return ok(device.cocoon ?? "");
+      if (cmd === ANDROID_PROBES.wallpapers) return ok(device.wallpapers ?? "");
       if (cmd === ANDROID_PROBES.obtainium) return ok(device.obtainium ?? "");
       if (cmd === ANDROID_PROBES.esde) return ok(device.esde ?? "");
       if (cmd === ANDROID_PROBES.googleAccount) return ok("");
@@ -513,6 +516,8 @@ describe("applyAndroid: Cocoon backgrounds", () => {
     ...thorDevice(),
     packages: [...thorDevice().packages, "rip.moth.cocoonshell"],
     cocoon: "/sdcard/Cocoon/themes\n",
+    // Pictures/wallpapers already holds the picture, so only Cocoon's step runs.
+    wallpapers: `${MARKER}\ntop.png\n`,
     ...over,
   });
   const run = async (device: FakeDevice, top = TOP, dryRun = false) => {
@@ -547,7 +552,22 @@ describe("applyAndroid: Cocoon backgrounds", () => {
   it("does nothing when the theme already holds this picture", async () => {
     const { ran, result } = await run(withCocoon({ cocoon: `/sdcard/Cocoon/themes\n${MARKER}\n` }));
     expect(ran).toEqual([]);
-    expect(result).toMatchObject({ ok: 0, skipped: 1 });
+    // The copy to Pictures/wallpapers and the theme: both already there.
+    expect(result).toMatchObject({ ok: 0, skipped: 2 });
+  });
+
+  it("puts the picture in Pictures/wallpapers too, and tells Android's picture index", async () => {
+    const { ran, result } = await run(withCocoon({ wallpapers: "" }));
+    expect(result).toMatchObject({ ok: 2, failed: 0, changed: [] });
+    expect(ran[0]).toBe(`push ${TOP} /sdcard/Pictures/wallpapers/top.png`);
+    expect(ran).toContain(`printf '%s' '${MARKER}' > '/sdcard/.bootible/wallpapers'`);
+    expect(ran).toContain(
+      "am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d 'file:///sdcard/Pictures/wallpapers/top.png'",
+    );
+    // With no Cocoon on the device, that copy is all there is.
+    const bare = await run({ ...thorDevice(), wallpapers: "" });
+    expect(bare.result).toMatchObject({ ok: 1, failed: 0 });
+    expect(bare.ran.some((c) => c.includes("/sdcard/Cocoon/"))).toBe(false);
   });
 
   it("fails the step, and writes no theme, when the copy fails", async () => {

@@ -590,10 +590,9 @@ describe("buildAndroidPlan: Cocoon backgrounds", () => {
 
   it("skips with the reason when Cocoon is not there to show them", () => {
     const none = { packages: [], cocoon: { themes: false, marker: "" } };
-    expect(cocoon({ top: TOP }, none)).toMatchObject({
-      status: "skip",
-      reason: "Cocoon shows these. Pick Cocoon in your apps.",
-    });
+    // Neither installed nor picked: the pictures still go to Pictures/wallpapers,
+    // so there is nothing to say about Cocoon.
+    expect(cocoon({ top: TOP }, none)).toBeUndefined();
     // Being installed in this run, or installed and never opened: no folder yet.
     expect(cocoon({ top: TOP }, none, { [TOP]: "aaa111" }, ["cocoon"])).toMatchObject({
       status: "skip",
@@ -605,21 +604,120 @@ describe("buildAndroidPlan: Cocoon backgrounds", () => {
     });
   });
 
-  it("skips a picture that is not on this computer or is not a type it copies", () => {
-    expect(cocoon({ top: TOP }, ready, { [TOP]: null })).toMatchObject({
-      status: "skip",
-      reason: "Red Sun.PNG is not on this computer. Choose it again on the Save step.",
-    });
-    expect(cocoon({ top: "C:\\pics\\clip.mp4" }, ready, {})).toMatchObject({
-      status: "skip",
-      reason: "clip.mp4 is not a PNG, JPG or BMP picture",
-    });
+  it("leaves a picture that can't be copied to the Pictures step to say, once", () => {
+    expect(cocoon({ top: TOP }, ready, { [TOP]: null })).toBeUndefined();
+    expect(cocoon({ top: "C:\\pics\\clip.mp4" }, ready, {})).toBeUndefined();
   });
 
   it("previews as to-do with no device, and writes no marker for a file it did not read", () => {
     const step = cocoon({ top: TOP }, null, {});
     expect(step).toMatchObject({ status: "todo" });
     expect(step?.commands?.some((c) => c.includes(".bootible"))).toBe(false);
+  });
+});
+
+describe("buildAndroidPlan: backgrounds in the Pictures folder", () => {
+  const TOP = "C:\\pics\\Red Sun.PNG";
+  const BOTTOM = "/home/me/floor.jpg";
+  const DIR = "/sdcard/Pictures/wallpapers";
+  const MARK = "printf '%s' 'top=aaa111 bottom=bbb222' > '/sdcard/.bootible/wallpapers'";
+  const scan = (file: string) =>
+    `am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d 'file://${DIR}/${file}'`;
+  const pictures = (
+    backgrounds: { top?: string; bottom?: string },
+    over: Partial<AndroidFacts> | null = { wallpapers: { marker: "", files: [] } },
+    stamps: Record<string, string | null> = { [TOP]: "aaa111", [BOTTOM]: "bbb222" },
+  ) =>
+    byId(
+      buildAndroidPlan(
+        config({ cocoonBackgrounds: { top: "", bottom: "", ...backgrounds } }),
+        over && facts(over),
+        undefined,
+        stamps,
+      ),
+      "wallpaper-pictures",
+    );
+
+  it("has no step when no background is chosen", () => {
+    expect(pictures({})).toBeUndefined();
+  });
+
+  it("copies both pictures where a picture chooser finds them, with no Cocoon on the device", () => {
+    const step = pictures({ top: TOP, bottom: BOTTOM });
+    expect(step).toMatchObject({
+      label: "Put your backgrounds in Pictures/wallpapers",
+      kind: "files",
+      status: "todo",
+      reason: "Choose them from there in your home app's background setting",
+      push: [
+        { file: TOP, to: `${DIR}/top.png` },
+        { file: BOTTOM, to: `${DIR}/bottom.jpg` },
+      ],
+    });
+    const commands = step?.commands ?? [];
+    expect(commands[0]?.startsWith("rm -f ")).toBe(true);
+    expect(commands[0]).toContain(`'${DIR}/top.jpg'`);
+    expect(commands[0]).not.toContain(`'${DIR}/top.png'`);
+    expect(commands.slice(1)).toEqual([
+      "mkdir -p '/sdcard/.bootible'",
+      MARK,
+      scan("top.png"),
+      scan("bottom.jpg"),
+    ]);
+    // It only adds two files: nothing to put back.
+    expect(step?.undo).toBeUndefined();
+  });
+
+  it("comes before Cocoon's own step", () => {
+    const plan = buildAndroidPlan(
+      config({ cocoonBackgrounds: { top: TOP, bottom: "" } }),
+      facts({ packages: ["rip.moth.cocoonshell"], cocoon: { themes: true, marker: "" } }),
+      undefined,
+      { [TOP]: "aaa111" },
+    );
+    const ids = plan.map((s) => s.id);
+    expect(ids.indexOf("wallpaper-pictures")).toBeGreaterThan(-1);
+    expect(ids.indexOf("wallpaper-pictures")).toBeLessThan(ids.indexOf("cocoon-backgrounds"));
+  });
+
+  it("is done when the folder already holds these pictures, and not when one changed or went", () => {
+    const holds = {
+      wallpapers: { marker: "top=aaa111 bottom=bbb222", files: ["top.png", "bottom.jpg"] },
+    };
+    expect(pictures({ top: TOP, bottom: BOTTOM }, holds)).toMatchObject({
+      status: "done",
+      reason: "Already there",
+    });
+    expect(
+      pictures({ top: TOP, bottom: BOTTOM }, holds, { [TOP]: "ccc333", [BOTTOM]: "bbb222" }),
+    ).toMatchObject({ status: "todo" });
+    // Deleted on the device since: the mark alone does not make it done.
+    const gone = { wallpapers: { marker: "top=aaa111 bottom=bbb222", files: ["top.png"] } };
+    expect(pictures({ top: TOP, bottom: BOTTOM }, gone)).toMatchObject({ status: "todo" });
+  });
+
+  it("skips a picture that is not on this computer or is not a type it copies", () => {
+    expect(pictures({ top: TOP }, undefined, { [TOP]: null })).toMatchObject({
+      status: "skip",
+      reason: "Red Sun.PNG is not on this computer. Choose it again on the Save step.",
+    });
+    expect(pictures({ top: "C:\\pics\\clip.mp4" }, undefined, {})).toMatchObject({
+      status: "skip",
+      reason: "clip.mp4 is not a PNG, JPG or BMP picture",
+    });
+  });
+
+  it("skips, saying so, when the folder could not be looked at", () => {
+    expect(pictures({ top: TOP }, {})).toMatchObject({
+      status: "skip",
+      reason: "Couldn't look in the Pictures folder",
+    });
+  });
+
+  it("previews as to-do with no device, and writes no mark for a file it did not read", () => {
+    const step = pictures({ top: TOP }, null, {});
+    expect(step).toMatchObject({ status: "todo" });
+    expect(step?.commands?.some((c) => c.includes("/sdcard/.bootible/wallpapers"))).toBe(false);
   });
 });
 

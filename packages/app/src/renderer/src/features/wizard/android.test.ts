@@ -653,9 +653,9 @@ describe("Android steps: only what it has (finding 40)", () => {
       "Choose top screen background…",
       "Choose bottom screen background…",
     ]);
-    // Cocoon is not picked yet, and it is what shows them.
-    expect(personalise.querySelector(".form-hint")?.textContent).toContain(
-      "Pick Cocoon in your apps to use these.",
+    // Where they go, so they can be used with or without Cocoon.
+    expect(personalise.querySelector(".form-hint")?.textContent).toBe(
+      "bootible puts them in Pictures/wallpapers on the device, as top and bottom. Choose them from there in your home app's background setting. With Cocoon, they are also added as a theme called bootible.",
     );
     expect(railText("access", "top background")).toBe("none");
 

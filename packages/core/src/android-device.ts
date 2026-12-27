@@ -92,8 +92,38 @@ export function parseCocoon(out: string): CocoonFacts {
   };
 }
 
+/** bootible's own folder on the device, for the marks it leaves. */
+export const BOOTIBLE_MARKER_DIR = "/sdcard/.bootible";
+
+/** Where the chosen backgrounds go so any app's picture chooser finds them. */
+export const WALLPAPERS_DIR = "/sdcard/Pictures/wallpapers";
+/** A file saying which pictures bootible put there. */
+export const WALLPAPERS_MARKER_FILE = `${BOOTIBLE_MARKER_DIR}/wallpapers`;
+const WALLPAPERS_PROBE = `cat ${WALLPAPERS_MARKER_FILE} 2>/dev/null; echo; ls ${WALLPAPERS_DIR} 2>/dev/null; true`;
+
+/** The backgrounds folder as found on the device. */
+export interface WallpaperFacts {
+  /** Which pictures bootible put there ("" when it has put none). */
+  marker: string;
+  /** The names of the files in the folder. */
+  files: string[];
+}
+
+/** bootible's mark line and the folder's file names from the backgrounds probe. */
+export function parseWallpapers(out: string): WallpaperFacts {
+  const lines = out
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  const mark = /^top=\S+ bottom=\S+$/;
+  return {
+    marker: lines.find((line) => mark.test(line)) ?? "",
+    files: lines.filter((line) => !mark.test(line)),
+  };
+}
+
 /** A file bootible leaves on the device saying which list Obtainium was given. */
-export const OBTAINIUM_MARKER_DIR = "/sdcard/.bootible";
+export const OBTAINIUM_MARKER_DIR = BOOTIBLE_MARKER_DIR;
 export const OBTAINIUM_MARKER_FILE = `${OBTAINIUM_MARKER_DIR}/obtainium`;
 const OBTAINIUM_PROBE = `cat ${OBTAINIUM_MARKER_FILE} 2>/dev/null; true`;
 
@@ -116,6 +146,7 @@ export const ANDROID_PROBES: Readonly<Record<string, string>> = {
   size: "wm size",
   azahar: AZAHAR_PROBE,
   cocoon: COCOON_PROBE,
+  wallpapers: WALLPAPERS_PROBE,
   obtainium: OBTAINIUM_PROBE,
   esde: ESDE_PROBE,
   googleAccount: GOOGLE_ACCOUNT_PROBE,
@@ -157,6 +188,8 @@ export interface AndroidFacts {
   azaharConfigs?: AzaharConfigFile[];
   /** Cocoon's themes folder. Undefined when the probe didn't run. */
   cocoon?: CocoonFacts;
+  /** The backgrounds folder in Pictures. Undefined when the probe didn't run. */
+  wallpapers?: WallpaperFacts;
   /** The mark of the list Obtainium was last given ("" when none was).
    *  Undefined when the probe didn't run. */
   obtainiumMarker?: string;
@@ -236,6 +269,9 @@ export function parseAndroidFacts(
     settings,
     ...(outputs.azahar === undefined ? {} : { azaharConfigs: parseAzaharConfigs(outputs.azahar) }),
     ...(outputs.cocoon === undefined ? {} : { cocoon: parseCocoon(outputs.cocoon) }),
+    ...(outputs.wallpapers === undefined
+      ? {}
+      : { wallpapers: parseWallpapers(outputs.wallpapers) }),
     ...(outputs.obtainium === undefined ? {} : { obtainiumMarker: outputs.obtainium.trim() }),
     ...(outputs.esde === undefined ? {} : { esde: parseEsde(outputs.esde) }),
     ...(account === undefined ? {} : { googleAccount: account }),

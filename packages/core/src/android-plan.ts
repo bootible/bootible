@@ -30,11 +30,14 @@ import {
   ANDROID_VENDORS,
   type AndroidFacts,
   type AzaharConfigFile,
+  BOOTIBLE_MARKER_DIR,
   COCOON_MARKER_FILE,
   COCOON_THEME_DIR,
   OBTAINIUM_MARKER_DIR,
   OBTAINIUM_MARKER_FILE,
   type ProbedSetting,
+  WALLPAPERS_DIR,
+  WALLPAPERS_MARKER_FILE,
 } from "./android-device";
 import {
   type AndroidSource,
@@ -529,6 +532,105 @@ function writeFileCommand(path: string, text: string): string {
   return `printf '%s' '${text}' > '${path}'`;
 }
 
+/** A chosen picture that can be copied: its ending, and the short hash of its
+ *  contents when the file was read. */
+interface ReadPicture {
+  side: "top" | "bottom";
+  path: string;
+  ending: string;
+  stamp: string | undefined;
+}
+
+/** The chosen pictures as they can be copied, or why one of them can't be. */
+function readPictures<T extends { side: "top" | "bottom"; path: string }>(
+  chosen: readonly T[],
+  stamps: FileStamps,
+): { pictures: (T & ReadPicture)[] } | { problem: string } {
+  const pictures: (T & ReadPicture)[] = [];
+  for (const picture of chosen) {
+    const name = fileName(picture.path);
+    const ending = name.includes(".") ? (name.split(".").pop() ?? "").toLowerCase() : "";
+    if (!PICTURE_ENDINGS.some((e) => e === ending)) {
+      return { problem: `${name} is not a PNG, JPG or BMP picture` };
+    }
+    const stamp = stamps[picture.path];
+    if (stamp === null) {
+      return { problem: `${name} is not on this computer. Choose it again on the Save step.` };
+    }
+    pictures.push({ ...picture, ending, stamp });
+  }
+  return { pictures };
+}
+
+/** The mark left beside copied pictures: each screen's hash, or "-" for a screen
+ *  with no picture. "" when a file was not read, so no mark can be made. */
+function picturesMark(pictures: readonly ReadPicture[]): string {
+  const stampOf = (side: "top" | "bottom"): string | undefined => {
+    const picture = pictures.find((p) => p.side === side);
+    return picture ? picture.stamp : "-";
+  };
+  const top = stampOf("top");
+  const bottom = stampOf("bottom");
+  return top && bottom ? `top=${top} bottom=${bottom}` : "";
+}
+
+/** The chosen backgrounds go into a folder in Pictures as top and bottom, where
+ *  the picture chooser of any home app finds them: someone with a look of their
+ *  own picks them there. Android's index of pictures is told about each. */
+function wallpaperStep(
+  config: AndroidConfig,
+  facts: AndroidFacts | null,
+  stamps: FileStamps,
+): AndroidStep[] {
+  const chosen = (["top", "bottom"] as const).flatMap((side) => {
+    const path = config.cocoonBackgrounds[side];
+    return path ? [{ side, path }] : [];
+  });
+  if (!chosen.length) return [];
+  const step = {
+    id: "wallpaper-pictures",
+    label: "Put your backgrounds in Pictures/wallpapers",
+    kind: "files" as const,
+  };
+  const skip = (reason: string): AndroidStep[] => [{ ...step, status: "skip", reason }];
+
+  const read = readPictures(chosen, stamps);
+  if ("problem" in read) return skip(read.problem);
+  const pictures = read.pictures.map((p) => ({ ...p, target: `${p.side}.${p.ending}` }));
+  if (facts && !facts.wallpapers) return skip("Couldn't look in the Pictures folder");
+
+  const marker = picturesMark(pictures);
+  const held = facts?.wallpapers;
+  if (marker && held?.marker === marker && pictures.every((p) => held.files.includes(p.target))) {
+    return [{ ...step, status: "done", reason: "Already there" }];
+  }
+
+  // bootible's own names only: a picture of the person's in the folder stays.
+  const stale = (["top", "bottom"] as const).flatMap((side) =>
+    PICTURE_ENDINGS.map((e) => `${side}.${e}`).filter(
+      (target) => !pictures.some((p) => p.target === target),
+    ),
+  );
+  return [
+    {
+      ...step,
+      status: "todo",
+      reason: "Choose them from there in your home app's background setting",
+      push: pictures.map((p) => ({ file: p.path, to: `${WALLPAPERS_DIR}/${p.target}` })),
+      commands: [
+        `rm -f ${stale.map((target) => `'${WALLPAPERS_DIR}/${target}'`).join(" ")}`,
+        ...(marker
+          ? [`mkdir -p '${BOOTIBLE_MARKER_DIR}'`, writeFileCommand(WALLPAPERS_MARKER_FILE, marker)]
+          : []),
+        ...pictures.map(
+          (p) =>
+            `am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d 'file://${WALLPAPERS_DIR}/${p.target}'`,
+        ),
+      ],
+    },
+  ];
+}
+
 /** Cocoon shows a picture behind each of its two home screens, and takes them
  *  from a theme: a folder holding the pictures and a file that names them. Themes
  *  it finds in its folder are listed in its theme picker, where the person picks
@@ -555,42 +657,21 @@ function cocoonStep(
   const cocoon = catalog.find((a) => a.id === "cocoon")?.android;
   if (!cocoon) return skip("Cocoon is not in bootible's apps for this device");
   const pkg = androidPackageFor(cocoon, facts?.abis ?? []);
+  // Neither there nor picked: the pictures are in Pictures/wallpapers all the
+  // same, so Cocoon has no part in this run.
+  if (facts && !facts.packages.includes(pkg) && !config.apps.includes("cocoon")) return [];
 
-  const pictures: {
-    side: "top" | "bottom";
-    key: string;
-    path: string;
-    stamp: string | undefined;
-    target: string;
-  }[] = [];
-  for (const screen of chosen) {
-    const name = fileName(screen.path);
-    const ending = name.includes(".") ? (name.split(".").pop() ?? "").toLowerCase() : "";
-    if (!PICTURE_ENDINGS.some((e) => e === ending)) {
-      return skip(`${name} is not a PNG, JPG or BMP picture`);
-    }
-    const stamp = stamps[screen.path];
-    if (stamp === null) {
-      return skip(`${name} is not on this computer. Choose it again on the Save step.`);
-    }
-    pictures.push({ ...screen, stamp, target: `${screen.file}.${ending}` });
-  }
+  const read = readPictures(chosen, stamps);
+  // The Pictures step says why a picture can't be copied; said once.
+  if ("problem" in read) return [];
+  const pictures = read.pictures.map((p) => ({ ...p, target: `${p.file}.${p.ending}` }));
 
-  if (facts && !facts.packages.includes(pkg) && !config.apps.includes("cocoon")) {
-    return skip("Cocoon shows these. Pick Cocoon in your apps.");
-  }
   if (facts && !facts.cocoon) return skip("Couldn't look for Cocoon's folder");
   if (facts && !facts.cocoon?.themes) {
     return skip("Open Cocoon once and finish its setup, then run setup again");
   }
 
-  const stampOf = (side: "top" | "bottom"): string | undefined => {
-    const picture = pictures.find((p) => p.side === side);
-    return picture ? picture.stamp : "-";
-  };
-  const top = stampOf("top");
-  const bottom = stampOf("bottom");
-  const marker = top && bottom ? `top=${top} bottom=${bottom}` : "";
+  const marker = picturesMark(pictures);
   if (marker && facts?.cocoon?.marker === marker) {
     return [{ ...step, status: "done", reason: "Already there" }];
   }
@@ -756,6 +837,7 @@ export function buildAndroidPlan(
     ...ownStoreSteps(config, facts, catalog),
     ...vendorSteps(config, facts),
     ...dualScreenSteps(config, facts, catalog),
+    ...wallpaperStep(config, facts, stamps),
     ...cocoonStep(config, facts, catalog, stamps),
     ...obtainiumStep(config, facts, catalog),
     ...esdeRulesStep(config, facts, catalog),

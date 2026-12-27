@@ -100,6 +100,7 @@
       "Set the Nintendo button layout",
       "Set the performance mode",
       "Set the fan mode",
+      "Put your backgrounds in Pictures/wallpapers",
       "Add your backgrounds to Cocoon",
       "Point ES-DE at the emulators EmuDeck installed"
     ]
@@ -252,7 +253,9 @@
       "top": "cocoon-0123456789abcdef0123456789abcdef",
       "bottom": "cocoon-fedcba9876543210fedcba9876543210"
     },
-    "needsPc": []
+    "needsPc": [
+      "Put your backgrounds in Pictures/wallpapers"
+    ]
   },
   {
     "what": "one picture kept and one only on the PC, and an id with no picture",
@@ -282,6 +285,7 @@
       "bottom": ""
     },
     "needsPc": [
+      "Put your backgrounds in Pictures/wallpapers",
       "Add your backgrounds to Cocoon"
     ]
   },
